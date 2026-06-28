@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 오른손 무기1: 검 (캐릭터 오른손 = 화면 왼쪽) -->
+  <polygon points="46,68 56,68 56,188 51,196 46,188" fill="#D5DBDB" stroke="#AEB6BF" stroke-width="2"/>
+  <line x1="51" y1="72" x2="51" y2="186" stroke="#AEB6BF" stroke-width="1.5"/>
+  <rect x="36" y="188" width="30" height="8" rx="2" fill="#7F8C8D" stroke="#566573" stroke-width="1.5"/>
+  <rect x="47" y="196" width="8" height="20" fill="#5D4037"/>
+  <circle cx="51" cy="219" r="6" fill="#F1C40F" stroke="#B7950B" stroke-width="1.5"/>
+</svg>

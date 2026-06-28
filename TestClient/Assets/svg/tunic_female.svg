@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 클래스 색이 입혀지는 기본 의상(흰색). 여성용 - 허리가 들어가고 치마 형태. -->
+  <!-- 짧은 소매 -->
+  <rect x="48" y="98" width="18" height="32" rx="9" fill="#FFFFFF" stroke="#D5D5D5" stroke-width="2"/>
+  <rect x="134" y="98" width="18" height="32" rx="9" fill="#FFFFFF" stroke="#D5D5D5" stroke-width="2"/>
+  <!-- 몸판 + 치마 단 -->
+  <polygon points="64,98 136,98 126,150 144,210 56,210 74,150" fill="#FFFFFF" stroke="#D5D5D5" stroke-width="2"/>
+  <!-- 옷깃 -->
+  <polygon points="88,98 112,98 100,112" fill="#E0E0E0"/>
+</svg>

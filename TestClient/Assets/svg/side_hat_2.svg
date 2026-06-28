@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 모자2: 마법사 고깔모자 (앞으로 기울어짐) -->
+  <ellipse cx="104" cy="58" rx="36" ry="10" fill="#6C3483"/>
+  <polygon points="112,4 88,60 122,56" fill="#8E44AD" stroke="#5B2C6F" stroke-width="2"/>
+  <rect x="90" y="50" width="34" height="7" fill="#F1C40F"/>
+  <circle cx="111" cy="8" r="5" fill="#F1C40F"/>
+</svg>

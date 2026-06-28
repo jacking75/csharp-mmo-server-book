@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 모자2: 마법사 고깔모자 -->
+  <ellipse cx="100" cy="62" rx="42" ry="11" fill="#6C3483"/>
+  <path d="M100 4 L80 64 L120 64 Z" fill="#8E44AD" stroke="#5B2C6F" stroke-width="2"/>
+  <rect x="80" y="54" width="40" height="8" fill="#F1C40F"/>
+  <circle cx="100" cy="8" r="5" fill="#F1C40F"/>
+</svg>

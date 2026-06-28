@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 여성 몸통(트렁크). 좁은 어깨+허리. -->
+  <rect x="94" y="82" width="12" height="20" fill="#F2C9A0"/>
+  <polygon points="88,100 110,102 112,140 106,160 110,200 90,200 92,160 88,140" fill="#F2C9A0"/>
+</svg>

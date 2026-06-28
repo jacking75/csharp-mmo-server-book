@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 여성 팔(한쪽). -->
+  <rect x="94" y="100" width="13" height="96" rx="6" fill="#F2C9A0"/>
+  <circle cx="100" cy="200" r="10" fill="#F2C9A0"/>
+</svg>

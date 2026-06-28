@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 상의3: 가죽 조끼 -->
+  <polygon points="88,104 114,107 112,150 108,182 90,182 87,150" fill="#A0522D" stroke="#6E3B1A" stroke-width="3"/>
+  <line x1="108" y1="110" x2="105" y2="180" stroke="#6E3B1A" stroke-width="2" stroke-dasharray="5,4"/>
+  <rect x="88" y="168" width="24" height="9" fill="#6E3B1A"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 하의1: 판금 다리보호구 -->
+  <rect x="70" y="198" width="28" height="98" rx="6" fill="#BDC3C7" stroke="#566573" stroke-width="3"/>
+  <rect x="102" y="198" width="28" height="98" rx="6" fill="#BDC3C7" stroke="#566573" stroke-width="3"/>
+  <line x1="70" y1="240" x2="98" y2="240" stroke="#7F8C8D" stroke-width="2"/>
+  <line x1="102" y1="240" x2="130" y2="240" stroke="#7F8C8D" stroke-width="2"/>
+  <rect x="64" y="194" width="72" height="12" rx="4" fill="#95A5A6" stroke="#566573" stroke-width="2"/>
+</svg>

@@ -1,0 +1,11 @@
+## .NET / MonoGame
+bin/
+obj/
+*.user
+
+## MonoGame 콘텐츠 빌드 중간 산출물
+Content/bin/
+Content/obj/
+
+## 개발용 합성 미리보기
+Textures/_*.png

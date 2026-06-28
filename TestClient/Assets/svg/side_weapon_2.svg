@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 무기2: 마법 지팡이 -->
+  <rect x="96" y="74" width="8" height="142" rx="3" fill="#8B5A2B" stroke="#4A3119" stroke-width="1.5"/>
+  <circle cx="100" cy="66" r="13" fill="#1ABC9C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="96" cy="62" r="4" fill="#D1F2EB"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 방어구3: 소형 버클러 (옆에서 본 모서리) -->
+  <ellipse cx="106" cy="188" rx="7" ry="19" fill="#8B5A2B" stroke="#4A3119" stroke-width="3"/>
+  <circle cx="106" cy="188" r="4" fill="#C8A165"/>
+</svg>

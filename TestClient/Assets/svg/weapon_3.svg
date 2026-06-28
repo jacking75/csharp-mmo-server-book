@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 오른손 무기3: 활 -->
+  <path d="M54 108 Q22 200 54 292" stroke="#8B5A2B" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <line x1="54" y1="110" x2="54" y2="290" stroke="#ECF0F1" stroke-width="1.5"/>
+  <line x1="54" y1="200" x2="78" y2="200" stroke="#ECF0F1" stroke-width="1.5"/>
+  <polygon points="78,200 70,196 70,204" fill="#7F8C8D"/>
+</svg>

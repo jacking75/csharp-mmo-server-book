@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 무기1: 검 (앞손에 들고 날을 위로) -->
+  <polygon points="96,98 104,98 104,186 100,194 96,186" fill="#D5DBDB" stroke="#AEB6BF" stroke-width="2"/>
+  <line x1="100" y1="102" x2="100" y2="184" stroke="#AEB6BF" stroke-width="1.5"/>
+  <rect x="88" y="186" width="24" height="8" rx="2" fill="#7F8C8D" stroke="#566573" stroke-width="1.5"/>
+  <rect x="96" y="194" width="8" height="16" fill="#5D4037"/>
+  <circle cx="100" cy="213" r="5" fill="#F1C40F" stroke="#B7950B" stroke-width="1.5"/>
+</svg>

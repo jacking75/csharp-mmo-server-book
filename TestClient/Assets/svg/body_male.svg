@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 남성 기본 몸통 (정면). 피부톤. 클래스 튜닉/장비는 별도 레이어로 위에 겹친다. -->
+  <!-- 다리 -->
+  <rect x="74" y="196" width="22" height="104" rx="6" fill="#F2C9A0"/>
+  <rect x="104" y="196" width="22" height="104" rx="6" fill="#F2C9A0"/>
+  <!-- 발 -->
+  <ellipse cx="85" cy="305" rx="16" ry="9" fill="#5D4037"/>
+  <ellipse cx="115" cy="305" rx="16" ry="9" fill="#5D4037"/>
+  <!-- 팔 (넓은 어깨) -->
+  <rect x="42" y="96" width="17" height="100" rx="8" fill="#F2C9A0"/>
+  <rect x="141" y="96" width="17" height="100" rx="8" fill="#F2C9A0"/>
+  <!-- 손 -->
+  <circle cx="51" cy="200" r="11" fill="#F2C9A0"/>
+  <circle cx="149" cy="200" r="11" fill="#F2C9A0"/>
+  <!-- 몸통 (넓은 어깨 사다리꼴) -->
+  <polygon points="60,98 140,98 132,200 68,200" fill="#F2C9A0"/>
+  <!-- 목 -->
+  <rect x="92" y="78" width="16" height="22" fill="#F2C9A0"/>
+  <!-- 머리카락 (짧은 머리) -->
+  <ellipse cx="100" cy="44" rx="32" ry="27" fill="#6B4423"/>
+  <!-- 머리 -->
+  <circle cx="100" cy="56" r="29" fill="#F2C9A0"/>
+  <!-- 눈/입 -->
+  <circle cx="90" cy="56" r="3" fill="#333"/>
+  <circle cx="110" cy="56" r="3" fill="#333"/>
+  <path d="M92 68 Q100 73 108 68" stroke="#9b4d3a" stroke-width="2" fill="none"/>
+</svg>

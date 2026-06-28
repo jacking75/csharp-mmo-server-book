@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 클래스 색이 입혀지는 기본 의상(흰색). 런타임에 클래스 색으로 틴트. -->
+  <!-- 짧은 소매 -->
+  <rect x="40" y="96" width="22" height="36" rx="9" fill="#FFFFFF" stroke="#D5D5D5" stroke-width="2"/>
+  <rect x="138" y="96" width="22" height="36" rx="9" fill="#FFFFFF" stroke="#D5D5D5" stroke-width="2"/>
+  <!-- 몸판 -->
+  <polygon points="58,96 142,96 136,206 64,206" fill="#FFFFFF" stroke="#D5D5D5" stroke-width="2"/>
+  <!-- 옷깃 -->
+  <polygon points="86,96 114,96 100,114" fill="#E0E0E0"/>
+</svg>

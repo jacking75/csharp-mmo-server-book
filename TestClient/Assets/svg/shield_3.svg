@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 왼손 방어구3: 소형 버클러 -->
+  <circle cx="150" cy="192" r="19" fill="#8B5A2B" stroke="#4A3119" stroke-width="3"/>
+  <circle cx="150" cy="192" r="5" fill="#C8A165"/>
+  <circle cx="150" cy="177" r="2.5" fill="#C8A165"/>
+  <circle cx="150" cy="207" r="2.5" fill="#C8A165"/>
+  <circle cx="135" cy="192" r="2.5" fill="#C8A165"/>
+  <circle cx="165" cy="192" r="2.5" fill="#C8A165"/>
+</svg>

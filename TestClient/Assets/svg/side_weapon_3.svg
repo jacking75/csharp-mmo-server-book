@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 무기3: 활 (앞쪽 +x로 휘어짐) -->
+  <path d="M100 116 Q134 200 100 284" stroke="#8B5A2B" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <line x1="100" y1="118" x2="100" y2="282" stroke="#ECF0F1" stroke-width="1.5"/>
+  <line x1="100" y1="200" x2="124" y2="200" stroke="#ECF0F1" stroke-width="1.5"/>
+  <polygon points="124,200 116,196 116,204" fill="#7F8C8D"/>
+</svg>

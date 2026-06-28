@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 상의2: 마법사 로브 상의 -->
+  <rect x="40" y="98" width="22" height="40" rx="9" fill="#2C3E50"/>
+  <rect x="138" y="98" width="22" height="40" rx="9" fill="#2C3E50"/>
+  <polygon points="58,98 142,98 138,206 62,206" fill="#34495E" stroke="#1B2631" stroke-width="2"/>
+  <polygon points="100,98 116,108 100,150 84,108" fill="#2C3E50"/>
+  <line x1="100" y1="110" x2="100" y2="205" stroke="#F1C40F" stroke-width="3"/>
+</svg>

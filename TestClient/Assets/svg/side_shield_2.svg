@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 방어구2: 마력 오브 (앞손) -->
+  <circle cx="106" cy="194" r="17" fill="#3498DB" stroke="#21618C" stroke-width="3"/>
+  <circle cx="100" cy="188" r="6" fill="#AED6F1"/>
+</svg>

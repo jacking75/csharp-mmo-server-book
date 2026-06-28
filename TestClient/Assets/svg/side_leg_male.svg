@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 남성 다리(한쪽). 골반(100,198)에서 발까지. 발은 앞(+x)을 향함. -->
+  <rect x="90" y="196" width="20" height="104" rx="8" fill="#F2C9A0"/>
+  <ellipse cx="106" cy="305" rx="17" ry="9" fill="#5D4037"/>
+</svg>

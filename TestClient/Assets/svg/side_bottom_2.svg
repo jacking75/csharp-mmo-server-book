@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 하의2: 마법사 로브 자락 (다리마다) -->
+  <polygon points="90,198 110,198 114,286 86,286" fill="#34495E" stroke="#1B2631" stroke-width="2"/>
+  <rect x="86" y="280" width="28" height="8" fill="#F1C40F"/>
+</svg>

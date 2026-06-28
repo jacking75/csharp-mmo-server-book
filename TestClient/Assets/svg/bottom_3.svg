@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 하의3: 가죽 바지 -->
+  <rect x="72" y="198" width="24" height="96" rx="6" fill="#6E4B2A" stroke="#4A3119" stroke-width="2"/>
+  <rect x="104" y="198" width="24" height="96" rx="6" fill="#6E4B2A" stroke="#4A3119" stroke-width="2"/>
+  <rect x="68" y="194" width="64" height="12" rx="3" fill="#8B5A2B" stroke="#4A3119" stroke-width="2"/>
+  <rect x="94" y="196" width="12" height="8" fill="#C8A165"/>
+</svg>

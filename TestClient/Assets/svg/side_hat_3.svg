@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 모자3: 깃털 가죽 모자 (깃털은 뒤쪽 -x) -->
+  <path d="M80 58 A24 22 0 0 1 126 54 L126 62 L82 64 Z" fill="#16A085" stroke="#0E6655" stroke-width="2"/>
+  <rect x="80" y="56" width="48" height="6" rx="3" fill="#117A65"/>
+  <path d="M82 56 Q56 28 74 58 Q70 44 82 56 Z" fill="#E74C3C" stroke="#922B21" stroke-width="1.5"/>
+</svg>

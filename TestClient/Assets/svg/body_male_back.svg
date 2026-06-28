@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 남성 몸통 (뒷모습). 정면과 실루엣 동일, 얼굴 없이 뒤통수(머리카락)만 보인다. -->
+  <!-- 다리 -->
+  <rect x="74" y="196" width="22" height="104" rx="6" fill="#F2C9A0"/>
+  <rect x="104" y="196" width="22" height="104" rx="6" fill="#F2C9A0"/>
+  <!-- 발 (뒤꿈치) -->
+  <ellipse cx="85" cy="305" rx="14" ry="9" fill="#4E342E"/>
+  <ellipse cx="115" cy="305" rx="14" ry="9" fill="#4E342E"/>
+  <!-- 팔 -->
+  <rect x="42" y="96" width="17" height="100" rx="8" fill="#F2C9A0"/>
+  <rect x="141" y="96" width="17" height="100" rx="8" fill="#F2C9A0"/>
+  <!-- 손 -->
+  <circle cx="51" cy="200" r="11" fill="#F2C9A0"/>
+  <circle cx="149" cy="200" r="11" fill="#F2C9A0"/>
+  <!-- 몸통 -->
+  <polygon points="60,98 140,98 132,200 68,200" fill="#F2C9A0"/>
+  <!-- 목 -->
+  <rect x="92" y="78" width="16" height="22" fill="#F2C9A0"/>
+  <!-- 뒤통수 머리카락 (얼굴 없음) -->
+  <circle cx="100" cy="56" r="29" fill="#F2C9A0"/>
+  <path d="M71 58 A29 29 0 1 1 129 58 Q100 70 71 58 Z" fill="#6B4423"/>
+  <!-- 목덜미 머리선 -->
+  <path d="M88 80 Q100 88 112 80" stroke="#5A3A1E" stroke-width="3" fill="none"/>
+</svg>
