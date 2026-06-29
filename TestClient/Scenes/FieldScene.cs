@@ -6,31 +6,34 @@ using TestClient.Rendering;
 
 namespace TestClient.Scenes;
 
-/// <summary>2.5D 쿼터뷰 필드. 8방향 이동 + 본 기반 걷기 애니메이션으로 표현한다.</summary>
+/// <summary>바람의나라 스타일 격자 타일맵 필드. 캐릭터는 화면 중앙에 두고 맵을 스크롤한다.</summary>
 public sealed class FieldScene : SceneBase
 {
     private readonly Character _character;
+    private readonly MapData _map;
 
-    private float _wx;      // 좌우 위치 [-1, 1]
-    private float _depth;   // 깊이 [0, 1] (1=먼쪽)
-    private float _phase;   // 걷기 사이클 위상(라디안)
+    private Vector2 _worldPos;            // 캐릭터 발 위치(맵 픽셀 좌표)
+    private float _phase;                 // 걷기 사이클 위상(라디안)
     private Facing _facing = Facing.Down; // 마지막으로 향한 방향
 
-    private const float WxSpeed = 0.6f;     // 초당 가로 이동
-    private const float DepthSpeed = 0.4f;  // 초당 깊이 이동
-    private const float WalkSpeed = 9f;     // 걷기 위상 속도(rad/s)
-    private const float BaseScale = 0.95f;
+    private bool _showCollision = true;   // F1로 콜리전 영역 표시 토글
+    private bool _prevF1;
+
+    private const float MoveSpeed = 240f; // 픽셀/초
+    private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
+    private const float CharScale = 0.35f; // 기존 0.5에서 30% 축소
     private const float FootCanvasY = 308f; // 캔버스에서 발이 닿는 y
 
     public FieldScene(GameContext ctx, Character character) : base(ctx)
     {
         _character = character;
+        _map = BuildSampleMap();
     }
 
     public override void Enter()
     {
-        _wx = 0f;
-        _depth = 0.35f;
+        // 중앙 길 교차점 위에서 시작한다.
+        _worldPos = new Vector2(20 * _map.TileSize + _map.TileSize / 2f, 14 * _map.TileSize);
         _phase = 0f;
     }
 
@@ -39,29 +42,36 @@ public sealed class FieldScene : SceneBase
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
         var kb = Keyboard.GetState();
 
-        float dx = 0f, dz = 0f;
+        float dx = 0f, dy = 0f;
         if (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A)) dx -= 1f;
         if (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D)) dx += 1f;
-        if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dz += 1f;   // 위 = 먼쪽
-        if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dz -= 1f;
+        if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dy -= 1f;
+        if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dy += 1f;
 
-        bool moving = dx != 0f || dz != 0f;
+        bool moving = dx != 0f || dy != 0f;
 
-        _wx = MathHelper.Clamp(_wx + dx * WxSpeed * dt, -1f, 1f);
-        _depth = MathHelper.Clamp(_depth + dz * DepthSpeed * dt, 0f, 1f);
+        // 축을 분리해 이동하면 벽에 닿아도 다른 축으로는 미끄러진다.
+        float step = MoveSpeed * dt;
+        float nx = _worldPos.X + dx * step;
+        if (CanStand(nx, _worldPos.Y)) _worldPos.X = nx;
+        float ny = _worldPos.Y + dy * step;
+        if (CanStand(_worldPos.X, ny)) _worldPos.Y = ny;
 
-        // 우세한 축으로 바라보는 방향 결정(좌우가 상하보다 우선).
+        // 바라보는 방향(좌우가 상하보다 우선).
         if (dx != 0f)
             _facing = dx < 0f ? Facing.Left : Facing.Right;
-        else if (dz > 0f)
+        else if (dy < 0f)
             _facing = Facing.Up;
-        else if (dz < 0f)
+        else if (dy > 0f)
             _facing = Facing.Down;
 
-        if (moving)
-            _phase += WalkSpeed * dt;
-        else
-            _phase = 0f; // 정지하면 정지 포즈로
+        _phase = moving ? _phase + WalkSpeed * dt : 0f;
+
+        // F1: 콜리전 영역 표시 토글(눌린 순간만).
+        bool f1 = kb.IsKeyDown(Keys.F1);
+        if (f1 && !_prevF1)
+            _showCollision = !_showCollision;
+        _prevF1 = f1;
 
         if (Ctx.Input.LeftClicked)
         {
@@ -74,24 +84,91 @@ public sealed class FieldScene : SceneBase
 
     public override void Draw(GameTime gameTime)
     {
-        IsoFloor.DrawFloor(Ctx);
+        Vector2 camera = CameraFor(_worldPos);
+        TileRenderer.Draw(Ctx, _map, camera);
+        ObjectRenderer.Draw(Ctx, _map, camera, _showCollision);
 
-        float scale = BaseScale * IsoFloor.ScaleAt(_depth);
-        Vector2 feet = IsoFloor.Project(Ctx, _wx, _depth);
+        // 캐릭터: 발이 (worldPos - camera)에 오도록 그린다.
+        Vector2 feet = _worldPos - camera;
         var topLeft = new Vector2(
-            feet.X - CharacterRenderer.CanvasWidth / 2f * scale,
-            feet.Y - FootCanvasY * scale);
+            feet.X - CharacterRenderer.CanvasWidth / 2f * CharScale,
+            feet.Y - FootCanvasY * CharScale);
 
-        bool walking = _phase != 0f;
-        Pose pose = walking ? Pose.Walk(_phase) : Pose.Idle;
-        CharacterRenderer.Draw(Ctx, _character, topLeft, scale, pose, _facing);
+        // 측면은 회전 스윙, 정면/뒷모습은 상하 bob만(손발이 좌우로 벌어지지 않게).
+        Pose pose;
+        if (_phase == 0f)
+            pose = Pose.Idle;
+        else if (_facing == Facing.Left || _facing == Facing.Right)
+            pose = Pose.Walk(_phase);
+        else
+            pose = Pose.WalkFront(_phase);
+        CharacterRenderer.Draw(Ctx, _character, topLeft, CharScale, pose, _facing);
 
         Ui.Text(Ctx, $"필드 - {_character.Name} ({GameInfo.Name(_character.Gender)} {GameInfo.Name(_character.Class)})",
             new Vector2(20, 16), Color.White);
-        Ui.Text(Ctx, "방향키 또는 WASD로 8방향 이동", new Vector2(20, 46), new Color(20, 30, 50));
+        Ui.Text(Ctx, $"방향키/WASD 이동   F1 콜리전 표시: {(_showCollision ? "ON" : "OFF")}",
+            new Vector2(20, 46), Color.White);
 
         Ui.DrawButton(Ctx, EquipBtn, "장비");
         Ui.DrawButton(Ctx, BackBtn, "캐릭터 선택");
+    }
+
+    /// <summary>(wx, wy) 픽셀 위치가 선 채로 있을 수 있는 칸인지.</summary>
+    private bool CanStand(float wx, float wy)
+        => _map.IsWalkable((int)(wx / _map.TileSize), (int)(wy / _map.TileSize));
+
+    /// <summary>캐릭터를 화면 중앙에 두는 카메라. 맵 가장자리에서는 맵 안으로 클램프한다.</summary>
+    private Vector2 CameraFor(Vector2 target)
+    {
+        float maxX = _map.Width * _map.TileSize - Ctx.ScreenWidth;
+        float maxY = _map.Height * _map.TileSize - Ctx.ScreenHeight;
+        return new Vector2(
+            MathHelper.Clamp(target.X - Ctx.ScreenWidth / 2f, 0f, MathHelper.Max(0f, maxX)),
+            MathHelper.Clamp(target.Y - Ctx.ScreenHeight / 2f, 0f, MathHelper.Max(0f, maxY)));
+    }
+
+    // 화면보다 큰 데모용 필드(40x24, 64px = 2560x1536). 길 교차로 + 호수 + 나무/바위/동굴 입구.
+    private static MapData BuildSampleMap()
+    {
+        var map = new MapData("데모 필드", 40, 24, 64);
+        map.Ground.Fill(TileType.Grass);
+
+        // 길: 가로 한 줄(y=12) + 세로 한 줄(x=20)
+        for (int x = 0; x < map.Width; x++)
+            map.Ground.Set(x, 12, TileType.Road);
+        for (int y = 0; y < map.Height; y++)
+            map.Ground.Set(20, y, TileType.Road);
+
+        // 호수(막힘 바닥) + 가장자리 모래
+        for (int y = 4; y <= 8; y++)
+            for (int x = 5; x <= 11; x++)
+                map.Ground.Set(x, y, TileType.Water);
+        for (int x = 4; x <= 12; x++) { map.Ground.Set(x, 3, TileType.Sand); map.Ground.Set(x, 9, TileType.Sand); }
+
+        // 맵 경계를 절벽으로 둘러 막는다(연속 지형이라 타일이 효율적).
+        for (int x = 0; x < map.Width; x++)
+        {
+            map.Ground.Set(x, 0, TileType.Cliff);
+            map.Ground.Set(x, map.Height - 1, TileType.Cliff);
+        }
+        for (int y = 0; y < map.Height; y++)
+        {
+            map.Ground.Set(0, y, TileType.Cliff);
+            map.Ground.Set(map.Width - 1, y, TileType.Cliff);
+        }
+
+        // 개별 오브젝트 배치(콜리전은 Place에서 자동으로 구워진다).
+        map.Place(ObjectType.Tree, 8, 14);
+        map.Place(ObjectType.Tree, 12, 16);
+        map.Place(ObjectType.Tree, 33, 7);
+        map.Place(ObjectType.Tree, 3, 18);
+        map.Place(ObjectType.Rock, 25, 16);
+        map.Place(ObjectType.Rock, 27, 10);
+        map.Place(ObjectType.Rock, 15, 6);
+        map.Place(ObjectType.CaveEntrance, 34, 3);
+        map.Place(ObjectType.CaveEntrance, 6, 20);
+
+        return map;
     }
 
     private static Rectangle EquipBtn => new(1360, 16, 100, 48);

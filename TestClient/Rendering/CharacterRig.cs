@@ -83,6 +83,13 @@ public struct Pose
     /// <summary>모든 관절이 0인 정지 자세(통짜 그림과 동일).</summary>
     public static Pose Idle => default;
 
+    /// <summary>
+    /// 정면/뒷모습 전용 걷기. 좌우 회전 없이 상하 bob만 준다.
+    /// (정면에서 팔다리 본을 회전하면 손발이 좌우로 벌어져 이상해 보이므로.)
+    /// </summary>
+    public static Pose WalkFront(float phase)
+        => new() { Root = new Vector2(0, -3f * MathF.Abs(MathF.Sin(phase))) };
+
     /// <summary>phase(라디안)로 구동되는 걷기 사이클. 팔다리 역위상 + 상하 bob.</summary>
     public static Pose Walk(float phase)
     {

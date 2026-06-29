@@ -11,15 +11,30 @@ public sealed class CharacterCreateScene : SceneBase
     private Gender _gender = Gender.Male;
     private CharacterClass _class = CharacterClass.Warrior;
     private string _name = "";
+    private string _composition = ""; // IME 조합 중(미완성) 글자
 
     public CharacterCreateScene(GameContext ctx) : base(ctx) { }
 
-    public override void Enter() => Ctx.Window.TextInput += OnTextInput;
-    public override void Leave() => Ctx.Window.TextInput -= OnTextInput;
-
-    private void OnTextInput(object sender, TextInputEventArgs e)
+    public override void Enter()
     {
-        char c = e.Character;
+        Ctx.Window.TextInput += OnTextInput;          // 영문/숫자/백스페이스
+        Ctx.Ime.CharComposed += OnChar;               // IME 조합 완성(한글 등)
+        Ctx.Ime.CompositionChanged += OnComposition;  // IME 조합 중 표시
+    }
+
+    public override void Leave()
+    {
+        Ctx.Window.TextInput -= OnTextInput;
+        Ctx.Ime.CharComposed -= OnChar;
+        Ctx.Ime.CompositionChanged -= OnComposition;
+    }
+
+    private void OnComposition(string s) => _composition = s;
+
+    private void OnTextInput(object sender, TextInputEventArgs e) => OnChar(e.Character);
+
+    private void OnChar(char c)
+    {
         if (c == '\b')
         {
             if (_name.Length > 0)
@@ -62,13 +77,9 @@ public sealed class CharacterCreateScene : SceneBase
         for (int i = 0; i < GameInfo.Classes.Length; i++)
             Ui.DrawButton(Ctx, ClassRect(i), GameInfo.Name(GameInfo.Classes[i]), selected: _class == GameInfo.Classes[i]);
 
-        // 이름 입력 (라벨과 겹치지 않도록 입력칸을 아래로 내림)
+        // 이름 입력 (라벨과 겹치지 않도록 입력칸을 아래로 내림). 이 씬에서는 항상 입력 활성.
         Ui.Text(Ctx, "이름 (키보드 입력, 미입력 시 자동)", new Vector2(50, 412), new Color(190, 190, 210));
-        var nameBox = new Rectangle(50, 465, 412, 55);
-        Ui.FillRect(Ctx, nameBox, new Color(35, 35, 45));
-        Ui.Border(Ctx, nameBox, 2, new Color(110, 110, 140));
-        string shown = _name.Length > 0 ? _name : "_";
-        Ui.Text(Ctx, shown, new Vector2(nameBox.X + 15, nameBox.Y + 13), Color.White);
+        Ui.DrawTextField(Ctx, new Rectangle(50, 465, 412, 55), _name + _composition, focused: true, gameTime);
 
         // 미리보기 (성별 + 클래스 기본 장비로 외형이 클래스별로 다르게 보인다)
         var preview = new Rectangle(875, 140, 575, 588);

@@ -28,7 +28,7 @@ public sealed class CharacterSelectScene : SceneBase
 
         if (Ctx.Input.LeftClicked)
         {
-            if (!Ctx.Store.IsFull && CreateBtn.Contains(Ctx.Input.MousePosition))
+            if (Selected == null && CreateBtn.Contains(Ctx.Input.MousePosition))
                 Ctx.Scenes.Change(new CharacterCreateScene(Ctx));
             else if (Selected != null && DeleteBtn.Contains(Ctx.Input.MousePosition))
             {
@@ -83,7 +83,7 @@ public sealed class CharacterSelectScene : SceneBase
         }
 
         // 하단 버튼
-        Ui.DrawButton(Ctx, CreateBtn, "생성", enabled: !Ctx.Store.IsFull);
+        Ui.DrawButton(Ctx, CreateBtn, "생성", enabled: Selected == null);
         Ui.DrawButton(Ctx, DeleteBtn, "삭제", enabled: Selected != null);
         Ui.DrawButton(Ctx, EnterBtn, "필드 입장", enabled: Selected != null);
     }

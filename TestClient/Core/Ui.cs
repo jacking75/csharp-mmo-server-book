@@ -34,6 +34,28 @@ public static class Ui
     public static void Text(GameContext ctx, string text, Vector2 pos, Color color)
         => ctx.SpriteBatch.DrawString(ctx.Font, text, pos, color);
 
+    /// <summary>
+    /// 텍스트 입력 필드를 그린다. focused면 테두리를 강조하고, 텍스트 끝에서 커서를 깜빡인다.
+    /// mask가 true면 글자를 '*'로 가려 비밀번호처럼 보이게 한다.
+    /// </summary>
+    public static void DrawTextField(GameContext ctx, Rectangle box, string text, bool focused, GameTime time, bool mask = false)
+    {
+        FillRect(ctx, box, new Color(35, 35, 45));
+        Border(ctx, box, 2, focused ? new Color(120, 220, 160) : new Color(90, 90, 110));
+
+        string shown = mask ? new string('*', text.Length) : text;
+        float glyphH = ctx.Font.MeasureString("A").Y;
+        var pos = new Vector2(box.X + 15, box.Y + (box.Height - glyphH) / 2f);
+        Text(ctx, shown, pos, Color.White);
+
+        // 0.5초 주기로 깜빡이는 커서(폰트에 '|'가 없어도 되도록 막대로 그린다).
+        if (focused && (int)(time.TotalGameTime.TotalSeconds * 2) % 2 == 0)
+        {
+            float w = ctx.Font.MeasureString(shown).X;
+            FillRect(ctx, new Rectangle((int)(pos.X + w) + 2, (int)pos.Y + 2, 3, (int)(glyphH - 4)), Color.White);
+        }
+    }
+
     public static void TextCentered(GameContext ctx, string text, Rectangle area, Color color)
     {
         Vector2 size = ctx.Font.MeasureString(text);

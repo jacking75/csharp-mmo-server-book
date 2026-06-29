@@ -15,6 +15,7 @@ public sealed class GameContext
     public SceneManager Scenes;
     public CharacterStore Store;
     public GameWindow Window;
+    public ImeHandler Ime;
     public Action ExitGame;
 
     public int ScreenWidth;

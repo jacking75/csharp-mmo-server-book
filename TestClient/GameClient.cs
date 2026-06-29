@@ -40,6 +40,7 @@ public class GameClient : Game
             Scenes = new SceneManager(),
             Store = new CharacterStore(),
             Window = Window,
+            Ime = new ImeHandler(Window.Handle),
             ExitGame = Exit,
             ScreenWidth = ScreenWidth,
             ScreenHeight = ScreenHeight,
