@@ -1,0 +1,66 @@
+using System;
+using LoginServer.Api.Middleware;
+using LoginServer.Application.Ports;
+using LoginServer.Application.Services;
+using LoginServer.Infrastructure.Database;
+using LoginServer.Infrastructure.MasterData;
+using LoginServer.Infrastructure.Redis;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Serilog;
+
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .CreateLogger();
+
+try
+{
+    var builder = WebApplication.CreateBuilder(args);
+    var configuration = builder.Configuration;
+
+    builder.Host.UseSerilog();
+
+    builder.Services.Configure<DbConfig>(configuration.GetSection(nameof(DbConfig)));
+
+    // Infrastructure: 포트 -> 구현체 연결
+    builder.Services.AddTransient<IAccountRepository, AccountRepository>();
+    builder.Services.AddTransient<IGameRepository, GameRepository>();
+    builder.Services.AddSingleton<IRedisStore, RedisStore>();
+    builder.Services.AddSingleton<MasterDataProvider>();
+    builder.Services.AddSingleton<IMasterDataProvider>(sp => sp.GetRequiredService<MasterDataProvider>());
+
+    // Application: 유스케이스 서비스
+    builder.Services.AddScoped<LoginService>();
+    builder.Services.AddScoped<CreateAccountService>();
+    builder.Services.AddScoped<CreateCharacterService>();
+    builder.Services.AddScoped<CharacterListService>();
+    builder.Services.AddScoped<DeleteCharacterService>();
+    builder.Services.AddScoped<EnterFieldService>();
+    builder.Services.AddScoped<WorldListService>();
+
+    builder.Services.AddControllers();
+
+    var app = builder.Build();
+
+    app.UseMiddleware<CheckAuthenticatedUser>();
+    app.UseRouting();
+    app.MapControllers();
+
+    // 시작 시 마스터 데이터 적재
+    var masterConn = configuration.GetSection(nameof(DbConfig))["MasterDb"];
+    app.Services.GetRequiredService<MasterDataProvider>().Init(masterConn);
+
+    app.Run(configuration["ServerAddress"]);
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "server terminated unexpectedly");
+}
+finally
+{
+    Log.CloseAndFlush();
+}

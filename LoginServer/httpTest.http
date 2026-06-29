@@ -1,0 +1,60 @@
+﻿POST http://127.0.0.1:11500/Login
+Content-Type: application/json
+
+{
+  "Email":"soohun@com2us.com",
+  "Password":"123qwe"
+}
+
+###  
+POST http://localhost:11500/CreateAccount
+Content-Type: application/json
+
+{
+  "Email":"kcj3054@nasdfsfdver.com",
+  "Password":"123qwe"
+}
+
+###
+POST http://localhost:11500/CreateCharacter
+Content-Type: application/json
+
+{
+  "AccountId" : 2,
+  "TokenValue" : "igwpak40edie6kc37z0oyf1k4",
+  "WorldId" : 1,
+  "Nickname": "333",
+  "Nationality": 2,
+  "Sex": 1
+}
+
+
+###
+POST http://localhost:11500/GetWorldCharacters
+Content-Type: application/json
+
+{
+  "AccountId" : 2,
+  "TokenValue" : "igwpak40edie6kc37z0oyf1k4"
+}
+
+
+### 
+POST http://localhost:11500/EnterField
+Content-Type: application/json
+
+{
+  "AccountId" : 2,
+  "WorldId" : 1,
+  "CharacterId" : 333,
+  "TokenValue" : "igwpak40edie6kc37z0oyf1k4"
+}
+
+### 
+POST http://10.13.0.191:12001/api/OriginServerReq/SendIdAndToken
+Content-Type: application/json
+
+{
+  "ID":"csm",
+  "AuthToken": "123"
+}
