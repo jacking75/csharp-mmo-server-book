@@ -7,7 +7,7 @@
 - SuperSocketLite
 - Redis
 - MySQL 8
-   
+     
 
 ## 구현 핵심 원칙
 - YAGNI (You Aren't Gonna Need It) 원칙을 중요하게 지킨다. 나중에 필요할 것이라고 '미리 짐작'해서 코드를 작성하지 않는다.  
