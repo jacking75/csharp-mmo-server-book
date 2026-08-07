@@ -1,0 +1,27 @@
+namespace GatewayServer;
+
+// appsettings.json 의 "Gateway" 섹션에 대응한다.
+public sealed class GatewayOptions
+{
+    public string Name { get; set; }
+    public int Port { get; set; }
+    public int MaxConnectionNumber { get; set; }
+    public int MaxRequestLength { get; set; }
+    public int ReceiveBufferSize { get; set; }
+    public int SendBufferSize { get; set; }
+
+    // Token Redis 접속 문자열. 로그인 서버가 발급한 EnterFieldToken 검증에 쓴다.
+    public string Redis { get; set; }
+
+    // 패킷 처리 워커 스레드 수. 0 이하이면 CPU 코어 수를 사용한다.
+    public int PacketThreadCount { get; set; }
+
+    // Redis 조회 워커 스레드 수. 0 이하이면 2를 사용한다. 블로킹 조회라 RTT에 비례해 늘린다.
+    public int RedisThreadCount { get; set; }
+
+    // 접속 후 이 시간(초) 안에 로그인하지 못한 세션을 끊는다. 0 이하이면 10초.
+    public int AuthTimeoutSeconds { get; set; }
+
+    // 샤드 큐 하나가 이 개수를 넘으면 유입 세션을 끊어 메모리 폭주를 막는다. 0 이하이면 10000.
+    public int PacketQueueSoftLimit { get; set; }
+}

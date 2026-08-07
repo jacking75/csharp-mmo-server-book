@@ -1,0 +1,33 @@
+using System;
+
+using SuperSocketLite.SocketBase.Logging;
+
+using Serilog;
+using Serilog.Events;
+
+namespace GatewayServer.Logging;
+
+// SuperSocketLite의 ILog를 Serilog로 연결하는 어댑터.
+public sealed class SerilogLogAdapter : ILog
+{
+    private readonly ILogger _logger;
+
+    public SerilogLogAdapter(string name)
+    {
+        _logger = Log.ForContext("SourceContext", name);
+    }
+
+    public bool IsDebugEnabled => _logger.IsEnabled(LogEventLevel.Debug);
+    public bool IsErrorEnabled => _logger.IsEnabled(LogEventLevel.Error);
+    public bool IsFatalEnabled => _logger.IsEnabled(LogEventLevel.Fatal);
+    public bool IsInfoEnabled => _logger.IsEnabled(LogEventLevel.Information);
+    public bool IsWarnEnabled => _logger.IsEnabled(LogEventLevel.Warning);
+
+    public void Debug(string message) => _logger.Debug(message);
+    public void Error(string message) => _logger.Error(message);
+    public void Error(string message, Exception exception) => _logger.Error(exception, message);
+    public void Fatal(string message) => _logger.Fatal(message);
+    public void Fatal(string message, Exception exception) => _logger.Fatal(exception, message);
+    public void Info(string message) => _logger.Information(message);
+    public void Warn(string message) => _logger.Warning(message);
+}

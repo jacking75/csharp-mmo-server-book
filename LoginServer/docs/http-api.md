@@ -1,0 +1,356 @@
+# LoginServer HTTP API (클라이언트 연동 문서)
+
+로그인 서버와 클라이언트가 주고받는 HTTP 요청/응답 규격. 클라이언트 구현 시 이 문서를 기준으로 한다.
+
+> 이 문서의 요청/응답 형식은 실제 서버를 기동해 응답을 관찰하여 검증한 값이다.
+> DB 스키마는 [`db-schema.md`](db-schema.md) 참고.
+
+---
+
+## 1. 공통 규칙
+
+| 항목 | 값 |
+| --- | --- |
+| Base URL | `http://<host>:11500` (개발 기본값, `appsettings.json`의 `ServerAddress`) |
+| 메서드 | 모든 API **POST** |
+| 요청 Content-Type | `application/json` |
+| 응답 Content-Type | `application/json; charset=utf-8` |
+| 필드 케이싱 | **요청·응답 모두 camelCase** (예: `accountId`, `authToken`, `result`) |
+
+- 요청 필드명은 **대소문자를 구분하지 않는다**(서버가 case-insensitive로 처리). 표준 camelCase로 보내면 된다.
+- 응답 필드명은 camelCase로 내려온다.
+
+### 성공/실패 판정 — 중요
+
+- **업무 로직의 성공/실패는 HTTP 상태코드가 아니라 응답 본문의 `result`(정수)로 판단한다.**
+- `result == 0` 이면 성공, 그 외 값은 오류 코드(→ [5. ErrorCode 표](#5-errorcode-표)).
+- 로그인 실패·캐릭터 없음 같은 **업무 오류도 HTTP 200**으로 내려오며, 본문 `result`에 오류 코드가 담긴다.
+- 모든 응답에는 `result` 필드가 포함된다.
+
+---
+
+## 2. 응답 형태 3가지
+
+클라이언트는 아래 세 가지 응답을 구분해 처리해야 한다.
+
+**(A) 정상 처리 / 업무 오류 — HTTP 200**
+```json
+{ "result": 0, "accountId": 1001, "authToken": "abf3...x9" }
+```
+
+**(B) 인증 실패 (미들웨어가 컨트롤러 도달 전 차단) — HTTP 200**
+```json
+{ "result": 1 }
+```
+
+**(C) 입력 검증 실패 (필수값 누락, 형식 오류 등) — HTTP 400**
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": { "Email": ["E-mail is not valid"] },
+  "traceId": "00-...-00"
+}
+```
+> (C)는 표준 ASP.NET Core ValidationProblemDetails 형식이며 `result` 필드가 없다. **HTTP 400으로 구분**한다.
+> `errors`의 키는 서버 모델 속성명(PascalCase)으로 내려오므로, 클라이언트는 키 파싱보다 상태코드(400)로 판단하는 것을 권장.
+
+---
+
+## 3. 인증 흐름
+
+1. `POST /CreateAccount` — 계정 생성 *(인증 불필요)*
+2. `POST /Login` — 로그인 → 응답으로 `accountId`, `authToken` 수신 *(인증 불필요)*
+3. 이후 모든 API는 요청 본문에 `accountId`, `authToken`을 포함 *(인증 필요)*
+4. 서버는 Redis에 저장된 토큰과 대조 검증한다. 같은 토큰의 **동시 요청은 1건씩만** 처리하며(중복 요청 락), 처리 후 해제한다.
+
+| 엔드포인트 | 인증 | 설명 |
+| --- | :---: | --- |
+| `POST /CreateAccount` | ✗ | 계정 생성 |
+| `POST /Login` | ✗ | 로그인 · 토큰 발급 |
+| `POST /WorldList` | ✓ | 월드 목록 |
+| `POST /CharacterList` | ✓ | 캐릭터 목록 |
+| `POST /CreateCharacter` | ✓ | 캐릭터 생성 |
+| `POST /DeleteCharacter` | ✓ | 캐릭터 삭제 |
+| `POST /EnterField` | ✓ | 필드 입장 토큰 발급 |
+
+> 같은 `authToken`으로 동시에 두 요청을 보내면 뒤 요청은 `result: 4`(AuthTokenFailSetNx)로 거절될 수 있다. 요청은 순차로 보낼 것.
+
+---
+
+## 4. 엔드포인트
+
+`int64`는 64비트 정수.
+
+### 4.1 `POST /CreateAccount` — 계정 생성 *(인증 ✗)*
+
+**요청**
+
+| 필드 | 타입 | 필수 | 제약 |
+| --- | --- | :---: | --- |
+| `email` | string | ✓ | 1~50자, 이메일 형식 |
+| `password` | string | ✓ | 1~30자 |
+
+```json
+{ "email": "user@example.com", "password": "pass1234" }
+```
+
+**응답**
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `result` | int | 0=성공 |
+
+```json
+{ "result": 0 }
+```
+
+---
+
+### 4.2 `POST /Login` — 로그인 *(인증 ✗)*
+
+**요청**
+
+| 필드 | 타입 | 필수 | 제약 |
+| --- | --- | :---: | --- |
+| `email` | string | ✓ | 1~50자, 이메일 형식 |
+| `password` | string | ✓ | 1~30자 |
+
+```json
+{ "email": "user@example.com", "password": "pass1234" }
+```
+
+**응답**
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `result` | int | 0=성공 |
+| `accountId` | int64 | 계정 ID |
+| `authToken` | string | 인증 토큰 (이후 요청에 사용) |
+
+```json
+{ "result": 0, "accountId": 1001, "authToken": "abf3kd9...x9" }
+```
+
+주요 오류: `7` 계정 없음 · `8` 비밀번호 불일치.
+
+---
+
+### 4.3 `POST /WorldList` — 월드 목록 *(인증 ✓)*
+
+**요청**
+
+| 필드 | 타입 | 필수 |
+| --- | --- | :---: |
+| `accountId` | int64 | ✓ |
+| `authToken` | string | ✓ |
+
+```json
+{ "accountId": 1001, "authToken": "abf3kd9...x9" }
+```
+
+**응답**
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `worldList` | object[] | 월드 배열 |
+| `worldList[].id` | int | 월드 ID |
+| `worldList[].name` | string | 월드 이름 |
+| `result` | int | 0=성공 |
+
+```json
+{ "worldList": [ { "name": "World1", "id": 1 }, { "name": "World2", "id": 2 } ], "result": 0 }
+```
+
+---
+
+### 4.4 `POST /CharacterList` — 캐릭터 목록 *(인증 ✓)*
+
+**요청**
+
+| 필드 | 타입 | 필수 |
+| --- | --- | :---: |
+| `accountId` | int64 | ✓ |
+| `authToken` | string | ✓ |
+| `worldId` | int | ✓ |
+
+```json
+{ "accountId": 1001, "authToken": "abf3kd9...x9", "worldId": 1 }
+```
+
+**응답**
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `characterInfoList` | object[] | 캐릭터 기본 정보 |
+| `characterInfoList[].level` | int | 레벨 |
+| `characterInfoList[].nickName` | string | 닉네임 |
+| `characterLookList` | object[] | 캐릭터 외형 |
+| `characterLookList[].characterId` | int64 | 캐릭터 ID |
+| `characterLookList[].eye` | int | 눈 |
+| `characterLookList[].hairStyle` | int | 헤어스타일 |
+| `characterLookList[].mustache` | int | 수염 |
+| `characterLookList[].cloak` | int | 망토 |
+| `characterLookList[].pants` | int | 바지 |
+| `characterLookList[].dress` | int | 드레스 |
+| `characterLookList[].armor` | int | 갑옷 |
+| `characterLookList[].helmet` | int | 투구 |
+| `result` | int | 0=성공 |
+
+```json
+{
+  "characterInfoList": [ { "level": 1, "nickName": "hero" } ],
+  "characterLookList": [
+    { "characterId": 5001, "eye": 1, "hairStyle": 3, "mustache": 7,
+      "cloak": 4, "pants": 6, "dress": 5, "armor": 1, "helmet": 2 }
+  ],
+  "result": 0
+}
+```
+
+---
+
+### 4.5 `POST /CreateCharacter` — 캐릭터 생성 *(인증 ✓)*
+
+**요청**
+
+| 필드 | 타입 | 필수 | 제약 |
+| --- | --- | :---: | --- |
+| `accountId` | int64 | ✓ | |
+| `authToken` | string | ✓ | |
+| `worldId` | int | ✓ | 1~2 |
+| `createCharacterInfo` | object | ✓ | 아래 |
+
+`createCharacterInfo`
+
+| 필드 | 타입 | 필수 | 제약 |
+| --- | --- | :---: | --- |
+| `nickname` | string | ✓ | 1~8자 |
+| `eye` | int | | 외형 코드 |
+| `hairStyle` | int | | 외형 코드 |
+| `mustache` | int | | 외형 코드 |
+| `cloak` | int | | 외형 코드 |
+| `pants` | int | | 외형 코드 |
+| `dress` | int | | 외형 코드 |
+| `armor` | int | | 외형 코드 |
+| `helmet` | int | | 외형 코드 |
+
+```json
+{
+  "accountId": 1001,
+  "authToken": "abf3kd9...x9",
+  "worldId": 1,
+  "createCharacterInfo": {
+    "nickname": "hero", "eye": 1, "hairStyle": 3, "mustache": 7,
+    "cloak": 4, "pants": 6, "dress": 5, "armor": 1, "helmet": 2
+  }
+}
+```
+
+**응답** — `{ "result": 0 }`
+
+주요 오류: `18~24` 외형 코드 타입 불일치(부위별).
+
+---
+
+### 4.6 `POST /DeleteCharacter` — 캐릭터 삭제 *(인증 ✓)*
+
+행을 지우지 않고 삭제 상태로 표시(소프트 삭제)한다.
+
+**요청**
+
+| 필드 | 타입 | 필수 |
+| --- | --- | :---: |
+| `accountId` | int64 | ✓ |
+| `authToken` | string | ✓ |
+| `nickName` | string | ✓ |
+| `worldId` | int | ✓ |
+
+```json
+{ "accountId": 1001, "authToken": "abf3kd9...x9", "nickName": "hero", "worldId": 1 }
+```
+
+**응답** — `{ "result": 0 }`
+
+주요 오류: `11` 소유 계정 불일치.
+
+---
+
+### 4.7 `POST /EnterField` — 필드 입장 *(인증 ✓)*
+
+필드 서버 입장에 필요한 토큰과 게이트웨이 주소를 발급한다.
+
+**요청**
+
+| 필드 | 타입 | 필수 |
+| --- | --- | :---: |
+| `accountId` | int64 | ✓ |
+| `authToken` | string | ✓ |
+| `worldId` | int | ✓ |
+| `nickName` | string | ✓ |
+
+```json
+{ "accountId": 1001, "authToken": "abf3kd9...x9", "worldId": 1, "nickName": "hero" }
+```
+
+**응답**
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `result` | int | 0=성공 |
+| `enterFieldToken` | string | 필드 입장용 토큰 |
+| `worldAddressIp` | string | 게이트웨이 IP |
+| `worldAddressPort` | string | 게이트웨이 포트 |
+
+```json
+{ "result": 0, "enterFieldToken": "9kd2a1...", "worldAddressIp": "10.0.0.5", "worldAddressPort": "21000" }
+```
+
+주요 오류: `5` 이미 입장 상태(중복) · `12` 캐릭터 없음 · `13` 캐릭터 정보 불일치.
+
+---
+
+## 5. ErrorCode 표
+
+응답 `result` 값. `0`은 성공, 그 외는 오류. (정수 그대로 내려옴)
+
+| 값 | 이름 | 의미 |
+| ---: | --- | --- |
+| 0 | None | 성공 |
+| 1 | AuthTokenNotFound | 요청 본문이 비어 인증 정보 없음 |
+| 2 | AuthTokenMismatch | 저장된 토큰과 불일치 |
+| 3 | AuthTokenFailWrongKeyword | 본문에 `accountId`/`authToken` 키 없음·형식 오류 |
+| 4 | AuthTokenFailSetNx | 같은 토큰의 요청이 이미 처리 중(중복) |
+| 5 | DuplicatedLogin | 이미 필드 입장 상태(중복 로그인) |
+| 6 | CreateAccountFailException | 계정 생성 실패(서버 예외) |
+| 7 | LoginFailUserNotExist | 로그인: 계정 없음 |
+| 8 | LoginFailPwNotMatch | 로그인: 비밀번호 불일치 |
+| 9 | LoginFailException | 로그인: 서버 예외 |
+| 10 | LoginFailSetAuthToken | 로그인: 토큰 저장 실패(Redis) |
+| 11 | AccountIdMismatch | 캐릭터 소유 계정 불일치 |
+| 12 | CharacterNotExist | 캐릭터 없음 |
+| 13 | InvalidCharacterInfo | 캐릭터 정보 불일치 |
+| 14 | GetCharacterInfoFail | 캐릭터 조회 실패 |
+| 15 | CreateCharacterFailException | 캐릭터 생성 실패(예외) |
+| 16 | CreateCharacterRollbackFail | 캐릭터 생성 롤백 실패 |
+| 17 | DeleteCharacterFail | 캐릭터 삭제 실패 |
+| 18 | CharacterArmorTypeMisMatch | 갑옷 코드 타입 불일치 |
+| 19 | CharacterHelmetTypeMisMatch | 투구 코드 타입 불일치 |
+| 20 | CharacterHairCodeMisMatch | 헤어 코드 불일치 |
+| 21 | CharacterCloakCodeMisMatch | 망토 코드 불일치 |
+| 22 | CharacterDressCodeMisMatch | 드레스 코드 불일치 |
+| 23 | CharacterPantsCodeMisMatch | 바지 코드 불일치 |
+| 24 | CharacterMustacheCodeMisMatch | 수염 코드 불일치 |
+
+> 값은 서버 `LoginServer.Domain.ErrorCode` enum의 정의 순서(0부터)이다. enum에 항목이 추가/재배치되면 정수값이 바뀔 수 있으니, 서버와 클라이언트가 **동일한 코드 정의를 공유**하도록 관리할 것.
+
+---
+
+## 6. 직렬화 / 타입 주의사항
+
+- **요청·응답 모두 camelCase**로 통일. 요청 필드명은 대소문자를 구분하지 않으므로 camelCase로 보내면 된다.
+- **enum(`result`)은 문자열이 아니라 정수**로 직렬화된다.
+- `accountId`, `characterId`는 **64비트 정수(int64)**. JavaScript 등 `Number`가 53비트 정밀도인 환경에서는 큰 값이 깨질 수 있으니 필요 시 문자열/BigInt 처리.
+- 빈 값은 `null`로 내려온다 (예: 로그인 실패 시 `"authToken": null`).
+- 업무 오류는 HTTP 200 + `result`, 입력 검증 오류만 HTTP 400 + ValidationProblemDetails.
