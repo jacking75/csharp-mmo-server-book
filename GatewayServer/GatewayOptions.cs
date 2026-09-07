@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace GatewayServer;
 
@@ -48,4 +50,22 @@ public sealed class GatewayOptions
     public string FieldGameHost { get; set; } = "127.0.0.1";
     public int FieldGamePort { get; set; } = 11601;
     public List<FieldRouteOptions> FieldRoutes { get; set; } = [];
+
+    public void Validate()
+    {
+        if (WorldId <= 0) throw new InvalidOperationException("Gateway:WorldId is invalid.");
+        if (Port is < 1 or > 65535) throw new InvalidOperationException("Gateway:Port is invalid.");
+        if (string.IsNullOrWhiteSpace(Redis)) throw new InvalidOperationException("Gateway:Redis is required.");
+        if (string.IsNullOrWhiteSpace(FieldInternalKey)) throw new InvalidOperationException("Gateway:FieldInternalKey is required.");
+        if (FieldAdmissionQueueCapacity <= 0 || FieldAdmissionWorkerCount <= 0 || FieldAdmissionTimeoutSeconds <= 0)
+            throw new InvalidOperationException("Gateway Field admission settings are invalid.");
+        if (FieldRenewIntervalSeconds <= 0 || FieldRenewConfirmationSeconds <= 0 || FieldRenewConfirmationSeconds >= AccountLeaseSeconds)
+            throw new InvalidOperationException("Gateway Field renewal settings are invalid.");
+        if (FieldRoutes.Count == 0) throw new InvalidOperationException("Gateway:FieldRoutes is required.");
+        if (FieldRoutes.Any(route => route.MapId <= 0 || string.IsNullOrWhiteSpace(route.FieldInstanceName)
+            || !Uri.TryCreate(route.HttpBaseUrl, UriKind.Absolute, out _)
+            || string.IsNullOrWhiteSpace(route.TcpHost) || route.TcpPort is < 1 or > 65535)
+            || FieldRoutes.Select(route => route.MapId).Distinct().Count() != FieldRoutes.Count)
+            throw new InvalidOperationException("Gateway:FieldRoutes contains an invalid or duplicate route.");
+    }
 }

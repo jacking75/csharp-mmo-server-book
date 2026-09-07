@@ -7,11 +7,20 @@ using SharedProtocol;
 var builder = WebApplication.CreateBuilder(args);
 var options = builder.Configuration.GetSection("Field").Get<FieldOptions>() ?? new FieldOptions();
 options.Validate();
+var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
+identity.Validate("field", true);
+if (identity.WorldId != options.WorldId)
+    throw new InvalidOperationException("Field ServiceIdentity world does not match Field world.");
 var internalKey = builder.Configuration["Field:InternalKey"];
 if (string.IsNullOrWhiteSpace(internalKey))
     throw new InvalidOperationException("Field:InternalKey must be supplied by an environment variable.");
+var npcInternalKey = builder.Configuration["Field:NpcInternalKey"];
+if (string.IsNullOrWhiteSpace(npcInternalKey))
+    throw new InvalidOperationException("Field:NpcInternalKey must be supplied by an environment variable.");
 
 builder.Services.AddSingleton(options);
+builder.Services.AddSingleton(identity);
+builder.Services.AddSingleton(new ServerInstance(identity));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FieldWorld>();
 builder.Services.AddSingleton<AdmissionRegistry>();
@@ -56,7 +65,7 @@ app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest ren
 });
 app.MapPost("/internal/npcs/snapshot", async (HttpRequest request, NpcFieldSnapshot snapshot, FieldRuntime runtime, DbWorkerClient dbWorker, CancellationToken token) =>
 {
-    if (!request.Headers.TryGetValue("X-Npc-Key", out var key) || !string.Equals(key, builder.Configuration["Field:NpcInternalKey"], StringComparison.Ordinal)) return Results.Unauthorized();
+    if (!request.Headers.TryGetValue("X-Npc-Key", out var key) || !string.Equals(key, npcInternalKey, StringComparison.Ordinal)) return Results.Unauthorized();
     if (snapshot.WorldId != options.WorldId || !options.ServedMapIds.Contains(snapshot.MapId) || snapshot.OwnerEpoch <= 0 || snapshot.Sequence < 0 || snapshot.Npcs.Length > 16 || snapshot.Npcs.Select(npc => npc.NpcId).Distinct().Count() != snapshot.Npcs.Length || snapshot.Npcs.Any(npc => npc.NpcId <= 0 || !float.IsFinite(npc.X) || !float.IsFinite(npc.Y)) || !snapshot.NpcInstanceId.StartsWith("npc:") || !Guid.TryParseExact(snapshot.NpcInstanceId[4..], "N", out _)) return Results.BadRequest();
     var owner = await dbWorker.NpcOwnerAsync(snapshot.WorldId, token);
     if (owner.Result != 0 || owner.Data is null || owner.Data.OwnerEpoch != snapshot.OwnerEpoch || owner.Data.OwnerId != snapshot.NpcInstanceId) return Results.Unauthorized();

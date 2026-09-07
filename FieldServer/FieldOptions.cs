@@ -21,7 +21,9 @@ public sealed class FieldOptions
         if (WorldId <= 0 || ChannelId <= 0 || MapId <= 0 || MaxCharacters is < 1 or > 32
             || LeaseSeconds <= 0 || CleanupIntervalSeconds <= 0
             || !float.IsFinite(SpawnX) || !float.IsFinite(SpawnY) || SaveIntervalSeconds is < 1 or > 30
-            || GameTcpPort is < 1 or > 65535 || ServedMapIds.Any(id => id <= 0) || ServedMapIds.Distinct().Count() != ServedMapIds.Count)
+            || GameTcpPort is < 1 or > 65535 || ServedMapIds.Count == 0 || !ServedMapIds.Contains(MapId)
+            || ServedMapIds.Any(id => id <= 0) || ServedMapIds.Distinct().Count() != ServedMapIds.Count
+            || !Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey))
         {
             throw new InvalidOperationException("Field configuration is invalid.");
         }

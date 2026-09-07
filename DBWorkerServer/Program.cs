@@ -7,7 +7,13 @@ builder.Services.AddRelationalPersistence(builder.Configuration);
 var options = builder.Configuration.GetSection("DBWorker").Get<DbWorkerOptions>() ?? new DbWorkerOptions();
 options.InternalKey = builder.Configuration["DBWorker:InternalKey"] ?? options.InternalKey;
 options.Validate();
+var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
+identity.Validate("db-worker", true);
+if (identity.WorldId != options.WorldId)
+    throw new InvalidOperationException("DBWorker ServiceIdentity world does not match DBWorker world.");
 builder.Services.AddSingleton(options);
+builder.Services.AddSingleton(identity);
+builder.Services.AddSingleton(new ServerInstance(identity));
 builder.Services.AddScoped<CharacterRepository>();
 builder.Services.AddScoped<NpcRepository>();
 var app = builder.Build();

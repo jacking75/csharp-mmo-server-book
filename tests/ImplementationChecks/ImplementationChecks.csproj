@@ -11,5 +11,9 @@
     <ProjectReference Include="..\..\SharedProtocol\SharedProtocol.csproj" />
     <ProjectReference Include="..\..\LoginServer\LoginServer.csproj" />
     <ProjectReference Include="..\..\FieldServer\FieldServer.csproj" />
+    <ProjectReference Include="..\..\GatewayServer\GatewayServer.csproj" />
+    <ProjectReference Include="..\..\DBWorkerServer\DBWorkerServer.csproj" />
+    <ProjectReference Include="..\..\CharacterInfoServer\CharacterInfoServer.csproj" />
+    <ProjectReference Include="..\..\NPCServer\NPCServer.csproj" />
   </ItemGroup>
 </Project>

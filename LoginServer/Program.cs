@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
 using SharedPersistence;
+using SharedProtocol;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -23,8 +24,14 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
     var configuration = builder.Configuration;
+    var identity = configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
+    identity.Validate("login", false);
+    if (string.IsNullOrWhiteSpace(configuration["CharacterInfo:InternalKey"]))
+        throw new InvalidOperationException("CharacterInfo:InternalKey must be supplied by an environment variable.");
 
     builder.Host.UseSerilog();
+    builder.Services.AddSingleton(identity);
+    builder.Services.AddSingleton(new ServerInstance(identity));
 
     builder.Services.Configure<DbConfig>(configuration.GetSection(nameof(DbConfig)));
     builder.Services.AddRelationalPersistence(configuration);

@@ -11,6 +11,14 @@ using System.Diagnostics;
 using FieldServer;
 using FieldServer.World;
 using SharedWorld;
+using GatewayServer;
+using DBWorkerServer;
+using CharacterInfoServer;
+using NPCServer;
+using StackExchange.Redis;
+using System.Net;
+using System.Text;
+using System.Text.Json;
 
 var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.NewGuid():N}.db");
 
@@ -20,6 +28,7 @@ try
     VerifyFieldRuntimeContracts();
     VerifyAdmissionRegistry();
     VerifyAuthoritativeMovement();
+    VerifyServerConfigurationContracts();
 
     var invalidProviderRejected = false;
     try
@@ -130,6 +139,10 @@ try
                 throw new InvalidOperationException("SQLite 초기화 재실행이 사용자 캐릭터를 보존하지 못했다.");
             }
         }
+
+        await VerifyDbWorkerReplayAndOwnershipAsync(developmentDirectory);
+        await VerifyCharacterCacheFailureAndRaceAsync();
+        await VerifyDbWorkerTimeoutAsync();
     }
     finally
     {
@@ -283,6 +296,253 @@ static void VerifyAuthoritativeMovement()
     if (player.LastInputSequence != 1) throw new InvalidOperationException("Out-of-order input verification failed.");
 }
 
+static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
+{
+    var options = new RelationalDatabaseOptions
+    {
+        Provider = "Sqlite",
+        DataDirectory = dataDirectory,
+        Connections = new Dictionary<string, string>
+        {
+            ["Master"] = "Data Source=master.db;Mode=ReadWrite;Foreign Keys=True;Pooling=False",
+            ["Game"] = "Data Source=game-world-1.db;Mode=ReadWrite;Foreign Keys=True;Pooling=False"
+        }
+    };
+    var connections = new RelationalConnectionFactory(Options.Create(options));
+    var characters = new CharacterRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 5 });
+    var defaults = await characters.DefaultsAsync(CancellationToken.None);
+    if (defaults.Result != 0 || defaults.Data is null) throw new InvalidOperationException("Character defaults verification failed.");
+
+    var create = new CharacterCreateRequest
+    {
+        WorldId = 1,
+        AccountId = 7001,
+        RequestId = Guid.NewGuid().ToString("N"),
+        Character = new CharacterCreateData
+        {
+            Nickname = "Replay",
+            Eye = defaults.Data.Eye,
+            HairStyle = defaults.Data.HairStyle,
+            Mustache = defaults.Data.Mustache,
+            Cloak = defaults.Data.Cloak,
+            Pants = defaults.Data.Pants,
+            Dress = defaults.Data.Dress,
+            Armor = defaults.Data.Armor,
+            Helmet = defaults.Data.Helmet
+        }
+    };
+    var created = await characters.CreateAsync(create, CancellationToken.None);
+    var replayedCreate = await characters.CreateAsync(create, CancellationToken.None);
+    if (created.Result != 0 || created.Data <= 0 || replayedCreate.Result != 0 || replayedCreate.Data != created.Data)
+        throw new InvalidOperationException("Character create replay verification failed.");
+
+    var conflictingCreate = new CharacterCreateRequest
+    {
+        WorldId = create.WorldId,
+        AccountId = create.AccountId,
+        RequestId = create.RequestId,
+        Character = new CharacterCreateData
+        {
+            Nickname = "Conflict", Eye = create.Character.Eye, HairStyle = create.Character.HairStyle,
+            Mustache = create.Character.Mustache, Cloak = create.Character.Cloak, Pants = create.Character.Pants,
+            Dress = create.Character.Dress, Armor = create.Character.Armor, Helmet = create.Character.Helmet
+        }
+    };
+    if ((await characters.CreateAsync(conflictingCreate, CancellationToken.None)).Result != (int)CharacterServiceResult.RequestConflict)
+        throw new InvalidOperationException("Character request conflict verification failed.");
+
+    var firstOwner = "field:first";
+    var acquired = await characters.AcquireAsync(new RuntimeAcquireRequest { WorldId = 1, CharacterId = created.Data, OwnerId = firstOwner, RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    if (acquired.Result != 0 || acquired.Data is null) throw new InvalidOperationException("Runtime acquire verification failed.");
+
+    var save = new RuntimeSaveRequest
+    {
+        WorldId = 1,
+        CharacterId = created.Data,
+        OwnerId = firstOwner,
+        OwnerEpoch = acquired.Data.OwnerEpoch,
+        ExpectedVersion = acquired.Data.StateVersion,
+        MapId = 1,
+        PositionX = 1400,
+        PositionY = 960,
+        RequestId = Guid.NewGuid().ToString("N")
+    };
+    var saved = await characters.SaveAsync(save, CancellationToken.None);
+    var replayedSave = await characters.SaveAsync(save, CancellationToken.None);
+    if (saved.Result != 0 || saved.Data is null || replayedSave.Result != 0 || replayedSave.Data is null || replayedSave.Data.StateVersion != saved.Data.StateVersion)
+        throw new InvalidOperationException("Runtime save replay verification failed.");
+
+    if ((await characters.SaveAsync(new RuntimeSaveRequest
+    {
+        WorldId = save.WorldId, CharacterId = save.CharacterId, OwnerId = save.OwnerId, OwnerEpoch = save.OwnerEpoch,
+        ExpectedVersion = save.ExpectedVersion, MapId = save.MapId, PositionX = save.PositionX + 1, PositionY = save.PositionY, RequestId = save.RequestId
+    }, CancellationToken.None)).Result != (int)CharacterServiceResult.RequestConflict)
+        throw new InvalidOperationException("Runtime save request conflict verification failed.");
+
+    await using (var connection = await connections.OpenAsync("Game"))
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE CharacterRuntime SET LeaseExpiresAtUnixMs=0 WHERE CharacterId=@id";
+        var id = command.CreateParameter();
+        id.ParameterName = "@id";
+        id.Value = created.Data;
+        command.Parameters.Add(id);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    var secondOwner = "field:second";
+    var replacement = await characters.AcquireAsync(new RuntimeAcquireRequest { WorldId = 1, CharacterId = created.Data, OwnerId = secondOwner, RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    if (replacement.Result != 0 || replacement.Data is null || replacement.Data.OwnerEpoch <= acquired.Data.OwnerEpoch)
+        throw new InvalidOperationException("Writer replacement verification failed.");
+    var staleSave = new RuntimeSaveRequest
+    {
+        WorldId = save.WorldId, CharacterId = save.CharacterId, OwnerId = save.OwnerId, OwnerEpoch = save.OwnerEpoch,
+        ExpectedVersion = save.ExpectedVersion, MapId = save.MapId, PositionX = save.PositionX, PositionY = save.PositionY,
+        RequestId = Guid.NewGuid().ToString("N")
+    };
+    if ((await characters.SaveAsync(staleSave, CancellationToken.None)).Result != (int)CharacterServiceResult.VersionConflict)
+        throw new InvalidOperationException("Stale writer save verification failed.");
+
+    var npcs = new NpcRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 5 });
+    var npcFirst = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, OwnerId = "npc:first", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    var npcSecond = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, OwnerId = "npc:second", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    if (npcFirst.Result != 0 || npcFirst.Data is null || npcSecond.Result != (int)CharacterServiceResult.Busy)
+        throw new InvalidOperationException("NPC single owner verification failed.");
+    var npcSaved = await npcs.SaveAsync(new NpcSaveRequest
+    {
+        WorldId = 1,
+        OwnerId = "npc:first",
+        OwnerEpoch = npcFirst.Data.OwnerEpoch,
+        RequestId = Guid.NewGuid().ToString("N"),
+        Npcs = [new NpcStateData { NpcId = 101, PositionX = 336, PositionY = 640, PatrolTarget = 1, ExpectedVersion = 0 }]
+    }, CancellationToken.None);
+    var npcLoaded = await npcs.LoadAsync(new NpcLeaseRequest { WorldId = 1, OwnerId = "npc:first", OwnerEpoch = npcFirst.Data.OwnerEpoch, RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    if (npcSaved.Result != 0 || npcLoaded.Result != 0 || npcLoaded.Data?.Npcs.Single(npc => npc.NpcId == 101).PositionX != 336)
+        throw new InvalidOperationException("NPC state restore verification failed.");
+
+    var snapshots = new FieldWorld();
+    var newest = new NpcFieldSnapshot { WorldId = 1, MapId = 1, OwnerEpoch = 2, Sequence = 2, Npcs = [new NpcSnapshot { NpcId = 101, X = 336, Y = 640 }] };
+    var older = new NpcFieldSnapshot { WorldId = newest.WorldId, MapId = newest.MapId, OwnerEpoch = newest.OwnerEpoch, Sequence = 1, Npcs = newest.Npcs };
+    if (!snapshots.ApplyNpcSnapshot(newest) || snapshots.ApplyNpcSnapshot(older))
+        throw new InvalidOperationException("NPC snapshot ordering verification failed.");
+    Thread.Sleep(1100);
+    if (snapshots.NpcsFor(1).Length != 0) throw new InvalidOperationException("NPC snapshot expiry verification failed.");
+}
+
+static async Task VerifyCharacterCacheFailureAndRaceAsync()
+{
+    var options = new CharacterInfoOptions
+    {
+        LoginInternalKey = "test-key",
+        CacheSeconds = 3,
+        Worlds = [new CharacterInfoWorldOptions { WorldId = 1, DbWorkerBaseUrl = "http://worker.test/", InternalKey = "test-key" }]
+    };
+
+    using (var unavailableRedis = ConnectionMultiplexer.Connect(new ConfigurationOptions
+    {
+        AbortOnConnectFail = false,
+        ConnectTimeout = 100,
+        SyncTimeout = 100,
+        EndPoints = { "127.0.0.1:1" }
+    }))
+    {
+        var service = new CharacterInfoService(new DbWorkerClient(new TestHttpClientFactory(new CharacterInfoHandler()), options), options, unavailableRedis);
+        var fallback = await service.ListAsync(new CharacterListRequest { WorldId = 1, AccountId = 7010 }, CancellationToken.None);
+        if (fallback.Result != 0) throw new InvalidOperationException("Character Redis failure fallback verification failed.");
+    }
+
+    using var redis = ConnectionMultiplexer.Connect("127.0.0.1:6379,abortConnect=false,connectTimeout=1000");
+    var handler = new CharacterInfoHandler(deferList: true);
+    var raceService = new CharacterInfoService(new DbWorkerClient(new TestHttpClientFactory(handler), options), options, redis);
+    const long accountId = 7011;
+    var cacheKey = $"characters:1:{accountId}:list";
+    await redis.GetDatabase().KeyDeleteAsync(cacheKey);
+    var list = raceService.ListAsync(new CharacterListRequest { WorldId = 1, AccountId = accountId }, CancellationToken.None);
+    await handler.ListRequested.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    var deleted = await raceService.DeleteAsync(new CharacterDeleteRequest { WorldId = 1, AccountId = accountId, CharacterId = 1, NickName = "Race", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    if (deleted.Result != 0) throw new InvalidOperationException($"Character delete race setup failed. Result={deleted.Result}.");
+    handler.ReleaseList();
+    if ((await list).Result != 0 || (await redis.GetDatabase().StringGetAsync(cacheKey)).HasValue)
+        throw new InvalidOperationException("Character cache generation race verification failed.");
+}
+
+static async Task VerifyDbWorkerTimeoutAsync()
+{
+    using var client = new HttpClient(new DelayedHttpHandler()) { BaseAddress = new Uri("http://worker.test/"), Timeout = TimeSpan.FromMilliseconds(100) };
+    var worker = new FieldServer.Infrastructure.DbWorkerClient(client, new FieldOptions { DbWorkerInternalKey = "test-key" });
+    var result = await worker.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = 1 }, "field:timeout", CancellationToken.None);
+    if (result.Result != (int)CharacterServiceResult.DatabaseFailure)
+        throw new InvalidOperationException("DBWorker timeout failure verification failed.");
+}
+
+static void VerifyServerConfigurationContracts()
+{
+    var identity = new ServerIdentityOptions
+    {
+        ServiceId = "field-world-1-map-1",
+        Role = "field",
+        WorldId = 1,
+        InstanceName = "field-map-1"
+    };
+    identity.Validate("field", true);
+    if (new ServerInstance(identity).InstanceId.Length != 32)
+        throw new InvalidOperationException("Server instance identifier verification failed.");
+
+    var wrongRoleRejected = false;
+    try { identity.Validate("gateway", true); }
+    catch (InvalidOperationException) { wrongRoleRejected = true; }
+    if (!wrongRoleRejected)
+        throw new InvalidOperationException("Service role mismatch was not rejected.");
+
+    var gateway = new GatewayOptions
+    {
+        Port = 32451,
+        Redis = "127.0.0.1:6379",
+        WorldId = 1,
+        FieldInternalKey = "test-key",
+        FieldAdmissionQueueCapacity = 10,
+        FieldAdmissionWorkerCount = 1,
+        FieldAdmissionTimeoutSeconds = 3,
+        FieldRenewIntervalSeconds = 5,
+        FieldRenewConfirmationSeconds = 10,
+        AccountLeaseSeconds = 20,
+        FieldRoutes =
+        [
+            new FieldRouteOptions { MapId = 1, FieldInstanceName = "field-map-1", HttpBaseUrl = "http://127.0.0.1:11600/", TcpHost = "127.0.0.1", TcpPort = 11601 },
+            new FieldRouteOptions { MapId = 2, FieldInstanceName = "field-map-2", HttpBaseUrl = "http://127.0.0.1:11602/", TcpHost = "127.0.0.1", TcpPort = 11603 }
+        ]
+    };
+    gateway.Validate();
+    gateway.FieldRoutes.Add(new FieldRouteOptions { MapId = 2, FieldInstanceName = "duplicate", HttpBaseUrl = "http://127.0.0.1:11604/", TcpHost = "127.0.0.1", TcpPort = 11605 });
+    var duplicateRouteRejected = false;
+    try { gateway.Validate(); }
+    catch (InvalidOperationException) { duplicateRouteRejected = true; }
+    if (!duplicateRouteRejected)
+        throw new InvalidOperationException("Duplicate field route was not rejected.");
+
+    var field = new FieldOptions
+    {
+        WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896, MaxCharacters = 32,
+        LeaseSeconds = 15, CleanupIntervalSeconds = 1, ServedMapIds = [1], DbWorkerUrl = "http://127.0.0.1:11801/",
+        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601
+    };
+    field.Validate();
+
+    new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 20 }.Validate();
+    new CharacterInfoOptions
+    {
+        LoginInternalKey = "test-key",
+        Worlds = [new CharacterInfoWorldOptions { WorldId = 1, DbWorkerBaseUrl = "http://127.0.0.1:11801/", InternalKey = "test-key" }]
+    }.Validate();
+    new NpcOptions
+    {
+        WorldId = 1,
+        DbWorkerUrl = "http://127.0.0.1:11801/",
+        InternalKey = "test-key",
+        FieldRoutes = [new FieldRoute { MapId = 1, Url = "http://127.0.0.1:11600/" }]
+    }.Validate();
+}
+
 static async Task RunDatabaseSetupAsync(string dataDirectory)
 {
     var root = Environment.CurrentDirectory;
@@ -302,4 +562,43 @@ static async Task RunDatabaseSetupAsync(string dataDirectory)
     {
         throw new InvalidOperationException($"DatabaseSetup 실행에 실패했다: {standardError}");
     }
+}
+
+sealed class TestHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+}
+
+sealed class CharacterInfoHandler(bool deferList = false) : HttpMessageHandler
+{
+    private readonly TaskCompletionSource _listRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource ListRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void ReleaseList() => _listRelease.TrySetResult();
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.RequestUri?.ToString().EndsWith("/list", StringComparison.Ordinal) == true)
+        {
+            ListRequested.TrySetResult();
+            if (deferList) await _listRelease.Task.WaitAsync(cancellationToken);
+            return Json(new CharacterServiceResponse<CharacterListData> { Result = 0, Data = new CharacterListData() });
+        }
+
+        if (request.RequestUri?.ToString().EndsWith("/delete", StringComparison.Ordinal) == true)
+            return Json(new CharacterServiceResponse<object> { Result = 0, Data = new object() });
+
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json")
+    };
+}
+
+sealed class DelayedHttpHandler : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ContinueWith<HttpResponseMessage>(_ => throw new OperationCanceledException(), CancellationToken.None);
 }

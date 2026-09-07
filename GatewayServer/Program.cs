@@ -1,6 +1,7 @@
 using System;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -12,6 +13,7 @@ using GatewayServer.Handlers;
 using GatewayServer.Networking;
 using GatewayServer.Redis;
 using GatewayServer.Field;
+using SharedProtocol;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -28,8 +30,17 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = Host.CreateApplicationBuilder(args);
+    var gateway = builder.Configuration.GetSection("Gateway").Get<GatewayOptions>() ?? new GatewayOptions();
+    gateway.Validate();
+    var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
+    identity.Validate("gateway", true);
+    if (identity.WorldId != gateway.WorldId)
+        throw new InvalidOperationException("Gateway ServiceIdentity world does not match Gateway world.");
 
     builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));
+    builder.Services.AddSingleton(gateway);
+    builder.Services.AddSingleton(identity);
+    builder.Services.AddSingleton(new ServerInstance(identity));
 
     builder.Logging.ClearProviders();
     builder.Services.AddSerilog();

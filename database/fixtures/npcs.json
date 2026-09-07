@@ -1,6 +1,6 @@
 [
-  { "worldId": 1, "npcId": 101, "mapId": 1, "spawnX": 320, "spawnY": 320, "patrolX": 384, "patrolY": 320, "moveSpeed": 64 },
+  { "worldId": 1, "npcId": 101, "mapId": 1, "spawnX": 320, "spawnY": 640, "patrolX": 384, "patrolY": 640, "moveSpeed": 64 },
   { "worldId": 1, "npcId": 102, "mapId": 2, "spawnX": 320, "spawnY": 384, "patrolX": 384, "patrolY": 384, "moveSpeed": 64 },
-  { "worldId": 2, "npcId": 201, "mapId": 1, "spawnX": 320, "spawnY": 320, "patrolX": 384, "patrolY": 320, "moveSpeed": 64 },
+  { "worldId": 2, "npcId": 201, "mapId": 1, "spawnX": 320, "spawnY": 640, "patrolX": 384, "patrolY": 640, "moveSpeed": 64 },
   { "worldId": 2, "npcId": 202, "mapId": 2, "spawnX": 320, "spawnY": 384, "patrolX": 384, "patrolY": 384, "moveSpeed": 64 }
 ]

@@ -41,7 +41,15 @@ public sealed class NpcLoop(DbWorkerClient db, IHttpClientFactory clients, NpcOp
                     var payload = new NpcFieldSnapshot { WorldId = options.WorldId, MapId = route.MapId, NpcInstanceId = owner, OwnerEpoch = epoch, Sequence = sequence, Npcs = npcs.Where(x => x.Data.MapId == route.MapId).Select(x => x.Snapshot()).ToArray() };
                     using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.Url), "internal/npcs/snapshot")) { Content = JsonContent.Create(payload) };
                     request.Headers.Add("X-Npc-Key", options.InternalKey);
-                    await clients.CreateClient("fields").SendAsync(request, token);
+                    try
+                    {
+                        using var response = await clients.CreateClient("fields").SendAsync(request, token);
+                        if (!response.IsSuccessStatusCode) log.LogWarning("NPC snapshot rejected. MapId={MapId} StatusCode={StatusCode}", route.MapId, response.StatusCode);
+                    }
+                    catch (HttpRequestException exception)
+                    {
+                        log.LogWarning(exception, "NPC snapshot delivery failed. MapId={MapId}", route.MapId);
+                    }
                 }
                 sequence++;
             }

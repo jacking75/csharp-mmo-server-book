@@ -118,10 +118,17 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         try
         {
             await using var connection = await connections.OpenAsync("Game", token); await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
+            var payloadHash = Hash(request);
+            var existing = await ReceiptAsync<RuntimeData>(connection, transaction, request.RequestId, "runtime-save", payloadHash, token);
+            if (existing is not null) return existing;
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token); var expiry = now + options.WriterLeaseSeconds * 1000L;
             var rows = await ExecuteAsync(connection, transaction, "UPDATE CharacterRuntime SET MapId=@map,PositionX=@x,PositionY=@y,StateVersion=StateVersion+1,LeaseExpiresAtUnixMs=@expiry WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch AND StateVersion=@version AND LeaseExpiresAtUnixMs>=@now", token, ("@map", request.MapId), ("@x", request.PositionX), ("@y", request.PositionY), ("@expiry", expiry), ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@version", request.ExpectedVersion), ("@now", now));
             if (rows != 1) { await transaction.RollbackAsync(token); return Fail<RuntimeData>(CharacterServiceResult.VersionConflict); }
-            var data = await RuntimeAsync(connection, transaction, request.CharacterId, token); await transaction.CommitAsync(token); return Ok(data, request.RequestId);
+            var data = await RuntimeAsync(connection, transaction, request.CharacterId, token);
+            var response = Ok(data, request.RequestId);
+            await SaveReceiptAsync(connection, transaction, request.RequestId, "runtime-save", payloadHash, response, token);
+            await transaction.CommitAsync(token);
+            return response;
         }
         catch { return Fail<RuntimeData>(CharacterServiceResult.DatabaseFailure); }
     }

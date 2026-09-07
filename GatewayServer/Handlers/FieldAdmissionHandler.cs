@@ -20,7 +20,7 @@ public sealed class FieldAdmissionHandler(FieldAdmissionProcessor processor, Cli
             : GatewayErrorCode.None;
         if (error == GatewayErrorCode.None
             && (response.CharacterId <= 0 || response.WorldId != processor.WorldId || response.ChannelId <= 0
-                || response.MapId != 1 || !float.IsFinite(response.SpawnX) || !float.IsFinite(response.SpawnY)))
+                || response.MapId <= 0 || !float.IsFinite(response.SpawnX) || !float.IsFinite(response.SpawnY)))
             error = GatewayErrorCode.FieldEntryRejected;
 
         var packetData = new FieldEnterResponse

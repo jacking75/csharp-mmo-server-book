@@ -1,3 +1,17 @@
+## 2026-09-07 20:05:26 KST T25 장애 격리 완료 및 T26 핵심 검증 보강
+
+- 월드 1 Field·DBWorker를 각각 중지해도 월드 2의 준비된 입장 ticket이 정상 입장·퇴장하는 자동 검증을 추가했다.
+- runtime save 재전송 멱등성·payload 충돌, writer 교체, Redis 장애·캐시 삭제 경쟁, DBWorker 지연, NPC 소유권·복구·snapshot 만료를 격리된 검증으로 확인했다.
+- 실제 Map1→Map2 포털 전이와 저장·재입장 흐름을 추가하고, Gateway의 Map2 입장 거부 결함을 수정했다.
+- 전체 빌드와 ImplementationChecks, T25 자동 검증을 통과했다. PostgreSQL 및 일부 T26 환경 장애 시나리오는 별도 환경이 필요해 남아 있다.
+
+## 2026-09-07 19:19:46 KST 확장 로컬 종단 검증
+
+- EndToEndChecks에 월드 2 입장, Gateway A/B ticket 단일 소비, 서로 다른 Gateway의 두 사용자 snapshot 검증을 추가했다.
+- Map1 NPC fixture의 충돌 좌표를 유효한 순찰 좌표로 수정했다.
+- 전체 로컬 빌드와 ImplementationChecks, SQLite·Redis 기반 13개 서버 종단 검사를 통과했고 종료 뒤 PID 기록과 테스트 포트가 남지 않음을 확인했다.
+- PostgreSQL 계약, 포털 전이·재입장, 장애 주입·재시작 시나리오는 미완료로 유지했다.
+
 ## 2026-09-07 17:21:36 KST T21~T24 Field 전이와 NPC 동기화
 
 - Map1/Map2 포털, 정적 Field route, prepare·commit·activate 기반 Field 전이와 Gateway route epoch 갱신을 구현했다.
