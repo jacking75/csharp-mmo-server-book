@@ -10,11 +10,11 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 
 | DB | 역할 | 연결 설정 |
 | --- | --- | --- |
-| **AccountDB** | 계정/인증 정보 | `DbConfig.AccountDb` |
-| **GameDB** (월드별) | 캐릭터/아이템/외형 데이터. 월드마다 별도 DB | `MasterDB.World`에서 조립한 연결 문자열 |
-| **MasterDB** | 정적 기준 데이터. 서버 시작 시 1회 적재 | `DbConfig.MasterDb` |
+| **AccountDB** | 계정/인증 정보 | `RelationalDatabase:Connections:Account` |
+| **GameDB** (월드별) | 캐릭터/아이템/외형 데이터. 월드마다 별도 DB | `RelationalDatabase:Connections:GameWorld{WorldId}` |
+| **MasterDB** | 정적 기준 데이터. 서버 시작 시 1회 적재 | `RelationalDatabase:Connections:Master` |
 
-연결 흐름: 클라이언트 요청의 `WorldId` → `MasterDB.World` 조회 → 해당 월드의 `GameDB` 접속.
+연결 흐름: 클라이언트 요청의 `WorldId` → `GameWorld{WorldId}` 논리 연결 이름 → 해당 월드의 `GameDB` 접속이다. Provider는 `RelationalDatabase:Provider`에서 프로세스 전체에 하나만 선택한다.
 
 ---
 
@@ -95,17 +95,12 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 서버 시작 시 `MasterDataProvider.Init`가 전 테이블을 메모리에 적재한다.
 
 ### World
-월드(서버) 정보. 월드별 GameDB 접속 정보와 게이트웨이 주소를 보관.
+월드(서버) 정보와 게이트웨이 주소를 보관한다. GameDB 연결 정보는 비밀 설정으로 분리한다.
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
 | `WorldId` | INT | PK | 월드 ID |
 | `WorldName` | VARCHAR | | 월드 이름 |
-| `DbAddress` | VARCHAR | | GameDB 서버 주소 |
-| `DbUserId` | VARCHAR | | GameDB 접속 계정 |
-| `DbPort` | VARCHAR | | GameDB 포트 |
-| `DbPassword` | VARCHAR | | GameDB 비밀번호 |
-| `DbName` | VARCHAR | | GameDB 스키마명 |
 | `GateWayIp` | VARCHAR | | 필드 입장용 게이트웨이 IP |
 | `GateWayPort` | VARCHAR | | 필드 입장용 게이트웨이 포트 |
 
@@ -184,7 +179,7 @@ GameDB.Character (CharacterId, AccountId)
         ├──< GameDB.CharacterItem (CharacterId)
         └──< GameDB.CharacterLook (CharacterId)
 
-MasterDB.World (WorldId) ──▶ 월드별 GameDB 접속 정보 제공
+RelationalDatabase 설정 (GameWorld{WorldId}) ──▶ 월드별 GameDB 접속 정보 제공
 MasterDB.CharacterInfo (Code) ──▶ Character 초기 스탯
 MasterDB.CharacterBasicLook (Code) ──▶ CharacterLook / CharacterItem 외형 코드 검증
 MasterDB.Item (Code) ──▶ CharacterItem.Code

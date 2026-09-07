@@ -10,6 +10,9 @@
 *.userosscache
 *.sln.docstates
 *.env
+.local-data/
+*.db-shm
+*.db-wal
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
@@ -19,6 +22,7 @@ mono_crash.*
 
 # Build results
 [Dd]ebug/
+[Bb]inDebug/
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/

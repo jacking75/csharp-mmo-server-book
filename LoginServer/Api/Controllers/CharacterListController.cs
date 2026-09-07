@@ -32,6 +32,7 @@ public class CharacterListController : ControllerBase
         {
             response.CharacterInfoList.Add(new CharacterInfo
             {
+                CharacterId = character.CharacterId,
                 Level = character.Level,
                 NickName = character.Nickname
             });

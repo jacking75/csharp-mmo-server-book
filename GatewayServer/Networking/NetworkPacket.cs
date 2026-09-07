@@ -1,6 +1,7 @@
 using SuperSocketLite.SocketBase.Protocol;
 
 using GatewayServer.Protocol;
+using SharedProtocol;
 
 namespace GatewayServer.Networking;
 
@@ -30,16 +31,16 @@ public sealed class NetworkPacket : BinaryRequestInfo
     public static NetworkPacket ClientDisconnected(string sessionId)
     {
         var data = new byte[PacketHeader.Size];
-        PacketHeader.WriteId(data, PacketId.ClientDisconnected);
+        PacketHeader.WriteId(data, (ushort)InternalPacketId.ClientDisconnected);
         return new NetworkPacket(data) { SessionId = sessionId, IsInternal = true };
     }
 
     // Redis 처리 스레드가 패킷 처리 스레드로 결과를 되돌려 줄 때 쓰는 내부 패킷.
     // SessionId는 샤드 라우팅 키이므로 반드시 채운다.
-    public static NetworkPacket Internal(PacketId id, string sessionId, object payload)
+    public static NetworkPacket Internal(InternalPacketId id, string sessionId, object payload)
     {
         var data = new byte[PacketHeader.Size];
-        PacketHeader.WriteId(data, id);
+        PacketHeader.WriteId(data, (ushort)id);
         return new NetworkPacket(data) { SessionId = sessionId, Payload = payload, IsInternal = true };
     }
 }

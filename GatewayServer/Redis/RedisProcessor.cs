@@ -43,7 +43,7 @@ public sealed class RedisProcessor
         _logger = logger;
     }
 
-    public void Enqueue(TokenLookupRequest request) => _queue.TryAdd(request);
+    public bool Enqueue(TokenLookupRequest request) => _queue.TryAdd(request);
 
     public void Start()
     {
@@ -94,7 +94,7 @@ public sealed class RedisProcessor
                     request.SessionId, request.AccountId, request.EnterFieldToken, null, StoreError: true);
             }
 
-            _dispatcher.Enqueue(NetworkPacket.Internal(PacketId.TokenLookupResult, request.SessionId, result));
+            _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.TokenLookupResult, request.SessionId, result));
         }
     }
 }

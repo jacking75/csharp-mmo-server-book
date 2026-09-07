@@ -38,6 +38,8 @@ try
     builder.Services.AddSingleton<RedisTokenStore>();
     builder.Services.AddSingleton<RedisProcessor>();
     builder.Services.AddSingleton<PacketDispatcher>();
+    builder.Services.AddSingleton<FieldAdmissionProcessor>();
+    builder.Services.AddSingleton<FieldAdmissionHandler>();
     builder.Services.AddSingleton<LoginHandler>();
     builder.Services.AddSingleton<AuthTimeoutMonitor>();
     builder.Services.AddHostedService<GatewayNetworkServer>();

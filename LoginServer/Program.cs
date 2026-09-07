@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
+using SharedPersistence;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -25,6 +26,7 @@ try
     builder.Host.UseSerilog();
 
     builder.Services.Configure<DbConfig>(configuration.GetSection(nameof(DbConfig)));
+    builder.Services.AddRelationalPersistence(configuration);
 
     // Infrastructure: 포트 -> 구현체 연결
     builder.Services.AddTransient<IAccountRepository, AccountRepository>();
@@ -41,6 +43,7 @@ try
     builder.Services.AddScoped<DeleteCharacterService>();
     builder.Services.AddScoped<EnterFieldService>();
     builder.Services.AddScoped<WorldListService>();
+    builder.Services.AddScoped<CharacterCreationDefaultsService>();
 
     builder.Services.AddControllers();
 
@@ -51,8 +54,7 @@ try
     app.MapControllers();
 
     // 시작 시 마스터 데이터 적재
-    var masterConn = configuration.GetSection(nameof(DbConfig))["MasterDb"];
-    app.Services.GetRequiredService<MasterDataProvider>().Init(masterConn);
+    app.Services.GetRequiredService<MasterDataProvider>().Init();
 
     app.Run(configuration["ServerAddress"]);
 }

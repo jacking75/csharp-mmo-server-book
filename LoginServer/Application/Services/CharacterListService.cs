@@ -11,16 +11,23 @@ namespace LoginServer.Application.Services;
 public class CharacterListService
 {
     private readonly IGameRepository _games;
+    private readonly IMasterDataProvider _master;
     private readonly ILogger<CharacterListService> _logger;
 
-    public CharacterListService(IGameRepository games, ILogger<CharacterListService> logger)
+    public CharacterListService(IGameRepository games, IMasterDataProvider master, ILogger<CharacterListService> logger)
     {
         _games = games;
+        _master = master;
         _logger = logger;
     }
 
     public async Task<CharacterListResult> GetAsync(Int32 worldId, Int64 accountId)
     {
+        if (!_master.TryGetWorldInfo(worldId, out _))
+        {
+            return new CharacterListResult { Result = ErrorCode.InvalidWorld };
+        }
+
         var (errorCode, characters) = await _games.GetCharacterList(worldId, accountId);
         if (errorCode != ErrorCode.None)
         {

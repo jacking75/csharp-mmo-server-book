@@ -1,100 +1,146 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using TestClient.Core;
+using TestClient.Networking;
 
 namespace TestClient.Scenes;
 
-/// <summary>로그인 씬. 서버 미연동이라 입력값은 검증 없이 버튼을 누르면 캐릭터 선택으로 넘어간다.</summary>
 public sealed class LoginScene : SceneBase
 {
-    private enum Field { None, Id, Password }
-
-    private string _id = "";
-    private string _password = "";
-    private string _composition = ""; // IME 조합 중(미완성) 글자
-    private Field _focus = Field.Id;
-    private bool _prevTab;
+    private enum Field { Email, Password }
+    private string _email = string.Empty;
+    private string _password = string.Empty;
+    private string _composition = string.Empty;
+    private string _error = string.Empty;
+    private Field _focus;
+    private bool _previousTab;
+    private CancellationTokenSource _cancellation;
+    private Task<LoginAttempt> _pending;
+    private long _generation;
 
     public LoginScene(GameContext ctx) : base(ctx) { }
 
     public override void Enter()
     {
-        Ctx.Window.TextInput += OnTextInput;          // 영문/숫자/백스페이스
-        Ctx.Ime.CharComposed += OnChar;               // IME 조합 완성(한글 등)
-        Ctx.Ime.CompositionChanged += OnComposition;  // IME 조합 중 표시
+        Ctx.Window.TextInput += OnTextInput;
+        Ctx.Ime.CharComposed += OnChar;
+        Ctx.Ime.CompositionChanged += OnComposition;
     }
 
     public override void Leave()
     {
+        _cancellation?.Cancel();
+        _cancellation?.Dispose();
         Ctx.Window.TextInput -= OnTextInput;
         Ctx.Ime.CharComposed -= OnChar;
         Ctx.Ime.CompositionChanged -= OnComposition;
     }
 
-    private void OnComposition(string s) => _composition = s;
-
-    private void OnTextInput(object sender, TextInputEventArgs e) => OnChar(e.Character);
-
-    private void OnChar(char c)
-    {
-        if (_focus == Field.Id)
-            _id = Edit(_id, c);
-        else if (_focus == Field.Password)
-            _password = Edit(_password, c);
-    }
-
-    // 한 글자 입력/삭제를 적용한 새 문자열을 돌려준다.
-    private string Edit(string s, char c)
-    {
-        if (c == '\b')
-            return s.Length > 0 ? s[..^1] : s;
-        if (!char.IsControl(c) && s.Length < 16 && Ctx.Font.Characters.Contains(c))
-            return s + c;
-        return s;
-    }
-
     public override void Update(GameTime gameTime)
     {
-        // 입력칸을 클릭하면 그 칸으로 포커스를 옮긴다.
-        if (Ui.Clicked(Ctx, IdBox)) _focus = Field.Id;
-        else if (Ui.Clicked(Ctx, PwBox)) _focus = Field.Password;
+        CompleteLogin();
+        if (Ui.Clicked(Ctx, EmailBox)) _focus = Field.Email;
+        else if (Ui.Clicked(Ctx, PasswordBox)) _focus = Field.Password;
+        var tab = Keyboard.GetState().IsKeyDown(Keys.Tab);
+        if (tab && !_previousTab) _focus = _focus == Field.Email ? Field.Password : Field.Email;
+        _previousTab = tab;
 
-        // Tab 키로 아이디 ↔ 비밀번호 포커스를 토글한다(눌린 순간만).
-        bool tab = Keyboard.GetState().IsKeyDown(Keys.Tab);
-        if (tab && !_prevTab)
-            _focus = _focus == Field.Id ? Field.Password : Field.Id;
-        _prevTab = tab;
-
-        if (Ui.Clicked(Ctx, LoginBtn))
-            Ctx.Scenes.Change(new CharacterSelectScene(Ctx));
-        else if (Ui.Clicked(Ctx, CreateAccountBtn))
+        if (_pending is null && Ui.Clicked(Ctx, LoginButton))
+        {
+            if (Ctx.Store.ClientOnly) Ctx.Scenes.Change(new CharacterSelectScene(Ctx));
+            else StartLogin();
+        }
+        else if (_pending is null && Ui.Clicked(Ctx, AccountCreateButton))
+        {
             Ctx.Scenes.Change(new AccountCreateScene(Ctx));
+        }
     }
 
     public override void Draw(GameTime gameTime)
     {
-        Ui.TextCentered(Ctx, "MMORPG 테스트 클라이언트",
-            new Rectangle(0, 170, Ctx.ScreenWidth, 40), Color.White);
-        Ui.TextCentered(Ctx, "(서버 미연동 테스트 빌드)",
-            new Rectangle(0, 216, Ctx.ScreenWidth, 30), new Color(170, 170, 190));
+        Ui.TextCentered(Ctx, "MMORPG 테스트 클라이언트", new Rectangle(0, 170, Ctx.ScreenWidth, 40), Color.White);
+        Ui.TextCentered(Ctx, Ctx.Store.ClientOnly ? "로컬 모드" : "온라인 모드", new Rectangle(0, 216, Ctx.ScreenWidth, 30), new Color(170, 170, 190));
+        DrawField("이메일", EmailBox, _email, _focus == Field.Email, gameTime, false);
+        DrawField("비밀번호", PasswordBox, _password, _focus == Field.Password, gameTime, true);
+        Ui.DrawButton(Ctx, LoginButton, _pending is null ? "로그인" : "로그인 중", _pending is null);
+        Ui.DrawButton(Ctx, AccountCreateButton, "새 계정 만들기", _pending is null);
+        if (!string.IsNullOrEmpty(_error)) Ui.TextCentered(Ctx, _error, new Rectangle(0, 520, Ctx.ScreenWidth, 30), new Color(240, 130, 130));
+    }
 
-        DrawField("아이디", IdBox, _id, _focus == Field.Id, gameTime, mask: false);
-        DrawField("비밀번호", PwBox, _password, _focus == Field.Password, gameTime, mask: true);
+    private void StartLogin()
+    {
+        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_password))
+        {
+            _error = "이메일과 비밀번호를 입력해야 한다.";
+            return;
+        }
 
-        Ui.DrawButton(Ctx, LoginBtn, "로그인");
-        Ui.DrawButton(Ctx, CreateAccountBtn, "새 계정 만들기");
+        Ctx.Gateway.Disconnect();
+        Ctx.Online.Reset();
+        _generation = Ctx.Online.Generation;
+        _error = string.Empty;
+        _cancellation = new CancellationTokenSource();
+        _pending = LoginAsync(_email, _password, _cancellation.Token);
+    }
+
+    private async Task<LoginAttempt> LoginAsync(string email, string password, CancellationToken cancellationToken)
+    {
+        var login = await Ctx.LoginApi.LoginAsync(email, password, cancellationToken);
+        if (!login.IsSuccess || login.Value.AccountId <= 0 || string.IsNullOrWhiteSpace(login.Value.AuthToken))
+            return LoginAttempt.Fail(login.IsSuccess ? "로그인 응답이 올바르지 않다." : login.Message);
+        var worlds = await Ctx.LoginApi.GetWorldListAsync(login.Value.AccountId, login.Value.AuthToken, cancellationToken);
+        return worlds.IsSuccess ? LoginAttempt.Success(login.Value, worlds.Value) : LoginAttempt.Fail(worlds.Message);
+    }
+
+    private void CompleteLogin()
+    {
+        if (_pending is null || !_pending.IsCompleted) return;
+        var task = _pending;
+        _pending = null;
+        _cancellation?.Dispose();
+        _cancellation = null;
+        try
+        {
+            var result = task.GetAwaiter().GetResult();
+            if (_generation != Ctx.Online.Generation) return;
+            if (!result.IsSuccess) { _error = result.Message; return; }
+            Ctx.Online.AccountId = result.Login.AccountId;
+            Ctx.Online.AuthToken = result.Login.AuthToken;
+            Ctx.Online.Worlds = result.Worlds.WorldList;
+            Ctx.Online.State = OnlineConnectionState.CharacterSelection;
+            _password = string.Empty;
+            Ctx.Scenes.Change(new WorldSelectScene(Ctx));
+        }
+        catch { _error = "로그인 처리 중 오류가 발생했다."; }
+    }
+
+    private void OnComposition(string text) => _composition = text;
+    private void OnTextInput(object sender, TextInputEventArgs e) => OnChar(e.Character);
+    private void OnChar(char character)
+    {
+        var target = _focus == Field.Email ? _email : _password;
+        if (character == '\b') target = target.Length == 0 ? target : target[..^1];
+        else if (!char.IsControl(character) && target.Length < 50 && Ctx.Font.Characters.Contains(character)) target += character;
+        if (_focus == Field.Email) _email = target; else _password = target;
     }
 
     private void DrawField(string label, Rectangle box, string text, bool focused, GameTime time, bool mask)
     {
         Ui.Text(Ctx, label, new Vector2(box.X - 130, box.Y + 7), new Color(180, 180, 200));
-        // 조합 중 글자는 포커스된 칸에만 커서 앞에 덧붙여 보여준다.
-        string shown = focused ? text + _composition : text;
-        Ui.DrawTextField(Ctx, box, shown, focused, time, mask);
+        Ui.DrawTextField(Ctx, box, focused ? text + _composition : text, focused, time, mask);
     }
 
-    private Rectangle IdBox => new(Ctx.ScreenWidth / 2 - 50, 300, 240, 40);
-    private Rectangle PwBox => new(Ctx.ScreenWidth / 2 - 50, 352, 240, 40);
-    private Rectangle LoginBtn => new(Ctx.ScreenWidth / 2 - 228, 450, 220, 56);
-    private Rectangle CreateAccountBtn => new(Ctx.ScreenWidth / 2 + 8, 450, 220, 56);
+    private Rectangle EmailBox => new(Ctx.ScreenWidth / 2 - 50, 300, 240, 40);
+    private Rectangle PasswordBox => new(Ctx.ScreenWidth / 2 - 50, 352, 240, 40);
+    private Rectangle LoginButton => new(Ctx.ScreenWidth / 2 - 228, 450, 220, 56);
+    private Rectangle AccountCreateButton => new(Ctx.ScreenWidth / 2 + 8, 450, 220, 56);
+
+    private sealed record LoginAttempt(bool IsSuccess, string Message, LoginResponse Login, WorldListResponse Worlds)
+    {
+        public static LoginAttempt Success(LoginResponse login, WorldListResponse worlds) => new(true, string.Empty, login, worlds);
+        public static LoginAttempt Fail(string message) => new(false, message, null, null);
+    }
 }

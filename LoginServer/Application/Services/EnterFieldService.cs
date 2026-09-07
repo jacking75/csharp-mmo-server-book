@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
@@ -24,6 +25,19 @@ public class EnterFieldService
 
     public async Task<EnterFieldResult> EnterAsync(Int64 accountId, Int32 worldId, String nickName, UserInfo userInfo)
     {
+        if (!_master.TryGetWorldInfo(worldId, out var worldInfo))
+        {
+            return new EnterFieldResult { Result = ErrorCode.InvalidWorld };
+        }
+
+        if (!IPAddress.TryParse(worldInfo.GateWayIp, out _)
+            || !Int32.TryParse(worldInfo.GateWayPort, out var gatewayPort)
+            || gatewayPort is < 1 or > 65535)
+        {
+            _logger.LogError("[EnterField] ErrorCode: {ErrorCode}", ErrorCode.InvalidWorld);
+            return new EnterFieldResult { Result = ErrorCode.InvalidWorld };
+        }
+
         var (errorCode, charInfo) = await _games.GetEnterFieldInfo(nickName, worldId);
         if (errorCode != ErrorCode.None)
         {
@@ -54,8 +68,6 @@ public class EnterFieldService
         {
             return new EnterFieldResult { Result = errorCode };
         }
-
-        var worldInfo = _master.GetWorldInfo(worldId);
 
         return new EnterFieldResult
         {

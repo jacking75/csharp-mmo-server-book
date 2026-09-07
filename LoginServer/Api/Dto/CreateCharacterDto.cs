@@ -12,7 +12,7 @@ public class PkCreateCharacterReq
     [Required] public String AuthToken { get; set; }
 
     [Required]
-    [Range(1, 2, ErrorMessage = "INVALID WORLD")]
+    [Range(1, Int32.MaxValue, ErrorMessage = "INVALID WORLD")]
     public Int32 WorldId { get; set; }
 
     public CreateCharacterInfo CreateCharacterInfo { get; set; }

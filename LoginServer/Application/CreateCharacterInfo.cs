@@ -8,7 +8,7 @@ public class CreateCharacterInfo
 {
     [Required]
     [MinLength(1, ErrorMessage = "NICKNAME CANNOT BE EMPTY")]
-    [StringLength(8, ErrorMessage = "NICKNAME CANNOT EXCEED 18 CHARACTERS")]
+    [StringLength(8, ErrorMessage = "NICKNAME CANNOT EXCEED 8 CHARACTERS")]
     public String Nickname { get; set; }
 
     public Int32 Eye { get; set; }

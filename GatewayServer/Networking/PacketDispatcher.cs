@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using GatewayServer.Protocol;
+using SharedProtocol;
 
 namespace GatewayServer.Networking;
 
@@ -19,7 +20,7 @@ public sealed class PacketDispatcher
 {
     private readonly BlockingCollection<NetworkPacket>[] _queues;
     private readonly Thread[] _threads;
-    private readonly Dictionary<PacketId, Action<NetworkPacket>> _handlers = new();
+    private readonly Dictionary<ushort, Action<NetworkPacket>> _handlers = new();
     private readonly ClientConnectionRegistry _connections;
     private readonly int _queueSoftLimit;
     private readonly ILogger<PacketDispatcher> _logger;
@@ -53,7 +54,9 @@ public sealed class PacketDispatcher
     }
 
     // 핸들러 등록은 Start() 이전에만 허용된다(이후 _handlers는 읽기 전용이라 잠금이 필요 없다).
-    public void Map(PacketId id, Action<NetworkPacket> handler) => _handlers[id] = handler;
+    public void Map(PacketId id, Action<NetworkPacket> handler) => _handlers[(ushort)id] = handler;
+
+    public void Map(InternalPacketId id, Action<NetworkPacket> handler) => _handlers[(ushort)id] = handler;
 
     public void Enqueue(NetworkPacket packet)
     {
@@ -115,7 +118,7 @@ public sealed class PacketDispatcher
                 var id = PacketHeader.ReadId(packet.Data);
 
                 // 내부 전용 ID를 네트워크로 보낸 위조 패킷.
-                if (!packet.IsInternal && (ushort)id >= PacketIdRange.InternalStart)
+                if (!packet.IsInternal && id >= PacketIdRange.InternalStart)
                 {
                     _logger.LogWarning("내부 전용 패킷 위조 Id={PacketId} Session={SessionId} — 종료", id, packet.SessionId);
                     _connections.Close(packet.SessionId);

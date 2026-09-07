@@ -36,4 +36,7 @@ public enum ErrorCode
     CharacterDressCodeMisMatch,
     CharacterPantsCodeMisMatch,
     CharacterMustacheCodeMisMatch,
+
+    InvalidWorld = 25,
+    CharacterCreationDefaultsUnavailable = 26,
 }

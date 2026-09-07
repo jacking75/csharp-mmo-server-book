@@ -25,6 +25,8 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     private readonly PacketDispatcher _dispatcher;
     private readonly RedisProcessor _redis;
     private readonly LoginHandler _loginHandler;
+    private readonly FieldAdmissionHandler _fieldAdmissionHandler;
+    private readonly FieldAdmissionProcessor _fieldAdmissionProcessor;
     private readonly ClientConnectionRegistry _connections;
     private readonly AuthTimeoutMonitor _authTimeout;
 
@@ -34,6 +36,8 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         PacketDispatcher dispatcher,
         RedisProcessor redis,
         LoginHandler loginHandler,
+        FieldAdmissionHandler fieldAdmissionHandler,
+        FieldAdmissionProcessor fieldAdmissionProcessor,
         ClientConnectionRegistry connections,
         AuthTimeoutMonitor authTimeout)
         : base(new DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>())
@@ -43,6 +47,8 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _dispatcher = dispatcher;
         _redis = redis;
         _loginHandler = loginHandler;
+        _fieldAdmissionHandler = fieldAdmissionHandler;
+        _fieldAdmissionProcessor = fieldAdmissionProcessor;
         _connections = connections;
         _authTimeout = authTimeout;
 
@@ -59,6 +65,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         }
 
         _loginHandler.RegisterTo(_dispatcher);
+        _fieldAdmissionHandler.RegisterTo(_dispatcher);
         _dispatcher.Start();
         _redis.Start();
         _authTimeout.Start();
@@ -78,6 +85,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _authTimeout.Stop();
         Stop();
         _redis.Stop();
+        _fieldAdmissionProcessor.Dispose();
         _dispatcher.Stop();
         _logger.LogInformation("게이트웨이 종료");
         return Task.CompletedTask;

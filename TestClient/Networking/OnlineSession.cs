@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+using SharedProtocol;
+
+namespace TestClient.Networking;
+
+public enum OnlineConnectionState
+{
+    LoggedOut,
+    CharacterSelection,
+    IssuingFieldToken,
+    ConnectingGateway,
+    AuthenticatingGateway,
+    WaitingForField,
+    InField,
+}
+
+public sealed class OnlineSession
+{
+    public long Generation { get; private set; }
+    public long AccountId { get; set; }
+    public string AuthToken { get; set; } = string.Empty;
+    public List<WorldSummaryDto> Worlds { get; set; } = [];
+    public int? SelectedWorldId { get; set; }
+    public List<OnlineCharacter> Characters { get; set; } = [];
+    public long? SelectedCharacterId { get; set; }
+    public CharacterCreationDefaultsDto CreationDefaults { get; set; }
+    public OnlineConnectionState State { get; set; } = OnlineConnectionState.LoggedOut;
+    public FieldEnterResponse FieldEntry { get; set; }
+
+    public void Reset()
+    {
+        Generation++;
+        AccountId = 0;
+        AuthToken = string.Empty;
+        Worlds.Clear();
+        SelectedWorldId = null;
+        Characters.Clear();
+        SelectedCharacterId = null;
+        CreationDefaults = null;
+        FieldEntry = null;
+        State = OnlineConnectionState.LoggedOut;
+    }
+}
+
+public sealed class WorldSummaryDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class OnlineCharacter
+{
+    public long CharacterId { get; set; }
+    public string NickName { get; set; } = string.Empty;
+    public int Level { get; set; }
+}
+
+public sealed class CharacterCreationDefaultsDto
+{
+    public int Eye { get; set; }
+    public int HairStyle { get; set; }
+    public int Mustache { get; set; }
+    public int Cloak { get; set; }
+    public int Pants { get; set; }
+    public int Dress { get; set; }
+    public int Armor { get; set; }
+    public int Helmet { get; set; }
+}

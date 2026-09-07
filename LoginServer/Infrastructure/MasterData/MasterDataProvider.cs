@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LoginServer.Application;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
 using Microsoft.Extensions.Logging;
-using MySqlConnector;
-using SqlKata.Compilers;
 using SqlKata.Execution;
+using SharedPersistence;
 
 namespace LoginServer.Infrastructure.MasterData;
 
@@ -19,19 +19,21 @@ public class MasterDataProvider : IMasterDataProvider
     private readonly Dictionary<Int32, MasterItemTypeData> _itemTypeDic = new();
     private readonly Dictionary<Int32, MasterLevel> _levelDataDic = new();
     private readonly Dictionary<Int32, MasterWorldData> _worldDataDic = new();
-    private readonly Compiler _compiler = new MySqlCompiler();
+    private readonly IRelationalConnectionFactory _connections;
     private readonly ILogger<MasterDataProvider> _logger;
 
-    public MasterDataProvider(ILogger<MasterDataProvider> logger)
+    public MasterDataProvider(IRelationalConnectionFactory connections, ILogger<MasterDataProvider> logger)
     {
+        _connections = connections;
         _logger = logger;
     }
 
-    public void Init(String connectionString)
+    public void Init()
     {
         try
         {
-            using var db = new QueryFactory(new MySqlConnection(connectionString), _compiler);
+            using var connection = _connections.OpenAsync("Master").GetAwaiter().GetResult();
+            using var db = _connections.CreateQueryFactory(connection);
 
             LoadItemData(db);
             LoadItemTypeData(db);
@@ -43,12 +45,18 @@ public class MasterDataProvider : IMasterDataProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "[MasterDataProvider.Init] failed");
+            throw;
         }
     }
 
     public MasterWorldData GetWorldInfo(Int32 worldId)
     {
         return _worldDataDic[worldId];
+    }
+
+    public bool TryGetWorldInfo(Int32 worldId, out MasterWorldData world)
+    {
+        return _worldDataDic.TryGetValue(worldId, out world);
     }
 
     public IReadOnlyCollection<MasterWorldData> GetWorlds()
@@ -101,6 +109,45 @@ public class MasterDataProvider : IMasterDataProvider
         return ErrorCode.None;
     }
 
+    public bool TryGetCharacterCreationDefaults(out CharacterCreationDefaults defaults)
+    {
+        if (!TryGetFirstItemCode((Int32)WeaponItemType.Armor, out var armor)
+            || !TryGetFirstItemCode((Int32)WeaponItemType.Helmet, out var helmet)
+            || !TryGetFirstItemCode((Int32)LookItemType.HairStyle, out var hairStyle)
+            || !TryGetFirstItemCode((Int32)LookItemType.Cloak, out var cloak)
+            || !TryGetFirstItemCode((Int32)LookItemType.Dress, out var dress)
+            || !TryGetFirstItemCode((Int32)LookItemType.Pants, out var pants)
+            || !TryGetFirstItemCode((Int32)LookItemType.Mustache, out var mustache))
+        {
+            defaults = null;
+            return false;
+        }
+
+        defaults = new CharacterCreationDefaults
+        {
+            Eye = 0,
+            Armor = armor,
+            Helmet = helmet,
+            HairStyle = hairStyle,
+            Cloak = cloak,
+            Dress = dress,
+            Pants = pants,
+            Mustache = mustache,
+        };
+
+        return ValidateCharacterLook(new CreateCharacterInfo
+        {
+            Eye = defaults.Eye,
+            Armor = defaults.Armor,
+            Helmet = defaults.Helmet,
+            HairStyle = defaults.HairStyle,
+            Cloak = defaults.Cloak,
+            Dress = defaults.Dress,
+            Pants = defaults.Pants,
+            Mustache = defaults.Mustache,
+        }) == ErrorCode.None;
+    }
+
     private ErrorCode LookMismatch(ErrorCode errorCode)
     {
         _logger.LogError("[MasterDataProvider.ValidateCharacterLook] ErrorCode: {ErrorCode}", errorCode);
@@ -110,6 +157,21 @@ public class MasterDataProvider : IMasterDataProvider
     private Int32 GetBasicLookType(Int32 code)
     {
         return _basicLookDataDic.TryGetValue(code, out var look) ? look.Type : 0;
+    }
+
+    private bool TryGetFirstItemCode(Int32 type, out Int32 code)
+    {
+        foreach (var look in _basicLookDataDic.Values.OrderBy(look => look.Code))
+        {
+            if (look.Type == type && _itemDataDic.ContainsKey(look.Code))
+            {
+                code = look.Code;
+                return true;
+            }
+        }
+
+        code = 0;
+        return false;
     }
 
     private void LoadCharacterData(QueryFactory db)
@@ -166,14 +228,10 @@ public class MasterDataProvider : IMasterDataProvider
     private void LoadWorldData(QueryFactory db)
     {
         var rows = db.Query("World")
-            .Select("WorldId", "WorldName", "DbAddress", "DbUserId", "DbPort", "DbPassword", "DbName", "GateWayIp",
-                "GateWayPort")
+            .Select("WorldId", "WorldName", "GateWayIp", "GateWayPort")
             .Get<MasterWorldData>();
         foreach (var world in rows)
         {
-            world.ConnectionString =
-                $"Server={world.DbAddress};User={world.DbUserId};port={world.DbPort};" +
-                $"Password={world.DbPassword};Database={world.DbName};";
             _worldDataDic.TryAdd(world.WorldId, world);
         }
     }

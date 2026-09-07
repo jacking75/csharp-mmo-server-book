@@ -22,6 +22,16 @@ public class CreateCharacterService
 
     public async Task<ErrorCode> CreateAsync(Int64 accountId, Int32 worldId, CreateCharacterInfo info)
     {
+        if (info is null || string.IsNullOrWhiteSpace(info.Nickname) || info.Nickname.Trim().Length > 8)
+        {
+            return ErrorCode.CreateCharacterFailException;
+        }
+
+        if (!_master.TryGetWorldInfo(worldId, out _))
+        {
+            return ErrorCode.InvalidWorld;
+        }
+
         var errorCode = _master.ValidateCharacterLook(info);
         if (errorCode != ErrorCode.None)
         {
@@ -29,17 +39,11 @@ public class CreateCharacterService
             return errorCode;
         }
 
-        Int64 characterId = 0;
-        try
+        (errorCode, _) = await _games.CreateCharacterWithDefaults(accountId, worldId, info);
+        if (errorCode != ErrorCode.None)
         {
-            (errorCode, characterId) = await _games.InsertCharacter(accountId, worldId, info);
-            errorCode = await _games.InsertCharacterItem(characterId, worldId, info);
-            errorCode = await _games.InsertCharacterLook(characterId, worldId, info);
-        }
-        catch (Exception e)
-        {
-            await RollbackAsync(info.Nickname, characterId, worldId);
-            _logger.LogError(e, "[CreateCharacter] rollback. ErrorCode: {ErrorCode}", errorCode);
+            _logger.LogError("[CreateCharacter] ErrorCode: {ErrorCode}", errorCode);
+            return errorCode;
         }
 
         _logger.LogInformation("[CreateCharacter] AccountId: {AccountId}, WorldId: {WorldId}, Nickname: {Nickname}",
@@ -47,14 +51,4 @@ public class CreateCharacterService
         return ErrorCode.None;
     }
 
-    private async Task RollbackAsync(String nickName, Int64 characterId, Int32 worldId)
-    {
-        await _games.DeleteCharacter(nickName, worldId);
-
-        if (characterId != 0)
-        {
-            await _games.DeleteCharacterItem(characterId, worldId);
-            // TODO look 정보도 지워야 한다
-        }
-    }
 }

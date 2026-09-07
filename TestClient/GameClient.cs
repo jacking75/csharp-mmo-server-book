@@ -1,8 +1,10 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using System.Net.Http;
 using TestClient.Core;
 using TestClient.Model;
+using TestClient.Networking;
 using TestClient.Scenes;
 
 namespace TestClient;
@@ -12,6 +14,7 @@ public class GameClient : Game
     private readonly GraphicsDeviceManager _graphics;
     private GameContext _ctx;
     private readonly string _startScene;
+    private HttpClient _httpClient;
 
     private const int ScreenWidth = 1600;
     private const int ScreenHeight = 900;
@@ -31,6 +34,8 @@ public class GameClient : Game
 
     protected override void LoadContent()
     {
+        var networkOptions = ClientNetworkOptions.Load();
+        _httpClient = new HttpClient();
         _ctx = new GameContext
         {
             SpriteBatch = new SpriteBatch(GraphicsDevice),
@@ -42,6 +47,10 @@ public class GameClient : Game
             Window = Window,
             Ime = new ImeHandler(Window.Handle),
             ExitGame = Exit,
+            NetworkOptions = networkOptions,
+            LoginApi = new LoginApiClient(_httpClient, networkOptions),
+            Gateway = new GatewayClient(networkOptions),
+            Online = new OnlineSession(),
             ScreenWidth = ScreenWidth,
             ScreenHeight = ScreenHeight,
         };
@@ -90,5 +99,16 @@ public class GameClient : Game
         _ctx.SpriteBatch.End();
 
         base.Draw(gameTime);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _ctx?.Gateway?.Dispose();
+            _httpClient?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

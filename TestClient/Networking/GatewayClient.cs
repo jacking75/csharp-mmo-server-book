@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using MemoryPack;
+using SharedProtocol;
+
+namespace TestClient.Networking;
+
+public sealed class GatewayClient : IDisposable
+{
+    private readonly ClientNetworkOptions _options;
+    private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private readonly ConcurrentQueue<GatewayEvent> _events = new();
+    private TcpClient _client;
+    private NetworkStream _stream;
+    private CancellationTokenSource _receiveCancellation;
+    private Task _receiveTask;
+    private TaskCompletionSource<LoginResponse> _loginResponse;
+    private TaskCompletionSource<FieldEnterResponse> _fieldEntry;
+    private long _generation;
+
+    public GatewayClient(ClientNetworkOptions options)
+    {
+        _options = options;
+    }
+
+    public async Task ConnectAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        Disconnect();
+        var client = new TcpClient();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(_options.GatewayConnectTimeoutSeconds));
+        try
+        {
+            await client.ConnectAsync(host, port, timeout.Token);
+            _client = client;
+            _stream = client.GetStream();
+            _receiveCancellation = new CancellationTokenSource();
+            var generation = Interlocked.Increment(ref _generation);
+            _receiveTask = ReceiveLoopAsync(generation, _receiveCancellation.Token);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+    }
+
+    public async Task<LoginResponse> AuthenticateAsync(long accountId, string enterFieldToken,
+        CancellationToken cancellationToken)
+    {
+        if (_stream is null)
+        {
+            throw new InvalidOperationException("Gateway is not connected.");
+        }
+
+        var waiter = new TaskCompletionSource<LoginResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _loginResponse, waiter, null) is not null)
+        {
+            throw new InvalidOperationException("Gateway authentication is already pending.");
+        }
+
+        try
+        {
+            var request = new LoginRequest { AccountId = accountId, EnterFieldToken = enterFieldToken };
+            var packet = MemoryPackSerializer.Serialize(request);
+            PacketHeader.Write(packet, PacketId.LoginRequest);
+            await SendAsync(packet, cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(_options.GatewayLoginTimeoutSeconds));
+            return await waiter.Task.WaitAsync(timeout.Token);
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _loginResponse, null, waiter);
+        }
+    }
+
+    public async Task<FieldEnterResponse> WaitForFieldEntryAsync(CancellationToken cancellationToken)
+    {
+        var waiter = new TaskCompletionSource<FieldEnterResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _fieldEntry, waiter, null) is not null)
+        {
+            throw new InvalidOperationException("Field entry is already pending.");
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(_options.FieldEntryTimeoutSeconds));
+            return await waiter.Task.WaitAsync(timeout.Token);
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _fieldEntry, null, waiter);
+        }
+    }
+
+    public bool TryDequeueEvent(out GatewayEvent networkEvent) => _events.TryDequeue(out networkEvent);
+
+    public void Disconnect()
+    {
+        Interlocked.Increment(ref _generation);
+        _receiveCancellation?.Cancel();
+        _receiveCancellation?.Dispose();
+        _receiveCancellation = null;
+        _stream?.Dispose();
+        _stream = null;
+        _client?.Dispose();
+        _client = null;
+        FailWaiters(new IOException("Gateway connection was closed."));
+    }
+
+    public void Dispose()
+    {
+        Disconnect();
+        _sendLock.Dispose();
+    }
+
+    private async Task SendAsync(byte[] packet, CancellationToken cancellationToken)
+    {
+        await _sendLock.WaitAsync(cancellationToken);
+        try
+        {
+            await _stream.WriteAsync(packet, cancellationToken);
+        }
+        finally
+        {
+            _sendLock.Release();
+        }
+    }
+
+    private async Task ReceiveLoopAsync(long generation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var header = new byte[PacketHeader.Size];
+                await ReadExactAsync(header, cancellationToken);
+                var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
+                if (size < PacketHeader.Size || size > _options.MaxPacketLength)
+                {
+                    throw new InvalidDataException("Gateway packet length is invalid.");
+                }
+
+                var packet = new byte[size];
+                Buffer.BlockCopy(header, 0, packet, 0, PacketHeader.Size);
+                await ReadExactAsync(packet.AsMemory(PacketHeader.Size), cancellationToken);
+                if (generation != Volatile.Read(ref _generation))
+                {
+                    return;
+                }
+
+                Dispatch(packet);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or InvalidDataException
+            or OperationCanceledException)
+        {
+            if (generation == Volatile.Read(ref _generation))
+            {
+                _events.Enqueue(new GatewayEvent(GatewayEventType.Disconnected, exception.Message));
+                FailWaiters(exception);
+            }
+        }
+    }
+
+    private async Task ReadExactAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        var offset = 0;
+        while (offset < buffer.Length)
+        {
+            var read = await _stream.ReadAsync(buffer[offset..], cancellationToken);
+            if (read == 0)
+            {
+                throw new IOException("Gateway closed the connection.");
+            }
+
+            offset += read;
+        }
+    }
+
+    private void Dispatch(byte[] packet)
+    {
+        switch ((PacketId)PacketHeader.ReadId(packet))
+        {
+            case PacketId.LoginResponse:
+                var login = MemoryPackSerializer.Deserialize<LoginResponse>(packet)
+                    ?? throw new InvalidDataException("Gateway login response is invalid.");
+                _loginResponse?.TrySetResult(login);
+                break;
+            case PacketId.FieldEnterResponse:
+                var field = MemoryPackSerializer.Deserialize<FieldEnterResponse>(packet)
+                    ?? throw new InvalidDataException("Gateway field response is invalid.");
+                _fieldEntry?.TrySetResult(field);
+                break;
+            case PacketId.ForceClose:
+                var forceClose = MemoryPackSerializer.Deserialize<ForceCloseNotification>(packet);
+                var message = forceClose is null ? "Gateway closed the connection." : $"Gateway error: {forceClose.Result}";
+                _events.Enqueue(new GatewayEvent(GatewayEventType.ForceClosed, message));
+                FailWaiters(new IOException(message));
+                break;
+            default:
+                throw new InvalidDataException("Gateway packet ID is invalid.");
+        }
+    }
+
+    private void FailWaiters(Exception exception)
+    {
+        _loginResponse?.TrySetException(exception);
+        _fieldEntry?.TrySetException(exception);
+    }
+}
+
+public enum GatewayEventType { Disconnected, ForceClosed }
+public readonly record struct GatewayEvent(GatewayEventType Type, string Message);

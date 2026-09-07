@@ -24,4 +24,13 @@ public sealed class GatewayOptions
 
     // 샤드 큐 하나가 이 개수를 넘으면 유입 세션을 끊어 메모리 폭주를 막는다. 0 이하이면 10000.
     public int PacketQueueSoftLimit { get; set; }
+
+    public int WorldId { get; set; }
+    public string FieldServerUrl { get; set; }
+    public string FieldInternalKey { get; set; }
+    public int FieldAdmissionQueueCapacity { get; set; }
+    public int FieldAdmissionWorkerCount { get; set; }
+    public int FieldAdmissionTimeoutSeconds { get; set; }
+    public int FieldRenewIntervalSeconds { get; set; }
+    public int FieldRenewConfirmationSeconds { get; set; }
 }

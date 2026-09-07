@@ -8,14 +8,8 @@ public class MasterWorldData
 {
     public Int32 WorldId { get; set; }
     public String WorldName { get; set; }
-    public String DbAddress { get; set; }
-    public String DbUserId { get; set; }
-    public String DbPort { get; set; }
-    public String DbPassword { get; set; }
-    public String DbName { get; set; }
     public String GateWayIp { get; set; }
     public String GateWayPort { get; set; }
-    public String ConnectionString { get; set; }
 }
 
 public class MasterCharacterInfo

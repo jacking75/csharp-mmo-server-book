@@ -1,0 +1,4 @@
+[
+  { "worldId": 1, "worldName": "Development World 1", "gatewayIp": "127.0.0.1", "gatewayPort": "32451" },
+  { "worldId": 2, "worldName": "Development World 2", "gatewayIp": "127.0.0.1", "gatewayPort": "32551" }
+]

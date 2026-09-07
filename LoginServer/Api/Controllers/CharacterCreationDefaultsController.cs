@@ -1,0 +1,44 @@
+using LoginServer.Api.Dto;
+using LoginServer.Application.Services;
+using LoginServer.Domain;
+using Microsoft.AspNetCore.Mvc;
+
+namespace LoginServer.Api.Controllers;
+
+[ApiController]
+[Route("[controller]")]
+public sealed class CharacterCreationDefaultsController : ControllerBase
+{
+    private readonly CharacterCreationDefaultsService _service;
+
+    public CharacterCreationDefaultsController(CharacterCreationDefaultsService service)
+    {
+        _service = service;
+    }
+
+    [HttpPost]
+    public PkCharacterCreationDefaultsRes Post(PkCharacterCreationDefaultsReq request)
+    {
+        var (errorCode, defaults) = _service.Get();
+        if (errorCode != ErrorCode.None)
+        {
+            return new PkCharacterCreationDefaultsRes { Result = errorCode };
+        }
+
+        return new PkCharacterCreationDefaultsRes
+        {
+            Result = ErrorCode.None,
+            Defaults = new CharacterCreationDefaultsDto
+            {
+                Eye = defaults.Eye,
+                HairStyle = defaults.HairStyle,
+                Mustache = defaults.Mustache,
+                Cloak = defaults.Cloak,
+                Pants = defaults.Pants,
+                Dress = defaults.Dress,
+                Armor = defaults.Armor,
+                Helmet = defaults.Helmet,
+            }
+        };
+    }
+}

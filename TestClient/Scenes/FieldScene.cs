@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Input;
 using TestClient.Core;
 using TestClient.Model;
 using TestClient.Rendering;
+using SharedProtocol;
 
 namespace TestClient.Scenes;
 
@@ -11,6 +12,7 @@ public sealed class FieldScene : SceneBase
 {
     private readonly Character _character;
     private readonly MapData _map;
+    private readonly FieldEnterResponse _onlineEntry;
 
     private Vector2 _worldPos;            // 캐릭터 발 위치(맵 픽셀 좌표)
     private float _phase;                 // 걷기 사이클 위상(라디안)
@@ -18,6 +20,7 @@ public sealed class FieldScene : SceneBase
 
     private bool _showCollision = true;   // F1로 콜리전 영역 표시 토글
     private bool _prevF1;
+    private readonly bool _isOnline;
 
     private const float MoveSpeed = 240f; // 픽셀/초
     private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
@@ -30,10 +33,18 @@ public sealed class FieldScene : SceneBase
         _map = BuildSampleMap();
     }
 
+    public FieldScene(GameContext ctx, Character character, FieldEnterResponse onlineEntry) : this(ctx, character)
+    {
+        _onlineEntry = onlineEntry;
+        _isOnline = true;
+    }
+
     public override void Enter()
     {
         // 중앙 길 교차점 위에서 시작한다.
-        _worldPos = new Vector2(20 * _map.TileSize + _map.TileSize / 2f, 14 * _map.TileSize);
+        _worldPos = _isOnline
+            ? new Vector2(_onlineEntry.SpawnX, _onlineEntry.SpawnY)
+            : new Vector2(20 * _map.TileSize + _map.TileSize / 2f, 14 * _map.TileSize);
         _phase = 0f;
     }
 
@@ -43,10 +54,10 @@ public sealed class FieldScene : SceneBase
         var kb = Keyboard.GetState();
 
         float dx = 0f, dy = 0f;
-        if (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A)) dx -= 1f;
-        if (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D)) dx += 1f;
-        if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dy -= 1f;
-        if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dy += 1f;
+        if (!_isOnline && (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A))) dx -= 1f;
+        if (!_isOnline && (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D))) dx += 1f;
+        if (!_isOnline && (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W))) dy -= 1f;
+        if (!_isOnline && (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S))) dy += 1f;
 
         bool moving = dx != 0f || dy != 0f;
 
@@ -68,17 +79,25 @@ public sealed class FieldScene : SceneBase
         _phase = moving ? _phase + WalkSpeed * dt : 0f;
 
         // F1: 콜리전 영역 표시 토글(눌린 순간만).
-        bool f1 = kb.IsKeyDown(Keys.F1);
+        bool f1 = !_isOnline && kb.IsKeyDown(Keys.F1);
         if (f1 && !_prevF1)
             _showCollision = !_showCollision;
         _prevF1 = f1;
 
         if (Ctx.Input.LeftClicked)
         {
-            if (EquipBtn.Contains(Ctx.Input.MousePosition))
+            if (!_isOnline && EquipBtn.Contains(Ctx.Input.MousePosition))
                 Ctx.Scenes.Change(new EquipmentScene(Ctx, _character));
             else if (BackBtn.Contains(Ctx.Input.MousePosition))
-                Ctx.Scenes.Change(new CharacterSelectScene(Ctx));
+            {
+                if (_isOnline)
+                {
+                    Ctx.Gateway.Disconnect();
+                    Ctx.Online.Reset();
+                    Ctx.Scenes.Change(new LoginScene(Ctx));
+                }
+                else Ctx.Scenes.Change(new CharacterSelectScene(Ctx));
+            }
         }
     }
 

@@ -6,6 +6,7 @@ using MemoryPack;
 using GatewayServer.Networking;
 using GatewayServer.Protocol;
 using GatewayServer.Redis;
+using SharedProtocol;
 
 namespace GatewayServer.Handlers;
 
@@ -19,6 +20,7 @@ public sealed class LoginHandler
     private readonly ClientConnectionRegistry _connections;
     private readonly UserManager _users;
     private readonly RedisProcessor _redis;
+    private readonly FieldAdmissionProcessor _fieldAdmission;
     private readonly ILogger<LoginHandler> _logger;
 
     // 토큰 조회가 진행 중인 세션. 응답 전 재요청으로 Redis 큐가 불어나는 것을 막는다.
@@ -29,19 +31,21 @@ public sealed class LoginHandler
         ClientConnectionRegistry connections,
         UserManager users,
         RedisProcessor redis,
+        FieldAdmissionProcessor fieldAdmission,
         ILogger<LoginHandler> logger)
     {
         _connections = connections;
         _users = users;
         _redis = redis;
+        _fieldAdmission = fieldAdmission;
         _logger = logger;
     }
 
     public void RegisterTo(PacketDispatcher dispatcher)
     {
         dispatcher.Map(PacketId.LoginRequest, HandleLoginRequest);
-        dispatcher.Map(PacketId.TokenLookupResult, HandleTokenLookupResult);
-        dispatcher.Map(PacketId.ClientDisconnected, HandleDisconnected);
+        dispatcher.Map(InternalPacketId.TokenLookupResult, HandleTokenLookupResult);
+        dispatcher.Map(InternalPacketId.ClientDisconnected, HandleDisconnected);
     }
 
     private void HandleLoginRequest(NetworkPacket packet)
@@ -51,14 +55,26 @@ public sealed class LoginHandler
         // 이미 로그인했거나 조회가 진행 중이면 중복 요청이다.
         if (_users.Find(sessionId) != null || !_pendingLogins.TryAdd(sessionId, 0))
         {
-            Reply(sessionId, ErrorCode.AlreadyLoggedIn);
+            Reply(sessionId, GatewayErrorCode.AlreadyLoggedIn);
             return;
         }
 
         var request = MemoryPackSerializer.Deserialize<LoginRequest>(packet.Data);
+        if (request is null || request.AccountId <= 0 || string.IsNullOrWhiteSpace(request.EnterFieldToken))
+        {
+            _pendingLogins.TryRemove(sessionId, out _);
+            Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
+            _connections.Close(sessionId);
+            return;
+        }
 
         // Redis 조회는 전용 스레드에 맡기고 여기서는 블로킹하지 않는다. 결과는 내부 패킷으로 돌아온다.
-        _redis.Enqueue(new TokenLookupRequest(sessionId, request.AccountId, request.EnterFieldToken));
+        if (!_redis.Enqueue(new TokenLookupRequest(sessionId, request.AccountId, request.EnterFieldToken)))
+        {
+            _pendingLogins.TryRemove(sessionId, out _);
+            Reply(sessionId, GatewayErrorCode.TokenLookupFailed);
+            _connections.Close(sessionId);
+        }
     }
 
     private void HandleTokenLookupResult(NetworkPacket packet)
@@ -77,39 +93,59 @@ public sealed class LoginHandler
         // Redis 장애는 "토큰 없음"과 구분해 응답한다.
         if (result.StoreError)
         {
-            Reply(sessionId, ErrorCode.TokenLookupFailed);
+            Reply(sessionId, GatewayErrorCode.TokenLookupFailed);
             return;
         }
 
-        if (result.UserInfo == null || result.UserInfo.AuthTokenForField != result.EnterFieldToken)
+        if (result.UserInfo == null || result.UserInfo.AccountId != result.AccountId
+            || result.UserInfo.CharacterId <= 0 || string.IsNullOrWhiteSpace(result.UserInfo.NickName)
+            || string.IsNullOrWhiteSpace(result.UserInfo.AuthTokenForField)
+            || result.UserInfo.AuthTokenForField != result.EnterFieldToken || result.UserInfo.Status != 1)
         {
-            Reply(sessionId, ErrorCode.InvalidEnterFieldToken);
+            Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
             return;
         }
 
-        var addResult = _users.Add(sessionId, result.AccountId, result.UserInfo.NickName);
-        if (addResult != ErrorCode.None)
+        if (result.UserInfo.WorldId != _fieldAdmission.WorldId)
+        {
+            Reply(sessionId, GatewayErrorCode.WorldMismatch);
+            _connections.Close(sessionId);
+            return;
+        }
+        if (result.UserInfo.FieldChannelNum <= 0)
+        {
+            Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
+            _connections.Close(sessionId);
+            return;
+        }
+
+        var addResult = _users.Add(sessionId, result.AccountId, result.UserInfo.CharacterId, result.UserInfo.NickName,
+            result.UserInfo.WorldId, result.UserInfo.FieldChannelNum);
+        if (addResult != GatewayErrorCode.None)
         {
             Reply(sessionId, addResult);
 
-            if (addResult == ErrorCode.ServerFull)
+            if (addResult == GatewayErrorCode.ServerFull)
             {
-                Notify(sessionId, ErrorCode.ServerFull);
+                Notify(sessionId, GatewayErrorCode.ServerFull);
             }
+            _connections.Close(sessionId);
             return;
         }
 
-        Reply(sessionId, ErrorCode.None);
+        Reply(sessionId, GatewayErrorCode.None);
+        _fieldAdmission.Begin(sessionId, _users.Find(sessionId));
         _logger.LogDebug("로그인 성공 Account={AccountId} Nick={NickName}", result.AccountId, result.UserInfo.NickName);
     }
 
     private void HandleDisconnected(NetworkPacket packet)
     {
         _pendingLogins.TryRemove(packet.SessionId, out _);
+        _fieldAdmission.Disconnected(packet.SessionId);
         _users.Remove(packet.SessionId);
     }
 
-    private void Reply(string sessionId, ErrorCode result)
+    private void Reply(string sessionId, GatewayErrorCode result)
     {
         var response = new LoginResponse { Result = (short)result };
         var data = MemoryPackSerializer.Serialize(response);
@@ -117,7 +153,7 @@ public sealed class LoginHandler
         _connections.Send(sessionId, data);
     }
 
-    private void Notify(string sessionId, ErrorCode result)
+    private void Notify(string sessionId, GatewayErrorCode result)
     {
         var notification = new ForceCloseNotification { Result = (short)result };
         var data = MemoryPackSerializer.Serialize(notification);

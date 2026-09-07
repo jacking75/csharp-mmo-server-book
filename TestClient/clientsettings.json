@@ -1,0 +1,8 @@
+{
+  "loginServerBaseUrl": "http://127.0.0.1:11500",
+  "httpTimeoutSeconds": 10,
+  "gatewayConnectTimeoutSeconds": 5,
+  "gatewayLoginTimeoutSeconds": 12,
+  "fieldEntryTimeoutSeconds": 8,
+  "maxPacketLength": 8192
+}

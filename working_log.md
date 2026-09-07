@@ -1,0 +1,47 @@
+## 2026-09-07 13:44:06 KST T06~T10 온라인 최소 입장 구현
+
+- 온라인 캐릭터 선택·생성·삭제·입장을 서버 ID 기반으로 연결하고 결과 뒤 목록을 재조회한다.
+- FieldServer 내부 Join·Leave·Renew API와 임대 만료 레지스트리를 추가했다.
+- Gateway의 계정 단위 중복 방어, Field 작업 큐, 입장 결과 1101 및 임대 갱신을 연결했다.
+- Gateway·FieldServer·TestClient 빌드와 SQLite·Field 레지스트리 검증을 완료했다.
+
+## 2026-09-07 12:54:26 KST T02~T05 공유 프로토콜·LoginServer·TestClient 구현
+
+- 공유 MemoryPack 프로토콜과 Gateway 패킷 경계를 분리하고 프레임 크기 검증을 추가했다.
+- 캐릭터 생성·삭제를 SQLite 트랜잭션으로 묶고 월드·소유자·삭제 상태와 기본 외형 API를 보완했다.
+- TestClient에 온라인 HTTP/Gateway 기반과 계정 생성·로그인·월드 선택 비동기 화면 흐름을 추가했다.
+- LoginServer, ImplementationChecks, TestClient 빌드와 SQLite 생성·삭제 검증을 완료했다.
+## 2026-09-07 11:52:22 KST — DB02 스키마와 SQLite 개발 초기화 구현
+
+- SQLite·MySQL·PostgreSQL의 Account·Master·Game DDL과 초기 migration 파일을 추가했다.
+- JSON fixture와 DatabaseSetup CLI로 SQLite 개발 DB 네 개의 스키마 버전·WAL·FK·기준 자료를 명시적으로 초기화하도록 구현했다.
+- 격리된 SQLite DB에서 재실행 후 월드·외형·NPC fixture와 사용자 캐릭터 보존을 확인했다.
+- MySQL·PostgreSQL 실제 DB 적용과 운영 데이터 이전은 DB03 범위로 남겼다.
+
+## 2026-09-07 11:31:06 KST — T01·DB01 구현 및 DB02 초기 스키마 착수
+
+- T01에서 SDK·작업 트리·기존 세 프로젝트를 확인하고, LoginServer·GatewayServer·TestClient의 기준 빌드를 기록했다.
+- DB01에서 SharedPersistence provider/DI 경계와 SQLite·MySQL·PostgreSQL 방언 처리를 추가하고 LoginServer의 직접 MySQL 연결 생성을 제거했다.
+- SQLite 임시 DB의 연결·CRUD·초기 DDL 실행과 잘못된 Provider 거절을 빠르게 검증했으며 LoginServer와 검증 프로젝트를 경고·오류 없이 빌드했다.
+- DB02는 SQLite Account·Master·Game 초기 스키마만 추가했다. fixture, 초기화 CLI, MySQL·PostgreSQL DDL과 migration은 미완료로 남겼다.
+
+## 2026-09-07 10:56:36 KST — SQLite 개발 및 운영 DB 교체 명세 추가
+
+- 구현 명세에 개발 SQLite와 운영 MySQL·PostgreSQL을 설정/DI로 선택하는 SharedPersistence 구조와 Account·Master·월드 Game 연결 정책을 추가했다.
+- DB01~DB03 Task를 추가하고 기존 Task와의 선행 순서·완료 조건을 갱신하여 총 31개 개발 Task로 정리했다.
+- DB별 스키마·키 반환·잠금·트랜잭션·임대 시각·중복 요청·개발 초기화와 실제 3종 DB 계약 검증을 구체화했다.
+- 공식 문서로 주요 엔진 차이를 확인하고 문서의 Task·JSON·코드 블록을 점검했다. 프로그램 코드·DB·CI는 변경하지 않았다.
+
+## 2026-09-07 10:35:05 KST — 전체 서버 구현 Task 목록과 누락 명세 보완
+
+- `docs/implementation-plan.md` 상단에 T01~T28 체크리스트, Task별 완료 판정·검증 기록·선행 의존 규칙을 추가했다.
+- README 구조도와 대조하여 빠져 있던 CharacterInfoServer·DBWorkerServer·NPCServer를 최종 필수 구현 범위에 포함했다.
+- 원본 DB 소유권·캐시·입장 ticket·서버 이동·필드 인계·NPC 순찰/저장/동기화와 다중 서버 검증 명세를 추가했다.
+- 기존 최소 입장은 중간 단계로 정리했으며 실제 개발을 수행하지 않았으므로 개발 Task는 모두 미완료로 유지했다.
+
+## 2026-09-07 10:11:28 KST — 다음 개발 세션용 상세 구현 명세 작성
+
+- 현재 LoginServer, GatewayServer, TestClient 코드를 조사하여 구현 상태와 연동에 필요한 선행 수정을 정리했다.
+- `docs/implementation-plan.md`에 서버 접속·최소 필드 입장을 제안 범위로 명시하고 파일별 변경, HTTP·TCP 계약, 상태 전이와 장애 정리 절차를 작성했다.
+- 순차 구현 체크리스트, 정상·실패·동시성 검증, 로컬 실행 절차와 다음 모델에 전달할 작업 지시문을 포함했다.
+- 문서 작업만 수행했으며 프로그램 코드·DB·CI를 변경하거나 빌드·통합 테스트를 실행하지 않았다.

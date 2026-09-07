@@ -1,54 +1,46 @@
-using System.Collections.Concurrent;
-using System.Threading;
-
+using System.Collections.Generic;
 using Microsoft.Extensions.Options;
-
 using GatewayServer.Protocol;
 
 namespace GatewayServer.Handlers;
 
-// 게이트웨이에 로그인(EnterFieldToken 검증 성공)한 사용자를 세션 ID로 관리한다.
-// 여러 패킷 샤드 스레드가 동시에 호출하지만, 같은 세션의 Add/Remove/Find는
-// 항상 같은 샤드 스레드에서만 일어난다. 정원 검사만 Interlocked로 전역 관리한다.
 public sealed class UserManager
 {
     private readonly int _maxUsers;
-    private readonly ConcurrentDictionary<string, ConnectedUser> _users = new();
-    private int _count;
+    private readonly object _gate = new();
+    private readonly Dictionary<string, ConnectedUser> _usersBySession = new();
+    private readonly Dictionary<long, string> _sessionByAccount = new();
 
-    public UserManager(IOptions<GatewayOptions> options)
+    public UserManager(IOptions<GatewayOptions> options) => _maxUsers = options.Value.MaxConnectionNumber;
+
+    public GatewayErrorCode Add(string sessionId, long accountId, long characterId, string nickName, int worldId, int channelId)
     {
-        _maxUsers = options.Value.MaxConnectionNumber;
-    }
-
-    public ErrorCode Add(string sessionId, long accountId, string nickName)
-    {
-        // 정원을 먼저 선점하고, 실패 시 되돌린다. 초과 입장이 발생하지 않는다.
-        if (Interlocked.Increment(ref _count) > _maxUsers)
+        lock (_gate)
         {
-            Interlocked.Decrement(ref _count);
-            return ErrorCode.ServerFull;
+            if (_usersBySession.ContainsKey(sessionId)) return GatewayErrorCode.DuplicateSession;
+            if (_sessionByAccount.ContainsKey(accountId)) return GatewayErrorCode.AccountAlreadyConnected;
+            if (_usersBySession.Count >= _maxUsers) return GatewayErrorCode.ServerFull;
+            _usersBySession.Add(sessionId, new ConnectedUser(accountId, characterId, nickName, worldId, channelId));
+            _sessionByAccount.Add(accountId, sessionId);
+            return GatewayErrorCode.None;
         }
-
-        if (!_users.TryAdd(sessionId, new ConnectedUser(accountId, nickName)))
-        {
-            Interlocked.Decrement(ref _count);
-            return ErrorCode.DuplicateSession;
-        }
-
-        return ErrorCode.None;
     }
 
     public void Remove(string sessionId)
     {
-        if (_users.TryRemove(sessionId, out _))
+        lock (_gate)
         {
-            Interlocked.Decrement(ref _count);
+            if (_usersBySession.Remove(sessionId, out var user)
+                && _sessionByAccount.TryGetValue(user.AccountId, out var ownerSession)
+                && ownerSession == sessionId)
+                _sessionByAccount.Remove(user.AccountId);
         }
     }
 
     public ConnectedUser Find(string sessionId)
-        => _users.TryGetValue(sessionId, out var user) ? user : null;
+    {
+        lock (_gate) return _usersBySession.GetValueOrDefault(sessionId);
+    }
 }
 
-public sealed record ConnectedUser(long AccountId, string NickName);
+public sealed record ConnectedUser(long AccountId, long CharacterId, string NickName, int WorldId, int ChannelId);

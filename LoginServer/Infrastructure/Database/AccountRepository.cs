@@ -3,22 +3,19 @@ using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using MySqlConnector;
-using SqlKata.Compilers;
 using SqlKata.Execution;
+using SharedPersistence;
 
 namespace LoginServer.Infrastructure.Database;
 
 public class AccountRepository : IAccountRepository
 {
-    private readonly DbConfig _dbConfig;
+    private readonly IRelationalConnectionFactory _connections;
     private readonly ILogger<AccountRepository> _logger;
-    private readonly Compiler _compiler = new MySqlCompiler();
 
-    public AccountRepository(IOptions<DbConfig> dbConfig, ILogger<AccountRepository> logger)
+    public AccountRepository(IRelationalConnectionFactory connections, ILogger<AccountRepository> logger)
     {
-        _dbConfig = dbConfig.Value;
+        _connections = connections;
         _logger = logger;
     }
 
@@ -29,7 +26,8 @@ public class AccountRepository : IAccountRepository
             var saltValue = Security.SaltString();
             var hashingPassword = Security.MakeHashingPassWord(saltValue, pw);
 
-            using var db = NewQueryFactory();
+            await using var connection = await _connections.OpenAsync("Account");
+            using var db = _connections.CreateQueryFactory(connection);
             var accountId = await db.Query("Account").InsertGetIdAsync<Int64>(new
             {
                 Email = email,
@@ -50,7 +48,8 @@ public class AccountRepository : IAccountRepository
     {
         try
         {
-            using var db = NewQueryFactory();
+            await using var connection = await _connections.OpenAsync("Account");
+            using var db = _connections.CreateQueryFactory(connection);
             var account = await db.Query("Account")
                 .Where("Email", email)
                 .Select("AccountId", "HashedPassword", "SaltValue")
@@ -78,8 +77,4 @@ public class AccountRepository : IAccountRepository
         }
     }
 
-    private QueryFactory NewQueryFactory()
-    {
-        return new QueryFactory(new MySqlConnection(_dbConfig.AccountDb), _compiler);
-    }
 }

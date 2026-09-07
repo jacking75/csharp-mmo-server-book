@@ -20,6 +20,7 @@ public class PkCharacterListRes
 
 public class CharacterInfo
 {
+    public Int64 CharacterId { get; set; }
     public Int32 Level { get; set; }
     public String NickName { get; set; }
 }

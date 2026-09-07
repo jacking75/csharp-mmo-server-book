@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using TestClient.Model;
+using TestClient.Networking;
 
 namespace TestClient.Core;
 
@@ -17,6 +18,10 @@ public sealed class GameContext
     public GameWindow Window;
     public ImeHandler Ime;
     public Action ExitGame;
+    public LoginApiClient LoginApi;
+    public GatewayClient Gateway;
+    public OnlineSession Online;
+    public ClientNetworkOptions NetworkOptions;
 
     public int ScreenWidth;
     public int ScreenHeight;

@@ -6,6 +6,7 @@ using SuperSocketLite.SocketBase.Protocol;
 using SuperSocketLite.SocketEngine.Protocol;
 
 using GatewayServer.Protocol;
+using SharedProtocol;
 
 namespace GatewayServer.Networking;
 
@@ -27,7 +28,7 @@ public sealed class PacketReceiveFilter : FixedHeaderSequenceReceiveFilter<Netwo
 
         // 헤더 크기보다 작은 TotalSize는 손상된 헤더다. 음수 바디 길이로 프레이밍이 무너지지 않도록
         // 필터를 오류 상태로 만들어 SuperSocketLite가 세션을 끊게 한다.
-        if (totalSize < PacketHeader.Size)
+        if (totalSize < PacketHeader.Size || totalSize > PacketHeader.MaxFrameSize)
         {
             State = FilterState.Error;
             return 0;
