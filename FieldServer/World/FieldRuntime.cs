@@ -1,5 +1,6 @@
 using FieldServer.Infrastructure;
 using SharedProtocol;
+using SharedWorld;
 using System.Collections.Concurrent;
 
 namespace FieldServer.World;
@@ -12,6 +13,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
     private readonly FieldOptions _options = options;
     private readonly ILogger<FieldRuntime> _logger = logger;
     private readonly ConcurrentQueue<Action> _commands = new();
+    private readonly ConcurrentQueue<FieldTransferRequest> _transferRequests = new();
+    private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
     private long _tick;
 
     public async Task<FieldJoinResponse> JoinAsync(FieldJoinRequest request, CancellationToken token)
@@ -38,6 +41,46 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
             _world.ApplyMove(admissionId, input, Environment.TickCount64);
             return true;
         }, token);
+
+    public Task<bool> QueueNpcSnapshotAsync(NpcFieldSnapshot snapshot, CancellationToken token)
+        => OnLoopAsync(() => _world.ApplyNpcSnapshot(snapshot), token);
+
+    public Task<FieldTransferRequest[]> TakeTransfersAsync(string gatewayInstanceId, CancellationToken token)
+        => OnLoopAsync(() =>
+        {
+            var result = new List<FieldTransferRequest>();
+            var deferred = new List<FieldTransferRequest>();
+            while (_transferRequests.TryDequeue(out var request))
+                (request.SessionId.Length > 0 && _world.TryGet(request.AdmissionId, out var player) && player.Admission.GatewayInstanceId == gatewayInstanceId ? result : deferred).Add(request);
+            foreach (var request in deferred) _transferRequests.Enqueue(request);
+            return result.ToArray();
+        }, token);
+
+    public Task<bool> PrepareTransferAsync(FieldTransferPrepareRequest request, CancellationToken token)
+        => OnLoopAsync(() =>
+        {
+            if (request.WorldId != _options.WorldId || !_options.ServedMapIds.Contains(request.TargetMapId) || !Guid.TryParseExact(request.TransferId, "N", out _)) return false;
+            if (_world.Players.Count >= _options.MaxCharacters) return false;
+            _transferReservations[request.TransferId] = DateTimeOffset.UtcNow.AddSeconds(10);
+            return true;
+        }, token);
+
+    public async Task<FieldJoinResponse> ActivateTransferAsync(FieldTransferCommitRequest transfer, FieldJoinRequest join, CancellationToken token)
+    {
+        var prepared = await OnLoopAsync(() => _transferReservations.Remove(transfer.TransferId, out var expiry) && expiry >= DateTimeOffset.UtcNow, token);
+        return !prepared ? new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest } : await JoinAsync(join, token);
+    }
+
+    public async Task<bool> CommitTransferAsync(FieldTransferCommitRequest transfer, CancellationToken token)
+    {
+        var player = await OnLoopAsync(() => _world.TryGet(transfer.AdmissionId, out var value) && value.Admission.GatewayInstanceId == transfer.GatewayInstanceId && value.Admission.SessionId == transfer.SessionId && value.RouteEpoch == transfer.RouteEpoch && value.Transferring ? value : null, token);
+        if (player is null || !MapCatalog.IsWalkable(transfer.TargetMapId, transfer.TargetX, transfer.TargetY)) return false;
+        var saved = await _dbWorker.SaveAsync(player!.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY), token);
+        if (saved.Result != 0 || saved.Data is null) { await OnLoopAsync(() => { player.CancelTransfer(); return 0; }, token); return false; }
+        await _dbWorker.ReleaseAsync(player.CreateSave(), token);
+        await OnLoopAsync(() => { _registry.Leave(transfer.GatewayInstanceId, transfer.AdmissionId); return 0; }, token);
+        return true;
+    }
 
     public Task<RoutedSnapshot[]> GetSnapshotsAsync(string gatewayInstanceId, CancellationToken token)
         => OnLoopAsync(() => _world.Players.Where(player => player.Admission.GatewayInstanceId == gatewayInstanceId)
@@ -70,6 +113,11 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
         {
             while (_commands.TryDequeue(out var command)) command();
             _world.Tick(Environment.TickCount64);
+            foreach (var player in _world.Players)
+            {
+                if (player.Transferring || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal) || !player.BeginTransfer()) continue;
+                _transferRequests.Enqueue(new FieldTransferRequest { TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId, RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = portal.TargetMapId, TargetX = portal.TargetX, TargetY = portal.TargetY });
+            }
             Interlocked.Increment(ref _tick);
             if (DateTimeOffset.UtcNow < nextSave) continue;
             nextSave = DateTimeOffset.UtcNow.AddSeconds(_options.SaveIntervalSeconds);
@@ -113,6 +161,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
         var snapshot = _world.Snapshot(Interlocked.Read(ref _tick));
         snapshot.MapId = player.MapId;
         snapshot.RouteEpoch = player.RouteEpoch;
+        snapshot.Npcs = _world.NpcsFor(player.MapId);
         return new RoutedSnapshot(player.Admission.SessionId, player.Admission.AdmissionId, player.RouteEpoch, snapshot);
     }
 }

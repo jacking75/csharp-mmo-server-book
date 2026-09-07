@@ -82,6 +82,8 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
         long tick = 0;
         while (await timer.WaitForNextTickAsync(token))
         {
+            foreach (var transfer in await _runtime.TakeTransfersAsync(session.GatewayInstanceId, token))
+                await session.SendAsync(transfer, InternalFieldPacketId.FieldTransferRequest, token);
             var snapshots = await _runtime.GetSnapshotsAsync(session.GatewayInstanceId, token);
             foreach (var routed in snapshots)
             {

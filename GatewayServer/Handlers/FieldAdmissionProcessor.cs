@@ -5,6 +5,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -131,6 +132,30 @@ public sealed class FieldAdmissionProcessor : IDisposable
             _active.TryAdd(sessionId, command);
     }
 
+    public async Task TransferAsync(FieldTransferRequest request, CancellationToken token)
+    {
+        if (!Guid.TryParseExact(request.TransferId, "N", out _) || !_active.TryGetValue(request.SessionId, out var current)
+            || current.AdmissionId != request.AdmissionId || current.RouteEpoch != request.RouteEpoch || current.User.MapId != request.SourceMapId
+            || !_routes.TryGet(request.SourceMapId, out var source) || !_routes.TryGet(request.TargetMapId, out var target)) return;
+
+        var transfer = new FieldTransferCommitRequest
+        {
+            TransferId = request.TransferId, GatewayInstanceId = _gatewayInstanceId, SessionId = request.SessionId, AdmissionId = request.AdmissionId,
+            RouteEpoch = Interlocked.Increment(ref _routeEpoch), TargetMapId = request.TargetMapId, TargetX = request.TargetX, TargetY = request.TargetY,
+            AccountId = current.User.AccountId, CharacterId = current.User.CharacterId, NickName = current.User.NickName, WorldId = current.User.WorldId, ChannelId = current.User.ChannelId,
+        };
+        if (!await PostOkAsync(new Uri(new Uri(target.HttpBaseUrl), "internal/field/transfer/prepare"), new FieldTransferPrepareRequest { TransferId = request.TransferId, WorldId = current.User.WorldId, TargetMapId = request.TargetMapId }, token)) return;
+        var sourceTransfer = new FieldTransferCommitRequest { TransferId = transfer.TransferId, GatewayInstanceId = transfer.GatewayInstanceId, SessionId = transfer.SessionId, AdmissionId = transfer.AdmissionId, RouteEpoch = current.RouteEpoch, TargetMapId = transfer.TargetMapId, TargetX = transfer.TargetX, TargetY = transfer.TargetY };
+        if (!await PostOkAsync(new Uri(new Uri(source.HttpBaseUrl), "internal/field/transfer/commit"), sourceTransfer, token)) return;
+        var activated = await PostAsync<FieldJoinResponse>(new Uri(new Uri(target.HttpBaseUrl), "internal/field/transfer/activate"), transfer, token);
+        if (activated is not { Result: 0 } || activated.MapId != request.TargetMapId) { _active.TryRemove(request.SessionId, out _); _connections.Close(request.SessionId); return; }
+        var moved = current with { User = current.User with { MapId = request.TargetMapId }, RouteEpoch = transfer.RouteEpoch };
+        if (!_active.TryUpdate(request.SessionId, moved, current)) return;
+        var changed = MemoryPack.MemoryPackSerializer.Serialize(new MapChanged { MapId = activated.MapId, MapDataVersion = SharedWorld.MapCatalog.MapDataVersion, RouteEpoch = transfer.RouteEpoch, SpawnX = activated.SpawnX, SpawnY = activated.SpawnY });
+        PacketHeader.Write(changed, PacketId.MapChanged);
+        _connections.Send(request.SessionId, changed);
+    }
+
     private void Run()
     {
         foreach (var command in _commands.GetConsumingEnumerable())
@@ -236,6 +261,22 @@ public sealed class FieldAdmissionProcessor : IDisposable
             }
         }
         catch (Exception exception) { _logger.LogWarning(exception, "Field lease renewal failed."); }
+    }
+
+    private async Task<bool> PostOkAsync(Uri uri, object payload, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(payload) };
+        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        using var response = await _http.SendAsync(request, token);
+        return response.IsSuccessStatusCode;
+    }
+
+    private async Task<T> PostAsync<T>(Uri uri, object payload, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(payload) };
+        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        using var response = await _http.SendAsync(request, token);
+        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<T>(cancellationToken: token) : default;
     }
 
     private void Close(IEnumerable<KeyValuePair<string, FieldAdmissionCommand>> commands)

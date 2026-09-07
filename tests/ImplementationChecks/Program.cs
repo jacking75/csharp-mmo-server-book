@@ -268,6 +268,8 @@ static void VerifyAuthoritativeMovement()
 {
     if (!MapCatalog.IsWalkable(1, 1312, 896) || MapCatalog.IsWalkable(1, 0, 0))
         throw new InvalidOperationException("Shared map collision verification failed.");
+    if (!MapCatalog.TryGetPortal(1, 2180, 1284, out var portal) || portal.TargetMapId != 2 || !MapCatalog.IsWalkable(portal.TargetMapId, portal.TargetX, portal.TargetY))
+        throw new InvalidOperationException("Field portal route verification failed.");
     var world = new FieldWorld();
     var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "test", AccountId = 10, CharacterId = 20, NickName = "Mover", WorldId = 1, ChannelId = 1, MapId = 1 };
     if (!world.TryAdd(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896 }))

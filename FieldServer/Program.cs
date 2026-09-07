@@ -54,6 +54,31 @@ app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest ren
         return Results.BadRequest();
     return Results.Ok(registry.Renew(renew.GatewayInstanceId, renew.AdmissionIds));
 });
+app.MapPost("/internal/npcs/snapshot", async (HttpRequest request, NpcFieldSnapshot snapshot, FieldRuntime runtime, DbWorkerClient dbWorker, CancellationToken token) =>
+{
+    if (!request.Headers.TryGetValue("X-Npc-Key", out var key) || !string.Equals(key, builder.Configuration["Field:NpcInternalKey"], StringComparison.Ordinal)) return Results.Unauthorized();
+    if (snapshot.WorldId != options.WorldId || !options.ServedMapIds.Contains(snapshot.MapId) || snapshot.OwnerEpoch <= 0 || snapshot.Sequence < 0 || snapshot.Npcs.Length > 16 || snapshot.Npcs.Select(npc => npc.NpcId).Distinct().Count() != snapshot.Npcs.Length || snapshot.Npcs.Any(npc => npc.NpcId <= 0 || !float.IsFinite(npc.X) || !float.IsFinite(npc.Y)) || !snapshot.NpcInstanceId.StartsWith("npc:") || !Guid.TryParseExact(snapshot.NpcInstanceId[4..], "N", out _)) return Results.BadRequest();
+    var owner = await dbWorker.NpcOwnerAsync(snapshot.WorldId, token);
+    if (owner.Result != 0 || owner.Data is null || owner.Data.OwnerEpoch != snapshot.OwnerEpoch || owner.Data.OwnerId != snapshot.NpcInstanceId) return Results.Unauthorized();
+    await runtime.QueueNpcSnapshotAsync(snapshot, token);
+    return Results.Ok(new { result = 0 });
+});
+app.MapPost("/internal/field/transfer/prepare", async (HttpRequest request, FieldTransferPrepareRequest transfer, FieldRuntime runtime, CancellationToken token) =>
+{
+    if (!Authorized(request)) return Results.Unauthorized();
+    return await runtime.PrepareTransferAsync(transfer, token) ? Results.Ok(new { result = 0 }) : Results.BadRequest();
+});
+app.MapPost("/internal/field/transfer/commit", async (HttpRequest request, FieldTransferCommitRequest transfer, FieldRuntime runtime, CancellationToken token) =>
+{
+    if (!Authorized(request) || !IsGuid(transfer.TransferId) || !IsGuid(transfer.GatewayInstanceId) || !IsGuid(transfer.AdmissionId)) return Results.Unauthorized();
+    return await runtime.CommitTransferAsync(transfer, token) ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status409Conflict);
+});
+app.MapPost("/internal/field/transfer/activate", async (HttpRequest request, FieldTransferCommitRequest transfer, FieldRuntime runtime, CancellationToken token) =>
+{
+    if (!Authorized(request) || !IsGuid(transfer.TransferId) || !IsGuid(transfer.GatewayInstanceId) || !IsGuid(transfer.AdmissionId)) return Results.Unauthorized();
+    var join = new FieldJoinRequest { GatewayInstanceId = transfer.GatewayInstanceId, SessionId = transfer.SessionId, AdmissionId = transfer.AdmissionId, AccountId = transfer.AccountId, CharacterId = transfer.CharacterId, NickName = transfer.NickName, WorldId = transfer.WorldId, ChannelId = transfer.ChannelId, MapId = transfer.TargetMapId, AccountAdmissionId = transfer.AdmissionId, RouteEpoch = transfer.RouteEpoch };
+    return Results.Ok(await runtime.ActivateTransferAsync(transfer, join, token));
+});
 app.Run();
 
 static bool IsValid(FieldJoinRequest request) => request.AccountId > 0 && request.CharacterId > 0

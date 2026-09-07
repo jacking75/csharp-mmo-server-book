@@ -8,4 +8,5 @@ public enum InternalFieldPacketId : ushort
     ForwardPublicPacket = 2011,
     LinkPing = 2020,
     LinkPong = 2021,
+    FieldTransferRequest = 2030,
 }

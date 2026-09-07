@@ -1,3 +1,13 @@
+# T21~T24 — Field 전이와 NPC 동기화
+
+- 완료 시각: 2026-09-07 17:21:36 KST
+- T21: SharedWorld 포털 자료와 Map1/Map2 정적 Field route를 추가했다. source Field가 포털 진입을 감지해 이동을 동결하고 Gateway가 target prepare → source 저장·writer 해제 → target activate 순으로 처리하며, 성공 시 route epoch와 `MapChanged`를 갱신한다.
+- T22: DBWorker의 NPC acquire/renew/load/save/release/owner API를 구현했다. save는 최대 16개 batch의 모든 NPC ID·version을 검증하고, 저장 결과의 새 state version을 반환한다.
+- T23: NPCServer는 DBWorker lease를 획득하여 NPC 상태를 로드하고 100ms 충돌 검증 순찰, 5초 상태 저장·임대 갱신, 정상 종료의 release를 수행한다. GameDB 직접 연결은 없다.
+- T24: NPCServer가 200ms snapshot을 Field에 전송하고, Field는 현재 owner/epoch·순서·유효 좌표를 검증해 적용하며 1초 뒤 만료한다. `WorldSnapshot.Npcs`와 TestClient의 NPC 표시를 사용한다.
+- 실행 명령: `dotnet build DBWorkerServer/DBWorkerServer.csproj`, `dotnet build FieldServer/FieldServer.csproj`, `dotnet build GatewayServer/GatewayServer.csproj`, `dotnet build NPCServer/NPCServer.csproj`, `dotnet build TestClient/TestClient.csproj`, `dotnet run --project tests/ImplementationChecks/ImplementationChecks.csproj`이다.
+- 결과: 모든 빌드가 경고/오류 0개로 성공했고 SQLite fixture 및 포털·이동 계약 검사가 통과했다.
+
 # T16~T20 — 권위 Field 런타임·게임 TCP·온라인 이동
 
 - 완료 시각: 2026-09-07 16:32:45 KST

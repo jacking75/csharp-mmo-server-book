@@ -17,11 +17,20 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<object>> ReleaseAsync(PlayerSave state, CancellationToken token)
         => PostAsync<object>("release", new RuntimeLeaseRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch }, token);
 
+    public Task<CharacterServiceResponse<NpcOwnerData>> NpcOwnerAsync(int worldId, CancellationToken token)
+        => PostNpcAsync<NpcOwnerData>("owner", new NpcLeaseRequest { WorldId = worldId, RequestId = Guid.NewGuid().ToString("N"), OwnerId = "field-owner-check" }, token);
+
     private async Task<CharacterServiceResponse<T>> PostAsync<T>(string action, object payload, CancellationToken token)
+        => await PostRequestAsync<T>($"internal/runtime/{action}", payload, token);
+
+    private async Task<CharacterServiceResponse<T>> PostNpcAsync<T>(string action, object payload, CancellationToken token)
+        => await PostRequestAsync<T>($"internal/npcs/{action}", payload, token);
+
+    private async Task<CharacterServiceResponse<T>> PostRequestAsync<T>(string path, object payload, CancellationToken token)
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"internal/runtime/{action}") { Content = JsonContent.Create(payload) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(payload) };
             request.Headers.Add("X-Internal-Key", _options.DbWorkerInternalKey);
             using var response = await _client.SendAsync(request, token);
             return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = (int)CharacterServiceResult.DatabaseFailure } : new() { Result = (int)CharacterServiceResult.DatabaseFailure };

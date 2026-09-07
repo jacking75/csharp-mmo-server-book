@@ -79,6 +79,12 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
                 if (pong is not null) link.ConfirmPong(pong.Sequence);
                 continue;
             }
+            if (packetId == (ushort)InternalFieldPacketId.FieldTransferRequest)
+            {
+                var transfer = MemoryPackSerializer.Deserialize<FieldTransferRequest>(packet);
+                if (transfer is not null) _ = _admissions.TransferAsync(transfer, CancellationToken.None);
+                continue;
+            }
             if (packetId != (ushort)InternalFieldPacketId.ForwardPublicPacket) continue;
             var forwarded = MemoryPackSerializer.Deserialize<ForwardPublicPacket>(packet);
             if (forwarded is null || forwarded.PublicPacket.Length < PacketHeader.Size || forwarded.PublicPacket.Length > PacketHeader.MaxFrameSize

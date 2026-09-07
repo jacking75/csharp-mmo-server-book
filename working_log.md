@@ -1,3 +1,10 @@
+## 2026-09-07 17:21:36 KST T21~T24 Field 전이와 NPC 동기화
+
+- Map1/Map2 포털, 정적 Field route, prepare·commit·activate 기반 Field 전이와 Gateway route epoch 갱신을 구현했다.
+- DBWorker NPC 임대·상태 API와 version 반환을 추가하고 NPCServer의 순찰·저장·종료 처리를 연결했다.
+- Field의 NPC snapshot owner/epoch·순서·만료 검증과 TestClient NPC 표기를 연결했다.
+- DBWorker, FieldServer, GatewayServer, NPCServer, TestClient 빌드 및 SQLite 구현 검사를 경고/오류 없이 통과했다.
+
 ## 2026-09-07 16:32:45 KST T16~T20 완료 조건 보완
 
 - SHA-256 ticket·로그인 generation·조건부 계정 임대와 1102/1103 정상 퇴장 수명을 완성했다.

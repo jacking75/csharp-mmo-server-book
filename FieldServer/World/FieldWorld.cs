@@ -6,6 +6,7 @@ namespace FieldServer.World;
 public sealed class FieldWorld
 {
     private readonly Dictionary<string, PlayerState> _players = [];
+    private readonly Dictionary<int, (long Epoch, long Sequence, long ReceivedAt, NpcSnapshot[] Npcs)> _npcs = [];
     public bool TryAdd(FieldJoinRequest request, RuntimeData runtime) => _players.TryAdd(request.AdmissionId, new PlayerState(request, runtime));
     public bool TryGet(string admissionId, out PlayerState player) => _players.TryGetValue(admissionId, out player!);
     public bool Remove(string admissionId, out PlayerState player) => _players.Remove(admissionId, out player!);
@@ -28,4 +29,15 @@ public sealed class FieldWorld
     }
     public WorldSnapshot Snapshot(long tick) => new() { MapDataVersion = MapCatalog.MapDataVersion, ServerTick = tick,
         Players = _players.Values.Select(x => x.Snapshot()).ToArray(), MapId = _players.Values.FirstOrDefault()?.MapId ?? 0 };
+    public bool ApplyNpcSnapshot(NpcFieldSnapshot snapshot)
+    {
+        if (_npcs.TryGetValue(snapshot.MapId, out var current) && (snapshot.OwnerEpoch < current.Epoch || snapshot.OwnerEpoch == current.Epoch && snapshot.Sequence <= current.Sequence)) return false;
+        _npcs[snapshot.MapId] = (snapshot.OwnerEpoch, snapshot.Sequence, Environment.TickCount64, snapshot.Npcs);
+        return true;
+    }
+    public NpcSnapshot[] NpcsFor(int mapId)
+    {
+        if (!_npcs.TryGetValue(mapId, out var state) || Environment.TickCount64 - state.ReceivedAt > 1000) { _npcs.Remove(mapId); return []; }
+        return state.Npcs;
+    }
 }

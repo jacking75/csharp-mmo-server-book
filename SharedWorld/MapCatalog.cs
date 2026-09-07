@@ -1,14 +1,15 @@
 namespace SharedWorld;
 
-public sealed record MapDefinition(int MapId, string Name, int Width, int Height, int TileSize, float SpawnX, float SpawnY, IReadOnlySet<(int X, int Y)> BlockedTiles);
+public sealed record PortalDefinition(float X, float Y, float Width, float Height, int TargetMapId, float TargetX, float TargetY);
+public sealed record MapDefinition(int MapId, string Name, int Width, int Height, int TileSize, float SpawnX, float SpawnY, IReadOnlySet<(int X, int Y)> BlockedTiles, IReadOnlyList<PortalDefinition> Portals);
 
 public static class MapCatalog
 {
     public const int MapDataVersion = 1;
     private static readonly IReadOnlyDictionary<int, MapDefinition> Maps = new Dictionary<int, MapDefinition>
     {
-        [1] = new(1, "Village", 40, 24, 64, 1312, 896, BuildMapOneBlockedTiles()),
-        [2] = new(2, "Training", 20, 16, 64, 640, 512, new HashSet<(int, int)>()),
+        [1] = new(1, "Village", 40, 24, 64, 1312, 896, BuildMapOneBlockedTiles(), [new(2176, 1280, 64, 64, 2, 640, 512)]),
+        [2] = new(2, "Training", 20, 16, 64, 640, 512, new HashSet<(int, int)>(), [new(64, 64, 64, 64, 1, 2112, 1216)]),
     };
 
     public static bool TryGet(int mapId, out MapDefinition map) => Maps.TryGetValue(mapId, out map!);
@@ -18,6 +19,11 @@ public static class MapCatalog
         var tileX = (int)MathF.Floor(x / map.TileSize);
         var tileY = (int)MathF.Floor(y / map.TileSize);
         return tileX >= 0 && tileX < map.Width && tileY >= 0 && tileY < map.Height && !map.BlockedTiles.Contains((tileX, tileY));
+    }
+    public static bool TryGetPortal(int mapId, float x, float y, out PortalDefinition portal)
+    {
+        portal = default!;
+        return TryGet(mapId, out var map) && (portal = map.Portals.FirstOrDefault(item => x >= item.X && x < item.X + item.Width && y >= item.Y && y < item.Y + item.Height)!) is not null;
     }
 
 

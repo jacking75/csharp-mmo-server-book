@@ -19,6 +19,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
     public bool Dirty { get; private set; }
     public long LastSuccessfulSaveTimestamp { get; private set; } = Environment.TickCount64;
     public bool MovementBlocked { get; private set; }
+    public bool Transferring { get; private set; }
     public bool Saving { get; private set; }
     private long _inputWindowStart;
     private int _inputCount;
@@ -26,7 +27,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
 
     public bool SetInput(MoveInput input, long timestamp)
     {
-        if (MovementBlocked || input.DirectionX is < -1 or > 1 || input.DirectionY is < -1 or > 1 || input.Sequence <= LastInputSequence) return false;
+        if (MovementBlocked || Transferring || input.DirectionX is < -1 or > 1 || input.DirectionY is < -1 or > 1 || input.Sequence <= LastInputSequence) return false;
         if (timestamp - _inputWindowStart >= 1000) { _inputWindowStart = timestamp; _inputCount = 0; }
         if (++_inputCount > 30)
         {
@@ -54,6 +55,9 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
         LastSuccessfulSaveTimestamp = Environment.TickCount64;
     }
     public void SaveFailed() { Saving = false; if (Environment.TickCount64 - LastSuccessfulSaveTimestamp >= 10_000) MovementBlocked = true; }
+    public bool BeginTransfer() { if (Transferring) return false; Transferring = true; return true; }
+    public void CancelTransfer() => Transferring = false;
+    public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, mapId, x, y);
     public PlayerSave CreateSave() => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, MapId, X, Y);
     public PlayerSnapshot Snapshot() => new() { CharacterId = Admission.CharacterId, NickName = Admission.NickName, X = X, Y = Y, LastProcessedInputSequence = LastInputSequence };
 }

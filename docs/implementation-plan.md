@@ -30,10 +30,10 @@
 - [x] **T18 — 공유 맵 자료와 서버 권위 이동을 구현한다.** 동일 충돌 자료·고정 틱·이동 입력 검증·맵 상태를 구현한다. 상세는 23.2~23.3절이다. 완료: 2026-09-07 16:32:45 KST, 검증: `docs/implementation-verification.md` T18이다.
 - [x] **T19 — Gateway와 Field 사이의 게임 TCP 라우팅을 구현한다.** 내부 연결 인증·입력 전달·응답 전달·링크 장애를 처리한다. 상세는 23.4절이다. 완료: 2026-09-07 16:32:45 KST, 검증: `docs/implementation-verification.md` T19이다.
 - [x] **T20 — TestClient의 온라인 이동·주변 캐릭터 표시를 구현한다.** 서버 스냅샷·등장·퇴장·표시 위치 보간을 연결한다. 상세는 23.5절이다. 완료: 2026-09-07 16:32:45 KST, 검증: `docs/implementation-verification.md` T20이다.
-- [ ] **T21 — 위치에 따른 Field 선택과 다른 Field로의 이동을 구현한다.** 저장 MapId와 포털 판정 기반 라우팅, 소유권 인계·실패 복구를 구현한다. 상세는 24절이다.
-- [ ] **T22 — DBWorker의 NPC 기준·지속 상태 API를 구현한다.** NPC 배치·순찰 정보·저장 상태와 NPC 프로세스 소유권을 구현한다. 상세는 25.1절이다.
-- [ ] **T23 — 월드별 NPCServer를 구현한다.** DBWorker 로딩, NPC 순찰 틱·충돌·주기 저장·종료를 구현한다. 상세는 25.2절이다.
-- [ ] **T24 — NPCServer와 Field 상태 동기화를 구현한다.** NPC snapshot·epoch·시퀀스·만료·클라이언트 표시를 연결한다. 상세는 25.3절이다.
+- [x] **T21 — 위치에 따른 Field 선택과 다른 Field로의 이동을 구현한다.** 저장 MapId와 포털 판정 기반 라우팅, 소유권 인계·실패 복구를 구현한다. 상세는 24절이다. 완료: 2026-09-07 17:21:36 KST, 검증: `docs/implementation-verification.md` T21이다.
+- [x] **T22 — DBWorker의 NPC 기준·지속 상태 API를 구현한다.** NPC 배치·순찰 정보·저장 상태와 NPC 프로세스 소유권을 구현한다. 상세는 25.1절이다. 완료: 2026-09-07 17:21:36 KST, 검증: `docs/implementation-verification.md` T22이다.
+- [x] **T23 — 월드별 NPCServer를 구현한다.** DBWorker 로딩, NPC 순찰 틱·충돌·주기 저장·종료를 구현한다. 상세는 25.2절이다. 완료: 2026-09-07 17:21:36 KST, 검증: `docs/implementation-verification.md` T23이다.
+- [x] **T24 — NPCServer와 Field 상태 동기화를 구현한다.** NPC snapshot·epoch·시퀀스·만료·클라이언트 표시를 연결한다. 상세는 25.3절이다. 완료: 2026-09-07 17:21:36 KST, 검증: `docs/implementation-verification.md` T24이다.
 - [ ] **T25 — 여러 월드·Gateway·Field 설정과 내부 접근 제어를 완성한다.** 서버 식별·정적 라우트·키·포트·장애 격리를 검증한다. 상세는 26절이다.
 - [ ] **T26 — 전체 서버의 실패·동시성·재시작 검증을 수행한다.** 저장 재전송·오래된 writer·캐시 경쟁·필드 이동·NPC 복구를 검증한다. 상세는 27.1절이다.
 - [ ] **DB03 — 세 DB의 동일 계약과 운영 전환을 검증한다.** 실제 SQLite·MySQL·PostgreSQL에서 CRUD·트랜잭션·소유권·중복 요청과 동일 API 동작을 검증한다. 상세는 19.10절이다.

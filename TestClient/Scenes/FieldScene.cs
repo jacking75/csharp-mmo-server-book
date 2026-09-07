@@ -29,6 +29,7 @@ public sealed class FieldScene : SceneBase
     private bool _prevF1;
     private readonly bool _isOnline;
     private readonly Dictionary<long, OnlinePlayerDisplay> _onlinePlayers = [];
+    private readonly Dictionary<long, NpcSnapshot> _onlineNpcs = [];
     private uint _moveSequence;
     private TimeSpan _nextMoveSend;
     private TimeSpan _firstSnapshotDeadline;
@@ -190,6 +191,12 @@ public sealed class FieldScene : SceneBase
                 CharacterRenderer.Draw(Ctx, _character, otherTopLeft, CharScale, Pose.Idle, Facing.Down);
                 Ui.Text(Ctx, player.Snapshot.NickName, otherTopLeft - new Vector2(0, 20), Color.White);
             }
+            foreach (var npc in _onlineNpcs.Values)
+            {
+                var position = new Vector2(npc.X, npc.Y) - camera;
+                Ui.FillRect(Ctx, new Rectangle((int)position.X - 8, (int)position.Y - 16, 16, 16), Color.Orange);
+                Ui.Text(Ctx, $"NPC {npc.NpcId}", position + new Vector2(-16, -34), Color.Gold);
+            }
         }
 
         Ui.Text(Ctx, $"필드 - {_character.Name} ({GameInfo.Name(_character.Gender)} {GameInfo.Name(_character.Class)})",
@@ -229,11 +236,14 @@ public sealed class FieldScene : SceneBase
                     if (!_onlinePlayers.TryGetValue(player.CharacterId, out var display)) _onlinePlayers[player.CharacterId] = new OnlinePlayerDisplay(player);
                     else display.SetSnapshot(player);
                 }
+                _onlineNpcs.Clear();
+                foreach (var npc in snapshot.Npcs) _onlineNpcs[npc.NpcId] = npc;
                 if (_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var current)) _worldPos = current.Position;
             }
             else if (networkEvent.Type == GatewayEventType.MapChanged && networkEvent.MapChanged is not null)
             {
                 _onlinePlayers.Clear();
+                _onlineNpcs.Clear();
                 _mapId = networkEvent.MapChanged.MapId;
                 _routeEpoch = networkEvent.MapChanged.RouteEpoch;
                 _lastServerTick = 0;

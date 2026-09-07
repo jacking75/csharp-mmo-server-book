@@ -70,7 +70,11 @@ public partial class WorldSnapshot : PacketBase
     public long RouteEpoch { get; set; }
     public long ServerTick { get; set; }
     public PlayerSnapshot[] Players { get; set; } = [];
+    public NpcSnapshot[] Npcs { get; set; } = [];
 }
+
+[MemoryPackable]
+public partial class NpcSnapshot { public long NpcId { get; set; } public float X { get; set; } public float Y { get; set; } public byte Facing { get; set; } }
 
 [MemoryPackable]
 public partial class MapChanged : PacketBase
@@ -124,6 +128,19 @@ public partial class LinkPing : PacketBase { public long Sequence { get; set; } 
 
 [MemoryPackable]
 public partial class LinkPong : PacketBase { public long Sequence { get; set; } }
+
+[MemoryPackable]
+public partial class FieldTransferRequest : PacketBase
+{
+    public string TransferId { get; set; } = string.Empty;
+    public string SessionId { get; set; } = string.Empty;
+    public string AdmissionId { get; set; } = string.Empty;
+    public long RouteEpoch { get; set; }
+    public int SourceMapId { get; set; }
+    public int TargetMapId { get; set; }
+    public float TargetX { get; set; }
+    public float TargetY { get; set; }
+}
 
 public enum FieldAdmissionResult
 {
@@ -180,3 +197,6 @@ public sealed class FieldRenewResponse
     public List<string> RenewedAdmissionIds { get; set; } = [];
     public List<string> MissingAdmissionIds { get; set; } = [];
 }
+
+public sealed class FieldTransferPrepareRequest { public string TransferId { get; set; } = string.Empty; public int WorldId { get; set; } public int TargetMapId { get; set; } }
+public sealed class FieldTransferCommitRequest { public string TransferId { get; set; } = string.Empty; public string GatewayInstanceId { get; set; } = string.Empty; public string SessionId { get; set; } = string.Empty; public string AdmissionId { get; set; } = string.Empty; public long RouteEpoch { get; set; } public int TargetMapId { get; set; } public float TargetX { get; set; } public float TargetY { get; set; } public long AccountId { get; set; } public long CharacterId { get; set; } public string NickName { get; set; } = string.Empty; public int WorldId { get; set; } public int ChannelId { get; set; } }
