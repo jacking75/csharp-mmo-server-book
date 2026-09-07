@@ -14,9 +14,34 @@ if (identity.WorldId != options.WorldId)
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(identity);
 builder.Services.AddSingleton(new ServerInstance(identity));
+var databaseProvider = builder.Configuration[$"{RelationalDatabaseOptions.SectionName}:Provider"] ?? string.Empty;
+builder.Services.AddSingleton(new DbRequestLimiter(databaseProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase) ? 8 : 64));
 builder.Services.AddScoped<CharacterRepository>();
 builder.Services.AddScoped<NpcRepository>();
 var app = builder.Build();
+
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/internal")
+        || !HttpMethods.IsPost(context.Request.Method))
+    {
+        await next();
+        return;
+    }
+
+    var limiter = context.RequestServices.GetRequiredService<DbRequestLimiter>();
+    if (!limiter.TryEnter(out var lease))
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        await context.Response.WriteAsJsonAsync(new { result = (int)CharacterServiceResult.Overloaded });
+        return;
+    }
+
+    using (lease)
+    {
+        await next();
+    }
+});
 
 bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
     && string.Equals(value, options.InternalKey, StringComparison.Ordinal);

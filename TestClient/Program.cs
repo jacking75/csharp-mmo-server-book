@@ -1,3 +1,13 @@
+using System;
+using System.Linq;
+
 // 선택적 시작 씬 인자(개발용): login | select | create | field | equip
-using var game = new TestClient.GameClient(args.Length > 0 ? args[0] : null);
+var clientOnlySmoke = args.Contains("--client-only-smoke", StringComparer.Ordinal);
+if (clientOnlySmoke)
+{
+    TestClient.ClientOnlySmoke.Run();
+    return;
+}
+var startScene = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal));
+using var game = new TestClient.GameClient(startScene);
 game.Run();

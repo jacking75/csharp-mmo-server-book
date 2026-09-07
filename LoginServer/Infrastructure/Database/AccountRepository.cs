@@ -11,11 +11,13 @@ namespace LoginServer.Infrastructure.Database;
 public class AccountRepository : IAccountRepository
 {
     private readonly IRelationalConnectionFactory _connections;
+    private readonly IDatabaseDialect _dialect;
     private readonly ILogger<AccountRepository> _logger;
 
-    public AccountRepository(IRelationalConnectionFactory connections, ILogger<AccountRepository> logger)
+    public AccountRepository(IRelationalConnectionFactory connections, IDatabaseDialect dialect, ILogger<AccountRepository> logger)
     {
         _connections = connections;
+        _dialect = dialect;
         _logger = logger;
     }
 
@@ -23,6 +25,7 @@ public class AccountRepository : IAccountRepository
     {
         try
         {
+            using var writeLease = await DatabaseWriteGate.EnterAsync(_dialect.Provider);
             var saltValue = Security.SaltString();
             var hashingPassword = Security.MakeHashingPassWord(saltValue, pw);
 

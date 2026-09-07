@@ -144,8 +144,12 @@ public sealed class FieldAdmissionProcessor : IDisposable
             RouteEpoch = Interlocked.Increment(ref _routeEpoch), TargetMapId = request.TargetMapId, TargetX = request.TargetX, TargetY = request.TargetY,
             AccountId = current.User.AccountId, CharacterId = current.User.CharacterId, NickName = current.User.NickName, WorldId = current.User.WorldId, ChannelId = current.User.ChannelId,
         };
-        if (!await PostOkAsync(new Uri(new Uri(target.HttpBaseUrl), "internal/field/transfer/prepare"), new FieldTransferPrepareRequest { TransferId = request.TransferId, WorldId = current.User.WorldId, TargetMapId = request.TargetMapId }, token)) return;
         var sourceTransfer = new FieldTransferCommitRequest { TransferId = transfer.TransferId, GatewayInstanceId = transfer.GatewayInstanceId, SessionId = transfer.SessionId, AdmissionId = transfer.AdmissionId, RouteEpoch = current.RouteEpoch, TargetMapId = transfer.TargetMapId, TargetX = transfer.TargetX, TargetY = transfer.TargetY };
+        if (!await PostOkAsync(new Uri(new Uri(target.HttpBaseUrl), "internal/field/transfer/prepare"), new FieldTransferPrepareRequest { TransferId = request.TransferId, WorldId = current.User.WorldId, TargetMapId = request.TargetMapId }, token))
+        {
+            await PostOkAsync(new Uri(new Uri(source.HttpBaseUrl), "internal/field/transfer/cancel"), sourceTransfer, token);
+            return;
+        }
         if (!await PostOkAsync(new Uri(new Uri(source.HttpBaseUrl), "internal/field/transfer/commit"), sourceTransfer, token)) return;
         var activated = await PostAsync<FieldJoinResponse>(new Uri(new Uri(target.HttpBaseUrl), "internal/field/transfer/activate"), transfer, token);
         if (activated is not { Result: 0 } || activated.MapId != request.TargetMapId) { _active.TryRemove(request.SessionId, out _); _connections.Close(request.SessionId); return; }

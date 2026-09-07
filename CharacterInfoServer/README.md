@@ -1,0 +1,24 @@
+# CharacterInfoServer
+
+CharacterInfoServer는 LoginServer와 월드별 DBWorker 사이의 내부 캐시 계층이다. 캐릭터 목록은 Character Redis에서 조회하고 cache miss일 때 해당 월드 DBWorker에서 원본을 읽는다. 생성·삭제 성공 뒤에는 generation을 증가시켜 느린 이전 조회가 삭제된 데이터를 캐시에 되살리지 못하게 한다.
+
+## 내부 API
+
+`POST /internal/characters/list`, `/defaults`, `/create`, `/delete`, `/entry`를 제공한다. 모든 호출은 `X-Internal-Key`가 필요하며 요청의 `WorldId`로 `CharacterInfo:Worlds`의 DBWorker를 선택한다.
+
+## 설정
+
+- `CharacterInfo:Redis`에 Character Redis 주소를 설정한다.
+- `CharacterInfo:CacheSeconds`에 목록 캐시 시간을 설정한다.
+- `CharacterInfo:Worlds`에 월드 ID, DBWorker URL, 내부 키를 등록한다.
+- `CharacterInfo:LoginInternalKey`에 LoginServer 호출용 키를 설정한다.
+- `ServiceIdentity`는 role `character-info`, world `0`으로 설정한다.
+
+## 단독 빌드·실행
+
+```powershell
+dotnet build CharacterInfoServer/CharacterInfoServer.csproj
+dotnet run --project CharacterInfoServer/CharacterInfoServer.csproj
+```
+
+로컬 전체 구성과 환경변수 예시는 [로컬 서버 실행 안내](../docs/local-server-runbook.md)를 따른다.

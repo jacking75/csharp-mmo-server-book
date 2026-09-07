@@ -5,6 +5,7 @@ namespace SharedPersistence;
 public sealed class PostgreSqlDatabaseDialect : DatabaseDialect
 {
     public override DatabaseProvider Provider => DatabaseProvider.PostgreSql;
+    protected override char IdentifierQuote => '"';
 
     protected override string CurrentUnixMillisecondsSql =>
         "SELECT CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000 AS BIGINT);";

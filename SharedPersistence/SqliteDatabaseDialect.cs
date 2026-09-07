@@ -6,6 +6,7 @@ namespace SharedPersistence;
 public sealed class SqliteDatabaseDialect : DatabaseDialect
 {
     public override DatabaseProvider Provider => DatabaseProvider.Sqlite;
+    protected override char IdentifierQuote => '"';
 
     protected override string CurrentUnixMillisecondsSql => "SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER);";
 

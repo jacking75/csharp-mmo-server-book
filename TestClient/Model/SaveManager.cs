@@ -18,9 +18,17 @@ public sealed class SaveData
 /// <summary>세이브 데이터를 JSON 파일로 저장/로드한다. (서버 미연동 테스트용)</summary>
 public static class SaveManager
 {
-    // 실행 파일과 같은 폴더(AppContext.BaseDirectory)\SaveData.json
-    public static readonly string SavePath = Path.Combine(
-        AppContext.BaseDirectory, "SaveData.json");
+    // 기본 경로는 실행 파일 폴더이며 smoke 검증에서는 환경변수로 격리한다.
+    public static string SavePath
+    {
+        get
+        {
+            var configured = Environment.GetEnvironmentVariable("MMORPG_CLIENT_SAVE_PATH");
+            return string.IsNullOrWhiteSpace(configured)
+                ? Path.Combine(AppContext.BaseDirectory, "SaveData.json")
+                : Path.GetFullPath(configured);
+        }
+    }
 
     private static readonly JsonSerializerOptions Options = new()
     {

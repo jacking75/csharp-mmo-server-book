@@ -6,6 +6,18 @@ namespace SharedPersistence;
 public abstract class DatabaseDialect : IDatabaseDialect
 {
     public abstract DatabaseProvider Provider { get; }
+    protected abstract char IdentifierQuote { get; }
+
+    public string QuoteIdentifier(string identifier)
+    {
+        if (string.IsNullOrWhiteSpace(identifier)
+            || identifier.Any(character => !(char.IsLetterOrDigit(character) || character == '_')))
+        {
+            throw new ArgumentException("유효한 DB 식별자가 필요하다.", nameof(identifier));
+        }
+
+        return $"{IdentifierQuote}{identifier}{IdentifierQuote}";
+    }
 
     public virtual Task<DbTransaction> BeginWriteTransactionAsync(DbConnection connection,
         CancellationToken cancellationToken = default)

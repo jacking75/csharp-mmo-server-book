@@ -82,6 +82,11 @@ app.MapPost("/internal/field/transfer/commit", async (HttpRequest request, Field
     if (!Authorized(request) || !IsGuid(transfer.TransferId) || !IsGuid(transfer.GatewayInstanceId) || !IsGuid(transfer.AdmissionId)) return Results.Unauthorized();
     return await runtime.CommitTransferAsync(transfer, token) ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status409Conflict);
 });
+app.MapPost("/internal/field/transfer/cancel", async (HttpRequest request, FieldTransferCommitRequest transfer, FieldRuntime runtime, CancellationToken token) =>
+{
+    if (!Authorized(request) || !IsGuid(transfer.TransferId) || !IsGuid(transfer.GatewayInstanceId) || !IsGuid(transfer.AdmissionId)) return Results.Unauthorized();
+    return await runtime.CancelTransferAsync(transfer, token) ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status409Conflict);
+});
 app.MapPost("/internal/field/transfer/activate", async (HttpRequest request, FieldTransferCommitRequest transfer, FieldRuntime runtime, CancellationToken token) =>
 {
     if (!Authorized(request) || !IsGuid(transfer.TransferId) || !IsGuid(transfer.GatewayInstanceId) || !IsGuid(transfer.AdmissionId)) return Results.Unauthorized();

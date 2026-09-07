@@ -82,6 +82,21 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
         return true;
     }
 
+    public Task<bool> CancelTransferAsync(FieldTransferCommitRequest transfer, CancellationToken token)
+        => OnLoopAsync(() =>
+        {
+            if (!_world.TryGet(transfer.AdmissionId, out var player)
+                || player.Admission.GatewayInstanceId != transfer.GatewayInstanceId
+                || player.Admission.SessionId != transfer.SessionId
+                || player.RouteEpoch != transfer.RouteEpoch)
+            {
+                return false;
+            }
+
+            player.CancelTransfer();
+            return true;
+        }, token);
+
     public Task<RoutedSnapshot[]> GetSnapshotsAsync(string gatewayInstanceId, CancellationToken token)
         => OnLoopAsync(() => _world.Players.Where(player => player.Admission.GatewayInstanceId == gatewayInstanceId)
             .Select(player => CreateRoutedSnapshot(player)).ToArray(), token);

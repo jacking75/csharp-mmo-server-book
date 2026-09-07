@@ -1,3 +1,39 @@
+# T28 — 전체 완료와 인수인계 정합성
+
+- 완료 시각: 2026-09-07 23:17:29 KST다.
+- `docs/implementation-plan.md`의 T01~T28과 DB01~DB03 상단 31개 Task 및 A0~B3 하위 체크리스트를 실제 완료 결과와 일치시켰다.
+- LoginServer·CharacterInfoServer·DBWorkerServer·GatewayServer·FieldServer·NPCServer README와 TestClient README를 현재 역할·설정·실행 경계로 갱신했다.
+- `docs/local-development.md`, `docs/local-server-runbook.md`, `docs/final-verification-status.md`, 이 검증 기록과 `working_log.md`를 같은 최종 결과로 맞췄다.
+- 남은 제한은 운영 데이터 자동 이전, 실행 중 DB hot switch, 인터넷 공개 배포, 수천 동접 성능, 전투·경제이며 이번 구현 완료 범위와 구분했다.
+
+# T25 — 다중 서버 구성과 월드 격리
+
+- 완료 시각: 2026-09-07 20:05:26 KST다.
+- 월드 1·2 DBWorker/Gateway/Field/NPC와 월드 1 Gateway A/B를 서로 다른 식별·포트·DB·route로 실행했다. `ServiceIdentity`와 내부 키, 중복 route, world 불일치를 시작 시 검증한다.
+- `Invoke-T25Checks.ps1`에서 월드 1 Field와 DBWorker를 각각 중지한 동안 준비된 월드 2 ticket의 입장·정상 퇴장이 유지됨을 확인했다.
+
+# T26 — 실패·동시성·재시작 검증
+
+- 완료 시각: 2026-09-07 23:10:57 KST다.
+- `ImplementationChecks`에서 Redis 장애 fallback과 캐시 generation 경쟁, writer 단일 소유·오래된 epoch·저장 재전송·payload 충돌, DBWorker timeout, 이동 충돌·순번·입력 한도, NPC 단일 owner·상태 복구·snapshot 역순·만료, DB/HTTP queue 상한, transfer prepare 실패 cancel을 확인했다.
+- `Invoke-T26Checks.ps1 -SkipChecks`에서 새 SQLite DB로 13개 서버를 실행했다. 기준 종단 흐름 뒤 월드 1 Map1 Field 링크를 강제 종료해 해당 세션 단절과 월드 2 정상 입장을 확인했고, 다음 실행에서는 월드 1 Gateway를 강제 종료했다.
+- 임대 만료 후 전체 서버를 재기동해 Map1→Map2 이동·저장·재입장, 다중 Gateway 사용자 snapshot, NPC snapshot과 정상 퇴장을 다시 확인했다. 마지막에는 모든 서버를 끄고 격리된 세이브에서 ClientOnly·Win32 IME 창·장비 저장 왕복을 확인했다.
+- S01~S20은 위 구현 검사, DB03 공통 계약, 종단 검사와 장애 harness의 합성 결과로 통과했다. 이 검사는 맵당 32명 제한 안의 기능 검증이며 수천 동접 성능 검증은 아니다.
+
+# DB03 — SQLite·MySQL·PostgreSQL 공통 계약
+
+- 완료 시각: 2026-09-07 23:10:57 KST다.
+- `ImplementationChecks.dll --provider Sqlite`, `--provider MySql`, `--provider PostgreSql`을 실제 엔진에 실행했다. MySQL 8.0.42와 PostgreSQL 18.6은 `.local-data` 아래 격리된 데이터 디렉터리와 전용 포트만 사용했다.
+- R01~R12의 설정·스키마·CRUD·병렬 ID·트랜잭션 rollback·FK/플래그·Unicode/대소문자·월드 격리·writer 경쟁/epoch·동일 RequestId 동시 재전송·payload 충돌·NPC owner/batch rollback·스키마 재적용 보존·Redis 분리 계약이 세 provider에서 모두 통과했다.
+- 실행 명령은 `./tools/local/Invoke-DB03Checks.ps1 -SkipChecks`이며 종료 뒤 격리 MySQL·PostgreSQL 프로세스가 정리됐다. 운영 데이터 자동 이전과 실행 중 hot switch는 범위가 아니다.
+
+# T27 — 전체 빌드와 6종 서버 종단 흐름
+
+- 완료 시각: 2026-09-07 23:10:57 KST다.
+- `./tools/local/Run-Checks.ps1`로 restore, 공유 프로젝트 3개, Login·CharacterInfo·DBWorker·Gateway·Field·NPC 6종 서버, TestClient, DatabaseSetup, ImplementationChecks, EndToEndChecks를 빌드했다. 모든 빌드는 경고 0개·오류 0개로 성공했고 SQLite 구현 검사가 통과했다.
+- SQLite·Redis에서 6종 13프로세스를 실제 실행해 계정·로그인, CharacterInfo cache miss와 DBWorker 원본, 캐릭터 생성·삭제·재조회, ticket 단일 소비, 두 Gateway 사용자 이동 snapshot, NPC 표시, Map1→Map2 전이·저장·재입장, 정상 퇴장을 확인했다.
+- 재현 명령과 PID 안전 종료 절차는 `docs/local-server-runbook.md`, provider 준비와 운영 전환은 `docs/local-development.md`에 기록했다.
+
 # T21~T24 — Field 전이와 NPC 동기화
 
 - 완료 시각: 2026-09-07 17:21:36 KST
@@ -7,6 +43,16 @@
 - T24: NPCServer가 200ms snapshot을 Field에 전송하고, Field는 현재 owner/epoch·순서·유효 좌표를 검증해 적용하며 1초 뒤 만료한다. `WorldSnapshot.Npcs`와 TestClient의 NPC 표시를 사용한다.
 - 실행 명령: `dotnet build DBWorkerServer/DBWorkerServer.csproj`, `dotnet build FieldServer/FieldServer.csproj`, `dotnet build GatewayServer/GatewayServer.csproj`, `dotnet build NPCServer/NPCServer.csproj`, `dotnet build TestClient/TestClient.csproj`, `dotnet run --project tests/ImplementationChecks/ImplementationChecks.csproj`이다.
 - 결과: 모든 빌드가 경고/오류 0개로 성공했고 SQLite fixture 및 포털·이동 계약 검사가 통과했다.
+
+# T11~T15 — 데이터 기반·DBWorker·CharacterInfo·Login 전환
+
+- 완료 시각: 2026-09-07 14:30:38 KST다.
+- T11: Account·Master·월드별 Game 스키마와 fixture를 SQLite·MySQL·PostgreSQL 형식으로 준비하고 Redis를 별도 의존성으로 유지했다.
+- T12: 월드별 DBWorker가 캐릭터 목록·기본 외형·생성·삭제·입장 원본 API를 제공하며 같은 연결과 트랜잭션에서 자동 ID와 자식 행을 처리한다.
+- T13: 캐릭터 runtime writer owner/epoch/state version과 `RequestId` 영수증을 구현해 오래된 writer와 중복·충돌 요청을 거절한다.
+- T14: CharacterInfoServer가 월드별 DBWorker 원본과 Character Redis 목록 캐시를 연결하고 generation 기반 무효화를 수행한다.
+- T15: LoginServer 캐릭터 경로를 CharacterInfoServer로 전환해 LoginServer의 Game DB 직접 접근과 월드별 Game 연결을 제거했다.
+- 실행 결과: SQLite 개발 초기화와 ImplementationChecks, LoginServer·DBWorkerServer·CharacterInfoServer 빌드가 통과했다. 세 provider의 최종 실제 계약은 위 DB03 기록에서 별도로 통과했다.
 
 # T16~T20 — 권위 Field 런타임·게임 TCP·온라인 이동
 

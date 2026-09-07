@@ -1,3 +1,10 @@
+## 2026-09-07 23:17:29 KST T26·DB03·T27·T28 전체 완료
+
+- 동일 RequestId 동시 재전송, DB·Field queue 상한, transfer 취소와 SQLite 쓰기 경합 처리를 보완했다.
+- 실제 SQLite·MySQL·PostgreSQL 공통 계약과 SQLite·Redis 13프로세스 종단·장애·재시작 검증을 통과했다.
+- 전체 restore와 13개 프로젝트 빌드가 경고 0개·오류 0개로 성공했고 ClientOnly IME·세이브·장비 smoke를 통과했다.
+- 구현 계획 31개 Task, 6종 서버 README, 로컬 실행·검증·제약 문서를 최종 결과와 일치시켰다.
+
 ## 2026-09-07 20:05:26 KST T25 장애 격리 완료 및 T26 핵심 검증 보강
 
 - 월드 1 Field·DBWorker를 각각 중지해도 월드 2의 준비된 입장 ticket이 정상 입장·퇴장하는 자동 검증을 추가했다.

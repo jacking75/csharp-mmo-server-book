@@ -16,6 +16,7 @@ var worldTwoOnly = args.Contains("--world2-only", StringComparer.Ordinal);
 var worldTwoTicketFile = GetArgument(args, "--world2-ticket-file", string.Empty);
 var ticketToConsume = GetArgument(args, "--ticket", string.Empty);
 var ticketAccountId = long.TryParse(GetArgument(args, "--account-id", string.Empty), out var parsedAccountId) ? parsedAccountId : 0;
+var disconnectReadyFile = GetArgument(args, "--disconnect-ready-file", string.Empty);
 
 using var http = new HttpClient { BaseAddress = loginUrl, Timeout = TimeSpan.FromSeconds(10) };
 
@@ -75,6 +76,17 @@ var worldTwoCharacters = await RequireSuccessAsync("CharacterList world 2", awai
 if (!ContainsNickname(worldOneCharacters, nickname) || ContainsNickname(worldTwoCharacters, nickname))
     throw new InvalidOperationException("Character world isolation check failed.");
 var worldOneCharacterId = FindCharacterId(worldOneCharacters, nickname);
+
+if (!string.IsNullOrWhiteSpace(disconnectReadyFile))
+{
+    var disconnectEnter = await RequireSuccessAsync("EnterField for disconnect check", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+    await using var disconnectSession = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(disconnectEnter, "enterFieldToken"), 1, 1);
+    await disconnectSession.WaitForSnapshotAsync([worldOneCharacterId], requireNpc: true);
+    await File.WriteAllTextAsync(disconnectReadyFile, JsonSerializer.Serialize(new { accountId, characterId = worldOneCharacterId }));
+    await disconnectSession.WaitForDisconnectAsync();
+    Console.WriteLine("Active Gateway session disconnect check passed.");
+    return;
+}
 
 var enter = await RequireSuccessAsync("EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
 var ticket = ReadString(enter, "enterFieldToken");
@@ -136,7 +148,7 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
     await using var second = await OpenGatewayEntryAsync(gatewayHost, secondaryGatewayPort, secondAccountId, ReadString(secondEnter, "enterFieldToken"), 1, 1);
 
     var expectedPlayers = new[] { firstCharacterId, secondCharacterId };
-    var snapshots = await Task.WhenAll(first.WaitForSnapshotAsync(expectedPlayers, requireNpc: false), second.WaitForSnapshotAsync(expectedPlayers, requireNpc: false));
+    var snapshots = await Task.WhenAll(first.WaitForSnapshotAsync(expectedPlayers, requireNpc: true), second.WaitForSnapshotAsync(expectedPlayers, requireNpc: true));
     if (snapshots.Any(snapshot => snapshot.MapId != 1))
         throw new InvalidOperationException("Multi-Gateway clients did not receive the expected world snapshot.");
 
@@ -365,6 +377,26 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
             if (leave.Result != 0) throw new InvalidOperationException("Gateway leave was not acknowledged.");
             _left = true;
             return;
+        }
+    }
+
+    public async Task WaitForDisconnectAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (true)
+            {
+                _ = await ReadPacketAsync(_stream, timeout.Token);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or SocketException)
+        {
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("Gateway session remained connected after the injected failure.");
         }
     }
 

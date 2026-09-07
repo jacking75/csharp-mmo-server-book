@@ -1,5 +1,6 @@
 param(
-    [switch]$SkipChecks
+    [switch]$SkipChecks,
+    [string]$DataDirectory = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,6 +9,11 @@ $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
 $logDirectory = Join-Path $repositoryRoot ".local-data\server-logs"
 $dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
 $InternalKey = $env:MMORPG_INTERNAL_KEY
+$databaseDirectory = if ([string]::IsNullOrWhiteSpace($DataDirectory)) {
+    Join-Path $repositoryRoot ".local-data\sqlite"
+} else {
+    [IO.Path]::GetFullPath($DataDirectory)
+}
 
 if ([string]::IsNullOrWhiteSpace($InternalKey)) {
     throw "Set MMORPG_INTERNAL_KEY before starting local servers."
@@ -27,11 +33,11 @@ if (-not $SkipChecks) {
 
 Push-Location $repositoryRoot
 try {
-    & (Join-Path $PSScriptRoot "Initialize-Development.ps1")
+    & (Join-Path $PSScriptRoot "Initialize-Development.ps1") -DataDirectory $databaseDirectory
     if ($LASTEXITCODE -ne 0) { throw "Development database initialization failed." }
 
     $commonEnvironment = @{
-        "RelationalDatabase__DataDirectory" = (Join-Path $repositoryRoot ".local-data\sqlite")
+        "RelationalDatabase__DataDirectory" = $databaseDirectory
         "CharacterInfo__InternalKey" = $InternalKey
         "CharacterInfo__LoginInternalKey" = $InternalKey
         "CharacterInfo__Worlds__0__InternalKey" = $InternalKey

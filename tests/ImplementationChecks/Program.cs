@@ -21,6 +21,15 @@ using System.Text;
 using System.Text.Json;
 
 var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.NewGuid():N}.db");
+var requestedProvider = GetArgument(args, "--provider", "Sqlite");
+
+await DatabaseContractVerification.RunAsync(requestedProvider, Environment.CurrentDirectory);
+
+if (!requestedProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+{
+    Console.WriteLine($"SharedPersistence {requestedProvider} contract checks passed.");
+    return;
+}
 
 try
 {
@@ -29,6 +38,7 @@ try
     VerifyAdmissionRegistry();
     VerifyAuthoritativeMovement();
     VerifyServerConfigurationContracts();
+    await VerifyBoundedQueuesAndTransferCancellationAsync();
 
     var invalidProviderRejected = false;
     try
@@ -543,6 +553,104 @@ static void VerifyServerConfigurationContracts()
     }.Validate();
 }
 
+static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
+{
+    var limiter = new DbRequestLimiter(2);
+    if (!limiter.TryEnter(out var firstLease) || !limiter.TryEnter(out var secondLease)
+        || limiter.TryEnter(out var rejectedLease))
+    {
+        throw new InvalidOperationException("DBWorker concurrency limit verification failed.");
+    }
+    rejectedLease.Dispose();
+    firstLease.Dispose();
+    if (!limiter.TryEnter(out var replacementLease))
+    {
+        throw new InvalidOperationException("DBWorker concurrency slot was not released.");
+    }
+    replacementLease.Dispose();
+    secondLease.Dispose();
+
+    var options = new FieldOptions
+    {
+        WorldId = 1,
+        ChannelId = 1,
+        MapId = 1,
+        ServedMapIds = [1],
+        SpawnX = 1312,
+        SpawnY = 896,
+        MaxCharacters = 32,
+        LeaseSeconds = 15,
+        CleanupIntervalSeconds = 1,
+        SaveIntervalSeconds = 5,
+        DbWorkerUrl = "http://worker.test/",
+        DbWorkerInternalKey = "test-key",
+        GameTcpPort = 33451
+    };
+    using var http = new HttpClient(new DelayedHttpHandler()) { BaseAddress = new Uri(options.DbWorkerUrl) };
+    var processor = new FieldServer.Infrastructure.DbOperationProcessor(new FieldServer.Infrastructure.DbWorkerClient(http, options));
+    using var pendingCancellation = new CancellationTokenSource();
+    var pending = Enumerable.Range(0, 64)
+        .Select(index => processor.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = index + 1 }, $"queue:{index}", pendingCancellation.Token))
+        .ToArray();
+    var overloaded = await processor.AcquireAsync(
+        new FieldJoinRequest { WorldId = 1, CharacterId = 999 },
+        "queue:overflow",
+        CancellationToken.None);
+    if (overloaded.Result != (int)CharacterServiceResult.Overloaded)
+    {
+        throw new InvalidOperationException("Field DB queue overflow was not rejected immediately.");
+    }
+    pendingCancellation.Cancel();
+    foreach (var task in pending)
+    {
+        try { await task; } catch (OperationCanceledException) { }
+    }
+
+    var registry = new AdmissionRegistry(options, TimeProvider.System);
+    var world = new FieldWorld();
+    var admission = new FieldJoinRequest
+    {
+        GatewayInstanceId = Guid.NewGuid().ToString("N"),
+        SessionId = "transfer-session",
+        AdmissionId = Guid.NewGuid().ToString("N"),
+        AccountId = 1,
+        CharacterId = 1,
+        NickName = "Transfer",
+        WorldId = 1,
+        ChannelId = 1,
+        MapId = 1,
+        RouteEpoch = 7
+    };
+    if (!world.TryAdd(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896 })
+        || !world.TryGet(admission.AdmissionId, out var player)
+        || !player.BeginTransfer())
+    {
+        throw new InvalidOperationException("Transfer cancellation setup failed.");
+    }
+
+    var runtime = new FieldRuntime(registry, world, processor, options, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
+    await runtime.StartAsync(CancellationToken.None);
+    try
+    {
+        var cancelled = await runtime.CancelTransferAsync(new FieldTransferCommitRequest
+        {
+            TransferId = Guid.NewGuid().ToString("N"),
+            GatewayInstanceId = admission.GatewayInstanceId,
+            SessionId = admission.SessionId,
+            AdmissionId = admission.AdmissionId,
+            RouteEpoch = admission.RouteEpoch
+        }, CancellationToken.None);
+        if (!cancelled || player.Transferring)
+        {
+            throw new InvalidOperationException("Prepared transfer failure did not resume the source player.");
+        }
+    }
+    finally
+    {
+        await runtime.StopAsync(CancellationToken.None);
+    }
+}
+
 static async Task RunDatabaseSetupAsync(string dataDirectory)
 {
     var root = Environment.CurrentDirectory;
@@ -562,6 +670,12 @@ static async Task RunDatabaseSetupAsync(string dataDirectory)
     {
         throw new InvalidOperationException($"DatabaseSetup 실행에 실패했다: {standardError}");
     }
+}
+
+static string GetArgument(string[] arguments, string name, string fallback)
+{
+    var index = Array.IndexOf(arguments, name);
+    return index >= 0 && index < arguments.Length - 1 ? arguments[index + 1] : fallback;
 }
 
 sealed class TestHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory

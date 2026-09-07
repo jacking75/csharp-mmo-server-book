@@ -67,6 +67,11 @@ public sealed class RelationalDatabaseOptions
             builder.Mode = SqliteOpenMode.ReadWrite;
         }
 
+        if (builder.DefaultTimeout <= 0)
+        {
+            builder.DefaultTimeout = 5;
+        }
+
         return builder.ToString();
     }
 }
