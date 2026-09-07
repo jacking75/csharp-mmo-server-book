@@ -1,4 +1,7 @@
 using FieldServer;
+using FieldServer.Infrastructure;
+using FieldServer.World;
+using FieldServer.Networking;
 using SharedProtocol;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,24 +13,35 @@ if (string.IsNullOrWhiteSpace(internalKey))
 
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<FieldWorld>();
 builder.Services.AddSingleton<AdmissionRegistry>();
+builder.Services.AddHttpClient<DbWorkerClient>((services, client) =>
+{
+    var field = services.GetRequiredService<FieldOptions>();
+    if (!Uri.TryCreate(field.DbWorkerUrl, UriKind.Absolute, out var uri)) throw new InvalidOperationException("Field:DbWorkerUrl is invalid.");
+    client.BaseAddress = uri;
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
+builder.Services.AddSingleton<FieldRuntime>();
+builder.Services.AddHostedService(services => services.GetRequiredService<FieldRuntime>());
 builder.Services.AddHostedService<AdmissionCleanupService>();
+builder.Services.AddHostedService<FieldGameServer>();
 
 var app = builder.Build();
 bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
     && string.Equals(value, internalKey, StringComparison.Ordinal);
 
-app.MapPost("/internal/field/join", (HttpRequest request, FieldJoinRequest join, AdmissionRegistry registry) =>
+app.MapPost("/internal/field/join", async (HttpRequest request, FieldJoinRequest join, FieldRuntime runtime, CancellationToken token) =>
 {
     if (!Authorized(request)) return Results.Unauthorized();
     if (!IsValid(join)) return Results.BadRequest();
-    return Results.Ok(registry.Join(join));
+    return Results.Ok(await runtime.JoinAsync(join, token));
 });
-app.MapPost("/internal/field/leave", (HttpRequest request, FieldLeaveRequest leave, AdmissionRegistry registry) =>
+app.MapPost("/internal/field/leave", async (HttpRequest request, FieldLeaveRequest leave, FieldRuntime runtime, CancellationToken token) =>
 {
     if (!Authorized(request)) return Results.Unauthorized();
     if (!IsGuid(leave.GatewayInstanceId) || !IsGuid(leave.AdmissionId)) return Results.BadRequest();
-    registry.Leave(leave.GatewayInstanceId, leave.AdmissionId);
+    await runtime.LeaveAsync(leave.GatewayInstanceId, leave.AdmissionId, token);
     return Results.Ok(new { result = 0 });
 });
 app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest renew, AdmissionRegistry registry) =>
@@ -41,5 +55,6 @@ app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest ren
 app.Run();
 
 static bool IsValid(FieldJoinRequest request) => request.AccountId > 0 && request.CharacterId > 0
+    && !string.IsNullOrWhiteSpace(request.SessionId) && request.MapId > 0 && !string.IsNullOrWhiteSpace(request.AccountOwnerToken)
     && !string.IsNullOrWhiteSpace(request.NickName) && IsGuid(request.GatewayInstanceId) && IsGuid(request.AdmissionId);
 static bool IsGuid(string value) => Guid.TryParseExact(value, "N", out _);

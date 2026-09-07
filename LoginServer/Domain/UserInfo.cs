@@ -15,4 +15,6 @@ public class UserInfo
     public String AuthTokenForField { get; set; }
     public Int32 Status { get; set; }
     public Int16 FieldChannelNum { get; set; }
+    public Int64 LoginGeneration { get; set; }
+    public Int32 MapId { get; set; }
 }

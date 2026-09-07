@@ -13,14 +13,14 @@ public sealed class UserManager
 
     public UserManager(IOptions<GatewayOptions> options) => _maxUsers = options.Value.MaxConnectionNumber;
 
-    public GatewayErrorCode Add(string sessionId, long accountId, long characterId, string nickName, int worldId, int channelId)
+    public GatewayErrorCode Add(string sessionId, long accountId, long characterId, string nickName, int worldId, int channelId, int mapId, string accountOwnerToken)
     {
         lock (_gate)
         {
             if (_usersBySession.ContainsKey(sessionId)) return GatewayErrorCode.DuplicateSession;
             if (_sessionByAccount.ContainsKey(accountId)) return GatewayErrorCode.AccountAlreadyConnected;
             if (_usersBySession.Count >= _maxUsers) return GatewayErrorCode.ServerFull;
-            _usersBySession.Add(sessionId, new ConnectedUser(accountId, characterId, nickName, worldId, channelId));
+            _usersBySession.Add(sessionId, new ConnectedUser(accountId, characterId, nickName, worldId, channelId, mapId, accountOwnerToken));
             _sessionByAccount.Add(accountId, sessionId);
             return GatewayErrorCode.None;
         }
@@ -43,4 +43,4 @@ public sealed class UserManager
     }
 }
 
-public sealed record ConnectedUser(long AccountId, long CharacterId, string NickName, int WorldId, int ChannelId);
+public sealed record ConnectedUser(long AccountId, long CharacterId, string NickName, int WorldId, int ChannelId, int MapId, string AccountOwnerToken);

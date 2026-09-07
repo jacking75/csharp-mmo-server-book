@@ -8,10 +8,16 @@ namespace LoginServer.Infrastructure.Redis;
 public static class RedisKeyDefs
 {
     public static String LoginKey(Int64 accountId) => $"login:{accountId}";
+    public static String LoginGeneration(Int64 accountId) => $"login-generation:{accountId}";
+    public static String FieldTicket(Int64 accountId, String ticket) => $"field-ticket:{accountId}:{ticket}";
+    public static String OnlineAccount(Int64 accountId) => $"online-account:{accountId}";
+    public static String HttpRequest(Int64 accountId) => $"http-request:{accountId}";
 }
 
 public static class ExpiryTimes
 {
     public const Int32 AuthTokenDay = 1;
     public const Int32 AuthTokenNxSec = 30;
+    public const Int32 FieldTicketSeconds = 30;
+    public const Int32 AccountLeaseSeconds = 20;
 }

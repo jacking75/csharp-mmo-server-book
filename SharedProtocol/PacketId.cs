@@ -6,4 +6,9 @@ public enum PacketId : ushort
     LoginResponse = 1003,
     ForceClose = 1005,
     FieldEnterResponse = 1101,
+    LeaveFieldRequest = 1102,
+    LeaveFieldResponse = 1103,
+    MoveInput = 1201,
+    WorldSnapshot = 1202,
+    MapChanged = 1203,
 }

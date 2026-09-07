@@ -1,0 +1,34 @@
+using System.Net.Http.Json;
+using SharedProtocol;
+
+namespace FieldServer.Infrastructure;
+
+public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
+{
+    private readonly HttpClient _client = client;
+    private readonly FieldOptions _options = options;
+
+    public async Task<CharacterServiceResponse<RuntimeData>> AcquireAsync(FieldJoinRequest join, string owner, CancellationToken token)
+        => await PostAsync<RuntimeData>("acquire", new RuntimeAcquireRequest { WorldId = join.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = join.CharacterId, OwnerId = owner }, token);
+
+    public async Task<CharacterServiceResponse<RuntimeData>> SaveAsync(PlayerSave state, CancellationToken token)
+        => await PostAsync<RuntimeData>("save", new RuntimeSaveRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch, ExpectedVersion = state.Version, MapId = state.MapId, PositionX = state.X, PositionY = state.Y }, token);
+
+    public async Task ReleaseAsync(PlayerSave state, CancellationToken token)
+        => await PostAsync<object>("release", new RuntimeLeaseRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch }, token);
+
+    private async Task<CharacterServiceResponse<T>> PostAsync<T>(string action, object payload, CancellationToken token)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"internal/runtime/{action}") { Content = JsonContent.Create(payload) };
+            request.Headers.Add("X-Internal-Key", _options.DbWorkerInternalKey);
+            using var response = await _client.SendAsync(request, token);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = (int)CharacterServiceResult.DatabaseFailure } : new() { Result = (int)CharacterServiceResult.DatabaseFailure };
+        }
+        catch (HttpRequestException) { return new() { Result = (int)CharacterServiceResult.DatabaseFailure }; }
+        catch (TaskCanceledException) when (!token.IsCancellationRequested) { return new() { Result = (int)CharacterServiceResult.DatabaseFailure }; }
+    }
+}
+
+public sealed record PlayerSave(int WorldId, long CharacterId, string OwnerId, long OwnerEpoch, long Version, int MapId, float X, float Y);

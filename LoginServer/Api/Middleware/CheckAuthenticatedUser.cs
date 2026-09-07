@@ -36,6 +36,7 @@ public class CheckAuthenticatedUser
 
         context.Request.EnableBuffering();
         string authToken;
+        long accountId;
         using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8, true, 4096, true))
         {
             var body = await reader.ReadToEndAsync();
@@ -48,7 +49,7 @@ public class CheckAuthenticatedUser
             try
             {
                 using var document = JsonDocument.Parse(body);
-                if (!TryReadAuthFields(document, out var accountId, out authToken))
+                if (!TryReadAuthFields(document, out accountId, out authToken))
                 {
                     await WriteError(context, ErrorCode.AuthTokenFailWrongKeyword);
                     return;
@@ -73,7 +74,8 @@ public class CheckAuthenticatedUser
         }
 
         context.Request.Body.Position = 0;
-        if (!await _redis.SetNxAsync(authToken))
+        var lockOwner = Guid.NewGuid().ToString("N");
+        if (!await _redis.TryAcquireRequestLockAsync(accountId, lockOwner))
         {
             await WriteError(context, ErrorCode.AuthTokenFailSetNx);
             _logger.LogError("[CheckAuthenticatedUser] ErrorCode: {ErrorCode}", ErrorCode.AuthTokenFailSetNx);
@@ -86,7 +88,7 @@ public class CheckAuthenticatedUser
         }
         finally
         {
-            await _redis.DelNxAsync(authToken);
+            await _redis.ReleaseRequestLockAsync(accountId, lockOwner);
         }
     }
 

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
+    <ProjectReference Include="..\SharedWorld\SharedWorld.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />

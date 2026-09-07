@@ -42,6 +42,83 @@ public partial class FieldEnterResponse : PacketBase
     public float SpawnY { get; set; }
 }
 
+[MemoryPackable]
+public partial class LeaveFieldRequest : PacketBase { }
+
+[MemoryPackable]
+public partial class LeaveFieldResponse : PacketBase { public short Result { get; set; } }
+
+[MemoryPackable]
+public partial class MoveInput : PacketBase { public uint Sequence { get; set; } public sbyte DirectionX { get; set; } public sbyte DirectionY { get; set; } }
+
+[MemoryPackable]
+public partial class PlayerSnapshot
+{
+    public long CharacterId { get; set; }
+    public string NickName { get; set; } = string.Empty;
+    public float X { get; set; }
+    public float Y { get; set; }
+    public byte Facing { get; set; }
+    public uint LastProcessedInputSequence { get; set; }
+}
+
+[MemoryPackable]
+public partial class WorldSnapshot : PacketBase
+{
+    public int MapId { get; set; }
+    public int MapDataVersion { get; set; }
+    public long RouteEpoch { get; set; }
+    public long ServerTick { get; set; }
+    public PlayerSnapshot[] Players { get; set; } = [];
+}
+
+[MemoryPackable]
+public partial class MapChanged : PacketBase
+{
+    public int MapId { get; set; }
+    public int MapDataVersion { get; set; }
+    public long RouteEpoch { get; set; }
+    public float SpawnX { get; set; }
+    public float SpawnY { get; set; }
+}
+
+[MemoryPackable]
+public partial class GatewayHello : PacketBase
+{
+    public int ProtocolVersion { get; set; }
+    public int MapDataVersion { get; set; }
+    public string GatewayInstanceId { get; set; } = string.Empty;
+    public int WorldId { get; set; }
+    public string InternalKey { get; set; } = string.Empty;
+}
+
+[MemoryPackable]
+public partial class FieldHello : PacketBase
+{
+    public short Result { get; set; }
+    public string FieldInstanceId { get; set; } = string.Empty;
+    public int WorldId { get; set; }
+    public int[] ServedMapIds { get; set; } = [];
+}
+
+[MemoryPackable]
+public partial class ForwardMoveInput : PacketBase
+{
+    public string SessionId { get; set; } = string.Empty;
+    public string AdmissionId { get; set; } = string.Empty;
+    public long RouteEpoch { get; set; }
+    public MoveInput Input { get; set; } = new();
+}
+
+[MemoryPackable]
+public partial class ForwardPublicPacket : PacketBase
+{
+    public string SessionId { get; set; } = string.Empty;
+    public string AdmissionId { get; set; } = string.Empty;
+    public long RouteEpoch { get; set; }
+    public byte[] PublicPacket { get; set; } = [];
+}
+
 public enum FieldAdmissionResult
 {
     None = 0,
@@ -53,6 +130,7 @@ public enum FieldAdmissionResult
 
 public sealed class FieldJoinRequest
 {
+    public string SessionId { get; set; } = string.Empty;
     public string GatewayInstanceId { get; set; } = string.Empty;
     public string AdmissionId { get; set; } = string.Empty;
     public long AccountId { get; set; }
@@ -60,6 +138,8 @@ public sealed class FieldJoinRequest
     public string NickName { get; set; } = string.Empty;
     public int WorldId { get; set; }
     public int ChannelId { get; set; }
+    public int MapId { get; set; }
+    public string AccountOwnerToken { get; set; } = string.Empty;
 }
 
 public sealed class FieldJoinResponse

@@ -1,10 +1,12 @@
 using SharedProtocol;
+using SharedWorld;
+using FieldServer.World;
 
 namespace FieldServer;
 
 public sealed class AdmissionRegistry
 {
-    private sealed record Entry(FieldJoinRequest Request, long LastRenewedTimestamp);
+    private sealed record Entry(FieldJoinRequest Request, long LastRenewedTimestamp, PlayerState Player);
 
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _entries = new();
@@ -12,14 +14,38 @@ public sealed class AdmissionRegistry
     private readonly Dictionary<long, string> _byCharacter = new();
     private readonly FieldOptions _options;
     private readonly TimeProvider _timeProvider;
+    private readonly FieldWorld _world;
 
-    public AdmissionRegistry(FieldOptions options, TimeProvider timeProvider)
+    public AdmissionRegistry(FieldOptions options, TimeProvider timeProvider, FieldWorld world)
     {
         _options = options;
         _timeProvider = timeProvider;
+        _world = world;
     }
 
+    public AdmissionRegistry(FieldOptions options, TimeProvider timeProvider) : this(options, timeProvider, new FieldWorld()) { }
+
     public FieldJoinResponse Join(FieldJoinRequest request)
+    {
+        if (request.MapId == 0) request.MapId = _options.MapId;
+        return Join(request, new RuntimeData { MapId = request.MapId, PositionX = _options.SpawnX, PositionY = _options.SpawnY });
+    }
+
+    public bool TryGetJoin(FieldJoinRequest request, out FieldJoinResponse response)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(request.AdmissionId, out var entry) && SameRequest(entry.Request, request))
+            {
+                response = CreateResponse(FieldAdmissionResult.None, request, new RuntimeData { MapId = entry.Player.MapId, PositionX = entry.Player.X, PositionY = entry.Player.Y });
+                return true;
+            }
+            response = null!;
+            return false;
+        }
+    }
+
+    public FieldJoinResponse Join(FieldJoinRequest request, RuntimeData runtime)
     {
         lock (_gate)
         {
@@ -31,27 +57,33 @@ public sealed class AdmissionRegistry
                     : CreateResponse(FieldAdmissionResult.InvalidRequest, request);
             }
 
-            if (request.WorldId != _options.WorldId || request.ChannelId != _options.ChannelId)
+            if (request.WorldId != _options.WorldId || request.ChannelId != _options.ChannelId || !Serves(request.MapId))
                 return CreateResponse(FieldAdmissionResult.WorldOrChannelMismatch, request);
             if (_byAccount.ContainsKey(request.AccountId) || _byCharacter.ContainsKey(request.CharacterId))
                 return CreateResponse(FieldAdmissionResult.AlreadyAdmitted, request);
             if (_entries.Count >= _options.MaxCharacters)
                 return CreateResponse(FieldAdmissionResult.Full, request);
 
-            _entries.Add(request.AdmissionId, new Entry(request, _timeProvider.GetTimestamp()));
+            if (runtime.MapId != request.MapId || !_world.TryAdd(request, runtime) || !_world.TryGet(request.AdmissionId, out var player))
+                return CreateResponse(FieldAdmissionResult.InvalidRequest, request, runtime);
+            _entries.Add(request.AdmissionId, new Entry(request, _timeProvider.GetTimestamp(), player));
             _byAccount.Add(request.AccountId, request.AdmissionId);
             _byCharacter.Add(request.CharacterId, request.AdmissionId);
-            return CreateResponse(FieldAdmissionResult.None, request);
+            return CreateResponse(FieldAdmissionResult.None, request, runtime);
         }
     }
 
-    public void Leave(string gatewayInstanceId, string admissionId)
+    public PlayerState? Leave(string gatewayInstanceId, string admissionId)
     {
         lock (_gate)
         {
             if (_entries.TryGetValue(admissionId, out var entry)
                 && entry.Request.GatewayInstanceId == gatewayInstanceId)
+            {
                 RemoveUnsafe(admissionId, entry);
+                return entry.Player;
+            }
+            return null;
         }
     }
 
@@ -80,6 +112,23 @@ public sealed class AdmissionRegistry
         lock (_gate) RemoveExpiredUnsafe();
     }
 
+    public IReadOnlyList<PlayerState> TakeExpired()
+    {
+        lock (_gate)
+        {
+            var expired = new List<PlayerState>();
+            var now = _timeProvider.GetTimestamp();
+            var lease = TimeSpan.FromSeconds(_options.LeaseSeconds);
+            foreach (var (id, entry) in _entries.ToArray())
+            {
+                if (_timeProvider.GetElapsedTime(entry.LastRenewedTimestamp, now) < lease) continue;
+                expired.Add(entry.Player);
+                RemoveUnsafe(id, entry);
+            }
+            return expired;
+        }
+    }
+
     public int Count
     {
         get { lock (_gate) return _entries.Count; }
@@ -99,9 +148,10 @@ public sealed class AdmissionRegistry
         _entries.Remove(id);
         _byAccount.Remove(entry.Request.AccountId);
         _byCharacter.Remove(entry.Request.CharacterId);
+        _world.Remove(id, out _);
     }
 
-    private FieldJoinResponse CreateResponse(FieldAdmissionResult result, FieldJoinRequest request) => new()
+    private FieldJoinResponse CreateResponse(FieldAdmissionResult result, FieldJoinRequest request, RuntimeData? runtime = null) => new()
     {
         Result = (int)result,
         GatewayInstanceId = request.GatewayInstanceId,
@@ -109,13 +159,17 @@ public sealed class AdmissionRegistry
         CharacterId = request.CharacterId,
         WorldId = request.WorldId,
         ChannelId = request.ChannelId,
-        MapId = _options.MapId,
-        SpawnX = _options.SpawnX,
-        SpawnY = _options.SpawnY,
+        MapId = runtime?.MapId ?? request.MapId,
+        SpawnX = runtime?.PositionX ?? _options.SpawnX,
+        SpawnY = runtime?.PositionY ?? _options.SpawnY,
     };
 
     private static bool SameRequest(FieldJoinRequest left, FieldJoinRequest right) =>
         left.GatewayInstanceId == right.GatewayInstanceId && left.AccountId == right.AccountId
         && left.CharacterId == right.CharacterId && left.NickName == right.NickName
-        && left.WorldId == right.WorldId && left.ChannelId == right.ChannelId;
+        && left.WorldId == right.WorldId && left.ChannelId == right.ChannelId && left.MapId == right.MapId
+        && left.SessionId == right.SessionId && left.AccountOwnerToken == right.AccountOwnerToken;
+
+    private bool Serves(int mapId) => (_options.ServedMapIds.Count == 0 ? mapId == _options.MapId : _options.ServedMapIds.Contains(mapId))
+        && MapCatalog.TryGet(mapId, out _);
 }

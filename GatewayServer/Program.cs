@@ -11,6 +11,7 @@ using GatewayServer;
 using GatewayServer.Handlers;
 using GatewayServer.Networking;
 using GatewayServer.Redis;
+using GatewayServer.Field;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -39,10 +40,14 @@ try
     builder.Services.AddSingleton<RedisProcessor>();
     builder.Services.AddSingleton<PacketDispatcher>();
     builder.Services.AddSingleton<FieldAdmissionProcessor>();
+    builder.Services.AddSingleton<FieldRouteTable>();
     builder.Services.AddSingleton<FieldAdmissionHandler>();
+    builder.Services.AddSingleton<FieldGameConnectionManager>();
+    builder.Services.AddSingleton<MoveInputHandler>();
     builder.Services.AddSingleton<LoginHandler>();
     builder.Services.AddSingleton<AuthTimeoutMonitor>();
     builder.Services.AddHostedService<GatewayNetworkServer>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<FieldGameConnectionManager>());
 
     builder.Build().Run();
 }

@@ -9,6 +9,8 @@ using SharedProtocol;
 using SharedPersistence;
 using System.Diagnostics;
 using FieldServer;
+using FieldServer.World;
+using SharedWorld;
 
 var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.NewGuid():N}.db");
 
@@ -16,6 +18,7 @@ try
 {
     VerifySharedProtocol();
     VerifyAdmissionRegistry();
+    VerifyAuthoritativeMovement();
 
     var invalidProviderRejected = false;
     try
@@ -236,6 +239,23 @@ static void VerifyAdmissionRegistry()
     registry.Leave(first.GatewayInstanceId, first.AdmissionId);
     registry.Leave(first.GatewayInstanceId, first.AdmissionId);
     if (registry.Count != 0) throw new InvalidOperationException("Field leave idempotency verification failed.");
+}
+
+static void VerifyAuthoritativeMovement()
+{
+    if (!MapCatalog.IsWalkable(1, 1312, 896) || MapCatalog.IsWalkable(1, 0, 0))
+        throw new InvalidOperationException("Shared map collision verification failed.");
+    var world = new FieldWorld();
+    var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "test", AccountId = 10, CharacterId = 20, NickName = "Mover", WorldId = 1, ChannelId = 1, MapId = 1 };
+    if (!world.TryAdd(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896 }))
+        throw new InvalidOperationException("Field player add verification failed.");
+    world.ApplyMove(admission.AdmissionId, new MoveInput { Sequence = 1, DirectionX = 1, DirectionY = 1 }, 1000);
+    world.Tick(1001);
+    if (!world.TryGet(admission.AdmissionId, out var player) || player.X <= 1312 || player.Y <= 896)
+        throw new InvalidOperationException("Authoritative diagonal movement verification failed.");
+    world.ApplyMove(admission.AdmissionId, new MoveInput { Sequence = 1, DirectionX = -1, DirectionY = 0 }, 1002);
+    world.Tick(1003);
+    if (player.LastInputSequence != 1) throw new InvalidOperationException("Out-of-order input verification failed.");
 }
 
 static async Task RunDatabaseSetupAsync(string dataDirectory)

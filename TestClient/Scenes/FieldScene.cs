@@ -1,8 +1,14 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using TestClient.Core;
 using TestClient.Model;
 using TestClient.Rendering;
+using TestClient.Networking;
 using SharedProtocol;
 
 namespace TestClient.Scenes;
@@ -21,6 +27,9 @@ public sealed class FieldScene : SceneBase
     private bool _showCollision = true;   // F1로 콜리전 영역 표시 토글
     private bool _prevF1;
     private readonly bool _isOnline;
+    private readonly Dictionary<long, PlayerSnapshot> _onlinePlayers = [];
+    private uint _moveSequence;
+    private TimeSpan _nextMoveSend;
 
     private const float MoveSpeed = 240f; // 픽셀/초
     private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
@@ -59,14 +68,31 @@ public sealed class FieldScene : SceneBase
         if (!_isOnline && (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W))) dy -= 1f;
         if (!_isOnline && (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S))) dy += 1f;
 
+        if (_isOnline)
+        {
+            if (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A)) dx -= 1f;
+            if (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D)) dx += 1f;
+            if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dy -= 1f;
+            if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dy += 1f;
+            ReceiveOnlineEvents();
+            if (gameTime.TotalGameTime >= _nextMoveSend)
+            {
+                _nextMoveSend = gameTime.TotalGameTime + TimeSpan.FromMilliseconds(50);
+                _ = SendMoveAsync((sbyte)Math.Sign(dx), (sbyte)Math.Sign(dy));
+            }
+        }
+
         bool moving = dx != 0f || dy != 0f;
 
         // 축을 분리해 이동하면 벽에 닿아도 다른 축으로는 미끄러진다.
-        float step = MoveSpeed * dt;
-        float nx = _worldPos.X + dx * step;
-        if (CanStand(nx, _worldPos.Y)) _worldPos.X = nx;
-        float ny = _worldPos.Y + dy * step;
-        if (CanStand(_worldPos.X, ny)) _worldPos.Y = ny;
+        if (!_isOnline)
+        {
+            float step = MoveSpeed * dt;
+            float nx = _worldPos.X + dx * step;
+            if (CanStand(nx, _worldPos.Y)) _worldPos.X = nx;
+            float ny = _worldPos.Y + dy * step;
+            if (CanStand(_worldPos.X, ny)) _worldPos.Y = ny;
+        }
 
         // 바라보는 방향(좌우가 상하보다 우선).
         if (dx != 0f)
@@ -122,6 +148,16 @@ public sealed class FieldScene : SceneBase
         else
             pose = Pose.WalkFront(_phase);
         CharacterRenderer.Draw(Ctx, _character, topLeft, CharScale, pose, _facing);
+        if (_isOnline)
+        {
+            foreach (var player in _onlinePlayers.Values.Where(player => player.CharacterId != _onlineEntry.CharacterId))
+            {
+                var otherFeet = new Vector2(player.X, player.Y) - camera;
+                var otherTopLeft = new Vector2(otherFeet.X - CharacterRenderer.CanvasWidth / 2f * CharScale, otherFeet.Y - FootCanvasY * CharScale);
+                CharacterRenderer.Draw(Ctx, _character, otherTopLeft, CharScale, Pose.Idle, Facing.Down);
+                Ui.Text(Ctx, player.NickName, otherTopLeft - new Vector2(0, 20), Color.White);
+            }
+        }
 
         Ui.Text(Ctx, $"필드 - {_character.Name} ({GameInfo.Name(_character.Gender)} {GameInfo.Name(_character.Class)})",
             new Vector2(20, 16), Color.White);
@@ -135,6 +171,30 @@ public sealed class FieldScene : SceneBase
     /// <summary>(wx, wy) 픽셀 위치가 선 채로 있을 수 있는 칸인지.</summary>
     private bool CanStand(float wx, float wy)
         => _map.IsWalkable((int)(wx / _map.TileSize), (int)(wy / _map.TileSize));
+
+    private async Task SendMoveAsync(sbyte x, sbyte y)
+    {
+        try { await Ctx.Gateway.SendMoveInputAsync(++_moveSequence, x, y, CancellationToken.None); }
+        catch (Exception) { }
+    }
+
+    private void ReceiveOnlineEvents()
+    {
+        while (Ctx.Gateway.TryDequeueEvent(out var networkEvent))
+        {
+            if (networkEvent.Type == GatewayEventType.WorldSnapshot && networkEvent.Snapshot is not null)
+            {
+                _onlinePlayers.Clear();
+                foreach (var player in networkEvent.Snapshot.Players) _onlinePlayers[player.CharacterId] = player;
+                if (_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var current)) _worldPos = new Vector2(current.X, current.Y);
+            }
+            else if (networkEvent.Type == GatewayEventType.MapChanged && networkEvent.MapChanged is not null)
+            {
+                _onlinePlayers.Clear();
+                _worldPos = new Vector2(networkEvent.MapChanged.SpawnX, networkEvent.MapChanged.SpawnY);
+            }
+        }
+    }
 
     /// <summary>캐릭터를 화면 중앙에 두는 카메라. 맵 가장자리에서는 맵 안으로 클램프한다.</summary>
     private Vector2 CameraFor(Vector2 target)

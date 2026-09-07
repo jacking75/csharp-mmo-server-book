@@ -1,0 +1,9 @@
+namespace SharedProtocol;
+
+public enum InternalFieldPacketId : ushort
+{
+    GatewayHello = 2001,
+    FieldHello = 2002,
+    ForwardMoveInput = 2010,
+    ForwardPublicPacket = 2011,
+}

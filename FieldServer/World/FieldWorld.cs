@@ -1,0 +1,31 @@
+using SharedProtocol;
+using SharedWorld;
+
+namespace FieldServer.World;
+
+public sealed class FieldWorld
+{
+    private readonly Dictionary<string, PlayerState> _players = [];
+    public bool TryAdd(FieldJoinRequest request, RuntimeData runtime) => _players.TryAdd(request.AdmissionId, new PlayerState(request, runtime));
+    public bool TryGet(string admissionId, out PlayerState player) => _players.TryGetValue(admissionId, out player!);
+    public bool Remove(string admissionId, out PlayerState player) => _players.Remove(admissionId, out player!);
+    public IReadOnlyCollection<PlayerState> Players => _players.Values;
+    public void ApplyMove(string admissionId, MoveInput input, long timestamp)
+    {
+        if (TryGet(admissionId, out var player)) player.SetInput(input, timestamp);
+    }
+    public void Tick(long timestamp)
+    {
+        foreach (var player in _players.Values)
+        {
+            if (timestamp - player.LastInputTimestamp > 250 || (player.DirectionX == 0 && player.DirectionY == 0)) continue;
+            var scale = player.DirectionX != 0 && player.DirectionY != 0 ? 0.70710678f : 1f;
+            var x = player.X + player.DirectionX * 12f * scale;
+            var y = player.Y + player.DirectionY * 12f * scale;
+            if (MapCatalog.IsWalkable(player.MapId, x, player.Y)) player.MoveTo(x, player.Y);
+            if (MapCatalog.IsWalkable(player.MapId, player.X, y)) player.MoveTo(player.X, y);
+        }
+    }
+    public WorldSnapshot Snapshot(long tick) => new() { MapDataVersion = MapCatalog.MapDataVersion, ServerTick = tick,
+        Players = _players.Values.Select(x => x.Snapshot()).ToArray(), MapId = _players.Values.FirstOrDefault()?.MapId ?? 0 };
+}

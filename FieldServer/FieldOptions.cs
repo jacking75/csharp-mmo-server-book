@@ -10,13 +10,18 @@ public sealed class FieldOptions
     public int MaxCharacters { get; set; }
     public int LeaseSeconds { get; set; }
     public int CleanupIntervalSeconds { get; set; }
+    public List<int> ServedMapIds { get; set; } = [];
+    public string DbWorkerUrl { get; set; } = string.Empty;
+    public string DbWorkerInternalKey { get; set; } = string.Empty;
+    public int SaveIntervalSeconds { get; set; } = 5;
+    public int GameTcpPort { get; set; } = 11601;
 
     public void Validate()
     {
-        if (WorldId <= 0 || ChannelId <= 0 || MapId != 1 || MaxCharacters <= 0
+        if (WorldId <= 0 || ChannelId <= 0 || MapId <= 0 || MaxCharacters <= 0
             || LeaseSeconds <= 0 || CleanupIntervalSeconds <= 0
-            || !float.IsFinite(SpawnX) || !float.IsFinite(SpawnY)
-            || SpawnX != 1312 || SpawnY != 896)
+            || !float.IsFinite(SpawnX) || !float.IsFinite(SpawnY) || SaveIntervalSeconds is < 1 or > 30
+            || GameTcpPort is < 1 or > 65535 || ServedMapIds.Any(id => id <= 0) || ServedMapIds.Distinct().Count() != ServedMapIds.Count)
         {
             throw new InvalidOperationException("Field configuration is invalid.");
         }

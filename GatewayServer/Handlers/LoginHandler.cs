@@ -20,6 +20,7 @@ public sealed class LoginHandler
     private readonly ClientConnectionRegistry _connections;
     private readonly UserManager _users;
     private readonly RedisProcessor _redis;
+    private readonly RedisTokenStore _tokenStore;
     private readonly FieldAdmissionProcessor _fieldAdmission;
     private readonly ILogger<LoginHandler> _logger;
 
@@ -31,12 +32,14 @@ public sealed class LoginHandler
         ClientConnectionRegistry connections,
         UserManager users,
         RedisProcessor redis,
+        RedisTokenStore tokenStore,
         FieldAdmissionProcessor fieldAdmission,
         ILogger<LoginHandler> logger)
     {
         _connections = connections;
         _users = users;
         _redis = redis;
+        _tokenStore = tokenStore;
         _fieldAdmission = fieldAdmission;
         _logger = logger;
     }
@@ -87,43 +90,44 @@ public sealed class LoginHandler
         // 조회하는 동안 접속이 끊겼으면 무시한다(사용자 등록 누수 방지).
         if (!_connections.IsConnected(sessionId))
         {
+            if (result.Result.Accepted) _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
             return;
         }
 
         // Redis 장애는 "토큰 없음"과 구분해 응답한다.
-        if (result.StoreError)
+        if (result.Result.StoreError)
         {
             Reply(sessionId, GatewayErrorCode.TokenLookupFailed);
             return;
         }
 
-        if (result.UserInfo == null || result.UserInfo.AccountId != result.AccountId
-            || result.UserInfo.CharacterId <= 0 || string.IsNullOrWhiteSpace(result.UserInfo.NickName)
-            || string.IsNullOrWhiteSpace(result.UserInfo.AuthTokenForField)
-            || result.UserInfo.AuthTokenForField != result.EnterFieldToken || result.UserInfo.Status != 1)
+        if (!result.Result.Accepted || result.Result.Ticket is null)
         {
             Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
             return;
         }
 
-        if (result.UserInfo.WorldId != _fieldAdmission.WorldId)
+        if (result.Result.Ticket.WorldId != _fieldAdmission.WorldId)
         {
             Reply(sessionId, GatewayErrorCode.WorldMismatch);
+            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
             _connections.Close(sessionId);
             return;
         }
-        if (result.UserInfo.FieldChannelNum <= 0)
+        if (result.Result.Ticket.ChannelId <= 0)
         {
             Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
+            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
             _connections.Close(sessionId);
             return;
         }
 
-        var addResult = _users.Add(sessionId, result.AccountId, result.UserInfo.CharacterId, result.UserInfo.NickName,
-            result.UserInfo.WorldId, result.UserInfo.FieldChannelNum);
+        var addResult = _users.Add(sessionId, result.AccountId, result.Result.Ticket.CharacterId, result.Result.Ticket.NickName,
+            result.Result.Ticket.WorldId, result.Result.Ticket.ChannelId, result.Result.Ticket.MapId, result.Result.OwnerToken);
         if (addResult != GatewayErrorCode.None)
         {
             Reply(sessionId, addResult);
+            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
 
             if (addResult == GatewayErrorCode.ServerFull)
             {

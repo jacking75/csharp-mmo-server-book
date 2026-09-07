@@ -1,4 +1,15 @@
+using System.Collections.Generic;
+
 namespace GatewayServer;
+
+public sealed class FieldRouteOptions
+{
+    public int MapId { get; set; }
+    public string FieldInstanceName { get; set; } = string.Empty;
+    public string HttpBaseUrl { get; set; } = string.Empty;
+    public string TcpHost { get; set; } = string.Empty;
+    public int TcpPort { get; set; }
+}
 
 // appsettings.json 의 "Gateway" 섹션에 대응한다.
 public sealed class GatewayOptions
@@ -33,4 +44,8 @@ public sealed class GatewayOptions
     public int FieldAdmissionTimeoutSeconds { get; set; }
     public int FieldRenewIntervalSeconds { get; set; }
     public int FieldRenewConfirmationSeconds { get; set; }
+    public int AccountLeaseSeconds { get; set; } = 20;
+    public string FieldGameHost { get; set; } = "127.0.0.1";
+    public int FieldGamePort { get; set; } = 11601;
+    public List<FieldRouteOptions> FieldRoutes { get; set; } = [];
 }

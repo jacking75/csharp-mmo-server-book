@@ -52,20 +52,13 @@ public class EnterFieldService
             return new EnterFieldResult { Result = ErrorCode.InvalidCharacterInfo };
         }
 
-        if (userInfo.Status == (Int32)CharacterStatus.EnterField)
-        {
-            _logger.LogError("[EnterField] ErrorCode: {ErrorCode}", ErrorCode.DuplicatedLogin);
-            return new EnterFieldResult { Result = ErrorCode.DuplicatedLogin };
-        }
-
         userInfo.CharacterId = charInfo.CharacterId;
         userInfo.NickName = nickName;
         userInfo.WorldId = (Int16)worldId;
-        userInfo.AuthTokenForField = Security.CreateAuthToken();
-        userInfo.Status = (Int32)CharacterStatus.EnterField;
         userInfo.FieldChannelNum = charInfo.ChannelNum;
-
-        errorCode = await _redis.SetChangeUserInfo(accountId, userInfo);
+        userInfo.MapId = charInfo.MapId;
+        var ticket = Security.CreateAuthToken();
+        errorCode = await _redis.IssueFieldTicketAsync(userInfo, ticket);
         if (errorCode != ErrorCode.None)
         {
             return new EnterFieldResult { Result = errorCode };
@@ -74,7 +67,7 @@ public class EnterFieldService
         return new EnterFieldResult
         {
             Result = ErrorCode.None,
-            EnterFieldToken = userInfo.AuthTokenForField,
+            EnterFieldToken = ticket,
             WorldAddressIp = worldInfo.GateWayIp,
             WorldAddressPort = worldInfo.GateWayPort
         };

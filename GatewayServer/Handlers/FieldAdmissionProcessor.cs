@@ -10,6 +10,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using GatewayServer.Networking;
 using GatewayServer.Protocol;
+using GatewayServer.Redis;
+using GatewayServer.Field;
 using SharedProtocol;
 
 namespace GatewayServer.Handlers;
@@ -25,6 +27,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly GatewayOptions _options;
     private readonly HttpClient _http;
     private readonly ILogger<FieldAdmissionProcessor> _logger;
+    private readonly RedisTokenStore _tokens;
+    private readonly FieldRouteTable _routes;
     private readonly ConcurrentDictionary<string, FieldAdmissionCommand> _pending = new();
     private readonly ConcurrentDictionary<string, FieldAdmissionCommand> _active = new();
     private readonly Thread[] _workers;
@@ -32,18 +36,19 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly Timer _renewTimer;
 
     public FieldAdmissionProcessor(PacketDispatcher dispatcher, ClientConnectionRegistry connections,
-        IOptions<GatewayOptions> options, ILogger<FieldAdmissionProcessor> logger)
+        IOptions<GatewayOptions> options, ILogger<FieldAdmissionProcessor> logger, RedisTokenStore tokens, FieldRouteTable routes)
     {
         _dispatcher = dispatcher;
         _connections = connections;
         _options = options.Value;
         _logger = logger;
-        if (_options.WorldId <= 0 || !Uri.TryCreate(_options.FieldServerUrl, UriKind.Absolute, out var uri)
-            || string.IsNullOrWhiteSpace(_options.FieldInternalKey))
+        _tokens = tokens;
+        _routes = routes;
+        if (_options.WorldId <= 0 || string.IsNullOrWhiteSpace(_options.FieldInternalKey))
             throw new InvalidOperationException("Gateway Field admission configuration is invalid.");
 
         _commands = new BlockingCollection<FieldAdmissionCommand>(Math.Max(1, _options.FieldAdmissionQueueCapacity));
-        _http = new HttpClient { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(Math.Clamp(_options.FieldAdmissionTimeoutSeconds, 1, 30)) };
+        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Clamp(_options.FieldAdmissionTimeoutSeconds, 1, 30)) };
         _workers = new Thread[Math.Max(1, _options.FieldAdmissionWorkerCount)];
         for (var i = 0; i < _workers.Length; i++)
         {
@@ -56,6 +61,28 @@ public sealed class FieldAdmissionProcessor : IDisposable
     }
 
     public int WorldId => _options.WorldId;
+    public string GatewayInstanceId => _gatewayInstanceId;
+
+    public bool IsActive(string sessionId, string admissionId) => _active.TryGetValue(sessionId, out var command)
+        && command.AdmissionId == admissionId;
+
+    public bool IsActive(string sessionId, out string admissionId)
+    {
+        if (_active.TryGetValue(sessionId, out var command)) { admissionId = command.AdmissionId; return true; }
+        admissionId = string.Empty;
+        return false;
+    }
+
+    public bool TryGetActiveUser(string sessionId, string admissionId, out ConnectedUser user)
+    {
+        if (_active.TryGetValue(sessionId, out var command) && command.AdmissionId == admissionId)
+        {
+            user = command.User;
+            return true;
+        }
+        user = null;
+        return false;
+    }
 
     public void Begin(string sessionId, ConnectedUser user)
     {
@@ -90,7 +117,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         {
             try
             {
-                if (command.IsLeave) { Leave(command); continue; }
+                if (command.IsLeave) { Leave(command); _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken); continue; }
                 var response = Join(command);
                 _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldAdmissionResult, command.SessionId,
                     new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, response, false)));
@@ -106,13 +133,15 @@ public sealed class FieldAdmissionProcessor : IDisposable
 
     private FieldJoinResponse Join(FieldAdmissionCommand command)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "internal/field/join")
+        if (!_routes.TryGet(command.User.MapId, out var route)) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.WorldOrChannelMismatch };
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/join"))
         {
             Content = JsonContent.Create(new FieldJoinRequest
             {
-                GatewayInstanceId = _gatewayInstanceId, AdmissionId = command.AdmissionId,
+                GatewayInstanceId = _gatewayInstanceId, SessionId = command.SessionId, AdmissionId = command.AdmissionId,
                 AccountId = command.User.AccountId, CharacterId = command.User.CharacterId,
                 NickName = command.User.NickName, WorldId = command.User.WorldId, ChannelId = command.User.ChannelId,
+                MapId = command.User.MapId, AccountOwnerToken = command.User.AccountOwnerToken,
             }),
         };
         request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
@@ -124,7 +153,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
 
     private void Leave(FieldAdmissionCommand command)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "internal/field/leave")
+        if (!_routes.TryGet(command.User.MapId, out var route)) return;
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/leave"))
         {
             Content = JsonContent.Create(new FieldLeaveRequest { GatewayInstanceId = _gatewayInstanceId, AdmissionId = command.AdmissionId }),
         };
@@ -140,12 +170,16 @@ public sealed class FieldAdmissionProcessor : IDisposable
             if (active.Length == 0) return;
             foreach (var group in active.Chunk(200))
             {
-                var request = new HttpRequestMessage(HttpMethod.Post, "internal/field/renew")
+                var routeGroups = group.GroupBy(item => item.Value.User.MapId);
+                foreach (var routeGroup in routeGroups)
+                {
+                if (!_routes.TryGet(routeGroup.Key, out var route)) { Close(routeGroup); continue; }
+                var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/renew"))
                 {
                     Content = JsonContent.Create(new FieldRenewRequest
                     {
                         GatewayInstanceId = _gatewayInstanceId,
-                        AdmissionIds = group.Select(item => item.Value.AdmissionId).ToList(),
+                        AdmissionIds = routeGroup.Select(item => item.Value.AdmissionId).ToList(),
                     }),
                 };
                 request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
@@ -154,14 +188,22 @@ public sealed class FieldAdmissionProcessor : IDisposable
                 {
                     if (!response.IsSuccessStatusCode) { Close(group); continue; }
                     var result = response.Content.ReadFromJsonAsync<FieldRenewResponse>().GetAwaiter().GetResult();
-                    var requested = group.Select(item => item.Value.AdmissionId).ToHashSet();
+                    var requested = routeGroup.Select(item => item.Value.AdmissionId).ToHashSet();
                     if (result is null || result.Result != 0 || !requested.SetEquals(result.RenewedAdmissionIds.Concat(result.MissingAdmissionIds))
                         || result.RenewedAdmissionIds.Intersect(result.MissingAdmissionIds).Any()) { Close(group); continue; }
-                    foreach (var item in group.Where(item => result.MissingAdmissionIds.Contains(item.Value.AdmissionId)))
+                    foreach (var item in routeGroup.Where(item => result.MissingAdmissionIds.Contains(item.Value.AdmissionId)))
                     {
+                        _active.TryRemove(item.Key, out _);
+                        _tokens.Release(item.Value.User.AccountId, item.Value.User.AccountOwnerToken);
+                        _connections.Close(item.Key);
+                    }
+                    foreach (var item in routeGroup.Where(item => result.RenewedAdmissionIds.Contains(item.Value.AdmissionId)))
+                    {
+                        if (_tokens.Renew(item.Value.User.AccountId, item.Value.User.AccountOwnerToken)) continue;
                         _active.TryRemove(item.Key, out _);
                         _connections.Close(item.Key);
                     }
+                }
                 }
             }
         }
@@ -173,6 +215,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         foreach (var command in commands)
         {
             _active.TryRemove(command.Key, out _);
+            _tokens.Release(command.Value.User.AccountId, command.Value.User.AccountOwnerToken);
             _connections.Close(command.Key);
         }
     }

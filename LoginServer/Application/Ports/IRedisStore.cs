@@ -10,9 +10,11 @@ public interface IRedisStore
 
     Task<UserInfo> ValidAuthToken(Int64 accountId, String tokenValue);
 
-    Task<bool> SetNxAsync(String key);
+    Task<bool> TryAcquireRequestLockAsync(Int64 accountId, String ownerToken);
 
-    Task<bool> DelNxAsync(String key);
+    Task ReleaseRequestLockAsync(Int64 accountId, String ownerToken);
+
+    Task<ErrorCode> IssueFieldTicketAsync(UserInfo userInfo, String ticket);
 
     Task<ErrorCode> SetChangeUserInfo(Int64 accountId, UserInfo userInfo);
 }

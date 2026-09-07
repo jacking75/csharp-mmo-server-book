@@ -15,8 +15,11 @@ public sealed record TokenLookupRequest(string SessionId, long AccountId, string
 
 // Redis 처리 스레드 -> 패킷 처리 스레드로 되돌려 주는 조회 결과.
 // StoreError가 true이면 Redis 장애로 조회 자체가 실패한 것이다(토큰 없음과 구분).
-public sealed record TokenLookupResult(
-    string SessionId, long AccountId, string EnterFieldToken, UserInfo UserInfo, bool StoreError);
+public sealed record TokenLookupResult(string SessionId, long AccountId, TicketConsumeResult Result)
+{
+    // Legacy logging only; admission data always comes from the consumed ticket.
+    public UserInfo UserInfo => Result.Ticket is null ? null : new UserInfo { NickName = Result.Ticket.NickName };
+}
 
 // 전용 스레드 M개에서 Redis 조회를 블로킹으로 처리한다.
 // 요청은 패킷 처리 스레드에서 받고, 결과는 내부 패킷으로 패킷 처리 스레드에 되돌려 준다.
@@ -83,15 +86,14 @@ public sealed class RedisProcessor
             TokenLookupResult result;
             try
             {
-                var ok = _tokenStore.TryFindUser(request.AccountId, out var userInfo);
-                result = new TokenLookupResult(
-                    request.SessionId, request.AccountId, request.EnterFieldToken, userInfo, StoreError: !ok);
+                result = new TokenLookupResult(request.SessionId, request.AccountId,
+                    _tokenStore.Consume(request.AccountId, request.EnterFieldToken));
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Redis 처리 중 예외 Account={AccountId}", request.AccountId);
-                result = new TokenLookupResult(
-                    request.SessionId, request.AccountId, request.EnterFieldToken, null, StoreError: true);
+                result = new TokenLookupResult(request.SessionId, request.AccountId,
+                    new TicketConsumeResult(null, string.Empty, true, false));
             }
 
             _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.TokenLookupResult, request.SessionId, result));

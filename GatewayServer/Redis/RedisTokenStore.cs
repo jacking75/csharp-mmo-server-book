@@ -1,44 +1,66 @@
 using System;
-
-using CloudStructures;
-using CloudStructures.Structures;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 
 namespace GatewayServer.Redis;
 
-// 로그인 서버가 EnterField 시 Redis에 저장한 UserInfo를 조회한다.
-// RedisProcessor 스레드에서만 호출되며, 그 스레드에서 블로킹으로 동작한다.
-public sealed class RedisTokenStore
+public sealed record FieldTicket(long CharacterId, string NickName, int WorldId, int ChannelId, int MapId);
+public sealed record TicketConsumeResult(FieldTicket Ticket, string OwnerToken, bool StoreError, bool Accepted);
+
+public sealed class RedisTokenStore : IDisposable
 {
-    private readonly RedisConnection _redis;
+    private const string ConsumeScript = "local value=redis.call('GET',KEYS[1]); if not value then return {0} end; local expected=redis.call('GET',KEYS[2]); if not expected then return {1} end; local sep=string.find(value,'|'); if not sep or string.sub(value,1,sep-1) ~= expected then return {2} end; if not redis.call('SET',KEYS[3],ARGV[1],'NX','PX',ARGV[2]) then return {3} end; redis.call('DEL',KEYS[1]); return {4,value}";
+    private const string RenewScript = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) end return 0";
+    private const string ReleaseScript = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0";
+    private readonly ConnectionMultiplexer _connection;
     private readonly ILogger<RedisTokenStore> _logger;
+    private readonly int _leaseMilliseconds;
 
     public RedisTokenStore(IOptions<GatewayOptions> options, ILogger<RedisTokenStore> logger)
     {
         _logger = logger;
-        _redis = new RedisConnection(new RedisConfig("Gateway", options.Value.Redis));
+        _connection = ConnectionMultiplexer.Connect(options.Value.Redis);
+        _leaseMilliseconds = Math.Clamp(options.Value.AccountLeaseSeconds, 5, 120) * 1000;
     }
 
-    // 조회에 성공하면 true(키가 없으면 userInfo는 null). Redis 오류로 조회 자체가 실패하면 false.
-    // 인프라 장애를 "토큰 없음"과 구분해 클라이언트에 다른 결과를 돌려주기 위함이다.
-    public bool TryFindUser(long accountId, out UserInfo userInfo)
+    public TicketConsumeResult Consume(long accountId, string ticket)
     {
-        userInfo = null;
         try
         {
-            var key = RedisKeys.Login(accountId);
-            var entry = new RedisString<UserInfo>(_redis, key, null);
-
-            // CloudStructures는 비동기 API만 제공하므로 Redis 전용 스레드에서 블로킹으로 대기한다.
-            var result = entry.GetAsync().GetAwaiter().GetResult();
-            userInfo = result.HasValue ? result.Value : null;
-            return true;
+            var owner = Guid.NewGuid().ToString("N");
+            var result = (RedisResult[])_connection.GetDatabase().ScriptEvaluate(ConsumeScript,
+                [$"field-ticket:{accountId}:{ticket}", $"login-generation:{accountId}", $"online-account:{accountId}"], [owner, _leaseMilliseconds]);
+            var code = result is { Length: > 0 } ? (long)result[0] : -1;
+            if (code != 4 || result.Length != 2) return new(null, string.Empty, false, false);
+            return TryParseTicket((string)result[1]!, out var parsed)
+                ? new(parsed, owner, false, true) : new(null, string.Empty, true, false);
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "토큰 조회 실패 Account={AccountId}", accountId);
-            return false;
-        }
+        catch (Exception e) { _logger.LogError(e, "Field ticket consume failed. AccountId={AccountId}", accountId); return new(null, string.Empty, true, false); }
     }
+
+    public bool Renew(long accountId, string owner)
+    {
+        try { return (long)_connection.GetDatabase().ScriptEvaluate(RenewScript, [$"online-account:{accountId}"], [owner, _leaseMilliseconds]) == 1; }
+        catch (Exception e) { _logger.LogWarning(e, "Account lease renewal failed. AccountId={AccountId}", accountId); return false; }
+    }
+
+    public void Release(long accountId, string owner)
+    {
+        try { _connection.GetDatabase().ScriptEvaluate(ReleaseScript, [$"online-account:{accountId}"], [owner]); }
+        catch (Exception e) { _logger.LogWarning(e, "Account lease release failed. AccountId={AccountId}", accountId); }
+    }
+
+    private static bool TryParseTicket(string value, out FieldTicket ticket)
+    {
+        ticket = null;
+        var parts = value.Split('|');
+        if (parts.Length != 6 || !long.TryParse(parts[1], out var characterId) || !int.TryParse(parts[2], out var worldId)
+            || !int.TryParse(parts[3], out var channelId) || !int.TryParse(parts[4], out var mapId) || characterId <= 0 || worldId <= 0 || channelId <= 0 || mapId <= 0) return false;
+        try { ticket = new(characterId, Encoding.UTF8.GetString(Convert.FromBase64String(parts[5])), worldId, channelId, mapId); return !string.IsNullOrWhiteSpace(ticket.NickName); }
+        catch (FormatException) { return false; }
+    }
+
+    public void Dispose() => _connection.Dispose();
 }

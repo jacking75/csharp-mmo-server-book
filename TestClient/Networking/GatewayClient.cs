@@ -101,6 +101,15 @@ public sealed class GatewayClient : IDisposable
 
     public bool TryDequeueEvent(out GatewayEvent networkEvent) => _events.TryDequeue(out networkEvent);
 
+    public async Task SendMoveInputAsync(uint sequence, sbyte directionX, sbyte directionY, CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var input = new MoveInput { Sequence = sequence, DirectionX = directionX, DirectionY = directionY };
+        var packet = MemoryPackSerializer.Serialize(input);
+        PacketHeader.Write(packet, PacketId.MoveInput);
+        await SendAsync(packet, cancellationToken);
+    }
+
     public void Disconnect()
     {
         Interlocked.Increment(ref _generation);
@@ -204,6 +213,16 @@ public sealed class GatewayClient : IDisposable
                 _events.Enqueue(new GatewayEvent(GatewayEventType.ForceClosed, message));
                 FailWaiters(new IOException(message));
                 break;
+            case PacketId.WorldSnapshot:
+                var snapshot = MemoryPackSerializer.Deserialize<WorldSnapshot>(packet)
+                    ?? throw new InvalidDataException("World snapshot is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.WorldSnapshot, string.Empty, snapshot));
+                break;
+            case PacketId.MapChanged:
+                var changed = MemoryPackSerializer.Deserialize<MapChanged>(packet)
+                    ?? throw new InvalidDataException("Map change is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.MapChanged, string.Empty, MapChanged: changed));
+                break;
             default:
                 throw new InvalidDataException("Gateway packet ID is invalid.");
         }
@@ -216,5 +235,5 @@ public sealed class GatewayClient : IDisposable
     }
 }
 
-public enum GatewayEventType { Disconnected, ForceClosed }
-public readonly record struct GatewayEvent(GatewayEventType Type, string Message);
+public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged }
+public readonly record struct GatewayEvent(GatewayEventType Type, string Message, WorldSnapshot Snapshot = null, MapChanged MapChanged = null);
