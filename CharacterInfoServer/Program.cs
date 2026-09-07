@@ -1,0 +1,20 @@
+using CharacterInfoServer;
+using SharedProtocol;
+using StackExchange.Redis;
+
+var builder = WebApplication.CreateBuilder(args);
+var options = builder.Configuration.GetSection("CharacterInfo").Get<CharacterInfoOptions>() ?? new CharacterInfoOptions();
+options.LoginInternalKey = builder.Configuration["CharacterInfo:LoginInternalKey"] ?? options.LoginInternalKey;
+options.Validate();
+builder.Services.AddSingleton(options); builder.Services.AddHttpClient(nameof(DbWorkerClient), client => client.Timeout = TimeSpan.FromSeconds(3));
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(builder.Configuration["CharacterInfo:Redis"] ?? throw new InvalidOperationException("CharacterInfo:Redis is required.")));
+builder.Services.AddSingleton<DbWorkerClient>(); builder.Services.AddSingleton<CharacterInfoService>();
+var app = builder.Build();
+bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value) && string.Equals(value, options.LoginInternalKey, StringComparison.Ordinal);
+IResult Denied() => Results.Unauthorized();
+app.MapPost("/internal/characters/list", async (HttpRequest h, CharacterListRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.ListAsync(r,t)));
+app.MapPost("/internal/characters/defaults", async (HttpRequest h, CharacterDefaultsRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.DefaultsAsync(r,t)));
+app.MapPost("/internal/characters/create", async (HttpRequest h, CharacterCreateRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.CreateAsync(r,t)));
+app.MapPost("/internal/characters/delete", async (HttpRequest h, CharacterDeleteRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.DeleteAsync(r,t)));
+app.MapPost("/internal/characters/entry", async (HttpRequest h, CharacterEntryRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.EntryAsync(r,t)));
+app.Run();

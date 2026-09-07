@@ -10,13 +10,13 @@ namespace LoginServer.Application.Services;
 
 public class CharacterListService
 {
-    private readonly IGameRepository _games;
+    private readonly ICharacterInfoClient _characters;
     private readonly IMasterDataProvider _master;
     private readonly ILogger<CharacterListService> _logger;
 
-    public CharacterListService(IGameRepository games, IMasterDataProvider master, ILogger<CharacterListService> logger)
+    public CharacterListService(ICharacterInfoClient characters, IMasterDataProvider master, ILogger<CharacterListService> logger)
     {
-        _games = games;
+        _characters = characters;
         _master = master;
         _logger = logger;
     }
@@ -28,22 +28,19 @@ public class CharacterListService
             return new CharacterListResult { Result = ErrorCode.InvalidWorld };
         }
 
-        var (errorCode, characters) = await _games.GetCharacterList(worldId, accountId);
+        var response = await _characters.ListAsync(worldId, accountId);
+        var errorCode = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);
         if (errorCode != ErrorCode.None)
         {
             _logger.LogError("[CharacterList] ErrorCode: {ErrorCode}", errorCode);
             return new CharacterListResult { Result = errorCode };
         }
 
-        var characterIdList = characters.Select(c => c.CharacterId).ToList();
-
-        var (lookError, looks) = await _games.GetCharacterLookList(worldId, characterIdList);
-        if (lookError != ErrorCode.None)
+        return new CharacterListResult
         {
-            _logger.LogError("[CharacterList] look ErrorCode: {ErrorCode}", lookError);
-            return new CharacterListResult { Result = lookError };
-        }
-
-        return new CharacterListResult { Result = ErrorCode.None, Characters = characters, Looks = looks };
+            Result = ErrorCode.None,
+            Characters = response.Data.Characters.Select(x => new Character { CharacterId = x.CharacterId, AccountId = x.AccountId, Level = x.Level, Nickname = x.Nickname }).ToList(),
+            Looks = response.Data.Looks.Select(x => new CharacterLook { CharacterId = x.CharacterId, Eye = x.Eye, HairStyle = x.HairStyle, Mustache = x.Mustache, Cloak = x.Cloak, Pants = x.Pants, Dress = x.Dress, Armor = x.Armor, Helmet = x.Helmet }).ToList()
+        };
     }
 }

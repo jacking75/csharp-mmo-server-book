@@ -45,3 +45,9 @@
 - `docs/implementation-plan.md`에 서버 접속·최소 필드 입장을 제안 범위로 명시하고 파일별 변경, HTTP·TCP 계약, 상태 전이와 장애 정리 절차를 작성했다.
 - 순차 구현 체크리스트, 정상·실패·동시성 검증, 로컬 실행 절차와 다음 모델에 전달할 작업 지시문을 포함했다.
 - 문서 작업만 수행했으며 프로그램 코드·DB·CI를 변경하거나 빌드·통합 테스트를 실행하지 않았다.
+## 2026-09-07 14:30:38 KST T11~T15 DBWorker·Character Info·Login 전환 구현
+
+- 월드 DBWorker의 캐릭터 원본·runtime 소유권/버전 API와 요청 영수증 기반 중복 방지를 추가했다.
+- CharacterInfoServer가 월드 DBWorker를 호출하고 Character Redis 목록 캐시와 변경 무효화를 처리하도록 구성했다.
+- LoginServer의 캐릭터 API를 내부 HTTP 클라이언트로 전환하고 GameDB 저장소·접속 정보 의존을 제거했다.
+- SQLite 개발 데이터 초기화 및 ImplementationChecks, 세 서버 프로젝트 빌드를 검증했다.

@@ -3,6 +3,7 @@ using LoginServer.Api.Middleware;
 using LoginServer.Application.Ports;
 using LoginServer.Application.Services;
 using LoginServer.Infrastructure.Database;
+using LoginServer.Infrastructure.CharacterInfo;
 using LoginServer.Infrastructure.MasterData;
 using LoginServer.Infrastructure.Redis;
 using Microsoft.AspNetCore.Builder;
@@ -30,7 +31,12 @@ try
 
     // Infrastructure: 포트 -> 구현체 연결
     builder.Services.AddTransient<IAccountRepository, AccountRepository>();
-    builder.Services.AddTransient<IGameRepository, GameRepository>();
+    builder.Services.AddHttpClient(nameof(CharacterInfoClient), client =>
+    {
+        client.BaseAddress = new Uri(configuration["CharacterInfo:BaseUrl"] ?? throw new InvalidOperationException("CharacterInfo:BaseUrl is required."));
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddSingleton<ICharacterInfoClient, CharacterInfoClient>();
     builder.Services.AddSingleton<IRedisStore, RedisStore>();
     builder.Services.AddSingleton<MasterDataProvider>();
     builder.Services.AddSingleton<IMasterDataProvider>(sp => sp.GetRequiredService<MasterDataProvider>());

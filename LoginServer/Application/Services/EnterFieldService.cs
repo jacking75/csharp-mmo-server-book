@@ -9,15 +9,15 @@ namespace LoginServer.Application.Services;
 
 public class EnterFieldService
 {
-    private readonly IGameRepository _games;
+    private readonly ICharacterInfoClient _characters;
     private readonly IRedisStore _redis;
     private readonly IMasterDataProvider _master;
     private readonly ILogger<EnterFieldService> _logger;
 
-    public EnterFieldService(IGameRepository games, IRedisStore redis, IMasterDataProvider master,
+    public EnterFieldService(ICharacterInfoClient characters, IRedisStore redis, IMasterDataProvider master,
         ILogger<EnterFieldService> logger)
     {
-        _games = games;
+        _characters = characters;
         _redis = redis;
         _master = master;
         _logger = logger;
@@ -38,12 +38,14 @@ public class EnterFieldService
             return new EnterFieldResult { Result = ErrorCode.InvalidWorld };
         }
 
-        var (errorCode, charInfo) = await _games.GetEnterFieldInfo(nickName, worldId);
+        var entry = await _characters.EntryAsync(worldId, accountId, nickName);
+        var errorCode = CharacterServiceErrorMapper.ToLoginError(entry.Result, entry.CharacterErrorCode);
         if (errorCode != ErrorCode.None)
         {
             return new EnterFieldResult { Result = errorCode };
         }
 
+        var charInfo = entry.Data;
         if (charInfo.AccountId != accountId)
         {
             _logger.LogError("[EnterField] ErrorCode: {ErrorCode}", ErrorCode.InvalidCharacterInfo);

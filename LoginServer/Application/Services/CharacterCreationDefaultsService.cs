@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
 
@@ -5,17 +6,20 @@ namespace LoginServer.Application.Services;
 
 public sealed class CharacterCreationDefaultsService
 {
-    private readonly IMasterDataProvider _master;
+    private readonly ICharacterInfoClient _characters;
 
-    public CharacterCreationDefaultsService(IMasterDataProvider master)
+    public CharacterCreationDefaultsService(ICharacterInfoClient characters)
     {
-        _master = master;
+        _characters = characters;
     }
 
-    public (ErrorCode ErrorCode, CharacterCreationDefaults Defaults) Get()
+    public async Task<(ErrorCode ErrorCode, CharacterCreationDefaults Defaults)> GetAsync()
     {
-        return _master.TryGetCharacterCreationDefaults(out var defaults)
-            ? (ErrorCode.None, defaults)
-            : (ErrorCode.CharacterCreationDefaultsUnavailable, null);
+        var response = await _characters.DefaultsAsync(1);
+        var error = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);
+        var defaults = response.Data;
+        return error == ErrorCode.None
+            ? (error, new CharacterCreationDefaults { Eye = defaults.Eye, HairStyle = defaults.HairStyle, Mustache = defaults.Mustache, Cloak = defaults.Cloak, Pants = defaults.Pants, Dress = defaults.Dress, Armor = defaults.Armor, Helmet = defaults.Helmet })
+            : (error == ErrorCode.CharacterServiceUnavailable ? ErrorCode.CharacterCreationDefaultsUnavailable : error, null);
     }
 }

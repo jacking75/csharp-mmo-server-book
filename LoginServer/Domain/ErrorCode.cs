@@ -39,4 +39,7 @@ public enum ErrorCode
 
     InvalidWorld = 25,
     CharacterCreationDefaultsUnavailable = 26,
+    CharacterServiceUnavailable = 27,
+    CharacterBusy = 28,
+    InvalidRequestId = 29,
 }

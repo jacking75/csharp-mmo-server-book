@@ -8,14 +8,14 @@ namespace LoginServer.Application.Services;
 
 public class CreateCharacterService
 {
-    private readonly IGameRepository _games;
+    private readonly ICharacterInfoClient _characters;
     private readonly IMasterDataProvider _master;
     private readonly ILogger<CreateCharacterService> _logger;
 
-    public CreateCharacterService(IGameRepository games, IMasterDataProvider master,
+    public CreateCharacterService(ICharacterInfoClient characters, IMasterDataProvider master,
         ILogger<CreateCharacterService> logger)
     {
-        _games = games;
+        _characters = characters;
         _master = master;
         _logger = logger;
     }
@@ -32,14 +32,8 @@ public class CreateCharacterService
             return ErrorCode.InvalidWorld;
         }
 
-        var errorCode = _master.ValidateCharacterLook(info);
-        if (errorCode != ErrorCode.None)
-        {
-            _logger.LogError("[CreateCharacter] invalid look. ErrorCode: {ErrorCode}", errorCode);
-            return errorCode;
-        }
-
-        (errorCode, _) = await _games.CreateCharacterWithDefaults(accountId, worldId, info);
+        var response = await _characters.CreateAsync(worldId, accountId, info, Guid.NewGuid().ToString("N"));
+        var errorCode = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);
         if (errorCode != ErrorCode.None)
         {
             _logger.LogError("[CreateCharacter] ErrorCode: {ErrorCode}", errorCode);

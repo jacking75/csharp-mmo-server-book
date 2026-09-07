@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
@@ -8,13 +9,13 @@ namespace LoginServer.Application.Services;
 
 public class DeleteCharacterService
 {
-    private readonly IGameRepository _games;
+    private readonly ICharacterInfoClient _characters;
     private readonly IMasterDataProvider _master;
     private readonly ILogger<DeleteCharacterService> _logger;
 
-    public DeleteCharacterService(IGameRepository games, IMasterDataProvider master, ILogger<DeleteCharacterService> logger)
+    public DeleteCharacterService(ICharacterInfoClient characters, IMasterDataProvider master, ILogger<DeleteCharacterService> logger)
     {
-        _games = games;
+        _characters = characters;
         _master = master;
         _logger = logger;
     }
@@ -26,14 +27,18 @@ public class DeleteCharacterService
             return ErrorCode.InvalidWorld;
         }
 
-        var errorCode = await _games.ValidCharacterId(accountId, nickName, worldId);
+        var list = await _characters.ListAsync(worldId, accountId);
+        var errorCode = CharacterServiceErrorMapper.ToLoginError(list.Result, list.CharacterErrorCode);
         if (errorCode != ErrorCode.None)
         {
             _logger.LogError("[DeleteCharacter] ErrorCode: {ErrorCode}", errorCode);
             return errorCode;
         }
 
-        errorCode = await _games.MarkCharacterDeleted(accountId, nickName, worldId, ItemStatus.ItemDelete);
+        var character = list.Data.Characters.SingleOrDefault(x => x.Nickname == nickName);
+        if (character is null) return ErrorCode.CharacterNotExist;
+        var response = await _characters.DeleteAsync(worldId, accountId, character.CharacterId, nickName, Guid.NewGuid().ToString("N"));
+        errorCode = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);
         if (errorCode != ErrorCode.None)
         {
             _logger.LogError("[DeleteCharacter] ErrorCode: {ErrorCode}", errorCode);

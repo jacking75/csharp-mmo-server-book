@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using LoginServer.Api.Dto;
 using LoginServer.Application.Services;
 using LoginServer.Domain;
@@ -17,9 +18,9 @@ public sealed class CharacterCreationDefaultsController : ControllerBase
     }
 
     [HttpPost]
-    public PkCharacterCreationDefaultsRes Post(PkCharacterCreationDefaultsReq request)
+    public async Task<PkCharacterCreationDefaultsRes> Post(PkCharacterCreationDefaultsReq request)
     {
-        var (errorCode, defaults) = _service.Get();
+        var (errorCode, defaults) = await _service.GetAsync();
         if (errorCode != ErrorCode.None)
         {
             return new PkCharacterCreationDefaultsRes { Result = errorCode };

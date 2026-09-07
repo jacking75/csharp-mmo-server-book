@@ -87,7 +87,6 @@ try
             }
         };
         var developmentFactory = new RelationalConnectionFactory(Options.Create(developmentOptions));
-        await VerifyCharacterRepositoryAsync(developmentFactory);
         await using (var masterConnection = await developmentFactory.OpenAsync("Master"))
         {
             await using var command = masterConnection.CreateCommand();
@@ -237,80 +236,6 @@ static void VerifyAdmissionRegistry()
     registry.Leave(first.GatewayInstanceId, first.AdmissionId);
     registry.Leave(first.GatewayInstanceId, first.AdmissionId);
     if (registry.Count != 0) throw new InvalidOperationException("Field leave idempotency verification failed.");
-}
-
-static async Task VerifyCharacterRepositoryAsync(IRelationalConnectionFactory connections)
-{
-    using var loggerFactory = LoggerFactory.Create(_ => { });
-    var master = new MasterDataProvider(connections, loggerFactory.CreateLogger<MasterDataProvider>());
-    master.Init();
-    var repository = new GameRepository(connections, master, new SqliteDatabaseDialect(),
-        loggerFactory.CreateLogger<GameRepository>());
-    var info = new CreateCharacterInfo
-    {
-        Nickname = "TxnCheck",
-        Eye = 0,
-        Armor = 1001,
-        Helmet = 1002,
-        HairStyle = 1003,
-        Cloak = 1004,
-        Dress = 1005,
-        Pants = 1006,
-        Mustache = 1007,
-    };
-
-    var (errorCode, characterId) = await repository.CreateCharacterWithDefaults(99, 1, info);
-    if (errorCode != ErrorCode.None || characterId <= 0)
-    {
-        throw new InvalidOperationException("Character create transaction verification failed.");
-    }
-
-    await using (var connection = await connections.OpenAsync("GameWorld1"))
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM CharacterItem WHERE CharacterId = $id;";
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = "$id";
-        parameter.Value = characterId;
-        command.Parameters.Add(parameter);
-        var itemCount = Convert.ToInt32(await command.ExecuteScalarAsync());
-        if (itemCount != 7)
-        {
-            throw new InvalidOperationException("Character item transaction verification failed.");
-        }
-
-        command.CommandText = "SELECT COUNT(*) FROM CharacterLook WHERE CharacterId = $id;";
-        if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 1)
-        {
-            throw new InvalidOperationException("Character look transaction verification failed.");
-        }
-    }
-
-    if (await repository.ValidCharacterId(100, info.Nickname, 1) != ErrorCode.AccountIdMismatch
-        || await repository.MarkCharacterDeleted(99, info.Nickname, 1, ItemStatus.ItemDelete) != ErrorCode.None)
-    {
-        throw new InvalidOperationException("Character ownership or delete transaction verification failed.");
-    }
-
-    await using (var connection = await connections.OpenAsync("GameWorld1"))
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT IsDelete FROM Character WHERE CharacterId = $id;";
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = "$id";
-        parameter.Value = characterId;
-        command.Parameters.Add(parameter);
-        if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 1)
-        {
-            throw new InvalidOperationException("Character delete flag verification failed.");
-        }
-
-        command.CommandText = "SELECT COUNT(*) FROM CharacterItem WHERE CharacterId = $id AND Status = 1;";
-        if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 7)
-        {
-            throw new InvalidOperationException("Character item delete flag verification failed.");
-        }
-    }
 }
 
 static async Task RunDatabaseSetupAsync(string dataDirectory)
