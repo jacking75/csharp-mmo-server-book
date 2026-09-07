@@ -17,6 +17,7 @@ var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.N
 try
 {
     VerifySharedProtocol();
+    VerifyFieldRuntimeContracts();
     VerifyAdmissionRegistry();
     VerifyAuthoritativeMovement();
 
@@ -239,6 +240,28 @@ static void VerifyAdmissionRegistry()
     registry.Leave(first.GatewayInstanceId, first.AdmissionId);
     registry.Leave(first.GatewayInstanceId, first.AdmissionId);
     if (registry.Count != 0) throw new InvalidOperationException("Field leave idempotency verification failed.");
+}
+
+static void VerifyFieldRuntimeContracts()
+{
+    var leave = MemoryPackSerializer.Serialize(new LeaveFieldRequest());
+    PacketHeader.Write(leave, PacketId.LeaveFieldRequest);
+    if (PacketHeader.ReadId(leave) != (ushort)PacketId.LeaveFieldRequest)
+        throw new InvalidOperationException("정상 퇴장 패킷 계약 검증에 실패했다.");
+
+    var ping = MemoryPackSerializer.Serialize(new LinkPing { Sequence = 9 });
+    PacketHeader.Write(ping, PacketId.MoveInput);
+    PacketHeader.WriteId(ping, (ushort)InternalFieldPacketId.LinkPing);
+    var restoredPing = MemoryPackSerializer.Deserialize<LinkPing>(ping);
+    if (PacketHeader.ReadId(ping) != (ushort)InternalFieldPacketId.LinkPing || restoredPing?.Sequence != 9)
+        throw new InvalidOperationException("내부 링크 ping 계약 검증에 실패했다.");
+
+    var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "rate", AccountId = 1, CharacterId = 1, NickName = "Rate", WorldId = 1, ChannelId = 1, MapId = 1, RouteEpoch = 1 };
+    var player = new PlayerState(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896 });
+    for (uint sequence = 1; sequence <= 30; sequence++)
+        if (!player.SetInput(new MoveInput { Sequence = sequence, DirectionX = 1 }, sequence)) throw new InvalidOperationException("입력 제한 이전 입력이 거절됐다.");
+    if (player.SetInput(new MoveInput { Sequence = 31, DirectionX = 1 }, 31))
+        throw new InvalidOperationException("초당 입력 제한 검증에 실패했다.");
 }
 
 static void VerifyAuthoritativeMovement()

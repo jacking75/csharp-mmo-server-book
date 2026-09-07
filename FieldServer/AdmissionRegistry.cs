@@ -64,7 +64,8 @@ public sealed class AdmissionRegistry
             if (_entries.Count >= _options.MaxCharacters)
                 return CreateResponse(FieldAdmissionResult.Full, request);
 
-            if (runtime.MapId != request.MapId || !_world.TryAdd(request, runtime) || !_world.TryGet(request.AdmissionId, out var player))
+            if (runtime.MapId != request.MapId || !MapCatalog.IsWalkable(runtime.MapId, runtime.PositionX, runtime.PositionY)
+                || !_world.TryAdd(request, runtime) || !_world.TryGet(request.AdmissionId, out var player))
                 return CreateResponse(FieldAdmissionResult.InvalidRequest, request, runtime);
             _entries.Add(request.AdmissionId, new Entry(request, _timeProvider.GetTimestamp(), player));
             _byAccount.Add(request.AccountId, request.AdmissionId);
@@ -168,7 +169,7 @@ public sealed class AdmissionRegistry
         left.GatewayInstanceId == right.GatewayInstanceId && left.AccountId == right.AccountId
         && left.CharacterId == right.CharacterId && left.NickName == right.NickName
         && left.WorldId == right.WorldId && left.ChannelId == right.ChannelId && left.MapId == right.MapId
-        && left.SessionId == right.SessionId && left.AccountOwnerToken == right.AccountOwnerToken;
+        && left.SessionId == right.SessionId && left.AccountAdmissionId == right.AccountAdmissionId && left.RouteEpoch == right.RouteEpoch;
 
     private bool Serves(int mapId) => (_options.ServedMapIds.Count == 0 ? mapId == _options.MapId : _options.ServedMapIds.Contains(mapId))
         && MapCatalog.TryGet(mapId, out _);

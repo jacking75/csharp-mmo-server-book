@@ -119,6 +119,12 @@ public partial class ForwardPublicPacket : PacketBase
     public byte[] PublicPacket { get; set; } = [];
 }
 
+[MemoryPackable]
+public partial class LinkPing : PacketBase { public long Sequence { get; set; } }
+
+[MemoryPackable]
+public partial class LinkPong : PacketBase { public long Sequence { get; set; } }
+
 public enum FieldAdmissionResult
 {
     None = 0,
@@ -139,7 +145,8 @@ public sealed class FieldJoinRequest
     public int WorldId { get; set; }
     public int ChannelId { get; set; }
     public int MapId { get; set; }
-    public string AccountOwnerToken { get; set; } = string.Empty;
+    public string AccountAdmissionId { get; set; } = string.Empty;
+    public long RouteEpoch { get; set; }
 }
 
 public sealed class FieldJoinResponse

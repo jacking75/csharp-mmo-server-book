@@ -20,6 +20,7 @@ public sealed class GatewayClient : IDisposable
     private Task _receiveTask;
     private TaskCompletionSource<LoginResponse> _loginResponse;
     private TaskCompletionSource<FieldEnterResponse> _fieldEntry;
+    private TaskCompletionSource<LeaveFieldResponse> _leaveField;
     private long _generation;
 
     public GatewayClient(ClientNetworkOptions options)
@@ -108,6 +109,24 @@ public sealed class GatewayClient : IDisposable
         var packet = MemoryPackSerializer.Serialize(input);
         PacketHeader.Write(packet, PacketId.MoveInput);
         await SendAsync(packet, cancellationToken);
+    }
+
+    public async Task<LeaveFieldResponse> LeaveFieldAsync(CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var waiter = new TaskCompletionSource<LeaveFieldResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _leaveField, waiter, null) is not null)
+            throw new InvalidOperationException("Field leave is already pending.");
+        try
+        {
+            var packet = MemoryPackSerializer.Serialize(new LeaveFieldRequest());
+            PacketHeader.Write(packet, PacketId.LeaveFieldRequest);
+            await SendAsync(packet, cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(_options.FieldEntryTimeoutSeconds));
+            return await waiter.Task.WaitAsync(timeout.Token);
+        }
+        finally { Interlocked.CompareExchange(ref _leaveField, null, waiter); }
     }
 
     public void Disconnect()
@@ -207,6 +226,11 @@ public sealed class GatewayClient : IDisposable
                     ?? throw new InvalidDataException("Gateway field response is invalid.");
                 _fieldEntry?.TrySetResult(field);
                 break;
+            case PacketId.LeaveFieldResponse:
+                var leave = MemoryPackSerializer.Deserialize<LeaveFieldResponse>(packet)
+                    ?? throw new InvalidDataException("Field leave response is invalid.");
+                _leaveField?.TrySetResult(leave);
+                break;
             case PacketId.ForceClose:
                 var forceClose = MemoryPackSerializer.Deserialize<ForceCloseNotification>(packet);
                 var message = forceClose is null ? "Gateway closed the connection." : $"Gateway error: {forceClose.Result}";
@@ -232,6 +256,7 @@ public sealed class GatewayClient : IDisposable
     {
         _loginResponse?.TrySetException(exception);
         _fieldEntry?.TrySetException(exception);
+        _leaveField?.TrySetException(exception);
     }
 }
 

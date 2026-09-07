@@ -9,7 +9,7 @@ public static class RedisKeyDefs
 {
     public static String LoginKey(Int64 accountId) => $"login:{accountId}";
     public static String LoginGeneration(Int64 accountId) => $"login-generation:{accountId}";
-    public static String FieldTicket(Int64 accountId, String ticket) => $"field-ticket:{accountId}:{ticket}";
+    public static String FieldTicket(String tokenHash) => $"field-ticket:{tokenHash}";
     public static String OnlineAccount(Int64 accountId) => $"online-account:{accountId}";
     public static String HttpRequest(Int64 accountId) => $"http-request:{accountId}";
 }

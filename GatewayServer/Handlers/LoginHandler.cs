@@ -107,6 +107,14 @@ public sealed class LoginHandler
             return;
         }
 
+        if (result.Result.Ticket.AccountId != result.AccountId)
+        {
+            Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
+            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
+            _connections.Close(sessionId);
+            return;
+        }
+
         if (result.Result.Ticket.WorldId != _fieldAdmission.WorldId)
         {
             Reply(sessionId, GatewayErrorCode.WorldMismatch);

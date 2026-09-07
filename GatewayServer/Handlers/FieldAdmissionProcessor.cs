@@ -16,8 +16,8 @@ using SharedProtocol;
 
 namespace GatewayServer.Handlers;
 
-public sealed record FieldAdmissionCommand(string SessionId, string AdmissionId, ConnectedUser User, bool IsLeave);
-public sealed record FieldAdmissionWorkResult(string SessionId, string AdmissionId, FieldJoinResponse Response, bool Unavailable);
+public sealed record FieldAdmissionCommand(string SessionId, string AdmissionId, ConnectedUser User, bool IsLeave, long RouteEpoch);
+public sealed record FieldAdmissionWorkResult(string SessionId, string AdmissionId, FieldJoinResponse Response, bool Unavailable, bool IsLeave = false);
 
 public sealed class FieldAdmissionProcessor : IDisposable
 {
@@ -34,6 +34,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly Thread[] _workers;
     private readonly string _gatewayInstanceId = Guid.NewGuid().ToString("N");
     private readonly Timer _renewTimer;
+    private long _routeEpoch;
 
     public FieldAdmissionProcessor(PacketDispatcher dispatcher, ClientConnectionRegistry connections,
         IOptions<GatewayOptions> options, ILogger<FieldAdmissionProcessor> logger, RedisTokenStore tokens, FieldRouteTable routes)
@@ -84,10 +85,23 @@ public sealed class FieldAdmissionProcessor : IDisposable
         return false;
     }
 
+    public bool TryGetRoute(string sessionId, string admissionId, out FieldAdmissionCommand route)
+        => _active.TryGetValue(sessionId, out route!) && route.AdmissionId == admissionId;
+
+    public void CloseMap(int mapId)
+    {
+        foreach (var entry in _active.Where(entry => entry.Value.User.MapId == mapId).ToArray())
+        {
+            _active.TryRemove(entry.Key, out _);
+            _tokens.Release(entry.Value.User.AccountId, entry.Value.User.AccountOwnerToken);
+            _connections.Close(entry.Key);
+        }
+    }
+
     public void Begin(string sessionId, ConnectedUser user)
     {
         if (user is null) return;
-        var command = new FieldAdmissionCommand(sessionId, Guid.NewGuid().ToString("N"), user, false);
+        var command = new FieldAdmissionCommand(sessionId, Guid.NewGuid().ToString("N"), user, false, Interlocked.Increment(ref _routeEpoch));
         if (!_pending.TryAdd(sessionId, command) || !_commands.TryAdd(command))
         {
             _pending.TryRemove(sessionId, out _);
@@ -100,6 +114,12 @@ public sealed class FieldAdmissionProcessor : IDisposable
     {
         if (_pending.TryRemove(sessionId, out var command) || _active.TryRemove(sessionId, out command))
             _commands.TryAdd(command with { IsLeave = true });
+    }
+
+    public bool BeginLeave(string sessionId)
+    {
+        if (!_active.TryRemove(sessionId, out var command)) return false;
+        return _commands.TryAdd(command with { IsLeave = true });
     }
 
     public bool IsCurrent(string sessionId, string admissionId) => _pending.TryGetValue(sessionId, out var command)
@@ -117,7 +137,14 @@ public sealed class FieldAdmissionProcessor : IDisposable
         {
             try
             {
-                if (command.IsLeave) { Leave(command); _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken); continue; }
+                if (command.IsLeave)
+                {
+                    Leave(command);
+                    _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
+                    _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldLeaveResult, command.SessionId,
+                        new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), false, true)));
+                    continue;
+                }
                 var response = Join(command);
                 _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldAdmissionResult, command.SessionId,
                     new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, response, false)));
@@ -125,8 +152,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
             catch (Exception exception)
             {
                 _logger.LogWarning(exception, "Field admission request failed. Session={SessionId}", command.SessionId);
-                _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldAdmissionResult, command.SessionId,
-                    new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), true)));
+                _dispatcher.Enqueue(NetworkPacket.Internal(command.IsLeave ? InternalPacketId.FieldLeaveResult : InternalPacketId.FieldAdmissionResult, command.SessionId,
+                    new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), true, command.IsLeave)));
             }
         }
     }
@@ -141,7 +168,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
                 GatewayInstanceId = _gatewayInstanceId, SessionId = command.SessionId, AdmissionId = command.AdmissionId,
                 AccountId = command.User.AccountId, CharacterId = command.User.CharacterId,
                 NickName = command.User.NickName, WorldId = command.User.WorldId, ChannelId = command.User.ChannelId,
-                MapId = command.User.MapId, AccountOwnerToken = command.User.AccountOwnerToken,
+                MapId = command.User.MapId, AccountAdmissionId = command.AdmissionId, RouteEpoch = command.RouteEpoch,
             }),
         };
         request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
@@ -160,6 +187,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         };
         request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
         using var response = _http.Send(request);
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException("Field leave was rejected.");
     }
 
     private void RenewActive()

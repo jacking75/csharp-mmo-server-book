@@ -6,6 +6,7 @@ namespace FieldServer.World;
 public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
 {
     public FieldJoinRequest Admission { get; } = admission;
+    public long RouteEpoch { get; } = admission.RouteEpoch;
     public long StateVersion { get; private set; } = runtime.StateVersion;
     public long OwnerEpoch { get; } = runtime.OwnerEpoch;
     public int MapId { get; private set; } = runtime.MapId;
@@ -16,16 +17,43 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
     public sbyte DirectionY { get; private set; }
     public long LastInputTimestamp { get; private set; }
     public bool Dirty { get; private set; }
+    public long LastSuccessfulSaveTimestamp { get; private set; } = Environment.TickCount64;
+    public bool MovementBlocked { get; private set; }
+    public bool Saving { get; private set; }
+    private long _inputWindowStart;
+    private int _inputCount;
+    private int _inputViolations;
 
     public bool SetInput(MoveInput input, long timestamp)
     {
-        if (input.DirectionX is < -1 or > 1 || input.DirectionY is < -1 or > 1 || input.Sequence <= LastInputSequence) return false;
+        if (MovementBlocked || input.DirectionX is < -1 or > 1 || input.DirectionY is < -1 or > 1 || input.Sequence <= LastInputSequence) return false;
+        if (timestamp - _inputWindowStart >= 1000) { _inputWindowStart = timestamp; _inputCount = 0; }
+        if (++_inputCount > 30)
+        {
+            if (++_inputViolations >= 3) MovementBlocked = true;
+            return false;
+        }
         LastInputSequence = input.Sequence; DirectionX = input.DirectionX; DirectionY = input.DirectionY; LastInputTimestamp = timestamp;
         return true;
     }
 
     public void MoveTo(float x, float y) { X = x; Y = y; Dirty = true; }
-    public void Saved(RuntimeData runtime) { StateVersion = runtime.StateVersion; Dirty = false; }
+    public bool TryBeginSave(out PlayerSave save)
+    {
+        save = default!;
+        if (Saving) return false;
+        Saving = true;
+        save = CreateSave();
+        return true;
+    }
+    public void Saved(RuntimeData runtime, PlayerSave saved)
+    {
+        StateVersion = runtime.StateVersion;
+        if (X == saved.X && Y == saved.Y && MapId == saved.MapId) Dirty = false;
+        Saving = false;
+        LastSuccessfulSaveTimestamp = Environment.TickCount64;
+    }
+    public void SaveFailed() { Saving = false; if (Environment.TickCount64 - LastSuccessfulSaveTimestamp >= 10_000) MovementBlocked = true; }
     public PlayerSave CreateSave() => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, MapId, X, Y);
     public PlayerSnapshot Snapshot() => new() { CharacterId = Admission.CharacterId, NickName = Admission.NickName, X = X, Y = Y, LastProcessedInputSequence = LastInputSequence };
 }

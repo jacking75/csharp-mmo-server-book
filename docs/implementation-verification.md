@@ -1,3 +1,14 @@
+# T16~T20 — 권위 Field 런타임·게임 TCP·온라인 이동
+
+- 완료 시각: 2026-09-07 16:32:45 KST
+- T16: LoginServer는 GUID 로그인 generation과 SHA-256 ticket 키를 사용하며 Gateway Lua가 계정·generation·임대를 함께 확인한 뒤에만 ticket을 삭제한다. OwnerToken 조건부 갱신·해제와 1102/1103 정상 퇴장을 추가했다.
+- T17: Field 입장 원본 acquire, 주기 저장, 퇴장 최종 저장·release를 DBWorker 전용 처리기로 분리했다. Field 상태 변경은 단일 런타임 명령 큐에서 수행하며 저장 실패가 10초를 넘으면 이동을 중지한다.
+- T18: SharedWorld 충돌 자료를 Field와 TestClient가 참조하고, 50ms 권위 틱·대각선 정규화·순번/초당 30회 입력 제한·32명 정원을 적용했다.
+- T19: Gateway↔Field 링크에 map route epoch, Hello 검증, Ping/Pong 감시, 공개 패킷 ID/길이 검증 및 링크 단위 세션 정리를 추가했다.
+- T20: TestClient는 50ms 입력 전송, 서버 tick/route epoch 필터, 100ms 보간, 첫 snapshot 2초 제한, 정상 퇴장 뒤 온라인 캐릭터 선택 복귀를 처리한다.
+- 실행 명령: `dotnet build LoginServer/LoginServer.csproj --no-restore`, `dotnet build GatewayServer/GatewayServer.csproj --no-restore`, `dotnet build FieldServer/FieldServer.csproj --no-restore`, `dotnet build tests/ImplementationChecks/ImplementationChecks.csproj --no-restore`, `dotnet run --project tests/ImplementationChecks/ImplementationChecks.csproj --no-build`, `dotnet build TestClient/TestClient.csproj --no-restore`를 실행했다.
+- 결과: LoginServer·GatewayServer·FieldServer·ImplementationChecks는 경고와 오류 없이 빌드됐고 SQLite 구현 점검을 통과했다. TestClient는 기존 `WFO0003` 경고 1개 외 오류 없이 빌드됐다.
+
 # T06~T10 — 온라인 캐릭터·Gateway·Field 최소 입장
 
 - 완료 시각: 2026-09-07 13:44:06 KST

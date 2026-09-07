@@ -23,6 +23,8 @@ builder.Services.AddHttpClient<DbWorkerClient>((services, client) =>
     client.Timeout = TimeSpan.FromSeconds(3);
 });
 builder.Services.AddSingleton<FieldRuntime>();
+builder.Services.AddSingleton<DbOperationProcessor>();
+builder.Services.AddHostedService(services => services.GetRequiredService<DbOperationProcessor>());
 builder.Services.AddHostedService(services => services.GetRequiredService<FieldRuntime>());
 builder.Services.AddHostedService<AdmissionCleanupService>();
 builder.Services.AddHostedService<FieldGameServer>();
@@ -41,8 +43,8 @@ app.MapPost("/internal/field/leave", async (HttpRequest request, FieldLeaveReque
 {
     if (!Authorized(request)) return Results.Unauthorized();
     if (!IsGuid(leave.GatewayInstanceId) || !IsGuid(leave.AdmissionId)) return Results.BadRequest();
-    await runtime.LeaveAsync(leave.GatewayInstanceId, leave.AdmissionId, token);
-    return Results.Ok(new { result = 0 });
+    return await runtime.LeaveAsync(leave.GatewayInstanceId, leave.AdmissionId, token)
+        ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 });
 app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest renew, AdmissionRegistry registry) =>
 {
@@ -55,6 +57,6 @@ app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest ren
 app.Run();
 
 static bool IsValid(FieldJoinRequest request) => request.AccountId > 0 && request.CharacterId > 0
-    && !string.IsNullOrWhiteSpace(request.SessionId) && request.MapId > 0 && !string.IsNullOrWhiteSpace(request.AccountOwnerToken)
-    && !string.IsNullOrWhiteSpace(request.NickName) && IsGuid(request.GatewayInstanceId) && IsGuid(request.AdmissionId);
+    && !string.IsNullOrWhiteSpace(request.SessionId) && request.MapId > 0 && !string.IsNullOrWhiteSpace(request.AccountAdmissionId)
+    && request.NickName is { Length: > 0 and <= 32 } && IsGuid(request.GatewayInstanceId) && IsGuid(request.AdmissionId);
 static bool IsGuid(string value) => Guid.TryParseExact(value, "N", out _);

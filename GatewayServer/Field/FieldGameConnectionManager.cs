@@ -26,8 +26,8 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
 
     public async Task<bool> ForwardMoveAsync(string sessionId, string admissionId, MoveInput input, CancellationToken token)
     {
-        if (!_admissions.TryGetActiveUser(sessionId, admissionId, out var user) || !_links.TryGetValue(user.MapId, out var link)) return false;
-        return await link.SendAsync(new ForwardMoveInput { SessionId = sessionId, AdmissionId = admissionId, RouteEpoch = 1, Input = input }, InternalFieldPacketId.ForwardMoveInput, token);
+        if (!_admissions.TryGetRoute(sessionId, admissionId, out var route) || !_links.TryGetValue(route.User.MapId, out var link)) return false;
+        return await link.SendAsync(new ForwardMoveInput { SessionId = sessionId, AdmissionId = admissionId, RouteEpoch = route.RouteEpoch, Input = input }, InternalFieldPacketId.ForwardMoveInput, token);
     }
 
     protected override Task ExecuteAsync(CancellationToken token)
@@ -45,11 +45,16 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
                 var hello = new GatewayHello { ProtocolVersion = 1, MapDataVersion = MapCatalog.MapDataVersion, GatewayInstanceId = _admissions.GatewayInstanceId, WorldId = _options.WorldId, InternalKey = _options.FieldInternalKey };
                 if (!await link.SendAsync(hello, InternalFieldPacketId.GatewayHello, token) || !await ReceiveHelloAsync(link, route.MapId, token)) throw new IOException("Field hello was rejected.");
                 _links[route.MapId] = link;
-                await ReceiveLoopAsync(link, token);
+                using var linkCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var receive = ReceiveLoopAsync(link, linkCancellation.Token);
+                var ping = PingLoopAsync(link, linkCancellation.Token);
+                var completed = await Task.WhenAny(receive, ping);
+                linkCancellation.Cancel();
+                await completed;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
             catch (Exception exception) { _logger.LogWarning(exception, "Field game link disconnected. Map={MapId}", route.MapId); }
-            finally { _links.TryRemove(route.MapId, out _); }
+            finally { _links.TryRemove(route.MapId, out _); _admissions.CloseMap(route.MapId); }
             try { await Task.Delay(TimeSpan.FromSeconds(1), token); } catch (OperationCanceledException) { break; }
         }
     }
@@ -67,13 +72,33 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         {
             var packet = await ReadPacketAsync(link.Stream, token);
             if (packet is null) return;
-            if (PacketHeader.ReadId(packet) != (ushort)InternalFieldPacketId.ForwardPublicPacket) continue;
+            var packetId = PacketHeader.ReadId(packet);
+            if (packetId == (ushort)InternalFieldPacketId.LinkPong)
+            {
+                var pong = MemoryPackSerializer.Deserialize<LinkPong>(packet);
+                if (pong is not null) link.ConfirmPong(pong.Sequence);
+                continue;
+            }
+            if (packetId != (ushort)InternalFieldPacketId.ForwardPublicPacket) continue;
             var forwarded = MemoryPackSerializer.Deserialize<ForwardPublicPacket>(packet);
             if (forwarded is null || forwarded.PublicPacket.Length < PacketHeader.Size || forwarded.PublicPacket.Length > PacketHeader.MaxFrameSize
-                || !_admissions.IsActive(forwarded.SessionId, forwarded.AdmissionId) || !_connections.IsConnected(forwarded.SessionId)) continue;
+                || !_admissions.TryGetRoute(forwarded.SessionId, forwarded.AdmissionId, out var route)
+                || route.RouteEpoch != forwarded.RouteEpoch || !_connections.IsConnected(forwarded.SessionId)) continue;
             var id = PacketHeader.ReadId(forwarded.PublicPacket);
             if (id is not ((ushort)PacketId.WorldSnapshot) and not ((ushort)PacketId.MapChanged)) continue;
             _connections.Send(forwarded.SessionId, forwarded.PublicPacket);
+        }
+    }
+
+    private async Task PingLoopAsync(Link link, CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        while (await timer.WaitForNextTickAsync(token))
+        {
+            var sequence = link.NextPing();
+            if (!await link.SendAsync(new LinkPing { Sequence = sequence }, InternalFieldPacketId.LinkPing, token)
+                || link.PongAge > TimeSpan.FromSeconds(10))
+                throw new IOException("Field link ping timed out.");
         }
     }
 
@@ -89,7 +114,15 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
     private sealed class Link(NetworkStream stream)
     {
         private readonly SemaphoreSlim _sendLock = new(1, 1);
+        private long _pingSequence;
+        private long _lastPongTimestamp = Environment.TickCount64;
         public NetworkStream Stream { get; } = stream;
+        public TimeSpan PongAge => TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _lastPongTimestamp));
+        public long NextPing() => Interlocked.Increment(ref _pingSequence);
+        public void ConfirmPong(long sequence)
+        {
+            if (sequence <= Volatile.Read(ref _pingSequence)) Interlocked.Exchange(ref _lastPongTimestamp, Environment.TickCount64);
+        }
         public async Task<bool> SendAsync<T>(T message, InternalFieldPacketId id, CancellationToken token) where T : PacketBase
         {
             var bytes = MemoryPackSerializer.Serialize(message); PacketHeader.Write(bytes, PacketId.MoveInput); PacketHeader.WriteId(bytes, (ushort)id);

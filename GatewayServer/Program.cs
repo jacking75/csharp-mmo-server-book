@@ -44,6 +44,7 @@ try
     builder.Services.AddSingleton<FieldAdmissionHandler>();
     builder.Services.AddSingleton<FieldGameConnectionManager>();
     builder.Services.AddSingleton<MoveInputHandler>();
+    builder.Services.AddSingleton<LeaveFieldHandler>();
     builder.Services.AddSingleton<LoginHandler>();
     builder.Services.AddSingleton<AuthTimeoutMonitor>();
     builder.Services.AddHostedService<GatewayNetworkServer>();

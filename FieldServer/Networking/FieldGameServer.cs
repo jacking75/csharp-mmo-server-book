@@ -7,10 +7,10 @@ using FieldServer.World;
 
 namespace FieldServer.Networking;
 
-public sealed class FieldGameServer(FieldOptions options, FieldWorld world, IConfiguration configuration, ILogger<FieldGameServer> logger) : BackgroundService
+public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, IConfiguration configuration, ILogger<FieldGameServer> logger) : BackgroundService
 {
     private readonly FieldOptions _options = options;
-    private readonly FieldWorld _world = world;
+    private readonly FieldRuntime _runtime = runtime;
     private readonly string _internalKey = configuration["Field:InternalKey"] ?? string.Empty;
     private readonly ILogger<FieldGameServer> _logger = logger;
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
@@ -61,12 +61,18 @@ public sealed class FieldGameServer(FieldOptions options, FieldWorld world, ICon
         while (!token.IsCancellationRequested)
         {
             var packet = await ReadPacketAsync(session.Stream, token);
-            if (packet is null || PacketHeader.ReadId(packet) != (ushort)InternalFieldPacketId.ForwardMoveInput) return;
+            if (packet is null) return;
+            var packetId = PacketHeader.ReadId(packet);
+            if (packetId == (ushort)InternalFieldPacketId.LinkPing)
+            {
+                var ping = MemoryPackSerializer.Deserialize<LinkPing>(packet);
+                if (ping is not null) await session.SendAsync(new LinkPong { Sequence = ping.Sequence }, InternalFieldPacketId.LinkPong, token);
+                continue;
+            }
+            if (packetId != (ushort)InternalFieldPacketId.ForwardMoveInput) return;
             var forwarded = MemoryPackSerializer.Deserialize<ForwardMoveInput>(packet);
-            if (forwarded is null || forwarded.RouteEpoch != 1 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)
-                || !_world.TryGet(forwarded.AdmissionId, out var player) || player.Admission.GatewayInstanceId != session.GatewayInstanceId
-                || player.Admission.SessionId != forwarded.SessionId) continue;
-            _world.ApplyMove(forwarded.AdmissionId, forwarded.Input, Environment.TickCount64);
+            if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
+            await _runtime.QueueMoveAsync(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.Input, token);
         }
     }
 
@@ -76,14 +82,15 @@ public sealed class FieldGameServer(FieldOptions options, FieldWorld world, ICon
         long tick = 0;
         while (await timer.WaitForNextTickAsync(token))
         {
-            var players = _world.Players.Where(player => player.Admission.GatewayInstanceId == session.GatewayInstanceId).ToArray();
-            foreach (var player in players)
+            var snapshots = await _runtime.GetSnapshotsAsync(session.GatewayInstanceId, token);
+            foreach (var routed in snapshots)
             {
-                var snapshot = _world.Snapshot(++tick);
-                snapshot.MapId = player.MapId;
+                var snapshot = routed.Snapshot;
+                snapshot.ServerTick = ++tick;
                 var publicPacket = MemoryPackSerializer.Serialize(snapshot);
                 PacketHeader.Write(publicPacket, PacketId.WorldSnapshot);
-                await session.SendAsync(new ForwardPublicPacket { SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId, RouteEpoch = 1, PublicPacket = publicPacket }, InternalFieldPacketId.ForwardPublicPacket, token);
+                if (publicPacket.Length > 7000) throw new InvalidDataException("World snapshot is too large.");
+                await session.SendAsync(new ForwardPublicPacket { SessionId = routed.SessionId, AdmissionId = routed.AdmissionId, RouteEpoch = routed.RouteEpoch, PublicPacket = publicPacket }, InternalFieldPacketId.ForwardPublicPacket, token);
             }
         }
     }

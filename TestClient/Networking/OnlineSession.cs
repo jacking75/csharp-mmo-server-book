@@ -13,6 +13,7 @@ public enum OnlineConnectionState
     AuthenticatingGateway,
     WaitingForField,
     InField,
+    Leaving,
 }
 
 public sealed class OnlineSession

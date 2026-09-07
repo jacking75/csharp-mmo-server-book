@@ -18,7 +18,7 @@ public sealed class FieldOptions
 
     public void Validate()
     {
-        if (WorldId <= 0 || ChannelId <= 0 || MapId <= 0 || MaxCharacters <= 0
+        if (WorldId <= 0 || ChannelId <= 0 || MapId <= 0 || MaxCharacters is < 1 or > 32
             || LeaseSeconds <= 0 || CleanupIntervalSeconds <= 0
             || !float.IsFinite(SpawnX) || !float.IsFinite(SpawnY) || SaveIntervalSeconds is < 1 or > 30
             || GameTcpPort is < 1 or > 65535 || ServedMapIds.Any(id => id <= 0) || ServedMapIds.Distinct().Count() != ServedMapIds.Count)

@@ -10,6 +10,7 @@ using TestClient.Model;
 using TestClient.Rendering;
 using TestClient.Networking;
 using SharedProtocol;
+using SharedWorld;
 
 namespace TestClient.Scenes;
 
@@ -27,9 +28,14 @@ public sealed class FieldScene : SceneBase
     private bool _showCollision = true;   // F1로 콜리전 영역 표시 토글
     private bool _prevF1;
     private readonly bool _isOnline;
-    private readonly Dictionary<long, PlayerSnapshot> _onlinePlayers = [];
+    private readonly Dictionary<long, OnlinePlayerDisplay> _onlinePlayers = [];
     private uint _moveSequence;
     private TimeSpan _nextMoveSend;
+    private TimeSpan _firstSnapshotDeadline;
+    private long _routeEpoch;
+    private long _lastServerTick;
+    private int _mapId;
+    private Task<LeaveFieldResponse> _leaveTask;
 
     private const float MoveSpeed = 240f; // 픽셀/초
     private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
@@ -55,6 +61,10 @@ public sealed class FieldScene : SceneBase
             ? new Vector2(_onlineEntry.SpawnX, _onlineEntry.SpawnY)
             : new Vector2(20 * _map.TileSize + _map.TileSize / 2f, 14 * _map.TileSize);
         _phase = 0f;
+        _mapId = _isOnline ? _onlineEntry.MapId : 1;
+        _routeEpoch = 0;
+        _lastServerTick = 0;
+        _firstSnapshotDeadline = TimeSpan.Zero;
     }
 
     public override void Update(GameTime gameTime)
@@ -75,7 +85,31 @@ public sealed class FieldScene : SceneBase
             if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dy -= 1f;
             if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dy += 1f;
             ReceiveOnlineEvents();
-            if (gameTime.TotalGameTime >= _nextMoveSend)
+            foreach (var player in _onlinePlayers.Values) player.Interpolate(dt);
+            if (_firstSnapshotDeadline == TimeSpan.Zero) _firstSnapshotDeadline = gameTime.TotalGameTime + TimeSpan.FromSeconds(2);
+            if (_lastServerTick == 0 && gameTime.TotalGameTime >= _firstSnapshotDeadline)
+            {
+                Ctx.Gateway.Disconnect();
+                Ctx.Online.Reset();
+                Ctx.Scenes.Change(new LoginScene(Ctx));
+                return;
+            }
+            if (_leaveTask is { IsCompleted: true })
+            {
+                Ctx.Gateway.Disconnect();
+                if (_leaveTask.Status == TaskStatus.RanToCompletion && _leaveTask.Result.Result == 0)
+                {
+                    Ctx.Online.State = OnlineConnectionState.CharacterSelection;
+                    Ctx.Scenes.Change(new OnlineCharacterSelectScene(Ctx));
+                }
+                else
+                {
+                    Ctx.Online.Reset();
+                    Ctx.Scenes.Change(new LoginScene(Ctx));
+                }
+                return;
+            }
+            if (_leaveTask is null && gameTime.TotalGameTime >= _nextMoveSend)
             {
                 _nextMoveSend = gameTime.TotalGameTime + TimeSpan.FromMilliseconds(50);
                 _ = SendMoveAsync((sbyte)Math.Sign(dx), (sbyte)Math.Sign(dy));
@@ -118,9 +152,8 @@ public sealed class FieldScene : SceneBase
             {
                 if (_isOnline)
                 {
-                    Ctx.Gateway.Disconnect();
-                    Ctx.Online.Reset();
-                    Ctx.Scenes.Change(new LoginScene(Ctx));
+                    Ctx.Online.State = OnlineConnectionState.Leaving;
+                    _leaveTask ??= Ctx.Gateway.LeaveFieldAsync(CancellationToken.None);
                 }
                 else Ctx.Scenes.Change(new CharacterSelectScene(Ctx));
             }
@@ -150,12 +183,12 @@ public sealed class FieldScene : SceneBase
         CharacterRenderer.Draw(Ctx, _character, topLeft, CharScale, pose, _facing);
         if (_isOnline)
         {
-            foreach (var player in _onlinePlayers.Values.Where(player => player.CharacterId != _onlineEntry.CharacterId))
+            foreach (var player in _onlinePlayers.Values.Where(player => player.Snapshot.CharacterId != _onlineEntry.CharacterId))
             {
-                var otherFeet = new Vector2(player.X, player.Y) - camera;
+                var otherFeet = player.Position - camera;
                 var otherTopLeft = new Vector2(otherFeet.X - CharacterRenderer.CanvasWidth / 2f * CharScale, otherFeet.Y - FootCanvasY * CharScale);
                 CharacterRenderer.Draw(Ctx, _character, otherTopLeft, CharScale, Pose.Idle, Facing.Down);
-                Ui.Text(Ctx, player.NickName, otherTopLeft - new Vector2(0, 20), Color.White);
+                Ui.Text(Ctx, player.Snapshot.NickName, otherTopLeft - new Vector2(0, 20), Color.White);
             }
         }
 
@@ -184,16 +217,39 @@ public sealed class FieldScene : SceneBase
         {
             if (networkEvent.Type == GatewayEventType.WorldSnapshot && networkEvent.Snapshot is not null)
             {
-                _onlinePlayers.Clear();
-                foreach (var player in networkEvent.Snapshot.Players) _onlinePlayers[player.CharacterId] = player;
-                if (_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var current)) _worldPos = new Vector2(current.X, current.Y);
+                var snapshot = networkEvent.Snapshot;
+                if (snapshot.MapId != _mapId || snapshot.MapDataVersion != MapCatalog.MapDataVersion
+                    || snapshot.RouteEpoch < _routeEpoch || (snapshot.RouteEpoch == _routeEpoch && snapshot.ServerTick <= _lastServerTick)) continue;
+                _routeEpoch = snapshot.RouteEpoch;
+                _lastServerTick = snapshot.ServerTick;
+                var playerIds = snapshot.Players.Select(player => player.CharacterId).ToHashSet();
+                foreach (var missing in _onlinePlayers.Keys.Where(id => !playerIds.Contains(id)).ToArray()) _onlinePlayers.Remove(missing);
+                foreach (var player in snapshot.Players)
+                {
+                    if (!_onlinePlayers.TryGetValue(player.CharacterId, out var display)) _onlinePlayers[player.CharacterId] = new OnlinePlayerDisplay(player);
+                    else display.SetSnapshot(player);
+                }
+                if (_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var current)) _worldPos = current.Position;
             }
             else if (networkEvent.Type == GatewayEventType.MapChanged && networkEvent.MapChanged is not null)
             {
                 _onlinePlayers.Clear();
+                _mapId = networkEvent.MapChanged.MapId;
+                _routeEpoch = networkEvent.MapChanged.RouteEpoch;
+                _lastServerTick = 0;
                 _worldPos = new Vector2(networkEvent.MapChanged.SpawnX, networkEvent.MapChanged.SpawnY);
             }
         }
+    }
+
+    private sealed class OnlinePlayerDisplay
+    {
+        public PlayerSnapshot Snapshot { get; private set; }
+        public Vector2 Position { get; private set; }
+        private Vector2 Target { get; set; }
+        public OnlinePlayerDisplay(PlayerSnapshot snapshot) { Snapshot = snapshot; Position = Target = new Vector2(snapshot.X, snapshot.Y); }
+        public void SetSnapshot(PlayerSnapshot snapshot) { Snapshot = snapshot; Target = new Vector2(snapshot.X, snapshot.Y); }
+        public void Interpolate(float elapsed) => Position = Vector2.Lerp(Position, Target, MathHelper.Clamp(elapsed / .1f, 0f, 1f));
     }
 
     /// <summary>캐릭터를 화면 중앙에 두는 카메라. 맵 가장자리에서는 맵 안으로 클램프한다.</summary>

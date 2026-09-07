@@ -28,6 +28,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     private readonly FieldAdmissionHandler _fieldAdmissionHandler;
     private readonly FieldAdmissionProcessor _fieldAdmissionProcessor;
     private readonly MoveInputHandler _moveInputHandler;
+    private readonly LeaveFieldHandler _leaveFieldHandler;
     private readonly ClientConnectionRegistry _connections;
     private readonly AuthTimeoutMonitor _authTimeout;
 
@@ -40,6 +41,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         FieldAdmissionHandler fieldAdmissionHandler,
         FieldAdmissionProcessor fieldAdmissionProcessor,
         MoveInputHandler moveInputHandler,
+        LeaveFieldHandler leaveFieldHandler,
         ClientConnectionRegistry connections,
         AuthTimeoutMonitor authTimeout)
         : base(new DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>())
@@ -52,6 +54,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _fieldAdmissionHandler = fieldAdmissionHandler;
         _fieldAdmissionProcessor = fieldAdmissionProcessor;
         _moveInputHandler = moveInputHandler;
+        _leaveFieldHandler = leaveFieldHandler;
         _connections = connections;
         _authTimeout = authTimeout;
 
@@ -70,6 +73,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _loginHandler.RegisterTo(_dispatcher);
         _fieldAdmissionHandler.RegisterTo(_dispatcher);
         _moveInputHandler.RegisterTo(_dispatcher);
+        _leaveFieldHandler.RegisterTo(_dispatcher);
         _dispatcher.Start();
         _redis.Start();
         _authTimeout.Start();

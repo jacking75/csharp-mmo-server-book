@@ -1,5 +1,7 @@
 using System;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
@@ -12,7 +14,7 @@ namespace LoginServer.Infrastructure.Redis;
 
 public sealed class RedisStore : IRedisStore, IDisposable
 {
-    private const string SetLoginScript = "local generation=redis.call('INCR', KEYS[2]); local session=cjson.decode(ARGV[1]); session.LoginGeneration=generation; redis.call('SET', KEYS[1], cjson.encode(session), 'EX', ARGV[2]); return generation";
+    private const string SetLoginScript = "local session=cjson.decode(ARGV[1]); session.LoginGeneration=ARGV[2]; redis.call('SET', KEYS[1], cjson.encode(session), 'EX', ARGV[3]); redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3]); return 1";
     private const string IssueTicketScript = "if redis.call('EXISTS', KEYS[3]) == 1 then return 0 end; redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2]); return 1";
     private const string ReleaseIfOwnerScript = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
     private readonly ConnectionMultiplexer _connection;
@@ -26,9 +28,11 @@ public sealed class RedisStore : IRedisStore, IDisposable
         try
         {
             var user = new UserInfo { AccountId = accountId, AuthToken = token };
+            var generation = Guid.NewGuid().ToString("N");
+            user.LoginGeneration = generation;
             await _connection.GetDatabase().ScriptEvaluateAsync(SetLoginScript,
                 [RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)],
-                [JsonSerializer.Serialize(user), ExpiryTimes.AuthTokenDay * 86400]);
+                [JsonSerializer.Serialize(user), generation, ExpiryTimes.AuthTokenDay * 86400]);
             return ErrorCode.None;
         }
         catch (Exception e) { _logger.LogError(e, "Login session save failed. AccountId={AccountId}", accountId); return ErrorCode.LoginFailSetAuthToken; }
@@ -44,10 +48,10 @@ public sealed class RedisStore : IRedisStore, IDisposable
     {
         try
         {
-            var payload = string.Join('|', user.LoginGeneration, user.CharacterId, user.WorldId, user.FieldChannelNum, user.MapId,
+            var payload = string.Join('|', user.AccountId, user.LoginGeneration, user.CharacterId, user.WorldId, user.FieldChannelNum, user.MapId,
                 Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(user.NickName)));
             var result = await _connection.GetDatabase().ScriptEvaluateAsync(IssueTicketScript,
-                [RedisKeyDefs.LoginGeneration(user.AccountId), RedisKeyDefs.FieldTicket(user.AccountId, ticket), RedisKeyDefs.OnlineAccount(user.AccountId)],
+                [RedisKeyDefs.LoginGeneration(user.AccountId), RedisKeyDefs.FieldTicket(TokenHash(ticket)), RedisKeyDefs.OnlineAccount(user.AccountId)],
                 [payload, ExpiryTimes.FieldTicketSeconds]);
             return (long)result == 1 ? ErrorCode.None : ErrorCode.DuplicatedLogin;
         }
@@ -73,4 +77,6 @@ public sealed class RedisStore : IRedisStore, IDisposable
     }
 
     public void Dispose() => _connection.Dispose();
+
+    private static string TokenHash(string ticket) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();
 }
