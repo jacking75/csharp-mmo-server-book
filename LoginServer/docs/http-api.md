@@ -71,6 +71,7 @@
 | `POST /Login` | ✗ | 로그인 · 토큰 발급 |
 | `POST /WorldList` | ✓ | 월드 목록 |
 | `POST /CharacterList` | ✓ | 캐릭터 목록 |
+| `POST /CharacterCreationDefaults` | ✓ | 캐릭터 생성 기본값 |
 | `POST /CreateCharacter` | ✓ | 캐릭터 생성 |
 | `POST /DeleteCharacter` | ✓ | 캐릭터 삭제 |
 | `POST /EnterField` | ✓ | 필드 입장 토큰 발급 |
@@ -184,8 +185,11 @@
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `characterInfoList` | object[] | 캐릭터 기본 정보 |
+| `characterInfoList[].characterId` | int64 | 캐릭터 ID |
 | `characterInfoList[].level` | int | 레벨 |
 | `characterInfoList[].nickName` | string | 닉네임 |
+| `characterInfoList[].bodyType` | byte | 체형 코드, 0=남성·1=여성 |
+| `characterInfoList[].classCode` | byte | 직업 코드, 0=전사·1=마법사·2=궁수 |
 | `characterLookList` | object[] | 캐릭터 외형 |
 | `characterLookList[].characterId` | int64 | 캐릭터 ID |
 | `characterLookList[].eye` | int | 눈 |
@@ -200,7 +204,9 @@
 
 ```json
 {
-  "characterInfoList": [ { "level": 1, "nickName": "hero" } ],
+  "characterInfoList": [
+    { "characterId": 5001, "level": 1, "nickName": "hero", "bodyType": 1, "classCode": 2 }
+  ],
   "characterLookList": [
     { "characterId": 5001, "eye": 1, "hairStyle": 3, "mustache": 7,
       "cloak": 4, "pants": 6, "dress": 5, "armor": 1, "helmet": 2 }
@@ -211,7 +217,33 @@
 
 ---
 
-### 4.5 `POST /CreateCharacter` — 캐릭터 생성 *(인증 ✓)*
+### 4.5 `POST /CharacterCreationDefaults` — 캐릭터 생성 기본값 *(인증 ✓)*
+
+**요청**
+
+| 필드 | 타입 | 필수 |
+| --- | --- | :---: |
+| `accountId` | int64 | ✓ |
+| `authToken` | string | ✓ |
+
+**응답**
+
+`defaults`에는 `bodyType`, `classCode`와 `eye`, `hairStyle`, `mustache`, `cloak`, `pants`, `dress`, `armor`, `helmet` 기본값이 들어간다. 클라이언트는 이 외형 코드를 변경하지 않고 캐릭터 생성 요청에 다시 보내며, 체형과 직업만 허용 코드 안에서 선택한다.
+
+```json
+{
+  "defaults": {
+    "bodyType": 0, "classCode": 0, "eye": 0, "hairStyle": 1003,
+    "mustache": 1007, "cloak": 1004, "pants": 1006, "dress": 1005,
+    "armor": 1001, "helmet": 1002
+  },
+  "result": 0
+}
+```
+
+---
+
+### 4.6 `POST /CreateCharacter` — 캐릭터 생성 *(인증 ✓)*
 
 **요청**
 
@@ -227,6 +259,8 @@
 | 필드 | 타입 | 필수 | 제약 |
 | --- | --- | :---: | --- |
 | `nickname` | string | ✓ | 1~8자 |
+| `bodyType` | byte | ✓ | 0=남성, 1=여성 |
+| `classCode` | byte | ✓ | 0=전사, 1=마법사, 2=궁수 |
 | `eye` | int | | 외형 코드 |
 | `hairStyle` | int | | 외형 코드 |
 | `mustache` | int | | 외형 코드 |
@@ -242,8 +276,9 @@
   "authToken": "abf3kd9...x9",
   "worldId": 1,
   "createCharacterInfo": {
-    "nickname": "hero", "eye": 1, "hairStyle": 3, "mustache": 7,
-    "cloak": 4, "pants": 6, "dress": 5, "armor": 1, "helmet": 2
+    "nickname": "hero", "bodyType": 1, "classCode": 2,
+    "eye": 0, "hairStyle": 1003, "mustache": 1007,
+    "cloak": 1004, "pants": 1006, "dress": 1005, "armor": 1001, "helmet": 1002
   }
 }
 ```
@@ -254,7 +289,7 @@
 
 ---
 
-### 4.6 `POST /DeleteCharacter` — 캐릭터 삭제 *(인증 ✓)*
+### 4.7 `POST /DeleteCharacter` — 캐릭터 삭제 *(인증 ✓)*
 
 행을 지우지 않고 삭제 상태로 표시(소프트 삭제)한다.
 
@@ -277,7 +312,7 @@
 
 ---
 
-### 4.7 `POST /EnterField` — 필드 입장 *(인증 ✓)*
+### 4.8 `POST /EnterField` — 필드 입장 *(인증 ✓)*
 
 필드 서버 입장에 필요한 토큰과 게이트웨이 주소를 발급한다.
 

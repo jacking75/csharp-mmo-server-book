@@ -60,6 +60,7 @@ public partial class PlayerSnapshot
     public float Y { get; set; }
     public byte Facing { get; set; }
     public uint LastProcessedInputSequence { get; set; }
+    public PlayerAppearance Appearance { get; set; } = new();
 }
 
 [MemoryPackable]
@@ -116,6 +117,15 @@ public partial class ForwardMoveInput : PacketBase
 
 [MemoryPackable]
 public partial class ForwardPublicPacket : PacketBase
+{
+    public string SessionId { get; set; } = string.Empty;
+    public string AdmissionId { get; set; } = string.Empty;
+    public long RouteEpoch { get; set; }
+    public byte[] PublicPacket { get; set; } = [];
+}
+
+[MemoryPackable]
+public partial class ForwardClientPacket : PacketBase
 {
     public string SessionId { get; set; } = string.Empty;
     public string AdmissionId { get; set; } = string.Empty;

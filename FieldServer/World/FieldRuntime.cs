@@ -2,6 +2,7 @@ using FieldServer.Infrastructure;
 using SharedProtocol;
 using SharedWorld;
 using System.Collections.Concurrent;
+using MemoryPack;
 
 namespace FieldServer.World;
 
@@ -14,6 +15,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
     private readonly ILogger<FieldRuntime> _logger = logger;
     private readonly ConcurrentQueue<Action> _commands = new();
     private readonly ConcurrentQueue<FieldTransferRequest> _transferRequests = new();
+    private readonly ConcurrentQueue<RoutedPublicPacket> _publicPackets = new();
     private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
     private long _tick;
 
@@ -32,6 +34,64 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
 
     public void QueueMove(string admissionId, MoveInput input)
         => _commands.Enqueue(() => _world.ApplyMove(admissionId, input, Environment.TickCount64));
+
+    public async Task QueueClientPacketAsync(string gatewayInstanceId, string sessionId, string admissionId,
+        long routeEpoch, byte[] publicPacket, CancellationToken token)
+    {
+        if (publicPacket.Length < PacketHeader.Size || publicPacket.Length > PacketHeader.MaxFrameSize) return;
+        var player = await OnLoopAsync(() => _world.TryGet(admissionId, out var value)
+            && value.Admission.GatewayInstanceId == gatewayInstanceId && value.Admission.SessionId == sessionId
+            && value.RouteEpoch == routeEpoch ? value : null, token);
+        if (player is null) return;
+
+        var packetId = (PacketId)PacketHeader.ReadId(publicPacket);
+        if (packetId == PacketId.EquipmentInventoryRequest)
+        {
+            await OnLoopAsync(() =>
+            {
+                QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
+                return 0;
+            }, token);
+            return;
+        }
+
+        if (packetId != PacketId.ChangeEquipmentRequest) return;
+        var request = MemoryPackSerializer.Deserialize<ChangeEquipmentRequest>(publicPacket);
+        if (request is null || !Guid.TryParseExact(request.CommandId, "N", out _)
+            || !Enum.IsDefined((EquipmentSlotCode)request.Slot))
+        {
+            await OnLoopAsync(() =>
+            {
+                QueuePublic(player, new ChangeEquipmentResponse
+                {
+                    Result = (short)CharacterServiceResult.InvalidRequest,
+                    CommandId = request?.CommandId ?? string.Empty,
+                    State = player.Equipment,
+                }, PacketId.ChangeEquipmentResponse);
+                return 0;
+            }, token);
+            return;
+        }
+
+        var result = await _dbWorker.ChangeEquipmentAsync(player.CreateEquipmentSave(request), token);
+        await OnLoopAsync(() =>
+        {
+            if (!_world.TryGet(admissionId, out var current) || current != player || current.RouteEpoch != routeEpoch) return 0;
+            if (result.Result == 0 && result.Data is not null) current.ChangeEquipment(result.Data);
+            QueuePublic(current, new ChangeEquipmentResponse
+            {
+                Result = (short)result.Result,
+                CommandId = request.CommandId,
+                State = current.Equipment,
+            }, PacketId.ChangeEquipmentResponse);
+            if (result.Result == 0)
+            {
+                foreach (var viewer in _world.Players.Where(value => value.MapId == current.MapId))
+                    QueuePublic(viewer, new AppearanceChanged { CharacterId = current.Admission.CharacterId, Appearance = current.Appearance }, PacketId.AppearanceChanged);
+            }
+            return 0;
+        }, token);
+    }
 
     public Task<bool> QueueMoveAsync(string gatewayInstanceId, string sessionId, string admissionId, long routeEpoch, MoveInput input, CancellationToken token)
         => OnLoopAsync(() =>
@@ -53,6 +113,17 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
             while (_transferRequests.TryDequeue(out var request))
                 (request.SessionId.Length > 0 && _world.TryGet(request.AdmissionId, out var player) && player.Admission.GatewayInstanceId == gatewayInstanceId ? result : deferred).Add(request);
             foreach (var request in deferred) _transferRequests.Enqueue(request);
+            return result.ToArray();
+        }, token);
+
+    public Task<RoutedPublicPacket[]> TakePublicPacketsAsync(string gatewayInstanceId, CancellationToken token)
+        => OnLoopAsync(() =>
+        {
+            var result = new List<RoutedPublicPacket>();
+            var deferred = new List<RoutedPublicPacket>();
+            while (_publicPackets.TryDequeue(out var packet))
+                (packet.GatewayInstanceId == gatewayInstanceId ? result : deferred).Add(packet);
+            foreach (var packet in deferred) _publicPackets.Enqueue(packet);
             return result.ToArray();
         }, token);
 
@@ -179,6 +250,15 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
         snapshot.Npcs = _world.NpcsFor(player.MapId);
         return new RoutedSnapshot(player.Admission.SessionId, player.Admission.AdmissionId, player.RouteEpoch, snapshot);
     }
+
+    private void QueuePublic<T>(PlayerState player, T message, PacketId packetId) where T : PacketBase
+    {
+        var packet = MemoryPackSerializer.Serialize(message);
+        PacketHeader.Write(packet, packetId);
+        _publicPackets.Enqueue(new RoutedPublicPacket(player.Admission.GatewayInstanceId, player.Admission.SessionId,
+            player.Admission.AdmissionId, player.RouteEpoch, packet));
+    }
 }
 
 public sealed record RoutedSnapshot(string SessionId, string AdmissionId, long RouteEpoch, WorldSnapshot Snapshot);
+public sealed record RoutedPublicPacket(string GatewayInstanceId, string SessionId, string AdmissionId, long RouteEpoch, byte[] Packet);

@@ -98,6 +98,7 @@ try
     var developmentDirectory = Path.Combine(Path.GetTempPath(), $"database-setup-{Guid.NewGuid():N}");
     try
     {
+        await CreateLegacyGameDatabaseAsync(developmentDirectory);
         await RunDatabaseSetupAsync(developmentDirectory);
         var developmentOptions = new RelationalDatabaseOptions
         {
@@ -129,6 +130,19 @@ try
         await using (var gameConnection = await developmentFactory.OpenAsync("GameWorld1"))
         {
             await using var command = gameConnection.CreateCommand();
+            command.CommandText = "SELECT BodyType, ClassCode FROM Character WHERE Nickname = 'Legacy';";
+            await using (var reader = await command.ExecuteReaderAsync())
+            {
+                if (!await reader.ReadAsync() || reader.GetInt32(0) != 0 || reader.GetInt32(1) != 0)
+                    throw new InvalidOperationException("기존 캐릭터의 체형·클래스 기본값 migration에 실패했다.");
+            }
+            command.CommandText = "SELECT COUNT(*) FROM CharacterEquipment WHERE CharacterId = (SELECT CharacterId FROM Character WHERE Nickname = 'Legacy') AND CharacterItemId IS NULL AND Version = 0;";
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 5)
+                throw new InvalidOperationException("기존 캐릭터의 장비 슬롯 migration에 실패했다.");
+            command.CommandText = "SELECT MAX(Version) FROM SchemaVersion;";
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 2)
+                throw new InvalidOperationException("SQLite Game 스키마 버전 migration에 실패했다.");
+
             command.CommandText = "SELECT COUNT(*) FROM NpcSpawn;";
             if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 2)
             {
@@ -217,6 +231,53 @@ static void VerifySharedProtocol()
         || restoredResponse.SpawnY != fieldResponse.SpawnY)
     {
         throw new InvalidOperationException("필드 입장 응답 직렬화 계약 검증에 실패했다.");
+    }
+
+    var equipmentRequest = new ChangeEquipmentRequest
+    {
+        CommandId = Guid.NewGuid().ToString("N"),
+        Slot = (byte)EquipmentSlotCode.Weapon,
+        CharacterItemId = 301,
+        ExpectedVersion = 7,
+    };
+    var equipmentRequestData = MemoryPackSerializer.Serialize(equipmentRequest);
+    PacketHeader.Write(equipmentRequestData, PacketId.ChangeEquipmentRequest);
+    var restoredEquipmentRequest = MemoryPackSerializer.Deserialize<ChangeEquipmentRequest>(equipmentRequestData);
+    if (PacketHeader.ReadId(equipmentRequestData) != (ushort)PacketId.ChangeEquipmentRequest
+        || restoredEquipmentRequest?.CommandId != equipmentRequest.CommandId
+        || restoredEquipmentRequest.Slot != equipmentRequest.Slot
+        || restoredEquipmentRequest.CharacterItemId != equipmentRequest.CharacterItemId
+        || restoredEquipmentRequest.ExpectedVersion != equipmentRequest.ExpectedVersion)
+    {
+        throw new InvalidOperationException("장비 변경 요청 직렬화 계약 검증에 실패했다.");
+    }
+
+    var appearanceChanged = new AppearanceChanged
+    {
+        CharacterId = 202,
+        Appearance = new PlayerAppearance
+        {
+            BodyType = (byte)CharacterBodyType.Female,
+            ClassCode = (byte)CharacterClassCode.Archer,
+            Hat = 1,
+            Top = 2,
+            Bottom = 3,
+            Shield = 1,
+            Weapon = 3,
+            Version = 7,
+        },
+    };
+    var appearanceData = MemoryPackSerializer.Serialize(appearanceChanged);
+    PacketHeader.Write(appearanceData, PacketId.AppearanceChanged);
+    var restoredAppearance = MemoryPackSerializer.Deserialize<AppearanceChanged>(appearanceData);
+    if (PacketHeader.ReadId(appearanceData) != (ushort)PacketId.AppearanceChanged
+        || restoredAppearance?.CharacterId != appearanceChanged.CharacterId
+        || restoredAppearance.Appearance.BodyType != appearanceChanged.Appearance.BodyType
+        || restoredAppearance.Appearance.ClassCode != appearanceChanged.Appearance.ClassCode
+        || restoredAppearance.Appearance.Weapon != appearanceChanged.Appearance.Weapon
+        || restoredAppearance.Appearance.Version != appearanceChanged.Appearance.Version)
+    {
+        throw new InvalidOperationException("장비 외형 전파 직렬화 계약 검증에 실패했다.");
     }
 
     var oversizedPacketRejected = false;
@@ -670,6 +731,52 @@ static async Task RunDatabaseSetupAsync(string dataDirectory)
     {
         throw new InvalidOperationException($"DatabaseSetup 실행에 실패했다: {standardError}");
     }
+}
+
+static async Task CreateLegacyGameDatabaseAsync(string dataDirectory)
+{
+    Directory.CreateDirectory(dataDirectory);
+    var databasePath = Path.Combine(dataDirectory, "game-world-1.db");
+    await File.WriteAllBytesAsync(databasePath, []);
+    var options = new RelationalDatabaseOptions
+    {
+        Provider = "Sqlite",
+        DataDirectory = dataDirectory,
+        Connections = new Dictionary<string, string>
+        {
+            ["Legacy"] = "Data Source=game-world-1.db;Mode=ReadWrite;Foreign Keys=True;Pooling=False"
+        }
+    };
+    var factory = new RelationalConnectionFactory(Options.Create(options));
+    await using var connection = await factory.OpenAsync("Legacy");
+    var schemaPath = Path.Combine(Environment.CurrentDirectory, "database", "schema", "sqlite", "game.sql");
+    var currentSchema = await File.ReadAllLinesAsync(schemaPath);
+    var legacySchema = new StringBuilder();
+    var skippingEquipment = false;
+    foreach (var line in currentSchema)
+    {
+        if (line.StartsWith("CREATE TABLE IF NOT EXISTS CharacterEquipment", StringComparison.Ordinal))
+        {
+            skippingEquipment = true;
+            continue;
+        }
+        if (skippingEquipment)
+        {
+            if (line.Trim() == ");") skippingEquipment = false;
+            continue;
+        }
+        if (line.TrimStart().StartsWith("BodyType ", StringComparison.Ordinal)
+            || line.TrimStart().StartsWith("ClassCode ", StringComparison.Ordinal)) continue;
+        legacySchema.AppendLine(line);
+    }
+
+    await using var command = connection.CreateCommand();
+    command.CommandText = legacySchema.ToString();
+    await command.ExecuteNonQueryAsync();
+    command.CommandText = "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (1, 0);";
+    await command.ExecuteNonQueryAsync();
+    command.CommandText = "INSERT INTO Character (AccountId, Nickname, Exp, Level, Hp, Mp, LocationX, LocationY, Gold) VALUES (98, 'Legacy', 0, 1, 100, 50, 128, 128, 0);";
+    await command.ExecuteNonQueryAsync();
 }
 
 static string GetArgument(string[] arguments, string name, string fallback)

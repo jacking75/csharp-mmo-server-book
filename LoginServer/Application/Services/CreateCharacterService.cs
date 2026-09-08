@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
 using Microsoft.Extensions.Logging;
+using SharedProtocol;
 
 namespace LoginServer.Application.Services;
 
@@ -22,7 +23,8 @@ public class CreateCharacterService
 
     public async Task<ErrorCode> CreateAsync(Int64 accountId, Int32 worldId, CreateCharacterInfo info)
     {
-        if (info is null || string.IsNullOrWhiteSpace(info.Nickname) || info.Nickname.Trim().Length > 8)
+        if (info is null || string.IsNullOrWhiteSpace(info.Nickname) || info.Nickname.Trim().Length > 8
+            || !Enum.IsDefined((CharacterBodyType)info.BodyType) || !Enum.IsDefined((CharacterClassCode)info.ClassCode))
         {
             return ErrorCode.CreateCharacterFailException;
         }

@@ -30,6 +30,18 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         return await link.SendAsync(new ForwardMoveInput { SessionId = sessionId, AdmissionId = admissionId, RouteEpoch = route.RouteEpoch, Input = input }, InternalFieldPacketId.ForwardMoveInput, token);
     }
 
+    public async Task<bool> ForwardPublicAsync(string sessionId, string admissionId, byte[] publicPacket, CancellationToken token)
+    {
+        if (!_admissions.TryGetRoute(sessionId, admissionId, out var route) || !_links.TryGetValue(route.User.MapId, out var link)) return false;
+        return await link.SendAsync(new ForwardClientPacket
+        {
+            SessionId = sessionId,
+            AdmissionId = admissionId,
+            RouteEpoch = route.RouteEpoch,
+            PublicPacket = publicPacket,
+        }, InternalFieldPacketId.ForwardClientPacket, token);
+    }
+
     protected override Task ExecuteAsync(CancellationToken token)
         => Task.WhenAll(_routes.Routes.Select(route => RunLinkAsync(route, token)));
 
@@ -91,7 +103,9 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
                 || !_admissions.TryGetRoute(forwarded.SessionId, forwarded.AdmissionId, out var route)
                 || route.RouteEpoch != forwarded.RouteEpoch || !_connections.IsConnected(forwarded.SessionId)) continue;
             var id = PacketHeader.ReadId(forwarded.PublicPacket);
-            if (id is not ((ushort)PacketId.WorldSnapshot) and not ((ushort)PacketId.MapChanged)) continue;
+            if (id is not ((ushort)PacketId.WorldSnapshot) and not ((ushort)PacketId.MapChanged)
+                and not ((ushort)PacketId.EquipmentInventoryResponse) and not ((ushort)PacketId.ChangeEquipmentResponse)
+                and not ((ushort)PacketId.AppearanceChanged)) continue;
             _connections.Send(forwarded.SessionId, forwarded.PublicPacket);
         }
     }

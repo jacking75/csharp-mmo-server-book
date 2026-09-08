@@ -17,6 +17,12 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<object>> ReleaseAsync(PlayerSave state, CancellationToken token)
         => PostAsync<object>("release", new RuntimeLeaseRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch }, token);
 
+    public Task<CharacterServiceResponse<EquipmentStateData>> LoadEquipmentAsync(int worldId, long characterId, CancellationToken token)
+        => PostRequestAsync<EquipmentStateData>("internal/equipment/load", new EquipmentLoadRequest { WorldId = worldId, CharacterId = characterId }, token);
+
+    public Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAsync(EquipmentSaveRequest request, CancellationToken token)
+        => PostRequestAsync<EquipmentStateData>("internal/equipment/change", request, token);
+
     public Task<CharacterServiceResponse<NpcOwnerData>> NpcOwnerAsync(int worldId, CancellationToken token)
         => PostNpcAsync<NpcOwnerData>("owner", new NpcLeaseRequest { WorldId = worldId, RequestId = Guid.NewGuid().ToString("N"), OwnerId = "field-owner-check" }, token);
 

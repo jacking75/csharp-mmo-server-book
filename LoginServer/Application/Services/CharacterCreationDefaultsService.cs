@@ -19,7 +19,7 @@ public sealed class CharacterCreationDefaultsService
         var error = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);
         var defaults = response.Data;
         return error == ErrorCode.None
-            ? (error, new CharacterCreationDefaults { Eye = defaults.Eye, HairStyle = defaults.HairStyle, Mustache = defaults.Mustache, Cloak = defaults.Cloak, Pants = defaults.Pants, Dress = defaults.Dress, Armor = defaults.Armor, Helmet = defaults.Helmet })
+            ? (error, new CharacterCreationDefaults { BodyType = defaults.BodyType, ClassCode = defaults.ClassCode, Eye = defaults.Eye, HairStyle = defaults.HairStyle, Mustache = defaults.Mustache, Cloak = defaults.Cloak, Pants = defaults.Pants, Dress = defaults.Dress, Armor = defaults.Armor, Helmet = defaults.Helmet })
             : (error == ErrorCode.CharacterServiceUnavailable ? ErrorCode.CharacterCreationDefaultsUnavailable : error, null);
     }
 }

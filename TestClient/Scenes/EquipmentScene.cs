@@ -39,6 +39,8 @@ public sealed class EquipmentScene : SceneBase
     public override void Draw(GameTime gameTime)
     {
         Ui.Text(Ctx, $"장비 - {_character.Name}", new Vector2(40, 30), Color.White);
+        Ui.Text(Ctx, "오른쪽 버튼을 누르면 왼쪽 캐릭터에 즉시 반영됩니다.",
+            new Vector2(540, 70), new Color(180, 210, 190));
 
         // 좌측 미리보기
         var preview = new Rectangle(40, 90, 440, 500);
@@ -59,8 +61,7 @@ public sealed class EquipmentScene : SceneBase
             int current = _character.Equipment[slot];
             for (int v = 0; v <= GameInfo.ItemsPerSlot; v++) // 없음(0) + 1..3
             {
-                string label = v == 0 ? "없음" : v.ToString();
-                Ui.DrawButton(Ctx, ItemRect(i, v), label, selected: current == v);
+                Ui.DrawButton(Ctx, ItemRect(i, v), GameInfo.EquipmentVariantName(v), selected: current == v);
             }
         }
 
@@ -68,7 +69,7 @@ public sealed class EquipmentScene : SceneBase
     }
 
     private static Rectangle ItemRect(int slotIndex, int value)
-        => new(ColumnX + value * 110, 110 + slotIndex * 96 + 30, 100, 48);
+        => new(ColumnX + value * 125, 110 + slotIndex * 96 + 30, 115, 48);
 
     private static Rectangle BackBtn => new(ColumnX, 640, 200, 52);
 }

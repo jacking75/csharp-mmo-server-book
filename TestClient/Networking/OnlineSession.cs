@@ -55,10 +55,27 @@ public sealed class OnlineCharacter
     public long CharacterId { get; set; }
     public string NickName { get; set; } = string.Empty;
     public int Level { get; set; }
+    public byte BodyType { get; set; }
+    public byte ClassCode { get; set; }
 }
 
 public sealed class CharacterCreationDefaultsDto
 {
+    public byte BodyType { get; set; }
+    public byte ClassCode { get; set; }
+    public int Eye { get; set; }
+    public int HairStyle { get; set; }
+    public int Mustache { get; set; }
+    public int Cloak { get; set; }
+    public int Pants { get; set; }
+    public int Dress { get; set; }
+    public int Armor { get; set; }
+    public int Helmet { get; set; }
+}
+
+public sealed class OnlineCharacterLook
+{
+    public long CharacterId { get; set; }
     public int Eye { get; set; }
     public int HairStyle { get; set; }
     public int Mustache { get; set; }

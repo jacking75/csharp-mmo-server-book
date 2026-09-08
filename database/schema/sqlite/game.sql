@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS Character (
     CharacterId INTEGER NOT NULL PRIMARY KEY,
     AccountId INTEGER NOT NULL CHECK (AccountId > 0),
     Nickname TEXT NOT NULL COLLATE BINARY UNIQUE CHECK (length(Nickname) BETWEEN 1 AND 8),
+    BodyType INTEGER NOT NULL DEFAULT 0 CHECK (BodyType IN (0, 1)),
+    ClassCode INTEGER NOT NULL DEFAULT 0 CHECK (ClassCode IN (0, 1, 2)),
     Exp INTEGER NOT NULL,
     Level INTEGER NOT NULL,
     Hp INTEGER NOT NULL,
@@ -25,6 +27,16 @@ CREATE TABLE IF NOT EXISTS CharacterItem (
     Code INTEGER NOT NULL,
     Status INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
+);
+
+CREATE TABLE IF NOT EXISTS CharacterEquipment (
+    CharacterId INTEGER NOT NULL,
+    Slot INTEGER NOT NULL CHECK (Slot BETWEEN 0 AND 4),
+    CharacterItemId INTEGER NULL UNIQUE,
+    Version INTEGER NOT NULL DEFAULT 0 CHECK (Version >= 0),
+    PRIMARY KEY (CharacterId, Slot),
+    FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId),
+    FOREIGN KEY (CharacterItemId) REFERENCES CharacterItem(CharacterItemId)
 );
 
 CREATE TABLE IF NOT EXISTS CharacterLook (

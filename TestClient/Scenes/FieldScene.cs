@@ -37,6 +37,11 @@ public sealed class FieldScene : SceneBase
     private long _lastServerTick;
     private int _mapId;
     private Task<LeaveFieldResponse> _leaveTask;
+    private bool _showOnlineEquipment;
+    private bool _equipmentSending;
+    private string _equipmentCommandId = string.Empty;
+    private string _equipmentMessage = string.Empty;
+    private EquipmentStateData _equipmentState;
 
     private const float MoveSpeed = 240f; // 픽셀/초
     private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
@@ -66,6 +71,11 @@ public sealed class FieldScene : SceneBase
         _routeEpoch = 0;
         _lastServerTick = 0;
         _firstSnapshotDeadline = TimeSpan.Zero;
+        _showOnlineEquipment = false;
+        _equipmentSending = false;
+        _equipmentCommandId = string.Empty;
+        _equipmentMessage = string.Empty;
+        _equipmentState = null;
     }
 
     public override void Update(GameTime gameTime)
@@ -81,10 +91,13 @@ public sealed class FieldScene : SceneBase
 
         if (_isOnline)
         {
-            if (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A)) dx -= 1f;
-            if (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D)) dx += 1f;
-            if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dy -= 1f;
-            if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dy += 1f;
+            if (!_showOnlineEquipment)
+            {
+                if (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A)) dx -= 1f;
+                if (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D)) dx += 1f;
+                if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dy -= 1f;
+                if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dy += 1f;
+            }
             ReceiveOnlineEvents();
             foreach (var player in _onlinePlayers.Values) player.Interpolate(dt);
             if (_firstSnapshotDeadline == TimeSpan.Zero) _firstSnapshotDeadline = gameTime.TotalGameTime + TimeSpan.FromSeconds(2);
@@ -117,6 +130,12 @@ public sealed class FieldScene : SceneBase
             }
         }
 
+        if (_isOnline && _showOnlineEquipment)
+        {
+            UpdateOnlineEquipment();
+            return;
+        }
+
         bool moving = dx != 0f || dy != 0f;
 
         // 축을 분리해 이동하면 벽에 닿아도 다른 축으로는 미끄러진다.
@@ -147,8 +166,11 @@ public sealed class FieldScene : SceneBase
 
         if (Ctx.Input.LeftClicked)
         {
-            if (!_isOnline && EquipBtn.Contains(Ctx.Input.MousePosition))
-                Ctx.Scenes.Change(new EquipmentScene(Ctx, _character));
+            if (EquipBtn.Contains(Ctx.Input.MousePosition))
+            {
+                if (_isOnline) OpenOnlineEquipment();
+                else Ctx.Scenes.Change(new EquipmentScene(Ctx, _character));
+            }
             else if (BackBtn.Contains(Ctx.Input.MousePosition))
             {
                 if (_isOnline)
@@ -188,7 +210,7 @@ public sealed class FieldScene : SceneBase
             {
                 var otherFeet = player.Position - camera;
                 var otherTopLeft = new Vector2(otherFeet.X - CharacterRenderer.CanvasWidth / 2f * CharScale, otherFeet.Y - FootCanvasY * CharScale);
-                CharacterRenderer.Draw(Ctx, _character, otherTopLeft, CharScale, Pose.Idle, Facing.Down);
+                CharacterRenderer.Draw(Ctx, player.Character, otherTopLeft, CharScale, Pose.Idle, Facing.Down);
                 Ui.Text(Ctx, player.Snapshot.NickName, otherTopLeft - new Vector2(0, 20), Color.White);
             }
             foreach (var npc in _onlineNpcs.Values)
@@ -206,6 +228,7 @@ public sealed class FieldScene : SceneBase
 
         Ui.DrawButton(Ctx, EquipBtn, "장비");
         Ui.DrawButton(Ctx, BackBtn, "캐릭터 선택");
+        if (_showOnlineEquipment) DrawOnlineEquipment();
     }
 
     /// <summary>(wx, wy) 픽셀 위치가 선 채로 있을 수 있는 칸인지.</summary>
@@ -216,6 +239,100 @@ public sealed class FieldScene : SceneBase
     {
         try { await Ctx.Gateway.SendMoveInputAsync(++_moveSequence, x, y, CancellationToken.None); }
         catch (Exception) { }
+    }
+
+    private void OpenOnlineEquipment()
+    {
+        _showOnlineEquipment = true;
+        _equipmentState = null;
+        _equipmentMessage = "인벤토리를 불러오는 중입니다.";
+        _ = RequestEquipmentAsync();
+    }
+
+    private async Task RequestEquipmentAsync()
+    {
+        try { await Ctx.Gateway.RequestEquipmentInventoryAsync(CancellationToken.None); }
+        catch (Exception exception) { _equipmentMessage = exception.Message; }
+    }
+
+    private void UpdateOnlineEquipment()
+    {
+        if (Ui.Clicked(Ctx, EquipmentCloseButton))
+        {
+            _showOnlineEquipment = false;
+            return;
+        }
+        if (_equipmentState is null || _equipmentSending) return;
+
+        for (var slotIndex = 0; slotIndex < GameInfo.Slots.Length; slotIndex++)
+        {
+            var serverSlot = (byte)slotIndex;
+            var equipped = _equipmentState.Equipped.Single(value => value.Slot == serverSlot);
+            if (Ui.Clicked(Ctx, EquipmentChoiceButton(slotIndex, 0)))
+            {
+                StartEquipmentChange(serverSlot, 0, equipped.Version);
+                return;
+            }
+            var items = _equipmentState.Items.Where(value => value.Slot == serverSlot)
+                .OrderBy(value => value.ResourceVariant).ToArray();
+            for (var itemIndex = 0; itemIndex < items.Length; itemIndex++)
+            {
+                if (!Ui.Clicked(Ctx, EquipmentChoiceButton(slotIndex, itemIndex + 1))) continue;
+                StartEquipmentChange(serverSlot, items[itemIndex].CharacterItemId, equipped.Version);
+                return;
+            }
+        }
+    }
+
+    private void StartEquipmentChange(byte slot, long characterItemId, long expectedVersion)
+    {
+        _equipmentSending = true;
+        _equipmentMessage = "장비를 변경하는 중입니다.";
+        _equipmentCommandId = Guid.NewGuid().ToString("N");
+        _ = SendEquipmentChangeAsync(_equipmentCommandId, slot, characterItemId, expectedVersion);
+    }
+
+    private async Task SendEquipmentChangeAsync(string commandId, byte slot, long characterItemId, long expectedVersion)
+    {
+        try { await Ctx.Gateway.ChangeEquipmentAsync(commandId, slot, characterItemId, expectedVersion, CancellationToken.None); }
+        catch (Exception exception)
+        {
+            _equipmentSending = false;
+            _equipmentMessage = exception.Message;
+        }
+    }
+
+    private void DrawOnlineEquipment()
+    {
+        Ui.FillRect(Ctx, EquipmentPanel, new Color(22, 22, 32));
+        Ui.Border(Ctx, EquipmentPanel, 3, new Color(120, 160, 140));
+        Ui.Text(Ctx, "온라인 인벤토리 / 장비", new Vector2(340, 105), Color.White);
+        Ui.Text(Ctx, _equipmentMessage, new Vector2(340, 760), new Color(190, 220, 200));
+
+        var preview = new Rectangle(340, 160, 300, 520);
+        Ui.FillRect(Ctx, preview, new Color(30, 30, 42));
+        CharacterRenderer.Draw(Ctx, _character, new Vector2(350, 190), 1.35f);
+
+        if (_equipmentState is not null)
+        {
+            for (var slotIndex = 0; slotIndex < GameInfo.Slots.Length; slotIndex++)
+            {
+                var clientSlot = GameInfo.Slots[slotIndex];
+                var serverSlot = (byte)slotIndex;
+                var equipped = _equipmentState.Equipped.Single(value => value.Slot == serverSlot);
+                Ui.Text(Ctx, GameInfo.Name(clientSlot), new Vector2(690, 155 + slotIndex * 100), Color.White);
+                Ui.DrawButton(Ctx, EquipmentChoiceButton(slotIndex, 0), "없음", selected: equipped.CharacterItemId == 0);
+                var items = _equipmentState.Items.Where(value => value.Slot == serverSlot)
+                    .OrderBy(value => value.ResourceVariant).ToArray();
+                for (var itemIndex = 0; itemIndex < items.Length; itemIndex++)
+                {
+                    var item = items[itemIndex];
+                    Ui.DrawButton(Ctx, EquipmentChoiceButton(slotIndex, itemIndex + 1),
+                        GameInfo.EquipmentVariantName(item.ResourceVariant), selected: equipped.CharacterItemId == item.CharacterItemId);
+                }
+            }
+        }
+        Ui.DrawButton(Ctx, EquipmentCloseButton, "닫기");
     }
 
     private void ReceiveOnlineEvents()
@@ -238,7 +355,11 @@ public sealed class FieldScene : SceneBase
                 }
                 _onlineNpcs.Clear();
                 foreach (var npc in snapshot.Npcs) _onlineNpcs[npc.NpcId] = npc;
-                if (_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var current)) _worldPos = current.Position;
+                if (_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var current))
+                {
+                    _worldPos = current.Position;
+                    _character.ApplyAppearance(current.Snapshot.Appearance);
+                }
             }
             else if (networkEvent.Type == GatewayEventType.MapChanged && networkEvent.MapChanged is not null)
             {
@@ -249,16 +370,46 @@ public sealed class FieldScene : SceneBase
                 _lastServerTick = 0;
                 _worldPos = new Vector2(networkEvent.MapChanged.SpawnX, networkEvent.MapChanged.SpawnY);
             }
+            else if (networkEvent.Type == GatewayEventType.EquipmentInventory && networkEvent.EquipmentInventory is not null)
+            {
+                if (networkEvent.EquipmentInventory.Result == 0)
+                {
+                    _equipmentState = networkEvent.EquipmentInventory.State;
+                    _character.ApplyAppearance(_equipmentState.Appearance);
+                    _equipmentMessage = "장비를 선택하면 서버에 즉시 저장됩니다.";
+                }
+                else _equipmentMessage = $"인벤토리를 불러오지 못했습니다. ({networkEvent.EquipmentInventory.Result})";
+            }
+            else if (networkEvent.Type == GatewayEventType.EquipmentChanged && networkEvent.EquipmentChanged is not null
+                     && networkEvent.EquipmentChanged.CommandId == _equipmentCommandId)
+            {
+                _equipmentSending = false;
+                _equipmentState = networkEvent.EquipmentChanged.State;
+                if (networkEvent.EquipmentChanged.Result == 0)
+                {
+                    _character.ApplyAppearance(_equipmentState.Appearance);
+                    _equipmentMessage = "장비 변경을 저장했습니다.";
+                }
+                else _equipmentMessage = $"장비 변경에 실패했습니다. ({networkEvent.EquipmentChanged.Result})";
+            }
+            else if (networkEvent.Type == GatewayEventType.AppearanceChanged && networkEvent.AppearanceChanged is not null)
+            {
+                var changed = networkEvent.AppearanceChanged;
+                if (changed.CharacterId == _onlineEntry.CharacterId) _character.ApplyAppearance(changed.Appearance);
+                if (_onlinePlayers.TryGetValue(changed.CharacterId, out var display)) display.ApplyAppearance(changed.Appearance);
+            }
         }
     }
 
     private sealed class OnlinePlayerDisplay
     {
         public PlayerSnapshot Snapshot { get; private set; }
+        public Character Character { get; }
         public Vector2 Position { get; private set; }
         private Vector2 Target { get; set; }
-        public OnlinePlayerDisplay(PlayerSnapshot snapshot) { Snapshot = snapshot; Position = Target = new Vector2(snapshot.X, snapshot.Y); }
-        public void SetSnapshot(PlayerSnapshot snapshot) { Snapshot = snapshot; Target = new Vector2(snapshot.X, snapshot.Y); }
+        public OnlinePlayerDisplay(PlayerSnapshot snapshot) { Snapshot = snapshot; Position = Target = new Vector2(snapshot.X, snapshot.Y); Character = TestClient.Model.Character.FromOnline(snapshot.NickName, snapshot.Appearance.BodyType, snapshot.Appearance.ClassCode); Character.ApplyAppearance(snapshot.Appearance); }
+        public void SetSnapshot(PlayerSnapshot snapshot) { Snapshot = snapshot; Target = new Vector2(snapshot.X, snapshot.Y); Character.ApplyAppearance(snapshot.Appearance); }
+        public void ApplyAppearance(PlayerAppearance appearance) => Character.ApplyAppearance(appearance);
         public void Interpolate(float elapsed) => Position = Vector2.Lerp(Position, Target, MathHelper.Clamp(elapsed / .1f, 0f, 1f));
     }
 
@@ -318,4 +469,7 @@ public sealed class FieldScene : SceneBase
 
     private static Rectangle EquipBtn => new(1360, 16, 100, 48);
     private static Rectangle BackBtn => new(1468, 16, 120, 48);
+    private static Rectangle EquipmentPanel => new(300, 80, 1050, 740);
+    private static Rectangle EquipmentChoiceButton(int slotIndex, int choiceIndex) => new(690 + choiceIndex * 150, 185 + slotIndex * 100, 140, 48);
+    private static Rectangle EquipmentCloseButton => new(1110, 745, 180, 52);
 }

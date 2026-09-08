@@ -66,7 +66,8 @@ public class GameClient : Game
             "select" => new CharacterSelectScene(_ctx),
             "create" => new CharacterCreateScene(_ctx),
             "field" when first != null => new FieldScene(_ctx, first),
-            "equip" when first != null => new EquipmentScene(_ctx, first),
+            "equip" => new EquipmentScene(_ctx,
+                first ?? Character.Create("장비 테스트", Gender.Male, CharacterClass.Warrior)),
             _ => new LoginScene(_ctx),
         };
     }

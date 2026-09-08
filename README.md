@@ -1,5 +1,7 @@
 # C# MMORPG
 MMO RPG 프로젝트
+
+현재 구현 범위와 플레이 가능한 MMORPG까지 남은 작업은 [`docs/server-completion-review.md`](docs/server-completion-review.md)에 정리되어 있다.
   
 ## 게임 서버 구조도
 
@@ -166,6 +168,7 @@ graph TB
 | `POST /Login` | ✗ | 로그인 · 토큰 발급 |
 | `POST /WorldList` | ✓ | 월드 목록 |
 | `POST /CharacterList` | ✓ | 캐릭터 목록 |
+| `POST /CharacterCreationDefaults` | ✓ | 체형·직업·기본 외형 조회 |
 | `POST /CreateCharacter` | ✓ | 캐릭터 생성 |
 | `POST /DeleteCharacter` | ✓ | 캐릭터 삭제 |
 | `POST /EnterField` | ✓ | 필드 입장 토큰 발급 |

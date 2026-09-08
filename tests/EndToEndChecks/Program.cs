@@ -43,6 +43,8 @@ var look = defaults.GetProperty("defaults");
 var createInfo = new
 {
     nickname,
+    bodyType = (byte)CharacterBodyType.Female,
+    classCode = (byte)CharacterClassCode.Archer,
     eye = ReadInt32(look, "eye"),
     hairStyle = ReadInt32(look, "hairStyle"),
     mustache = ReadInt32(look, "mustache"),
@@ -76,6 +78,10 @@ var worldTwoCharacters = await RequireSuccessAsync("CharacterList world 2", awai
 if (!ContainsNickname(worldOneCharacters, nickname) || ContainsNickname(worldTwoCharacters, nickname))
     throw new InvalidOperationException("Character world isolation check failed.");
 var worldOneCharacterId = FindCharacterId(worldOneCharacters, nickname);
+var worldOneCharacter = FindCharacter(worldOneCharacters, nickname);
+if (ReadInt32(worldOneCharacter, "bodyType") != (byte)CharacterBodyType.Female
+    || ReadInt32(worldOneCharacter, "classCode") != (byte)CharacterClassCode.Archer)
+    throw new InvalidOperationException("Character body type and class were not preserved by CharacterList.");
 
 if (!string.IsNullOrWhiteSpace(disconnectReadyFile))
 {
@@ -129,6 +135,8 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
     var secondCreateInfo = new
     {
         nickname = secondNickname,
+        bodyType = (byte)CharacterBodyType.Female,
+        classCode = (byte)CharacterClassCode.Mage,
         eye = ReadInt32(secondLook, "eye"),
         hairStyle = ReadInt32(secondLook, "hairStyle"),
         mustache = ReadInt32(secondLook, "mustache"),
@@ -151,8 +159,42 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
     var snapshots = await Task.WhenAll(first.WaitForSnapshotAsync(expectedPlayers, requireNpc: true), second.WaitForSnapshotAsync(expectedPlayers, requireNpc: true));
     if (snapshots.Any(snapshot => snapshot.MapId != 1))
         throw new InvalidOperationException("Multi-Gateway clients did not receive the expected world snapshot.");
+    var firstAppearance = snapshots[0].Players.Single(player => player.CharacterId == firstCharacterId).Appearance;
+    var secondAppearance = snapshots[1].Players.Single(player => player.CharacterId == secondCharacterId).Appearance;
+    if (firstAppearance.BodyType != (byte)CharacterBodyType.Female || firstAppearance.ClassCode != (byte)CharacterClassCode.Archer
+        || secondAppearance.BodyType != (byte)CharacterBodyType.Female || secondAppearance.ClassCode != (byte)CharacterClassCode.Mage)
+        throw new InvalidOperationException("World snapshot did not preserve server character appearance identity.");
+
+    var inventory = await first.RequestEquipmentAsync();
+    if (inventory.Items.Length != 15 || inventory.Equipped.Length != 5)
+        throw new InvalidOperationException("Server equipment inventory did not contain the expected starter equipment.");
+    var weaponSlot = inventory.Equipped.Single(slot => slot.Slot == (byte)EquipmentSlotCode.Weapon);
+    var replacement = inventory.Items.Single(item => item.Slot == (byte)EquipmentSlotCode.Weapon
+        && item.CharacterItemId != weaponSlot.CharacterItemId && item.ResourceVariant == 2);
+    var commandId = Guid.NewGuid().ToString("N");
+    var changed = await first.ChangeEquipmentAsync(commandId, EquipmentSlotCode.Weapon,
+        replacement.CharacterItemId, weaponSlot.Version);
+    var changedWeapon = changed.Equipped.Single(slot => slot.Slot == (byte)EquipmentSlotCode.Weapon);
+    if (changedWeapon.CharacterItemId != replacement.CharacterItemId || changedWeapon.Version != weaponSlot.Version + 1
+        || changed.Appearance.Weapon != replacement.ResourceVariant)
+        throw new InvalidOperationException("Equipment change response did not contain the committed weapon appearance.");
+    var observed = await second.WaitForAppearanceAsync(firstCharacterId, replacement.ResourceVariant);
+    if (observed.Version != changed.Appearance.Version)
+        throw new InvalidOperationException("Remote appearance version did not match the committed equipment state.");
 
     await Task.WhenAll(first.LeaveAsync(), second.LeaveAsync());
+
+    var reenter = await RequireSuccessAsync("EnterField after equipment change", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+    await using var reconnected = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(reenter, "enterFieldToken"), 1, 1);
+    var restoredSnapshot = await reconnected.WaitForSnapshotAsync([firstCharacterId], requireNpc: true);
+    var restoredAppearance = restoredSnapshot.Players.Single(player => player.CharacterId == firstCharacterId).Appearance;
+    var restoredInventory = await reconnected.RequestEquipmentAsync();
+    var restoredWeapon = restoredInventory.Equipped.Single(slot => slot.Slot == (byte)EquipmentSlotCode.Weapon);
+    if (restoredWeapon.CharacterItemId != replacement.CharacterItemId
+        || restoredInventory.Appearance.Weapon != replacement.ResourceVariant
+        || restoredAppearance.Weapon != replacement.ResourceVariant)
+        throw new InvalidOperationException("Equipment appearance was not restored after reconnecting.");
+    await reconnected.LeaveAsync();
 }
 
 async Task VerifyPortalTransferAndReentryAsync(long characterId)
@@ -318,6 +360,10 @@ static long FindCharacterId(JsonElement response, string nickname) => response.G
     .Select(character => ReadInt64(character, "characterId"))
     .Single();
 
+static JsonElement FindCharacter(JsonElement response, string nickname) => response.GetProperty("characterInfoList")
+    .EnumerateArray()
+    .Single(character => ReadString(character, "nickName") == nickname);
+
 static int ReadInt32(JsonElement element, string property) => element.GetProperty(property).GetInt32();
 static long ReadInt64(JsonElement element, string property) => element.GetProperty(property).GetInt64();
 static string ReadString(JsonElement element, string property) => element.GetProperty(property).GetString()
@@ -380,6 +426,58 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         }
     }
 
+    public async Task<EquipmentStateData> RequestEquipmentAsync()
+    {
+        await SendAsync(new EquipmentInventoryRequest(), PacketId.EquipmentInventoryRequest);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            if ((PacketId)PacketHeader.ReadId(packet) != PacketId.EquipmentInventoryResponse) continue;
+            var response = MemoryPackSerializer.Deserialize<EquipmentInventoryResponse>(packet)
+                ?? throw new InvalidOperationException("Gateway returned an invalid equipment inventory response.");
+            if (response.Result != 0) throw new InvalidOperationException($"Equipment inventory request failed. Result={response.Result}.");
+            return response.State;
+        }
+    }
+
+    public async Task<EquipmentStateData> ChangeEquipmentAsync(string commandId, EquipmentSlotCode slot,
+        long characterItemId, long expectedVersion)
+    {
+        await SendAsync(new ChangeEquipmentRequest
+        {
+            CommandId = commandId,
+            Slot = (byte)slot,
+            CharacterItemId = characterItemId,
+            ExpectedVersion = expectedVersion,
+        }, PacketId.ChangeEquipmentRequest);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            if ((PacketId)PacketHeader.ReadId(packet) != PacketId.ChangeEquipmentResponse) continue;
+            var response = MemoryPackSerializer.Deserialize<ChangeEquipmentResponse>(packet)
+                ?? throw new InvalidOperationException("Gateway returned an invalid equipment change response.");
+            if (response.CommandId != commandId || response.Result != 0)
+                throw new InvalidOperationException($"Equipment change failed. Result={response.Result}, CommandId={response.CommandId}.");
+            return response.State;
+        }
+    }
+
+    public async Task<PlayerAppearance> WaitForAppearanceAsync(long characterId, int expectedWeapon)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            if ((PacketId)PacketHeader.ReadId(packet) != PacketId.AppearanceChanged) continue;
+            var changed = MemoryPackSerializer.Deserialize<AppearanceChanged>(packet)
+                ?? throw new InvalidOperationException("Gateway returned an invalid appearance change event.");
+            if (changed.CharacterId == characterId && changed.Appearance.Weapon == expectedWeapon)
+                return changed.Appearance;
+        }
+    }
+
     public async Task WaitForDisconnectAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -433,6 +531,14 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         _stream.Dispose();
         _client.Dispose();
         return ValueTask.CompletedTask;
+    }
+
+    private async Task SendAsync<T>(T message, PacketId packetId) where T : PacketBase
+    {
+        var packet = MemoryPackSerializer.Serialize(message);
+        PacketHeader.Write(packet, packetId);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await _stream.WriteAsync(packet, timeout.Token);
     }
 
     private static async Task<byte[]> ReadPacketAsync(NetworkStream stream, CancellationToken token)

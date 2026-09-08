@@ -37,7 +37,7 @@ Start 도구는 SQLite를 명시적으로 초기화한 뒤 다음 13개 프로�
 ./tools/local/Invoke-DB03Checks.ps1
 ```
 
-`Invoke-EndToEndChecks.ps1`은 13개 프로세스를 시작해 계정·월드별 캐릭터 CRUD, 일회용 ticket, 다중 Gateway 입장, Field 권위 이동, NPC snapshot, Map1→Map2 이동·저장·재입장, 정상 퇴장을 확인한 뒤 종료한다.
+`Invoke-EndToEndChecks.ps1`은 13개 프로세스를 시작해 계정·월드별 캐릭터 CRUD, 체형·직업 보존, 일회용 ticket, 다중 Gateway 입장, Field 권위 이동, 서버 장비 조회·변경, 두 클라이언트 외형 전파, 장비 재접속 복원, NPC snapshot, Map1→Map2 이동·저장·재입장, 정상 퇴장을 확인한 뒤 종료한다.
 
 `Invoke-T26Checks.ps1`은 매번 새 SQLite 경로를 사용한다. 기준 종단 흐름 뒤 월드 1 Field 링크와 Gateway를 각각 강제 종료하고, 월드 2 무영향·세션 단절·임대 만료·전체 재기동·NPC 및 Map2 복구를 확인한다. 모든 서버를 끈 뒤 격리된 세이브 경로에서 TestClient의 ClientOnly 설정, Win32 IME 창 연결, 세이브와 장비 왕복을 검사한다.
 

@@ -142,13 +142,15 @@ public sealed class ApiCall<T>
 public sealed class EmptyResponse { public int Result { get; set; } }
 public sealed class LoginResponse { public int Result { get; set; } public long AccountId { get; set; } public string AuthToken { get; set; } = string.Empty; }
 public sealed class WorldListResponse { public int Result { get; set; } public List<WorldSummaryDto> WorldList { get; set; } = []; }
-public sealed class CharacterListResponse { public int Result { get; set; } public List<OnlineCharacter> CharacterInfoList { get; set; } = []; }
+public sealed class CharacterListResponse { public int Result { get; set; } public List<OnlineCharacter> CharacterInfoList { get; set; } = []; public List<OnlineCharacterLook> CharacterLookList { get; set; } = []; }
 public sealed class CharacterCreationDefaultsResponse { public int Result { get; set; } public CharacterCreationDefaultsDto Defaults { get; set; } }
 public sealed class EnterFieldResponse { public int Result { get; set; } public string EnterFieldToken { get; set; } = string.Empty; public string WorldAddressIp { get; set; } = string.Empty; public string WorldAddressPort { get; set; } = string.Empty; }
 
 public sealed class CharacterCreationInfo
 {
     public string Nickname { get; set; } = string.Empty;
+    public byte BodyType { get; set; }
+    public byte ClassCode { get; set; }
     public int Eye { get; set; }
     public int HairStyle { get; set; }
     public int Mustache { get; set; }

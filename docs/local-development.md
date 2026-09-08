@@ -23,6 +23,8 @@
 - 병렬 자동 ID, 트랜잭션 rollback, FK, 월드 격리를 확인한다.
 - writer 경쟁·epoch 교체·오래된 저장/해제 거절을 확인한다.
 - 동일 `RequestId` 동시 재전송과 다른 payload 충돌을 확인한다.
+- 장비 소유권·슬롯·레벨·version, `CommandId` 멱등성과 체형·직업별 기본 장비를 확인한다.
+- SQLite는 기존 Game 스키마 1에서 체형·직업·다섯 장비 슬롯을 보존 migration하는 경로도 확인한다.
 - NPC owner 경쟁과 batch rollback, 스키마 재적용의 데이터 보존을 확인한다.
 - 관계형 provider와 무관하게 Redis가 별도 의존성으로 동작하는지 확인한다.
 

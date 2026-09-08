@@ -21,6 +21,8 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
     public bool MovementBlocked { get; private set; }
     public bool Transferring { get; private set; }
     public bool Saving { get; private set; }
+    public EquipmentStateData Equipment { get; private set; } = runtime.Equipment ?? new EquipmentStateData { CharacterId = admission.CharacterId };
+    public PlayerAppearance Appearance => Equipment.Appearance;
     private long _inputWindowStart;
     private int _inputCount;
     private int _inputViolations;
@@ -55,9 +57,21 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
         LastSuccessfulSaveTimestamp = Environment.TickCount64;
     }
     public void SaveFailed() { Saving = false; if (Environment.TickCount64 - LastSuccessfulSaveTimestamp >= 10_000) MovementBlocked = true; }
+    public void ChangeEquipment(EquipmentStateData equipment) => Equipment = equipment;
     public bool BeginTransfer() { if (Transferring) return false; Transferring = true; return true; }
     public void CancelTransfer() => Transferring = false;
     public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, mapId, x, y);
     public PlayerSave CreateSave() => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, MapId, X, Y);
-    public PlayerSnapshot Snapshot() => new() { CharacterId = Admission.CharacterId, NickName = Admission.NickName, X = X, Y = Y, LastProcessedInputSequence = LastInputSequence };
+    public EquipmentSaveRequest CreateEquipmentSave(ChangeEquipmentRequest request) => new()
+    {
+        WorldId = Admission.WorldId,
+        CharacterId = Admission.CharacterId,
+        CommandId = request.CommandId,
+        OwnerId = $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}",
+        OwnerEpoch = OwnerEpoch,
+        Slot = request.Slot,
+        CharacterItemId = request.CharacterItemId,
+        ExpectedVersion = request.ExpectedVersion,
+    };
+    public PlayerSnapshot Snapshot() => new() { CharacterId = Admission.CharacterId, NickName = Admission.NickName, X = X, Y = Y, LastProcessedInputSequence = LastInputSequence, Appearance = Appearance };
 }

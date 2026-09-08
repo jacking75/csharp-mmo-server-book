@@ -30,17 +30,20 @@ internal static class ClientOnlySmoke
             throw new InvalidOperationException("ClientOnly smoke requires ClientOnly=true.");
         }
         store.Add(character);
-        character.Equipment[EquipSlot.Weapon] = 2;
+        foreach (var slot in GameInfo.Slots)
+        {
+            character.Equipment[slot] = 2;
+        }
         store.Save();
 
         var reloaded = new CharacterStore();
         var saved = reloaded.Characters.Single(value => value.Name == character.Name);
-        if (!reloaded.ClientOnly || saved.Equipment[EquipSlot.Weapon] != 2
+        if (!reloaded.ClientOnly || GameInfo.Slots.Any(slot => saved.Equipment[slot] != 2)
             || GameInfo.Slots.Any(slot => !saved.Equipment.ContainsKey(slot)))
         {
             throw new InvalidOperationException("ClientOnly save or equipment state was not restored.");
         }
 
-        Console.WriteLine("ClientOnly save, IME window, and equipment smoke check passed.");
+        Console.WriteLine("ClientOnly save, IME window, and all equipment slots smoke check passed.");
     }
 }

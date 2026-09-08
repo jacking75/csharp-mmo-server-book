@@ -44,6 +44,8 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | `CharacterId` | BIGINT | PK, AUTO_INCREMENT | 캐릭터 고유 ID |
 | `AccountId` | BIGINT | FK → AccountDB.Account | 소유 계정 (논리적 cross-DB 참조) |
 | `Nickname` | VARCHAR(8) | UNIQUE | 닉네임 (요청 최대 8자) |
+| `BodyType` | SMALLINT/TINYINT | | 체형 코드, 0=남성·1=여성 |
+| `ClassCode` | SMALLINT/TINYINT | | 직업 코드, 0=전사·1=마법사·2=궁수 |
 | `Exp` | INT | | 경험치 |
 | `Level` | INT | | 레벨 |
 | `Hp` | INT | | 체력 |
@@ -55,10 +57,10 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | `IsStatus` | TINYINT | | 캐릭터 상태 플래그 (목록 조회 시 `NOT IsStatus = 1`) |
 | `IsDelete` | TINYINT(1) | | 소프트 삭제 플래그 (기본 0) |
 
-- 관련 코드: `GameRepository.GetCharacterList / InsertCharacter / ValidCharacterId / MarkCharacterDeleted / GetEnterFieldInfo`
+- 관련 코드: `DBWorkerServer/CharacterRepository.cs`
 
 ### CharacterItem
-캐릭터 보유 아이템. 캐릭터 생성 시 기본 외형 아이템 코드들이 한 번에 INSERT 된다.
+캐릭터 보유 아이템. 캐릭터 생성 시 기본 외형 7개와 슬롯별 테스트 장비 15개가 같은 트랜잭션에서 INSERT 된다.
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
@@ -67,7 +69,21 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | `Code` | INT | | 아이템 코드 (MasterDB.Item.Code 참조) |
 | `Status` | INT | | 아이템 상태 (`ItemStatus` enum; 삭제 시 `ItemDelete`) |
 
-- 관련 코드: `GameRepository.InsertCharacterItem / DeleteCharacterItem / MarkCharacterDeleted`
+- 관련 코드: `DBWorkerServer/CharacterRepository.cs`
+
+### CharacterEquipment
+
+캐릭터의 슬롯별 현재 장착 상태다. 기존 캐릭터 migration은 다섯 슬롯을 미착용 상태로 만든다.
+
+| 컬럼 | 타입 | 키 | 설명 |
+| --- | --- | --- | --- |
+| `CharacterId` | BIGINT | PK, FK → Character | 대상 캐릭터 |
+| `Slot` | SMALLINT/TINYINT | PK | 0=모자, 1=상의, 2=하의, 3=방패, 4=무기 |
+| `CharacterItemId` | BIGINT | UNIQUE, FK → CharacterItem, NULL 허용 | 착용 아이템 인스턴스, NULL은 미착용 |
+| `Version` | BIGINT | | 슬롯별 낙관적 동시성 버전 |
+
+- SQLite·MySQL·PostgreSQL의 `002-online-character-equipment.sql` migration이 `BodyType`, `ClassCode`, 이 테이블을 추가한다.
+- 장비 변경은 활성 Field writer의 소유권·epoch·lease와 아이템 소유자·상태·슬롯·레벨·version을 한 트랜잭션에서 검증한다.
 
 ### CharacterLook
 캐릭터 커스텀 외형. `IsDelete`로 소프트 삭제.
@@ -177,12 +193,13 @@ AccountDB.Account (AccountId)
 GameDB.Character (CharacterId, AccountId)
         │
         ├──< GameDB.CharacterItem (CharacterId)
+        ├──< GameDB.CharacterEquipment (CharacterId, Slot)
         └──< GameDB.CharacterLook (CharacterId)
 
 RelationalDatabase 설정 (GameWorld{WorldId}) ──▶ 월드별 GameDB 접속 정보 제공
 MasterDB.CharacterInfo (Code) ──▶ Character 초기 스탯
 MasterDB.CharacterBasicLook (Code) ──▶ CharacterLook / CharacterItem 외형 코드 검증
-MasterDB.Item (Code) ──▶ CharacterItem.Code
+MasterDB.Item (Code, Type, ImageNumber) ──▶ CharacterItem.Code / 장비 슬롯·클라이언트 리소스 변형
 ```
 
 ## 참고 사항

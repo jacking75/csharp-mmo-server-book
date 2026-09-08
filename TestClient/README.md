@@ -8,11 +8,21 @@ TestClient는 MonoGame WindowsDX 기반 개발 클라이언트다. `SaveData.Cli
 dotnet run --project TestClient/TestClient.csproj
 ```
 
-`login`, `select`, `create`, `field`, `equip` 인자로 개발 시작 화면을 선택할 수 있다. `--client-only-smoke`는 격리된 `MMORPG_CLIENT_SAVE_PATH`가 설정된 경우 Win32 입력 창과 IME 연결, 로컬 세이브, 장비 왕복을 자동 검증한다.
+`login`, `select`, `create`, `field`, `equip` 인자로 개발 시작 화면을 선택할 수 있다. `equip`은 저장된 캐릭터가 없어도 테스트 캐릭터를 만들어 장비 화면을 바로 연다. `--client-only-smoke`는 격리된 `MMORPG_CLIENT_SAVE_PATH`가 설정된 경우 Win32 입력 창과 IME 연결, 로컬 세이브, 모든 장비 슬롯의 저장·복원을 자동 검증한다.
+
+장비 그래픽만 바로 확인하려면 다음 명령을 실행한다.
+
+```powershell
+dotnet run --project TestClient/TestClient.csproj -- equip
+```
+
+오른쪽의 모자·상의·하의·방패·무기 행에서 `없음`, `전사형`, `마법형`, `궁수형`을 클릭하면 왼쪽 캐릭터에 즉시 반영된다. `필드로 돌아가기` 뒤에는 방향키 또는 WASD로 정면·후면·측면 장비 표현도 확인할 수 있다. 이 화면은 서버 없이 그래픽만 확인하는 로컬 기능이다.
 
 ## 온라인 흐름
 
-계정 생성·로그인 뒤 서버 월드와 캐릭터 목록을 사용한다. 입장 ticket으로 Gateway를 인증하고 Field의 입장 성공과 첫 snapshot을 받은 뒤에만 온라인 필드 화면을 연다. 이동 입력은 서버로 보내며 화면은 최신 route epoch와 server tick snapshot을 보간한다. 정상 퇴장 뒤에는 HTTP 로그인 세션을 유지한 채 캐릭터 선택으로 돌아간다.
+계정 생성·로그인 뒤 서버 월드와 캐릭터 목록을 사용한다. 온라인 생성 화면에서 체형과 직업을 선택하며 서버가 검증·저장한 값을 목록과 필드 외형에 사용한다. 입장 ticket으로 Gateway를 인증하고 Field의 입장 성공과 첫 snapshot을 받은 뒤에만 온라인 필드 화면을 연다. 이동 입력은 서버로 보내며 화면은 최신 route epoch와 server tick snapshot을 보간한다.
+
+온라인 필드의 `장비` 버튼은 서버 인벤토리를 연다. 장착 변경은 Field가 현재 세션을 확인한 뒤 DBWorker에 저장하며, 성공한 외형은 같은 맵의 다른 클라이언트에도 즉시 반영된다. 정상 퇴장 뒤에는 HTTP 로그인 세션을 유지한 채 캐릭터 선택으로 돌아간다.
 
 ## 로컬 데이터와 리소스
 

@@ -11,6 +11,12 @@ public class CreateCharacterInfo
     [StringLength(8, ErrorMessage = "NICKNAME CANNOT EXCEED 8 CHARACTERS")]
     public String Nickname { get; set; }
 
+    [Range(0, 1)]
+    public Byte BodyType { get; set; }
+
+    [Range(0, 2)]
+    public Byte ClassCode { get; set; }
+
     public Int32 Eye { get; set; }
     public Int32 HairStyle { get; set; }
     public Int32 Mustache { get; set; }

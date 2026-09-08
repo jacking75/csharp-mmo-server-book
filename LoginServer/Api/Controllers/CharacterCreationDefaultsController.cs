@@ -31,6 +31,8 @@ public sealed class CharacterCreationDefaultsController : ControllerBase
             Result = ErrorCode.None,
             Defaults = new CharacterCreationDefaultsDto
             {
+                BodyType = defaults.BodyType,
+                ClassCode = defaults.ClassCode,
                 Eye = defaults.Eye,
                 HairStyle = defaults.HairStyle,
                 Mustache = defaults.Mustache,

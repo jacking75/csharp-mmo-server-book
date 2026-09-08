@@ -69,10 +69,22 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 if (ping is not null) await session.SendAsync(new LinkPong { Sequence = ping.Sequence }, InternalFieldPacketId.LinkPong, token);
                 continue;
             }
-            if (packetId != (ushort)InternalFieldPacketId.ForwardMoveInput) return;
-            var forwarded = MemoryPackSerializer.Deserialize<ForwardMoveInput>(packet);
-            if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
-            await _runtime.QueueMoveAsync(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.Input, token);
+            if (packetId == (ushort)InternalFieldPacketId.ForwardMoveInput)
+            {
+                var forwarded = MemoryPackSerializer.Deserialize<ForwardMoveInput>(packet);
+                if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
+                await _runtime.QueueMoveAsync(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.Input, token);
+                continue;
+            }
+            if (packetId == (ushort)InternalFieldPacketId.ForwardClientPacket)
+            {
+                var forwarded = MemoryPackSerializer.Deserialize<ForwardClientPacket>(packet);
+                if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
+                await _runtime.QueueClientPacketAsync(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId,
+                    forwarded.RouteEpoch, forwarded.PublicPacket, token);
+                continue;
+            }
+            return;
         }
     }
 
@@ -84,6 +96,14 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
         {
             foreach (var transfer in await _runtime.TakeTransfersAsync(session.GatewayInstanceId, token))
                 await session.SendAsync(transfer, InternalFieldPacketId.FieldTransferRequest, token);
+            foreach (var routed in await _runtime.TakePublicPacketsAsync(session.GatewayInstanceId, token))
+                await session.SendAsync(new ForwardPublicPacket
+                {
+                    SessionId = routed.SessionId,
+                    AdmissionId = routed.AdmissionId,
+                    RouteEpoch = routed.RouteEpoch,
+                    PublicPacket = routed.Packet,
+                }, InternalFieldPacketId.ForwardPublicPacket, token);
             var snapshots = await _runtime.GetSnapshotsAsync(session.GatewayInstanceId, token);
             foreach (var routed in snapshots)
             {

@@ -34,7 +34,9 @@ public class CharacterListController : ControllerBase
             {
                 CharacterId = character.CharacterId,
                 Level = character.Level,
-                NickName = character.Nickname
+                NickName = character.Nickname,
+                BodyType = character.BodyType,
+                ClassCode = character.ClassCode,
             });
         }
 

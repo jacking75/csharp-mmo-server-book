@@ -11,4 +11,9 @@ public enum PacketId : ushort
     MoveInput = 1201,
     WorldSnapshot = 1202,
     MapChanged = 1203,
+    EquipmentInventoryRequest = 1301,
+    EquipmentInventoryResponse = 1302,
+    ChangeEquipmentRequest = 1303,
+    ChangeEquipmentResponse = 1304,
+    AppearanceChanged = 1305,
 }

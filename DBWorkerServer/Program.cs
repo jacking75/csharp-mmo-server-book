@@ -64,6 +64,10 @@ app.MapPost("/internal/runtime/save", async (HttpRequest http, RuntimeSaveReques
     !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.SaveAsync(request, token)));
 app.MapPost("/internal/runtime/release", async (HttpRequest http, RuntimeLeaseRequest request, CharacterRepository repository, CancellationToken token) =>
     !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ReleaseAsync(request, token)));
+app.MapPost("/internal/equipment/load", async (HttpRequest http, EquipmentLoadRequest request, CharacterRepository repository, CancellationToken token) =>
+    !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.LoadEquipmentAsync(request, token)));
+app.MapPost("/internal/equipment/change", async (HttpRequest http, EquipmentSaveRequest request, CharacterRepository repository, CancellationToken token) =>
+    !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ChangeEquipmentAsync(request, token)));
 app.MapPost("/internal/npcs/acquire", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.AcquireAsync(request, token)));
 app.MapPost("/internal/npcs/renew", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.RenewAsync(request, token)));
 app.MapPost("/internal/npcs/load", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.LoadAsync(request, token)));

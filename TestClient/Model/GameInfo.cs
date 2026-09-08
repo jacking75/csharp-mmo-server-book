@@ -38,6 +38,16 @@ public static class GameInfo
         _ => s.ToString(),
     };
 
+    /// <summary>장비 미리보기에서 사용하는 변형 이름. 0은 미착용이다.</summary>
+    public static string EquipmentVariantName(int value) => value switch
+    {
+        0 => "없음",
+        1 => "전사형",
+        2 => "마법형",
+        3 => "궁수형",
+        _ => value.ToString(),
+    };
+
     /// <summary>클래스별 기본 의상(튜닉) 색. 외형을 클래스별로 구분하는 데 사용.</summary>
     public static Color ClassColor(CharacterClass c) => c switch
     {

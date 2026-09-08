@@ -10,6 +10,8 @@ public class Character
     public Int64 AccountId { get; set; }
     public Int32 Level { get; set; }
     public String Nickname { get; set; }
+    public Byte BodyType { get; set; }
+    public Byte ClassCode { get; set; }
 }
 
 public class CharacterLook
@@ -27,6 +29,8 @@ public class CharacterLook
 
 public class CharacterCreationDefaults
 {
+    public Byte BodyType { get; init; }
+    public Byte ClassCode { get; init; }
     public Int32 Eye { get; init; }
     public Int32 HairStyle { get; init; }
     public Int32 Mustache { get; init; }

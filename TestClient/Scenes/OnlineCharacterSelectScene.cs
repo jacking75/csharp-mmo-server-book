@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using TestClient.Core;
 using TestClient.Model;
 using TestClient.Networking;
+using SharedWorld;
 
 namespace TestClient.Scenes;
 
@@ -63,7 +64,8 @@ public sealed class OnlineCharacterSelectScene : SceneBase
             {
                 var character = Ctx.Online.Characters[index];
                 Ui.Text(Ctx, character.NickName, new Vector2(rect.X + 20, rect.Y + 16), Color.White);
-                Ui.Text(Ctx, $"Lv.{character.Level}  ID {character.CharacterId}", new Vector2(rect.X + 20, rect.Y + 52), new Color(180, 180, 200));
+                var visual = Character.FromOnline(character.NickName, character.BodyType, character.ClassCode);
+                Ui.Text(Ctx, $"Lv.{character.Level}  {GameInfo.Name(visual.Gender)} {GameInfo.Name(visual.Class)}  ID {character.CharacterId}", new Vector2(rect.X + 20, rect.Y + 52), new Color(180, 180, 200));
             }
             else Ui.Text(Ctx, "비어 있음", new Vector2(rect.X + 20, rect.Y + 34), new Color(120, 120, 135));
         }
@@ -98,9 +100,10 @@ public sealed class OnlineCharacterSelectScene : SceneBase
             var login = await Ctx.Gateway.AuthenticateAsync(Ctx.Online.AccountId, issued.Value.EnterFieldToken, token);
             if (login.Result != 0) throw new InvalidOperationException($"Gateway 인증에 실패했습니다. ({login.Result})");
             var entry = await Ctx.Gateway.WaitForFieldEntryAsync(token);
-            if (entry.Result != 0 || entry.CharacterId != selected.CharacterId || entry.WorldId != Ctx.Online.SelectedWorldId || entry.MapId != 1 || !float.IsFinite(entry.SpawnX) || !float.IsFinite(entry.SpawnY)) throw new InvalidOperationException($"필드 입장에 실패했습니다. ({entry.Result})");
+            if (entry.Result != 0 || entry.CharacterId != selected.CharacterId || entry.WorldId != Ctx.Online.SelectedWorldId
+                || !MapCatalog.TryGet(entry.MapId, out _) || !float.IsFinite(entry.SpawnX) || !float.IsFinite(entry.SpawnY)) throw new InvalidOperationException($"필드 입장에 실패했습니다. ({entry.Result})");
             Ctx.Online.FieldEntry = entry; Ctx.Online.SelectedCharacterId = selected.CharacterId; Ctx.Online.State = OnlineConnectionState.InField;
-            Ctx.Scenes.Change(new FieldScene(Ctx, Character.Create(selected.NickName, Gender.Male, CharacterClass.Warrior), entry));
+            Ctx.Scenes.Change(new FieldScene(Ctx, Character.FromOnline(selected.NickName, selected.BodyType, selected.ClassCode), entry));
         });
     }
 

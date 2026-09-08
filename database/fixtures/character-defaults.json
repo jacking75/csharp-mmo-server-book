@@ -18,5 +18,22 @@
     { "code": 5, "type": 5, "name": "Dress" },
     { "code": 6, "type": 6, "name": "Pants" },
     { "code": 7, "type": 7, "name": "Mustache" }
+  ],
+  "equipmentItems": [
+    { "code": 2101, "type": "Hat", "name": "전사형 모자", "imageNumber": 1, "limitLevel": 1, "attack": 0, "defence": 2 },
+    { "code": 2102, "type": "Hat", "name": "마법형 모자", "imageNumber": 2, "limitLevel": 1, "attack": 0, "defence": 1 },
+    { "code": 2103, "type": "Hat", "name": "궁수형 모자", "imageNumber": 3, "limitLevel": 1, "attack": 0, "defence": 1 },
+    { "code": 2201, "type": "Top", "name": "전사형 상의", "imageNumber": 1, "limitLevel": 1, "attack": 0, "defence": 4 },
+    { "code": 2202, "type": "Top", "name": "마법형 상의", "imageNumber": 2, "limitLevel": 1, "attack": 0, "defence": 2 },
+    { "code": 2203, "type": "Top", "name": "궁수형 상의", "imageNumber": 3, "limitLevel": 1, "attack": 0, "defence": 3 },
+    { "code": 2301, "type": "Bottom", "name": "전사형 하의", "imageNumber": 1, "limitLevel": 1, "attack": 0, "defence": 3 },
+    { "code": 2302, "type": "Bottom", "name": "마법형 하의", "imageNumber": 2, "limitLevel": 1, "attack": 0, "defence": 1 },
+    { "code": 2303, "type": "Bottom", "name": "궁수형 하의", "imageNumber": 3, "limitLevel": 1, "attack": 0, "defence": 2 },
+    { "code": 2401, "type": "Shield", "name": "전사형 방패", "imageNumber": 1, "limitLevel": 1, "attack": 0, "defence": 5 },
+    { "code": 2402, "type": "Shield", "name": "마법형 방패", "imageNumber": 2, "limitLevel": 1, "attack": 0, "defence": 3 },
+    { "code": 2403, "type": "Shield", "name": "궁수형 방패", "imageNumber": 3, "limitLevel": 1, "attack": 0, "defence": 2 },
+    { "code": 2501, "type": "Weapon", "name": "전사형 무기", "imageNumber": 1, "limitLevel": 1, "attack": 5, "defence": 0 },
+    { "code": 2502, "type": "Weapon", "name": "마법형 무기", "imageNumber": 2, "limitLevel": 1, "attack": 4, "defence": 0 },
+    { "code": 2503, "type": "Weapon", "name": "궁수형 무기", "imageNumber": 3, "limitLevel": 1, "attack": 5, "defence": 0 }
   ]
 }

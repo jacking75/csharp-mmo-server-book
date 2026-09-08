@@ -6,6 +6,7 @@ FieldServer는 맵 단위 서버 권위 시뮬레이션을 담당한다. Gateway
 
 - 입장 시 DB writer를 획득하고 저장 위치를 로드한다.
 - 이동은 대각선 정규화, 맵 경계·충돌, 초당 입력 제한을 적용한다.
+- 입장 시 서버 장비 상태를 함께 로드하고, 현재 세션의 장비 변경만 DBWorker 성공 후 적용해 같은 맵 사용자에게 외형을 전파한다.
 - Map1↔Map2 이동은 prepare·commit·cancel·activate 단계와 route epoch를 사용한다.
 - 저장·writer 갱신 실패가 지속되면 이동을 중단하며 성공 저장을 거짓 보고하지 않는다.
 - NPC snapshot은 DBWorker의 현재 owner/epoch와 sequence를 확인하고 1초 뒤 만료한다.

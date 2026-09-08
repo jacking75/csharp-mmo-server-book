@@ -111,6 +111,29 @@ public sealed class GatewayClient : IDisposable
         await SendAsync(packet, cancellationToken);
     }
 
+    public async Task RequestEquipmentInventoryAsync(CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var packet = MemoryPackSerializer.Serialize(new EquipmentInventoryRequest());
+        PacketHeader.Write(packet, PacketId.EquipmentInventoryRequest);
+        await SendAsync(packet, cancellationToken);
+    }
+
+    public async Task ChangeEquipmentAsync(string commandId, byte slot, long characterItemId, long expectedVersion,
+        CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var packet = MemoryPackSerializer.Serialize(new ChangeEquipmentRequest
+        {
+            CommandId = commandId,
+            Slot = slot,
+            CharacterItemId = characterItemId,
+            ExpectedVersion = expectedVersion,
+        });
+        PacketHeader.Write(packet, PacketId.ChangeEquipmentRequest);
+        await SendAsync(packet, cancellationToken);
+    }
+
     public async Task<LeaveFieldResponse> LeaveFieldAsync(CancellationToken cancellationToken)
     {
         if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
@@ -247,6 +270,21 @@ public sealed class GatewayClient : IDisposable
                     ?? throw new InvalidDataException("Map change is invalid.");
                 _events.Enqueue(new GatewayEvent(GatewayEventType.MapChanged, string.Empty, MapChanged: changed));
                 break;
+            case PacketId.EquipmentInventoryResponse:
+                var inventory = MemoryPackSerializer.Deserialize<EquipmentInventoryResponse>(packet)
+                    ?? throw new InvalidDataException("Equipment inventory response is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.EquipmentInventory, string.Empty, EquipmentInventory: inventory));
+                break;
+            case PacketId.ChangeEquipmentResponse:
+                var equipment = MemoryPackSerializer.Deserialize<ChangeEquipmentResponse>(packet)
+                    ?? throw new InvalidDataException("Equipment change response is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.EquipmentChanged, string.Empty, EquipmentChanged: equipment));
+                break;
+            case PacketId.AppearanceChanged:
+                var appearance = MemoryPackSerializer.Deserialize<AppearanceChanged>(packet)
+                    ?? throw new InvalidDataException("Appearance change is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.AppearanceChanged, string.Empty, AppearanceChanged: appearance));
+                break;
             default:
                 throw new InvalidDataException("Gateway packet ID is invalid.");
         }
@@ -260,5 +298,7 @@ public sealed class GatewayClient : IDisposable
     }
 }
 
-public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged }
-public readonly record struct GatewayEvent(GatewayEventType Type, string Message, WorldSnapshot Snapshot = null, MapChanged MapChanged = null);
+public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged }
+public readonly record struct GatewayEvent(GatewayEventType Type, string Message, WorldSnapshot Snapshot = null,
+    MapChanged MapChanged = null, EquipmentInventoryResponse EquipmentInventory = null,
+    ChangeEquipmentResponse EquipmentChanged = null, AppearanceChanged AppearanceChanged = null);

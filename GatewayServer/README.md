@@ -9,6 +9,7 @@ GatewayServer는 공개 게임 TCP 접속점이다. Token Redis에서 일회용 
 - 두 Gateway가 같은 ticket을 소비해도 하나만 성공한다.
 - Field route는 MapId별 HTTP·TCP 주소를 사용하며 prepare·commit·activate로 맵 전이를 처리한다.
 - source를 아직 유지할 수 있는 prepare 실패에는 transfer cancel을 보내 이동 동결을 해제한다.
+- 인증된 장비 조회·변경 패킷을 현재 Field로 전달하고 장비 응답과 같은 맵 외형 변경 이벤트를 해당 클라이언트로 중계한다.
 - 패킷·Redis·Field 작업 큐는 상한을 가지며 초과 입력을 거절하거나 해당 연결을 종료한다.
 
 ## 설정

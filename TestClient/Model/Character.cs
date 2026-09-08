@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using SharedProtocol;
 
 namespace TestClient.Model;
 
@@ -30,6 +32,25 @@ public sealed class Character
         foreach (var (slot, index) in GameInfo.DefaultLoadout(cls))
             c.Equipment[slot] = index;
         return c;
+    }
+
+    public static Character FromOnline(string name, byte bodyType, byte classCode)
+    {
+        var gender = Enum.IsDefined((CharacterBodyType)bodyType) ? (Gender)bodyType : Gender.Male;
+        var characterClass = Enum.IsDefined((CharacterClassCode)classCode) ? (CharacterClass)classCode : CharacterClass.Warrior;
+        return Create(name, gender, characterClass);
+    }
+
+    public void ApplyAppearance(PlayerAppearance appearance)
+    {
+        if (appearance is null) return;
+        if (Enum.IsDefined((CharacterBodyType)appearance.BodyType)) Gender = (Gender)appearance.BodyType;
+        if (Enum.IsDefined((CharacterClassCode)appearance.ClassCode)) Class = (CharacterClass)appearance.ClassCode;
+        Equipment[EquipSlot.Hat] = appearance.Hat;
+        Equipment[EquipSlot.Top] = appearance.Top;
+        Equipment[EquipSlot.Bottom] = appearance.Bottom;
+        Equipment[EquipSlot.Shield] = appearance.Shield;
+        Equipment[EquipSlot.Weapon] = appearance.Weapon;
     }
 
     /// <summary>모든 슬롯이 존재하도록 보정한다(역직렬화 시 누락 방지).</summary>

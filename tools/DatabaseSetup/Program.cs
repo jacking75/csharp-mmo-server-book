@@ -109,6 +109,11 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
         await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(schemaDirectory, schemaName)));
         await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "001-initial.sql")),
             ("$version", 1L), ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        if (schemaName == "game.sql")
+        {
+            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt);",
+                ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        }
         return;
     }
 
@@ -120,9 +125,24 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
     }
 
     var version = await ScalarAsync(connection, "SELECT Version FROM SchemaVersion ORDER BY Version DESC LIMIT 1;");
-    if (version is null || Convert.ToInt64(version) != 1)
+    var currentVersion = version is null ? 0 : Convert.ToInt64(version);
+    if (schemaName == "game.sql" && currentVersion == 1)
+    {
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "002-online-character-equipment.sql")),
+            ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        currentVersion = 2;
+    }
+
+    var expectedVersion = schemaName == "game.sql" ? 2 : 1;
+    if (currentVersion != expectedVersion)
     {
         throw new InvalidOperationException($"지원하지 않는 스키마 버전이다: {connectionName}");
+    }
+
+    if (schemaName == "game.sql" && Convert.ToInt32(await ScalarAsync(connection,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'CharacterEquipment';")) != 1)
+    {
+        throw new InvalidOperationException($"SQLite 장비 스키마가 없다: {connectionName}");
     }
 }
 
@@ -164,6 +184,14 @@ static async Task SeedMasterAsync(IRelationalConnectionFactory connections, IRea
         await EnsureAsync(connection, "SELECT Type FROM ItemType WHERE Code = $code;", itemType.Type,
             "INSERT INTO ItemType (Code, Type, Name) VALUES ($code, $type, $name);",
             ("$code", itemType.Code), ("$type", itemType.Type), ("$name", itemType.Name));
+    }
+
+    foreach (var item in defaults.EquipmentItems)
+    {
+        await EnsureAsync(connection, "SELECT Type FROM Item WHERE Code = $code;", item.Type,
+            "INSERT INTO Item (Code, Type, Name, Hp, Mp, Tradable, Price, LimitLevel, Attack, Defence, ImageNumber) VALUES ($code, $type, $name, 0, 0, 0, 0, $level, $attack, $defence, $image);",
+            ("$code", item.Code), ("$type", item.Type), ("$name", item.Name), ("$level", item.LimitLevel),
+            ("$attack", item.Attack), ("$defence", item.Defence), ("$image", item.ImageNumber));
     }
 }
 
@@ -258,6 +286,7 @@ sealed record CharacterInfoFixture(int Code, int Exp, int Level, int Hp, int Mp,
 sealed record BasicLookFixture(int Code, int Type, string Name);
 sealed record LevelFixture(int Code, int Level, int Attack, int Defence, int Hp, int Mp, long NeedExp);
 sealed record ItemTypeFixture(int Code, int Type, string Name);
+sealed record EquipmentItemFixture(int Code, string Type, string Name, int ImageNumber, int LimitLevel, int Attack, int Defence);
 sealed record CharacterDefaultsFixture(CharacterInfoFixture CharacterInfo, List<BasicLookFixture> BasicLooks,
-    LevelFixture Level, List<ItemTypeFixture> ItemTypes);
+    LevelFixture Level, List<ItemTypeFixture> ItemTypes, List<EquipmentItemFixture> EquipmentItems);
 sealed record NpcFixture(int WorldId, long NpcId, int MapId, float SpawnX, float SpawnY, float PatrolX, float PatrolY, float MoveSpeed);

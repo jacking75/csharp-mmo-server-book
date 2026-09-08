@@ -23,6 +23,8 @@ public class CharacterInfo
     public Int64 CharacterId { get; set; }
     public Int32 Level { get; set; }
     public String NickName { get; set; }
+    public Byte BodyType { get; set; }
+    public Byte ClassCode { get; set; }
 }
 
 public class CharacterLookInfo

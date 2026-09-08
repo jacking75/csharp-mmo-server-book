@@ -17,6 +17,8 @@ public class PkCharacterCreationDefaultsRes
 
 public class CharacterCreationDefaultsDto
 {
+    public Byte BodyType { get; set; }
+    public Byte ClassCode { get; set; }
     public Int32 Eye { get; set; }
     public Int32 HairStyle { get; set; }
     public Int32 Mustache { get; set; }

@@ -12,13 +12,14 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
 {
     private static readonly string[] SqlIdentifiers =
     [
-        "CharacterRuntime", "OperationReceipt", "CharacterBasicLook", "CharacterItem", "CharacterLook",
+        "CharacterRuntime", "CharacterEquipment", "OperationReceipt", "CharacterBasicLook", "CharacterItem", "CharacterLook",
         "CharacterInfo", "Character", "LeaseExpiresAtUnixMs", "CompletedAtUnixMs", "HashedPassword",
         "CharacterItemId", "CharacterId", "ExpectedVersion", "StateVersion", "OwnerEpoch", "OwnerId",
         "PayloadHash", "ResponseJson", "RequestId", "Operation", "AccountId", "Nickname", "ChannelNum",
         "IsStatus", "IsDelete", "PositionX", "PositionY", "MapId", "HairStyle", "Mustache", "Dress",
         "Pants", "Cloak", "Helmet", "Armor", "Exp", "Level", "Hp", "Mp", "LocationX", "LocationY",
-        "Gold", "Code", "Type", "Status", "Eye"
+        "Gold", "Code", "Type", "Status", "Eye", "BodyType", "ClassCode", "Slot", "Version",
+        "Name", "LimitLevel", "ImageNumber"
     ];
 
     public async Task<CharacterServiceResponse<CharacterListData>> ListAsync(long accountId, CancellationToken token)
@@ -28,7 +29,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             await using var connection = await connections.OpenAsync("Game", token);
             using var db = connections.CreateQueryFactory(connection);
             var characters = (await db.Query("Character").Where("AccountId", accountId).Where("IsDelete", 0)
-                .Where("IsStatus", 0).Select("CharacterId", "AccountId", "Level", "Nickname").GetAsync<CharacterSummary>()).ToList();
+                .Where("IsStatus", 0).Select("CharacterId", "AccountId", "Level", "Nickname", "BodyType", "ClassCode").GetAsync<CharacterSummary>()).ToList();
             var looks = characters.Count == 0 ? [] : (await db.Query("CharacterLook").WhereIn("CharacterId", characters.Select(x => x.CharacterId))
                 .Where("IsDelete", 0).Select("CharacterId", "Eye", "HairStyle", "Mustache", "Cloak", "Pants", "Dress", "Armor", "Helmet").GetAsync<CharacterAppearance>()).ToList();
             return Ok(new CharacterListData { Characters = characters, Looks = looks });
@@ -44,7 +45,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             using var db = connections.CreateQueryFactory(connection);
             var codes = (await db.Query("CharacterBasicLook").Select("Code", "Type").GetAsync<BasicLook>()).ToDictionary(x => x.Type, x => x.Code);
             if (!Enumerable.Range(1, 7).All(codes.ContainsKey)) return Fail<CharacterDefaultsData>(CharacterServiceResult.NotFound, 26);
-            return Ok(new CharacterDefaultsData { Eye = 0, Armor = codes[1], Helmet = codes[2], HairStyle = codes[3], Cloak = codes[4], Dress = codes[5], Pants = codes[6], Mustache = codes[7] });
+            return Ok(new CharacterDefaultsData { BodyType = (byte)CharacterBodyType.Male, ClassCode = (byte)CharacterClassCode.Warrior, Eye = 0, Armor = codes[1], Helmet = codes[2], HairStyle = codes[3], Cloak = codes[4], Dress = codes[5], Pants = codes[6], Mustache = codes[7] });
         }
         catch { return Fail<CharacterDefaultsData>(CharacterServiceResult.DatabaseFailure, 26); }
     }
@@ -54,13 +55,17 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
 
     private async Task<CharacterServiceResponse<long>> CreateAttemptAsync(CharacterCreateRequest request, CancellationToken token)
     {
-        if (!ValidRequestId(request.RequestId) || request.AccountId <= 0 || string.IsNullOrWhiteSpace(request.Character.Nickname) || request.Character.Nickname.Trim().Length > 8)
+        if (!ValidRequestId(request.RequestId) || request.AccountId <= 0 || string.IsNullOrWhiteSpace(request.Character.Nickname)
+            || request.Character.Nickname.Trim().Length > 8 || !Enum.IsDefined((CharacterBodyType)request.Character.BodyType)
+            || !Enum.IsDefined((CharacterClassCode)request.Character.ClassCode))
             return Fail<long>(CharacterServiceResult.InvalidRequest, 14);
         try
         {
             using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
             var defaults = await DefaultsAsync(token);
             if (defaults.Result != 0 || !SameLook(defaults.Data!, request.Character)) return Fail<long>(CharacterServiceResult.InvalidRequest, 14);
+            var catalog = await EquipmentCatalogAsync(token);
+            if (!CompleteCatalog(catalog)) return Fail<long>(CharacterServiceResult.NotFound, 26);
             await using var connection = await connections.OpenAsync("Game", token);
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
             var payloadHash = Hash(request);
@@ -68,10 +73,23 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             if (existing is not null) return existing;
             await ReserveReceiptAsync(connection, transaction, request.RequestId, "create", payloadHash, token);
             var basic = await BasicAsync(token);
-            var id = await InsertCharacterAsync(connection, transaction, request.AccountId, request.Character.Nickname.Trim(), basic, token);
+            var id = await InsertCharacterAsync(connection, transaction, request.AccountId, request.Character, basic, token);
             var fields = request.Character;
             foreach (var code in new[] { fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor })
                 await ExecuteAsync(connection, transaction, "INSERT INTO CharacterItem (CharacterId, Code) VALUES (@id, @code)", token, ("@id", id), ("@code", code));
+            var equipmentItems = new List<(EquipmentMaster Master, long CharacterItemId)>();
+            foreach (var item in catalog.OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber))
+                equipmentItems.Add((item, await InsertCharacterItemAsync(connection, transaction, id, item.Code, token)));
+            foreach (var slot in Enum.GetValues<EquipmentSlotCode>())
+            {
+                object selectedItemId = fields.ClassCode == (byte)CharacterClassCode.Archer && slot == EquipmentSlotCode.Shield
+                    ? DBNull.Value
+                    : equipmentItems.Single(item => item.Master.Slot == (byte)slot
+                        && item.Master.ImageNumber == fields.ClassCode + 1).CharacterItemId;
+                await ExecuteAsync(connection, transaction,
+                    "INSERT INTO CharacterEquipment (CharacterId, Slot, CharacterItemId, Version) VALUES (@id,@slot,@item,0)", token,
+                    ("@id", id), ("@slot", (byte)slot), ("@item", selectedItemId));
+            }
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterLook (CharacterId, Dress, Pants, Eye, HairStyle, Mustache, Cloak, Helmet, Armor) VALUES (@id,@dress,@pants,@eye,@hair,@mustache,@cloak,@helmet,@armor)", token,
                 ("@id", id), ("@dress", fields.Dress), ("@pants", fields.Pants), ("@eye", fields.Eye), ("@hair", fields.HairStyle), ("@mustache", fields.Mustache), ("@cloak", fields.Cloak), ("@helmet", fields.Helmet), ("@armor", fields.Armor));
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterRuntime (CharacterId, MapId, PositionX, PositionY) VALUES (@id,1,1312,896)", token, ("@id", id));
@@ -128,11 +146,14 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         try
         {
             using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
+            var catalog = await EquipmentCatalogAsync(token);
             await using var connection = await connections.OpenAsync("Game", token); await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token); var expiry = now + options.WriterLeaseSeconds * 1000L;
             var rows = await ExecuteAsync(connection, transaction, "UPDATE CharacterRuntime SET OwnerId=@owner, OwnerEpoch=OwnerEpoch+1, LeaseExpiresAtUnixMs=@expiry WHERE CharacterId=@id AND (OwnerId IS NULL OR LeaseExpiresAtUnixMs < @now)", token, ("@owner", request.OwnerId), ("@expiry", expiry), ("@id", request.CharacterId), ("@now", now));
             if (rows != 1) { await transaction.RollbackAsync(token); return Fail<RuntimeData>(CharacterServiceResult.Busy); }
-            var data = await RuntimeAsync(connection, transaction, request.CharacterId, token); await transaction.CommitAsync(token); return Ok(data, request.RequestId);
+            var data = await RuntimeAsync(connection, transaction, request.CharacterId, token);
+            data.Equipment = await EquipmentAsync(connection, transaction, request.CharacterId, catalog, token);
+            await transaction.CommitAsync(token); return Ok(data, request.RequestId);
         }
         catch { return Fail<RuntimeData>(CharacterServiceResult.DatabaseFailure); }
     }
@@ -169,6 +190,83 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         catch { return Fail<object>(CharacterServiceResult.DatabaseFailure); }
     }
 
+    public async Task<CharacterServiceResponse<EquipmentStateData>> LoadEquipmentAsync(EquipmentLoadRequest request, CancellationToken token)
+    {
+        if (request.CharacterId <= 0) return Fail<EquipmentStateData>(CharacterServiceResult.InvalidRequest);
+        try
+        {
+            var catalog = await EquipmentCatalogAsync(token);
+            await using var connection = await connections.OpenAsync("Game", token);
+            var state = await EquipmentAsync(connection, null, request.CharacterId, catalog, token);
+            return Ok(state);
+        }
+        catch (KeyNotFoundException) { return Fail<EquipmentStateData>(CharacterServiceResult.NotFound); }
+        catch { return Fail<EquipmentStateData>(CharacterServiceResult.DatabaseFailure); }
+    }
+
+    public Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAsync(EquipmentSaveRequest request, CancellationToken token)
+        => RetryDatabaseFailureAsync(() => ChangeEquipmentAttemptAsync(request, token), token);
+
+    private async Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAttemptAsync(EquipmentSaveRequest request, CancellationToken token)
+    {
+        if (!ValidRequestId(request.CommandId) || request.CharacterId <= 0 || !ValidOwner(request.OwnerId)
+            || request.OwnerEpoch <= 0 || !Enum.IsDefined((EquipmentSlotCode)request.Slot)
+            || request.CharacterItemId < 0 || request.ExpectedVersion < 0)
+            return Fail<EquipmentStateData>(CharacterServiceResult.InvalidRequest, id: request.CommandId);
+        try
+        {
+            using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
+            var catalog = await EquipmentCatalogAsync(token);
+            EquipmentMaster? requestedMaster = null;
+            await using var connection = await connections.OpenAsync("Game", token);
+            await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
+            var payloadHash = Hash(request);
+            var existing = await ReceiptAsync<EquipmentStateData>(connection, transaction, request.CommandId, "equipment-change", payloadHash, token);
+            if (existing is not null) return existing;
+            await ReserveReceiptAsync(connection, transaction, request.CommandId, "equipment-change", payloadHash, token);
+
+            var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
+            var level = await ScalarAsync(connection, transaction,
+                "SELECT Level FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now",
+                token, ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@now", now));
+            if (level is null)
+            {
+                await transaction.RollbackAsync(token);
+                return Fail<EquipmentStateData>(CharacterServiceResult.OwnershipMismatch, id: request.CommandId);
+            }
+
+            if (request.CharacterItemId > 0)
+            {
+                var ownedCode = await ScalarAsync(connection, transaction,
+                    "SELECT Code FROM CharacterItem WHERE CharacterItemId=@item AND CharacterId=@id AND Status=0", token,
+                    ("@item", request.CharacterItemId), ("@id", request.CharacterId));
+                requestedMaster = ownedCode is null ? null : catalog.SingleOrDefault(item => item.Code == Convert.ToInt32(ownedCode));
+                if (requestedMaster is null || requestedMaster.Slot != request.Slot || requestedMaster.LimitLevel > Convert.ToInt32(level))
+                {
+                    await transaction.RollbackAsync(token);
+                    return Fail<EquipmentStateData>(CharacterServiceResult.InvalidRequest, id: request.CommandId);
+                }
+            }
+
+            object itemValue = request.CharacterItemId == 0 ? DBNull.Value : request.CharacterItemId;
+            var rows = await ExecuteAsync(connection, transaction,
+                "UPDATE CharacterEquipment SET CharacterItemId=@item, Version=Version+1 WHERE CharacterId=@id AND Slot=@slot AND Version=@version",
+                token, ("@item", itemValue), ("@id", request.CharacterId), ("@slot", request.Slot), ("@version", request.ExpectedVersion));
+            if (rows != 1)
+            {
+                await transaction.RollbackAsync(token);
+                return Fail<EquipmentStateData>(CharacterServiceResult.VersionConflict, id: request.CommandId);
+            }
+
+            var state = await EquipmentAsync(connection, transaction, request.CharacterId, catalog, token);
+            var response = Ok(state, request.CommandId);
+            await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
+            await transaction.CommitAsync(token);
+            return response;
+        }
+        catch { return Fail<EquipmentStateData>(CharacterServiceResult.DatabaseFailure, id: request.CommandId); }
+    }
+
     private async Task<CharacterServiceResponse<T>?> ReceiptAsync<T>(DbConnection c, DbTransaction t, string id, string operation, string hash, CancellationToken token)
     {
         await using var cmd = Command(c, t, "SELECT Operation,PayloadHash,ResponseJson FROM OperationReceipt WHERE RequestId=@id"); Add(cmd, "@id", id); await using var reader = await cmd.ExecuteReaderAsync(token);
@@ -182,10 +280,116 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     { await ExecuteAsync(c, t, "UPDATE OperationReceipt SET ResponseJson=@json,CompletedAtUnixMs=@time WHERE RequestId=@id", token, ("@id", id), ("@json", JsonSerializer.Serialize(response)), ("@time", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); }
     private async Task<RuntimeData> RuntimeAsync(DbConnection c, DbTransaction t, long id, CancellationToken token) { await using var cmd = Command(c, t, "SELECT MapId,PositionX,PositionY,StateVersion,OwnerEpoch FROM CharacterRuntime WHERE CharacterId=@id"); Add(cmd,"@id",id); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new RuntimeData { MapId=r.GetInt32(0), PositionX=Convert.ToSingle(r.GetValue(1)), PositionY=Convert.ToSingle(r.GetValue(2)), StateVersion=r.GetInt64(3), OwnerEpoch=r.GetInt64(4)}; }
     private async Task<Basic> BasicAsync(CancellationToken token) { await using var c=await connections.OpenAsync("Master",token); await using var cmd=Command(c,null,"SELECT Exp,Level,Hp,Mp,LocationX,LocationY,Gold FROM CharacterInfo WHERE Code=0"); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new Basic(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2),r.GetInt32(3),r.GetInt32(4),r.GetInt32(5),r.GetInt64(6)); }
-    private async Task<long> InsertCharacterAsync(DbConnection c, DbTransaction t, long account, string name, Basic b, CancellationToken token) { var sql="INSERT INTO Character (AccountId,Nickname,Exp,Level,Hp,Mp,LocationX,LocationY,Gold) VALUES (@account,@name,@exp,@level,@hp,@mp,@x,@y,@gold)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterId":""); await using var cmd=Command(c,t,sql); Add(cmd,"@account",account);Add(cmd,"@name",name);Add(cmd,"@exp",b.Exp);Add(cmd,"@level",b.Level);Add(cmd,"@hp",b.Hp);Add(cmd,"@mp",b.Mp);Add(cmd,"@x",b.X);Add(cmd,"@y",b.Y);Add(cmd,"@gold",b.Gold); if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token)); await cmd.ExecuteNonQueryAsync(token); await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
+    private async Task<long> InsertCharacterAsync(DbConnection c, DbTransaction t, long account, CharacterCreateData character, Basic b, CancellationToken token) { var sql="INSERT INTO Character (AccountId,Nickname,BodyType,ClassCode,Exp,Level,Hp,Mp,LocationX,LocationY,Gold) VALUES (@account,@name,@body,@class,@exp,@level,@hp,@mp,@x,@y,@gold)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterId":""); await using var cmd=Command(c,t,sql); Add(cmd,"@account",account);Add(cmd,"@name",character.Nickname.Trim());Add(cmd,"@body",character.BodyType);Add(cmd,"@class",character.ClassCode);Add(cmd,"@exp",b.Exp);Add(cmd,"@level",b.Level);Add(cmd,"@hp",b.Hp);Add(cmd,"@mp",b.Mp);Add(cmd,"@x",b.X);Add(cmd,"@y",b.Y);Add(cmd,"@gold",b.Gold); if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token)); await cmd.ExecuteNonQueryAsync(token); await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
+    private async Task<long> InsertCharacterItemAsync(DbConnection c, DbTransaction t, long characterId, int code, CancellationToken token) { var sql="INSERT INTO CharacterItem (CharacterId,Code) VALUES (@id,@code)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterItemId":""); await using var cmd=Command(c,t,sql);Add(cmd,"@id",characterId);Add(cmd,"@code",code);if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token));await cmd.ExecuteNonQueryAsync(token);await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
     private DbCommand Command(DbConnection c, DbTransaction? t, string sql) { var cmd=c.CreateCommand();cmd.Transaction=t;cmd.CommandText=SqlIdentifierQuoter.Quote(sql, dialect, SqlIdentifiers);return cmd; }
     private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql,CancellationToken token,params (string,object)[] ps) { await using var cmd=Command(c,t,sql);foreach(var p in ps)Add(cmd,p.Item1,p.Item2);return await cmd.ExecuteNonQueryAsync(token); }
+    private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string,object)[] ps) { await using var cmd=Command(c,t,sql);foreach(var p in ps)Add(cmd,p.Item1,p.Item2);return await cmd.ExecuteScalarAsync(token); }
     private static void Add(DbCommand c,string name,object value){var p=c.CreateParameter();p.ParameterName=name;p.Value=value;c.Parameters.Add(p);}
+
+    private async Task<List<EquipmentMaster>> EquipmentCatalogAsync(CancellationToken token)
+    {
+        await using var connection = await connections.OpenAsync("Master", token);
+        using var db = connections.CreateQueryFactory(connection);
+        var items = (await db.Query("Item").WhereIn("Type", EquipmentTypes)
+            .Select("Code", "Type", "Name", "LimitLevel", "ImageNumber").GetAsync<EquipmentMaster>()).ToList();
+        foreach (var item in items) item.Slot = SlotOf(item.Type) ?? byte.MaxValue;
+        return items.Where(item => item.Slot != byte.MaxValue).ToList();
+    }
+
+    private async Task<EquipmentStateData> EquipmentAsync(DbConnection connection, DbTransaction? transaction,
+        long characterId, IReadOnlyList<EquipmentMaster> catalog, CancellationToken token)
+    {
+        CharacterIdentity identity;
+        await using (var command = Command(connection, transaction,
+                         "SELECT BodyType,ClassCode FROM Character WHERE CharacterId=@id AND IsDelete=0"))
+        {
+            Add(command, "@id", characterId);
+            await using var reader = await command.ExecuteReaderAsync(token);
+            if (!await reader.ReadAsync(token)) throw new KeyNotFoundException();
+            identity = new CharacterIdentity(Convert.ToByte(reader.GetValue(0)), Convert.ToByte(reader.GetValue(1)));
+        }
+
+        var owned = new List<OwnedItem>();
+        await using (var command = Command(connection, transaction,
+                         "SELECT CharacterItemId,Code FROM CharacterItem WHERE CharacterId=@id AND Status=0"))
+        {
+            Add(command, "@id", characterId);
+            await using var reader = await command.ExecuteReaderAsync(token);
+            while (await reader.ReadAsync(token)) owned.Add(new OwnedItem(reader.GetInt64(0), reader.GetInt32(1)));
+        }
+
+        var equipped = new List<EquipmentSlotData>();
+        await using (var command = Command(connection, transaction,
+                         "SELECT Slot,CharacterItemId,Version FROM CharacterEquipment WHERE CharacterId=@id ORDER BY Slot"))
+        {
+            Add(command, "@id", characterId);
+            await using var reader = await command.ExecuteReaderAsync(token);
+            while (await reader.ReadAsync(token))
+                equipped.Add(new EquipmentSlotData
+                {
+                    Slot = Convert.ToByte(reader.GetValue(0)),
+                    CharacterItemId = reader.IsDBNull(1) ? 0 : reader.GetInt64(1),
+                    Version = reader.GetInt64(2),
+                });
+        }
+
+        if (equipped.Count != Enum.GetValues<EquipmentSlotCode>().Length) throw new InvalidDataException();
+        var catalogByCode = catalog.ToDictionary(item => item.Code);
+        var inventory = owned.Where(item => catalogByCode.ContainsKey(item.Code)).Select(item =>
+        {
+            var master = catalogByCode[item.Code];
+            return new EquipmentItemData
+            {
+                CharacterItemId = item.CharacterItemId,
+                Code = item.Code,
+                Slot = master.Slot,
+                Name = master.Name,
+                ResourceVariant = master.ImageNumber,
+                LimitLevel = master.LimitLevel,
+            };
+        }).OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ToArray();
+
+        int Variant(EquipmentSlotCode slot)
+        {
+            var itemId = equipped.Single(value => value.Slot == (byte)slot).CharacterItemId;
+            return inventory.SingleOrDefault(value => value.CharacterItemId == itemId)?.ResourceVariant ?? 0;
+        }
+
+        return new EquipmentStateData
+        {
+            CharacterId = characterId,
+            Items = inventory,
+            Equipped = equipped.ToArray(),
+            Appearance = new PlayerAppearance
+            {
+                BodyType = identity.BodyType,
+                ClassCode = identity.ClassCode,
+                Hat = Variant(EquipmentSlotCode.Hat),
+                Top = Variant(EquipmentSlotCode.Top),
+                Bottom = Variant(EquipmentSlotCode.Bottom),
+                Shield = Variant(EquipmentSlotCode.Shield),
+                Weapon = Variant(EquipmentSlotCode.Weapon),
+                Version = equipped.Sum(value => value.Version),
+            },
+        };
+    }
+
+    private static bool CompleteCatalog(IReadOnlyCollection<EquipmentMaster> catalog)
+        => Enum.GetValues<EquipmentSlotCode>().All(slot => Enumerable.Range(1, 3)
+            .All(variant => catalog.Count(item => item.Slot == (byte)slot && item.ImageNumber == variant) == 1));
+
+    private static byte? SlotOf(string type) => type switch
+    {
+        "Hat" => (byte)EquipmentSlotCode.Hat,
+        "Top" => (byte)EquipmentSlotCode.Top,
+        "Bottom" => (byte)EquipmentSlotCode.Bottom,
+        "Shield" => (byte)EquipmentSlotCode.Shield,
+        "Weapon" => (byte)EquipmentSlotCode.Weapon,
+        _ => null,
+    };
+
+    private static readonly string[] EquipmentTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon"];
     private static async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token)
     {
         CharacterServiceResponse<T>? last = null;
@@ -204,5 +408,9 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         return last!;
     }
     private static CharacterServiceResponse<T> Ok<T>(T data,string requestId="")=>new(){Result=0,Data=data,RequestId=requestId}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result,int error=0,string id="")=>new(){Result=(int)result,CharacterErrorCode=error,RequestId=id}; private static bool ValidRequestId(string id)=>Guid.TryParseExact(id,"N",out _); private static bool ValidOwner(string id)=>!string.IsNullOrWhiteSpace(id)&&id.Length<=96; private static string Hash<T>(T value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant(); private static bool SameLook(CharacterDefaultsData d,CharacterCreateData c)=>d.Eye==c.Eye&&d.Armor==c.Armor&&d.Helmet==c.Helmet&&d.HairStyle==c.HairStyle&&d.Cloak==c.Cloak&&d.Dress==c.Dress&&d.Pants==c.Pants&&d.Mustache==c.Mustache;
-    private sealed class BasicLook { public int Code {get;set;} public int Type {get;set;} } private sealed record Basic(int Exp,int Level,int Hp,int Mp,int X,int Y,long Gold);
+    private sealed class BasicLook { public int Code {get;set;} public int Type {get;set;} }
+    private sealed class EquipmentMaster { public int Code { get; set; } public string Type { get; set; } = string.Empty; public string Name { get; set; } = string.Empty; public int LimitLevel { get; set; } public int ImageNumber { get; set; } public byte Slot { get; set; } }
+    private sealed record OwnedItem(long CharacterItemId, int Code);
+    private sealed record CharacterIdentity(byte BodyType, byte ClassCode);
+    private sealed record Basic(int Exp,int Level,int Hp,int Mp,int X,int Y,long Gold);
 }

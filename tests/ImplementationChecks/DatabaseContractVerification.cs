@@ -171,6 +171,16 @@ internal static class DatabaseContractVerification
                     $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,@type,@name WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
                     ("@code", 1000 + type), ("@type", type), ("@name", $"Look{type}"));
             }
+            foreach (var (type, slot) in new[] { ("Hat", 0), ("Top", 1), ("Bottom", 2), ("Shield", 3), ("Weapon", 4) })
+            {
+                for (var variant = 1; variant <= 3; variant++)
+                {
+                    var code = 2100 + slot * 100 + variant;
+                    await ExecuteAsync(connection,
+                        $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")}) SELECT @code,@type,@name,0,0,0,0,1,0,0,@image WHERE NOT EXISTS (SELECT 1 FROM {q("Item")} WHERE {q("Code")}=@code)",
+                        ("@code", code), ("@type", type), ("@name", $"{type}{variant}"), ("@image", variant));
+                }
+            }
         }
 
         foreach (var logicalName in new[] { "Game1", "Game2" })
@@ -215,6 +225,44 @@ internal static class DatabaseContractVerification
             "R11 world 1 list contract failed.");
         Require((await secondWorld.ListAsync(accountId, CancellationToken.None)).Data?.Characters.Single().CharacterId == second,
             "R02 world 2 isolation failed.");
+        var typed = await CreateCharacterAsync(firstWorld, 1, accountId + 100, "Typed", (byte)CharacterBodyType.Female, (byte)CharacterClassCode.Archer);
+        var typedList = await firstWorld.ListAsync(accountId + 100, CancellationToken.None);
+        Require(typed > 0 && typedList.Data?.Characters.Single() is { BodyType: (byte)CharacterBodyType.Female, ClassCode: (byte)CharacterClassCode.Archer },
+            "R11 character body/class contract failed.");
+        var typedEquipment = await firstWorld.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = typed }, CancellationToken.None);
+        Require(typedEquipment.Result == 0 && typedEquipment.Data?.Appearance is
+            {
+                BodyType: (byte)CharacterBodyType.Female,
+                ClassCode: (byte)CharacterClassCode.Archer,
+                Hat: 3,
+                Top: 3,
+                Bottom: 3,
+                Shield: 0,
+                Weapon: 3,
+            }, "R11 class default equipment contract failed.");
+        var typedDefaults = (await firstWorld.DefaultsAsync(CancellationToken.None)).Data!;
+        var invalidIdentity = await firstWorld.CreateAsync(new CharacterCreateRequest
+        {
+            WorldId = 1,
+            AccountId = accountId + 101,
+            RequestId = Guid.NewGuid().ToString("N"),
+            Character = new CharacterCreateData
+            {
+                Nickname = "Invalid",
+                BodyType = byte.MaxValue,
+                ClassCode = byte.MaxValue,
+                Eye = typedDefaults.Eye,
+                HairStyle = typedDefaults.HairStyle,
+                Mustache = typedDefaults.Mustache,
+                Cloak = typedDefaults.Cloak,
+                Pants = typedDefaults.Pants,
+                Dress = typedDefaults.Dress,
+                Armor = typedDefaults.Armor,
+                Helmet = typedDefaults.Helmet,
+            },
+        }, CancellationToken.None);
+        Require(invalidIdentity.Result == (int)CharacterServiceResult.InvalidRequest,
+            "R05 invalid character body/class code was accepted.");
 
         var caseUpper = await CreateCharacterAsync(firstWorld, 1, accountId + 1, "CaseA");
         var caseLower = await CreateCharacterAsync(firstWorld, 1, accountId + 2, "casea");
@@ -272,7 +320,8 @@ internal static class DatabaseContractVerification
             new DbWorkerOptions { WorldId = worldId, InternalKey = "db03", WriterLeaseSeconds = 5 });
     }
 
-    private static async Task<long> CreateCharacterAsync(CharacterRepository repository, int worldId, long accountId, string nickname)
+    private static async Task<long> CreateCharacterAsync(CharacterRepository repository, int worldId, long accountId, string nickname,
+        byte bodyType = (byte)CharacterBodyType.Male, byte classCode = (byte)CharacterClassCode.Warrior)
     {
         var defaults = await repository.DefaultsAsync(CancellationToken.None);
         Require(defaults.Result == 0 && defaults.Data is not null, "R11 defaults contract failed.");
@@ -284,6 +333,8 @@ internal static class DatabaseContractVerification
             Character = new CharacterCreateData
             {
                 Nickname = nickname,
+                BodyType = bodyType,
+                ClassCode = classCode,
                 Eye = defaults.Data!.Eye,
                 HairStyle = defaults.Data.HairStyle,
                 Mustache = defaults.Data.Mustache,
@@ -405,6 +456,8 @@ internal static class DatabaseContractVerification
         }, CancellationToken.None);
         Require(conflict.Result == (int)CharacterServiceResult.RequestConflict, "R07 request payload conflict was not rejected.");
 
+        await VerifyEquipmentContractAsync(repository, factory, dialect, characterId, owner, acquired.OwnerEpoch);
+
         await using var connection = await factory.OpenAsync("Game1");
         var q = dialect.QuoteIdentifier;
         await ExecuteAsync(connection,
@@ -441,6 +494,99 @@ internal static class DatabaseContractVerification
         var ownerAfterStaleRelease = Convert.ToString(await ScalarAsync(connection,
             $"SELECT {q("OwnerId")} FROM {q("CharacterRuntime")} WHERE {q("CharacterId")}=@id", ("@id", characterId)));
         Require(ownerAfterStaleRelease == "db03:replacement", "R06 stale release changed the current owner.");
+    }
+
+    private static async Task VerifyEquipmentContractAsync(CharacterRepository repository, IRelationalConnectionFactory factory,
+        IDatabaseDialect dialect, long characterId, string owner, long ownerEpoch)
+    {
+        var loaded = await repository.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = characterId }, CancellationToken.None);
+        Require(loaded.Result == 0 && loaded.Data is { Items.Length: 15, Equipped.Length: 5 }
+                && loaded.Data.Appearance.Weapon == 1,
+            "R11 equipment load/default contract failed.");
+        var weaponSlot = loaded.Data!.Equipped.Single(value => value.Slot == (byte)EquipmentSlotCode.Weapon);
+        var mageWeapon = loaded.Data.Items.Single(value => value.Slot == (byte)EquipmentSlotCode.Weapon && value.ResourceVariant == 2);
+        var command = new EquipmentSaveRequest
+        {
+            WorldId = 1,
+            CharacterId = characterId,
+            CommandId = Guid.NewGuid().ToString("N"),
+            OwnerId = owner,
+            OwnerEpoch = ownerEpoch,
+            Slot = (byte)EquipmentSlotCode.Weapon,
+            CharacterItemId = mageWeapon.CharacterItemId,
+            ExpectedVersion = weaponSlot.Version,
+        };
+        var concurrent = await Task.WhenAll(repository.ChangeEquipmentAsync(command, CancellationToken.None),
+            repository.ChangeEquipmentAsync(command, CancellationToken.None));
+        Require(concurrent.All(value => value.Result == 0 && value.Data?.Appearance.Weapon == 2)
+                && concurrent.Select(value => value.Data!.Equipped.Single(slot => slot.Slot == command.Slot).Version).Distinct().Count() == 1,
+            $"R07 equipment command replay was not idempotent: {string.Join(',', concurrent.Select(value => $"{value.Result}:{value.Data?.Appearance.Weapon}:{value.Data?.Equipped.SingleOrDefault(slot => slot.Slot == command.Slot)?.Version}"))}");
+        var replay = await repository.ChangeEquipmentAsync(command, CancellationToken.None);
+        Require(replay.Result == 0 && replay.Data?.Appearance.Weapon == 2, "R07 equipment replay changed its result.");
+
+        var conflict = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
+        {
+            WorldId = command.WorldId, CharacterId = command.CharacterId, CommandId = command.CommandId,
+            OwnerId = command.OwnerId, OwnerEpoch = command.OwnerEpoch, Slot = command.Slot,
+            CharacterItemId = 0, ExpectedVersion = command.ExpectedVersion,
+        }, CancellationToken.None);
+        Require(conflict.Result == (int)CharacterServiceResult.RequestConflict, "R07 equipment payload conflict was accepted.");
+
+        var stale = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
+        {
+            WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), OwnerId = owner,
+            OwnerEpoch = ownerEpoch, Slot = command.Slot, CharacterItemId = 0, ExpectedVersion = weaponSlot.Version,
+        }, CancellationToken.None);
+        Require(stale.Result == (int)CharacterServiceResult.VersionConflict, "R06 stale equipment version was accepted.");
+
+        var wrongOwner = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
+        {
+            WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), OwnerId = "wrong-owner",
+            OwnerEpoch = ownerEpoch, Slot = command.Slot, CharacterItemId = 0, ExpectedVersion = weaponSlot.Version + 1,
+        }, CancellationToken.None);
+        Require(wrongOwner.Result == (int)CharacterServiceResult.OwnershipMismatch, "R06 equipment owner mismatch was accepted.");
+
+        var wrongSlot = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
+        {
+            WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), OwnerId = owner,
+            OwnerEpoch = ownerEpoch, Slot = (byte)EquipmentSlotCode.Hat, CharacterItemId = mageWeapon.CharacterItemId,
+            ExpectedVersion = loaded.Data.Equipped.Single(value => value.Slot == (byte)EquipmentSlotCode.Hat).Version,
+        }, CancellationToken.None);
+        Require(wrongSlot.Result == (int)CharacterServiceResult.InvalidRequest, "R05 equipment slot mismatch was accepted.");
+
+        var hatSlot = loaded.Data.Equipped.Single(value => value.Slot == (byte)EquipmentSlotCode.Hat);
+        var unowned = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
+        {
+            WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), OwnerId = owner,
+            OwnerEpoch = ownerEpoch, Slot = (byte)EquipmentSlotCode.Hat, CharacterItemId = long.MaxValue,
+            ExpectedVersion = hatSlot.Version,
+        }, CancellationToken.None);
+        Require(unowned.Result == (int)CharacterServiceResult.InvalidRequest, "R05 unowned equipment item was accepted.");
+
+        var alternateHat = loaded.Data.Items.First(value => value.Slot == (byte)EquipmentSlotCode.Hat
+            && value.CharacterItemId != hatSlot.CharacterItemId);
+        await using (var connection = await factory.OpenAsync("Game1"))
+        {
+            await ExecuteAsync(connection,
+                $"UPDATE {dialect.QuoteIdentifier("Character")} SET {dialect.QuoteIdentifier("Level")}=0 WHERE {dialect.QuoteIdentifier("CharacterId")}=@id",
+                ("@id", characterId));
+        }
+        var levelLimited = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
+        {
+            WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), OwnerId = owner,
+            OwnerEpoch = ownerEpoch, Slot = (byte)EquipmentSlotCode.Hat, CharacterItemId = alternateHat.CharacterItemId,
+            ExpectedVersion = hatSlot.Version,
+        }, CancellationToken.None);
+        Require(levelLimited.Result == (int)CharacterServiceResult.InvalidRequest, "R05 equipment level limit was ignored.");
+        await using (var connection = await factory.OpenAsync("Game1"))
+        {
+            await ExecuteAsync(connection,
+                $"UPDATE {dialect.QuoteIdentifier("Character")} SET {dialect.QuoteIdentifier("Level")}=1 WHERE {dialect.QuoteIdentifier("CharacterId")}=@id",
+                ("@id", characterId));
+        }
+
+        var restored = await repository.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = characterId }, CancellationToken.None);
+        Require(restored.Result == 0 && restored.Data?.Appearance.Weapon == 2, "R11 equipment change was not restored.");
     }
 
     private static async Task VerifyNpcContractAsync(
