@@ -61,6 +61,8 @@ public partial class PlayerSnapshot
     public byte Facing { get; set; }
     public uint LastProcessedInputSequence { get; set; }
     public PlayerAppearance Appearance { get; set; } = new();
+    public int Hp { get; set; }
+    public int MaxHp { get; set; }
 }
 
 [MemoryPackable]
@@ -75,7 +77,10 @@ public partial class WorldSnapshot : PacketBase
 }
 
 [MemoryPackable]
-public partial class NpcSnapshot { public long NpcId { get; set; } public float X { get; set; } public float Y { get; set; } public byte Facing { get; set; } }
+public partial class NpcSnapshot { public long NpcId { get; set; } public float X { get; set; } public float Y { get; set; } public byte Facing { get; set; } public int Hp { get; set; } public int MaxHp { get; set; } }
+
+[MemoryPackable]
+public partial class AttackNpcRequest : PacketBase { public long NpcId { get; set; } }
 
 [MemoryPackable]
 public partial class MapChanged : PacketBase

@@ -5,7 +5,10 @@ namespace FieldServer.World;
 
 public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
 {
+    public const int MaxHitPoints = 100;
+
     public FieldJoinRequest Admission { get; } = admission;
+    public int Hp { get; private set; } = MaxHitPoints;
     public long RouteEpoch { get; } = admission.RouteEpoch;
     public long StateVersion { get; private set; } = runtime.StateVersion;
     public long OwnerEpoch { get; } = runtime.OwnerEpoch;
@@ -41,6 +44,11 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
     }
 
     public void MoveTo(float x, float y) { X = x; Y = y; Dirty = true; }
+    public void ApplyDamage(int damage, float respawnX, float respawnY)
+    {
+        Hp = Math.Max(0, Hp - damage);
+        if (Hp == 0) { Hp = MaxHitPoints; MoveTo(respawnX, respawnY); }
+    }
     public bool TryBeginSave(out PlayerSave save)
     {
         save = default!;
@@ -73,5 +81,5 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime)
         CharacterItemId = request.CharacterItemId,
         ExpectedVersion = request.ExpectedVersion,
     };
-    public PlayerSnapshot Snapshot() => new() { CharacterId = Admission.CharacterId, NickName = Admission.NickName, X = X, Y = Y, LastProcessedInputSequence = LastInputSequence, Appearance = Appearance };
+    public PlayerSnapshot Snapshot() => new() { CharacterId = Admission.CharacterId, NickName = Admission.NickName, X = X, Y = Y, LastProcessedInputSequence = LastInputSequence, Appearance = Appearance, Hp = Hp, MaxHp = MaxHitPoints };
 }

@@ -32,6 +32,7 @@ public sealed class FieldScene : SceneBase
     private readonly Dictionary<long, NpcSnapshot> _onlineNpcs = [];
     private uint _moveSequence;
     private TimeSpan _nextMoveSend;
+    private TimeSpan _nextAttackAllowed;
     private TimeSpan _firstSnapshotDeadline;
     private long _routeEpoch;
     private long _lastServerTick;
@@ -42,6 +43,7 @@ public sealed class FieldScene : SceneBase
     private string _equipmentCommandId = string.Empty;
     private string _equipmentMessage = string.Empty;
     private EquipmentStateData _equipmentState;
+    private ItemCategory _selectedCategory = ItemCategory.All;
 
     private const float MoveSpeed = 240f; // 픽셀/초
     private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
@@ -76,6 +78,7 @@ public sealed class FieldScene : SceneBase
         _equipmentCommandId = string.Empty;
         _equipmentMessage = string.Empty;
         _equipmentState = null;
+        _selectedCategory = ItemCategory.All;
     }
 
     public override void Update(GameTime gameTime)
@@ -180,6 +183,10 @@ public sealed class FieldScene : SceneBase
                 }
                 else Ctx.Scenes.Change(new CharacterSelectScene(Ctx));
             }
+            else if (_isOnline && gameTime.TotalGameTime >= _nextAttackAllowed)
+            {
+                TryAttackNpcAt(Ctx.Input.MousePosition, CameraFor(_worldPos), gameTime);
+            }
         }
     }
 
@@ -217,7 +224,7 @@ public sealed class FieldScene : SceneBase
             {
                 var position = new Vector2(npc.X, npc.Y) - camera;
                 Ui.FillRect(Ctx, new Rectangle((int)position.X - 8, (int)position.Y - 16, 16, 16), Color.Orange);
-                Ui.Text(Ctx, $"NPC {npc.NpcId}", position + new Vector2(-16, -34), Color.Gold);
+                Ui.Text(Ctx, $"NPC {npc.NpcId} HP {npc.Hp}/{npc.MaxHp}", position + new Vector2(-16, -34), Color.Gold);
             }
         }
 
@@ -225,6 +232,8 @@ public sealed class FieldScene : SceneBase
             new Vector2(20, 16), Color.White);
         Ui.Text(Ctx, $"방향키/WASD 이동   F1 콜리전 표시: {(_showCollision ? "ON" : "OFF")}",
             new Vector2(20, 46), Color.White);
+        if (_isOnline && _onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var self))
+            Ui.Text(Ctx, $"HP {self.Snapshot.Hp}/{self.Snapshot.MaxHp}   NPC 클릭으로 공격", new Vector2(20, 76), Color.White);
 
         Ui.DrawButton(Ctx, EquipBtn, "장비");
         Ui.DrawButton(Ctx, BackBtn, "캐릭터 선택");
@@ -239,6 +248,29 @@ public sealed class FieldScene : SceneBase
     {
         try { await Ctx.Gateway.SendMoveInputAsync(++_moveSequence, x, y, CancellationToken.None); }
         catch (Exception) { }
+    }
+
+    private void TryAttackNpcAt(Point mouse, Vector2 camera, GameTime gameTime)
+    {
+        foreach (var npc in _onlineNpcs.Values)
+        {
+            if (!NpcScreenRect(npc, camera).Contains(mouse)) continue;
+            _nextAttackAllowed = gameTime.TotalGameTime + TimeSpan.FromMilliseconds(500);
+            _ = SendAttackAsync(npc.NpcId);
+            return;
+        }
+    }
+
+    private async Task SendAttackAsync(long npcId)
+    {
+        try { await Ctx.Gateway.SendAttackNpcAsync(npcId, CancellationToken.None); }
+        catch (Exception) { }
+    }
+
+    private static Rectangle NpcScreenRect(NpcSnapshot npc, Vector2 camera)
+    {
+        var position = new Vector2(npc.X, npc.Y) - camera;
+        return new Rectangle((int)position.X - 16, (int)position.Y - 32, 32, 32);
     }
 
     private void OpenOnlineEquipment()
@@ -262,27 +294,30 @@ public sealed class FieldScene : SceneBase
             _showOnlineEquipment = false;
             return;
         }
+        for (var tabIndex = 0; tabIndex < GameInfo.Categories.Length; tabIndex++)
+        {
+            if (!Ui.Clicked(Ctx, CategoryTabButton(tabIndex))) continue;
+            _selectedCategory = GameInfo.Categories[tabIndex];
+            return;
+        }
         if (_equipmentState is null || _equipmentSending) return;
 
-        for (var slotIndex = 0; slotIndex < GameInfo.Slots.Length; slotIndex++)
+        var items = ItemsInSelectedCategory();
+        for (var index = 0; index < items.Length; index++)
         {
-            var serverSlot = (byte)slotIndex;
-            var equipped = _equipmentState.Equipped.Single(value => value.Slot == serverSlot);
-            if (Ui.Clicked(Ctx, EquipmentChoiceButton(slotIndex, 0)))
-            {
-                StartEquipmentChange(serverSlot, 0, equipped.Version);
-                return;
-            }
-            var items = _equipmentState.Items.Where(value => value.Slot == serverSlot)
-                .OrderBy(value => value.ResourceVariant).ToArray();
-            for (var itemIndex = 0; itemIndex < items.Length; itemIndex++)
-            {
-                if (!Ui.Clicked(Ctx, EquipmentChoiceButton(slotIndex, itemIndex + 1))) continue;
-                StartEquipmentChange(serverSlot, items[itemIndex].CharacterItemId, equipped.Version);
-                return;
-            }
+            if (!Ui.Clicked(Ctx, ItemCellRect(index))) continue;
+            var item = items[index];
+            var equipped = _equipmentState.Equipped.Single(value => value.Slot == item.Slot);
+            var nextItemId = equipped.CharacterItemId == item.CharacterItemId ? 0 : item.CharacterItemId;
+            StartEquipmentChange(item.Slot, nextItemId, equipped.Version);
+            return;
         }
     }
+
+    private EquipmentItemData[] ItemsInSelectedCategory()
+        => _equipmentState is null ? []
+            : _equipmentState.Items.Where(item => _selectedCategory == ItemCategory.All || GameInfo.CategoryOf((EquipSlot)item.Slot) == _selectedCategory)
+                .OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ToArray();
 
     private void StartEquipmentChange(byte slot, long characterItemId, long expectedVersion)
     {
@@ -313,26 +348,38 @@ public sealed class FieldScene : SceneBase
         Ui.FillRect(Ctx, preview, new Color(30, 30, 42));
         CharacterRenderer.Draw(Ctx, _character, new Vector2(350, 190), 1.35f);
 
-        if (_equipmentState is not null)
+        if (_equipmentState is null) return;
+
+        Ui.Text(Ctx, $"골드 {_equipmentState.Gold:N0}", new Vector2(690, 128), new Color(230, 200, 90));
+
+        for (var tabIndex = 0; tabIndex < GameInfo.Categories.Length; tabIndex++)
         {
-            for (var slotIndex = 0; slotIndex < GameInfo.Slots.Length; slotIndex++)
-            {
-                var clientSlot = GameInfo.Slots[slotIndex];
-                var serverSlot = (byte)slotIndex;
-                var equipped = _equipmentState.Equipped.Single(value => value.Slot == serverSlot);
-                Ui.Text(Ctx, GameInfo.Name(clientSlot), new Vector2(690, 155 + slotIndex * 100), Color.White);
-                Ui.DrawButton(Ctx, EquipmentChoiceButton(slotIndex, 0), "없음", selected: equipped.CharacterItemId == 0);
-                var items = _equipmentState.Items.Where(value => value.Slot == serverSlot)
-                    .OrderBy(value => value.ResourceVariant).ToArray();
-                for (var itemIndex = 0; itemIndex < items.Length; itemIndex++)
-                {
-                    var item = items[itemIndex];
-                    Ui.DrawButton(Ctx, EquipmentChoiceButton(slotIndex, itemIndex + 1),
-                        GameInfo.EquipmentVariantName(item.ResourceVariant), selected: equipped.CharacterItemId == item.CharacterItemId);
-                }
-            }
+            var category = GameInfo.Categories[tabIndex];
+            Ui.DrawButton(Ctx, CategoryTabButton(tabIndex), GameInfo.Name(category), selected: category == _selectedCategory);
         }
+
+        var items = ItemsInSelectedCategory();
+        for (var index = 0; index < items.Length; index++)
+        {
+            var item = items[index];
+            var equipped = _equipmentState.Equipped.Single(value => value.Slot == item.Slot).CharacterItemId == item.CharacterItemId;
+            DrawItemCell(ItemCellRect(index), item, equipped);
+        }
+        if (items.Length == 0)
+            Ui.Text(Ctx, "이 분류에 아이템이 없습니다.", new Vector2(690, 210), new Color(160, 160, 170));
+
         Ui.DrawButton(Ctx, EquipmentCloseButton, "닫기");
+    }
+
+    private void DrawItemCell(Rectangle cell, EquipmentItemData item, bool equipped)
+    {
+        Ui.FillRect(Ctx, cell, equipped ? new Color(55, 75, 60) : new Color(40, 40, 54));
+        Ui.Border(Ctx, cell, equipped ? 4 : 3, GameInfo.RarityColor(item.Rarity));
+        var icon = new Rectangle(cell.X + 8, cell.Y + 8, cell.Width - 16, cell.Height - 32);
+        Ctx.SpriteBatch.Draw(Ctx.Assets.Get(GameInfo.TexturePrefix((EquipSlot)item.Slot) + "_" + item.ResourceVariant), icon, Color.White);
+        Ui.TextCentered(Ctx, GameInfo.Name((EquipSlot)item.Slot), new Rectangle(cell.X, cell.Bottom - 22, cell.Width, 20), new Color(210, 210, 220));
+        if (item.EnhanceLevel > 0)
+            Ui.Text(Ctx, $"+{item.EnhanceLevel}", new Vector2(cell.X + 4, cell.Y + 4), new Color(255, 220, 120));
     }
 
     private void ReceiveOnlineEvents()
@@ -470,6 +517,7 @@ public sealed class FieldScene : SceneBase
     private static Rectangle EquipBtn => new(1360, 16, 100, 48);
     private static Rectangle BackBtn => new(1468, 16, 120, 48);
     private static Rectangle EquipmentPanel => new(300, 80, 1050, 740);
-    private static Rectangle EquipmentChoiceButton(int slotIndex, int choiceIndex) => new(690 + choiceIndex * 150, 185 + slotIndex * 100, 140, 48);
+    private static Rectangle CategoryTabButton(int index) => new(690 + index * 128, 150, 120, 36);
+    private static Rectangle ItemCellRect(int index) => new(690 + index % 6 * 106, 200 + index / 6 * 106, 96, 96);
     private static Rectangle EquipmentCloseButton => new(1110, 745, 180, 52);
 }

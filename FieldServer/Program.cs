@@ -31,6 +31,14 @@ builder.Services.AddHttpClient<DbWorkerClient>((services, client) =>
     client.BaseAddress = uri;
     client.Timeout = TimeSpan.FromSeconds(3);
 });
+builder.Services.AddHttpClient<NpcClient>((services, client) =>
+{
+    var field = services.GetRequiredService<FieldOptions>();
+    if (!Uri.TryCreate(field.NpcServerUrl, UriKind.Absolute, out var uri)) throw new InvalidOperationException("Field:NpcServerUrl is invalid.");
+    client.BaseAddress = uri;
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.DefaultRequestHeaders.Add("X-Npc-Key", npcInternalKey);
+});
 builder.Services.AddSingleton<FieldRuntime>();
 builder.Services.AddSingleton<DbOperationProcessor>();
 builder.Services.AddHostedService(services => services.GetRequiredService<DbOperationProcessor>());

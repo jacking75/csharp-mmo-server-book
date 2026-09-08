@@ -22,6 +22,8 @@ public enum EquipmentSlotCode : byte
     Bottom = 2,
     Shield = 3,
     Weapon = 4,
+    Accessory = 5,
+    Gem = 6,
 }
 
 [MemoryPackable]
@@ -46,6 +48,8 @@ public partial class EquipmentItemData
     public string Name { get; set; } = string.Empty;
     public int ResourceVariant { get; set; }
     public int LimitLevel { get; set; }
+    public int Rarity { get; set; }
+    public int EnhanceLevel { get; set; }
 }
 
 [MemoryPackable]
@@ -63,6 +67,7 @@ public partial class EquipmentStateData
     public EquipmentItemData[] Items { get; set; } = [];
     public EquipmentSlotData[] Equipped { get; set; } = [];
     public PlayerAppearance Appearance { get; set; } = new();
+    public long Gold { get; set; }
 }
 
 [MemoryPackable]

@@ -111,6 +111,14 @@ public sealed class GatewayClient : IDisposable
         await SendAsync(packet, cancellationToken);
     }
 
+    public async Task SendAttackNpcAsync(long npcId, CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var packet = MemoryPackSerializer.Serialize(new AttackNpcRequest { NpcId = npcId });
+        PacketHeader.Write(packet, PacketId.AttackNpcRequest);
+        await SendAsync(packet, cancellationToken);
+    }
+
     public async Task RequestEquipmentInventoryAsync(CancellationToken cancellationToken)
     {
         if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");

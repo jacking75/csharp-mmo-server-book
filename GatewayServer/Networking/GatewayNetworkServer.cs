@@ -29,6 +29,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     private readonly FieldAdmissionProcessor _fieldAdmissionProcessor;
     private readonly MoveInputHandler _moveInputHandler;
     private readonly EquipmentHandler _equipmentHandler;
+    private readonly CombatHandler _combatHandler;
     private readonly LeaveFieldHandler _leaveFieldHandler;
     private readonly ClientConnectionRegistry _connections;
     private readonly AuthTimeoutMonitor _authTimeout;
@@ -43,6 +44,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         FieldAdmissionProcessor fieldAdmissionProcessor,
         MoveInputHandler moveInputHandler,
         EquipmentHandler equipmentHandler,
+        CombatHandler combatHandler,
         LeaveFieldHandler leaveFieldHandler,
         ClientConnectionRegistry connections,
         AuthTimeoutMonitor authTimeout)
@@ -57,6 +59,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _fieldAdmissionProcessor = fieldAdmissionProcessor;
         _moveInputHandler = moveInputHandler;
         _equipmentHandler = equipmentHandler;
+        _combatHandler = combatHandler;
         _leaveFieldHandler = leaveFieldHandler;
         _connections = connections;
         _authTimeout = authTimeout;
@@ -77,6 +80,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _fieldAdmissionHandler.RegisterTo(_dispatcher);
         _moveInputHandler.RegisterTo(_dispatcher);
         _equipmentHandler.RegisterTo(_dispatcher);
+        _combatHandler.RegisterTo(_dispatcher);
         _leaveFieldHandler.RegisterTo(_dispatcher);
         _dispatcher.Start();
         _redis.Start();

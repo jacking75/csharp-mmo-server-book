@@ -37,7 +37,7 @@ public sealed class FieldWorld
     }
     public NpcSnapshot[] NpcsFor(int mapId)
     {
-        if (!_npcs.TryGetValue(mapId, out var state) || Environment.TickCount64 - state.ReceivedAt > 1000) { _npcs.Remove(mapId); return []; }
+        if (!_npcs.TryGetValue(mapId, out var state) || Environment.TickCount64 - state.ReceivedAt > 2000) { _npcs.Remove(mapId); return []; }
         return state.Npcs;
     }
 }

@@ -137,10 +137,10 @@ try
                     throw new InvalidOperationException("기존 캐릭터의 체형·클래스 기본값 migration에 실패했다.");
             }
             command.CommandText = "SELECT COUNT(*) FROM CharacterEquipment WHERE CharacterId = (SELECT CharacterId FROM Character WHERE Nickname = 'Legacy') AND CharacterItemId IS NULL AND Version = 0;";
-            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 5)
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 7)
                 throw new InvalidOperationException("기존 캐릭터의 장비 슬롯 migration에 실패했다.");
             command.CommandText = "SELECT MAX(Version) FROM SchemaVersion;";
-            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 2)
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 3)
                 throw new InvalidOperationException("SQLite Game 스키마 버전 migration에 실패했다.");
 
             command.CommandText = "SELECT COUNT(*) FROM NpcSpawn;";
@@ -496,7 +496,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     var older = new NpcFieldSnapshot { WorldId = newest.WorldId, MapId = newest.MapId, OwnerEpoch = newest.OwnerEpoch, Sequence = 1, Npcs = newest.Npcs };
     if (!snapshots.ApplyNpcSnapshot(newest) || snapshots.ApplyNpcSnapshot(older))
         throw new InvalidOperationException("NPC snapshot ordering verification failed.");
-    Thread.Sleep(1100);
+    Thread.Sleep(2100);
     if (snapshots.NpcsFor(1).Length != 0) throw new InvalidOperationException("NPC snapshot expiry verification failed.");
 }
 
@@ -595,7 +595,7 @@ static void VerifyServerConfigurationContracts()
     {
         WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896, MaxCharacters = 32,
         LeaseSeconds = 15, CleanupIntervalSeconds = 1, ServedMapIds = [1], DbWorkerUrl = "http://127.0.0.1:11801/",
-        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601
+        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601, NpcServerUrl = "http://127.0.0.1:11802/"
     };
     field.Validate();
 
@@ -689,7 +689,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         throw new InvalidOperationException("Transfer cancellation setup failed.");
     }
 
-    var runtime = new FieldRuntime(registry, world, processor, options, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
+    var runtime = new FieldRuntime(registry, world, processor, new FieldServer.Infrastructure.NpcClient(new HttpClient()), options, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
     await runtime.StartAsync(CancellationToken.None);
     try
     {
@@ -766,7 +766,8 @@ static async Task CreateLegacyGameDatabaseAsync(string dataDirectory)
             continue;
         }
         if (line.TrimStart().StartsWith("BodyType ", StringComparison.Ordinal)
-            || line.TrimStart().StartsWith("ClassCode ", StringComparison.Ordinal)) continue;
+            || line.TrimStart().StartsWith("ClassCode ", StringComparison.Ordinal)
+            || line.TrimStart().StartsWith("EnhanceLevel ", StringComparison.Ordinal)) continue;
         legacySchema.AppendLine(line);
     }
 

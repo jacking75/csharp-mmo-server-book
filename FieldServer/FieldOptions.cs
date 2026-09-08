@@ -15,6 +15,7 @@ public sealed class FieldOptions
     public string DbWorkerInternalKey { get; set; } = string.Empty;
     public int SaveIntervalSeconds { get; set; } = 5;
     public int GameTcpPort { get; set; } = 25219;
+    public string NpcServerUrl { get; set; } = string.Empty;
 
     public void Validate()
     {
@@ -23,7 +24,8 @@ public sealed class FieldOptions
             || !float.IsFinite(SpawnX) || !float.IsFinite(SpawnY) || SaveIntervalSeconds is < 1 or > 30
             || GameTcpPort is < 1 or > 65535 || ServedMapIds.Count == 0 || !ServedMapIds.Contains(MapId)
             || ServedMapIds.Any(id => id <= 0) || ServedMapIds.Distinct().Count() != ServedMapIds.Count
-            || !Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey))
+            || !Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey)
+            || !Uri.TryCreate(NpcServerUrl, UriKind.Absolute, out _))
         {
             throw new InvalidOperationException("Field configuration is invalid.");
         }

@@ -171,7 +171,7 @@ internal static class DatabaseContractVerification
                     $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,@type,@name WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
                     ("@code", 1000 + type), ("@type", type), ("@name", $"Look{type}"));
             }
-            foreach (var (type, slot) in new[] { ("Hat", 0), ("Top", 1), ("Bottom", 2), ("Shield", 3), ("Weapon", 4) })
+            foreach (var (type, slot) in new[] { ("Hat", 0), ("Top", 1), ("Bottom", 2), ("Shield", 3), ("Weapon", 4), ("Accessory", 5), ("Gem", 6) })
             {
                 for (var variant = 1; variant <= 3; variant++)
                 {
@@ -500,7 +500,7 @@ internal static class DatabaseContractVerification
         IDatabaseDialect dialect, long characterId, string owner, long ownerEpoch)
     {
         var loaded = await repository.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = characterId }, CancellationToken.None);
-        Require(loaded.Result == 0 && loaded.Data is { Items.Length: 15, Equipped.Length: 5 }
+        Require(loaded.Result == 0 && loaded.Data is { Items.Length: 21, Equipped.Length: 7 }
                 && loaded.Data.Appearance.Weapon == 1,
             "R11 equipment load/default contract failed.");
         var weaponSlot = loaded.Data!.Equipped.Single(value => value.Slot == (byte)EquipmentSlotCode.Weapon);

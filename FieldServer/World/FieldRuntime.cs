@@ -6,11 +6,15 @@ using MemoryPack;
 
 namespace FieldServer.World;
 
-public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, DbOperationProcessor dbWorker, FieldOptions options, ILogger<FieldRuntime> logger) : BackgroundService
+public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, DbOperationProcessor dbWorker, NpcClient npcClient, FieldOptions options, ILogger<FieldRuntime> logger) : BackgroundService
 {
+    private const int AttackDamage = 10;
+    private const float AttackRangeSquared = 80f * 80f;
+
     private readonly AdmissionRegistry _registry = registry;
     private readonly FieldWorld _world = world;
     private readonly DbOperationProcessor _dbWorker = dbWorker;
+    private readonly NpcClient _npcClient = npcClient;
     private readonly FieldOptions _options = options;
     private readonly ILogger<FieldRuntime> _logger = logger;
     private readonly ConcurrentQueue<Action> _commands = new();
@@ -50,6 +54,30 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
             await OnLoopAsync(() =>
             {
                 QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
+                return 0;
+            }, token);
+            return;
+        }
+
+        if (packetId == PacketId.AttackNpcRequest)
+        {
+            var attack = MemoryPackSerializer.Deserialize<AttackNpcRequest>(publicPacket);
+            if (attack is null) return;
+            var inRange = await OnLoopAsync(() =>
+            {
+                if (!_world.TryGet(admissionId, out var current) || current != player) return false;
+                var npc = _world.NpcsFor(current.MapId).FirstOrDefault(value => value.NpcId == attack.NpcId);
+                if (npc is null) return false;
+                var dx = npc.X - current.X; var dy = npc.Y - current.Y;
+                return dx * dx + dy * dy <= AttackRangeSquared;
+            }, token);
+            if (!inRange) return;
+            var damageResult = await _npcClient.DamageAsync(attack.NpcId, player.Admission.CharacterId, AttackDamage, _options.WorldId, token);
+            if (damageResult is null || !damageResult.Found || damageResult.RetaliationDamage <= 0) return;
+            await OnLoopAsync(() =>
+            {
+                if (_world.TryGet(admissionId, out var current) && current == player)
+                    current.ApplyDamage(damageResult.RetaliationDamage, _options.SpawnX, _options.SpawnY);
                 return 0;
             }, token);
             return;

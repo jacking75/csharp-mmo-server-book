@@ -128,6 +128,7 @@ try {
         "Field__WorldId" = "2"
         "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Field__GameTcpPort" = "25223"
+        "Field__NpcServerUrl" = "http://127.0.0.1:25231/"
     }
     Start-ServerProcess "field-world-2-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" @{
         "Urls" = "http://127.0.0.1:25224"
@@ -139,6 +140,7 @@ try {
         "Field__ServedMapIds__0" = "2"
         "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Field__GameTcpPort" = "25225"
+        "Field__NpcServerUrl" = "http://127.0.0.1:25231/"
     }
     Start-ServerProcess "gateway-world-2" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll" @{
         "ServiceIdentity__ServiceId" = "gateway-world-2"
@@ -154,6 +156,7 @@ try {
         "Gateway__FieldRoutes__1__TcpPort" = "25225"
     }
     Start-ServerProcess "npc-world-2" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/net10.0/NPCServer.dll" @{
+        "Urls" = "http://127.0.0.1:25231"
         "ServiceIdentity__ServiceId" = "npc-world-2"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "npc-world-2"

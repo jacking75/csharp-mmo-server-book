@@ -56,7 +56,7 @@ public sealed class EquipmentScene : SceneBase
         for (int i = 0; i < GameInfo.Slots.Length; i++)
         {
             var slot = GameInfo.Slots[i];
-            Ui.Text(Ctx, GameInfo.Name(slot), new Vector2(ColumnX, 110 + i * 96), new Color(200, 200, 220));
+            Ui.Text(Ctx, GameInfo.Name(slot), new Vector2(ColumnX, 90 + i * RowHeight), new Color(200, 200, 220));
 
             int current = _character.Equipment[slot];
             for (int v = 0; v <= GameInfo.ItemsPerSlot; v++) // 없음(0) + 1..3
@@ -68,8 +68,9 @@ public sealed class EquipmentScene : SceneBase
         Ui.DrawButton(Ctx, BackBtn, "필드로 돌아가기");
     }
 
+    private const int RowHeight = 80;
     private static Rectangle ItemRect(int slotIndex, int value)
-        => new(ColumnX + value * 125, 110 + slotIndex * 96 + 30, 115, 48);
+        => new(ColumnX + value * 125, 90 + slotIndex * RowHeight + 24, 115, 42);
 
-    private static Rectangle BackBtn => new(ColumnX, 640, 200, 52);
+    private static Rectangle BackBtn => new(ColumnX, 90 + GameInfo.Slots.Length * RowHeight + 10, 200, 52);
 }

@@ -1,3 +1,17 @@
+## 2026-09-08 23:09:37 KST NPC 표시 수정, 양방향 전투, 장비 인벤토리 전체 아이템화 구현
+
+- World1 Map1 NPC가 안 보이던 원인(로컬 DB에 남은 stale 좌표)을 고치고, 배회하다가 클릭하면 공격→피해→반격→사망→리스폰까지 이어지는 전투 시스템을 새로 만들었다(NPCServer를 HTTP 호스트로 전환, `/internal/npcs/damage` 신설, `AttackNpcRequest` 패킷 추가).
+- 검증 중 NPCServer가 여러 Field에 스냅샷을 순차 전송하다 응답 없는 라우트 때문에 최대 2초씩 지연되던 기존 버그를 발견해 전송 병렬화와 타임아웃 단축으로 고쳤다.
+- 장비 인벤토리를 등급색·강화 표시·골드·카테고리 탭(전체/무기/방어구/장신구/보석류)이 있는 아이콘 그리드로 재작성했다. 신규 슬롯 Accessory·Gem을 추가하고 DB 스키마(Item.Rarity, CharacterItem.EnhanceLevel, CharacterEquipment 슬롯 범위 확장)를 SQLite·MySQL·PostgreSQL 3종 모두 마이그레이션과 함께 변경했다.
+- 각 부분을 raw TCP 테스트 클라이언트로 서버까지 직접 붙여 실제 동작을 확인했고, `Run-Checks.ps1`과 `Invoke-DB03Checks.ps1`(3개 provider) 전체 회귀도 통과시켰다.
+
+## 2026-09-08 18:12:18 KST 최소 구성 서버 실행 스크립트 추가와 클라이언트 실행 검증
+
+- 월드1만 사용하는 클라이언트 테스트를 위해 `tools/local/Start-MinimalServers.ps1`을 새로 만들었다. Login·CharacterInfo·DBWorker(월드1)·Field(월드1 Map1)·Gateway(월드1)·NPC(월드1) 6개 프로세스만 시작한다.
+- 기존 `.local-data/sqlite/master.db`의 World1 GateWayPort가 포트 재배정 이전 값(32451)으로 남아 있던 것을 25215로 갱신했다. `database/fixtures/worlds.json`은 이미 수정되어 있어 앞으로 새로 초기화하면 재발하지 않는다.
+- 멈춰 있던 로컬 Redis(`C:\dev_programs\RedisWindows\redis-server.exe`)를 재기동해 복구했고, 재기동 후 6개 서버 기동과 CreateAccount·Login·TestClient 실행까지 정상 동작을 확인했다.
+- `docs/usage.md`에 최소 구성 빠른 실행 안내를 추가했다.
+
 ## 2026-09-08 17:30:57 KST 로컬 개발 서버 포트를 25211~25225로 재배정
 
 - Login·CharacterInfo·DBWorker(월드1/2)·Gateway(월드1 A/B, 월드2 A)·Field(월드1·2 각 2맵 HTTP/TCP) 등 로컬 테스트 토폴로지 전체 15개 포트를 11xxx/32xxx 대역에서 25211~25225로 순차 재배정했다.

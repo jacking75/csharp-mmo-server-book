@@ -26,12 +26,13 @@ CREATE TABLE IF NOT EXISTS CharacterItem (
     CharacterId INTEGER NOT NULL,
     Code INTEGER NOT NULL,
     Status INTEGER NOT NULL DEFAULT 0,
+    EnhanceLevel INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
 );
 
 CREATE TABLE IF NOT EXISTS CharacterEquipment (
     CharacterId INTEGER NOT NULL,
-    Slot INTEGER NOT NULL CHECK (Slot BETWEEN 0 AND 4),
+    Slot INTEGER NOT NULL CHECK (Slot BETWEEN 0 AND 6),
     CharacterItemId INTEGER NULL UNIQUE,
     Version INTEGER NOT NULL DEFAULT 0 CHECK (Version >= 0),
     PRIMARY KEY (CharacterId, Slot),

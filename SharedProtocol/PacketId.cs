@@ -16,4 +16,5 @@ public enum PacketId : ushort
     ChangeEquipmentRequest = 1303,
     ChangeEquipmentResponse = 1304,
     AppearanceChanged = 1305,
+    AttackNpcRequest = 1401,
 }

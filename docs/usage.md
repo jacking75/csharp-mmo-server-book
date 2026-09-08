@@ -44,6 +44,17 @@ dotnet run --project TestClient/TestClient.csproj
 
 종료 도구는 기록한 PID의 실행 파일과 명령행 DLL이 모두 일치할 때만 종료한다. 다른 `dotnet` 프로세스나 같은 포트를 사용하는 프로세스를 일괄 종료하지 않는다. 장애 확인을 위해 기록된 프로세스 하나만 종료할 때는 `-Name`을 사용한다.
 
+### TestClient만 빠르게 확인할 때
+
+월드 1개, Gateway 1개, Field Map 1개만 있으면 되는 단순 클라이언트 확인은 `Start-Servers.ps1` 대신 `Start-MinimalServers.ps1`로 6개 프로세스(LoginServer, CharacterInfoServer, DBWorkerServer 월드1, FieldServer 월드1 Map1, GatewayServer 월드1, NPCServer 월드1)만 시작한다. Redis가 이미 `127.0.0.1:6379`에서 실행 중이어야 한다.
+
+```powershell
+./tools/local/Start-MinimalServers.ps1
+dotnet run --project TestClient/TestClient.csproj
+```
+
+WorldList에는 World 2도 표시되지만 해당 월드용 서버는 시작하지 않으므로 World 1만 선택한다. 종료는 동일하게 `Stop-Servers.ps1`을 사용한다.
+
 ## TestClient 사용
 
 온라인 모드에서는 계정 생성 또는 로그인, 월드 선택, 캐릭터 선택·생성, Gateway 입장, Field 이동 순서로 진행한다. 캐릭터 생성 시 체형과 직업을 선택할 수 있고, 온라인 필드의 `장비` 버튼에서 서버 인벤토리를 조회하고 장비를 변경할 수 있다. 변경된 외형은 같은 맵의 다른 클라이언트에도 전파된다.

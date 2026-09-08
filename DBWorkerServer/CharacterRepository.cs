@@ -19,7 +19,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         "IsStatus", "IsDelete", "PositionX", "PositionY", "MapId", "HairStyle", "Mustache", "Dress",
         "Pants", "Cloak", "Helmet", "Armor", "Exp", "Level", "Hp", "Mp", "LocationX", "LocationY",
         "Gold", "Code", "Type", "Status", "Eye", "BodyType", "ClassCode", "Slot", "Version",
-        "Name", "LimitLevel", "ImageNumber"
+        "Name", "LimitLevel", "ImageNumber", "Rarity", "EnhanceLevel"
     ];
 
     public async Task<CharacterServiceResponse<CharacterListData>> ListAsync(long accountId, CancellationToken token)
@@ -292,7 +292,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         await using var connection = await connections.OpenAsync("Master", token);
         using var db = connections.CreateQueryFactory(connection);
         var items = (await db.Query("Item").WhereIn("Type", EquipmentTypes)
-            .Select("Code", "Type", "Name", "LimitLevel", "ImageNumber").GetAsync<EquipmentMaster>()).ToList();
+            .Select("Code", "Type", "Name", "LimitLevel", "ImageNumber", "Rarity").GetAsync<EquipmentMaster>()).ToList();
         foreach (var item in items) item.Slot = SlotOf(item.Type) ?? byte.MaxValue;
         return items.Where(item => item.Slot != byte.MaxValue).ToList();
     }
@@ -302,21 +302,21 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     {
         CharacterIdentity identity;
         await using (var command = Command(connection, transaction,
-                         "SELECT BodyType,ClassCode FROM Character WHERE CharacterId=@id AND IsDelete=0"))
+                         "SELECT BodyType,ClassCode,Gold FROM Character WHERE CharacterId=@id AND IsDelete=0"))
         {
             Add(command, "@id", characterId);
             await using var reader = await command.ExecuteReaderAsync(token);
             if (!await reader.ReadAsync(token)) throw new KeyNotFoundException();
-            identity = new CharacterIdentity(Convert.ToByte(reader.GetValue(0)), Convert.ToByte(reader.GetValue(1)));
+            identity = new CharacterIdentity(Convert.ToByte(reader.GetValue(0)), Convert.ToByte(reader.GetValue(1)), reader.GetInt64(2));
         }
 
         var owned = new List<OwnedItem>();
         await using (var command = Command(connection, transaction,
-                         "SELECT CharacterItemId,Code FROM CharacterItem WHERE CharacterId=@id AND Status=0"))
+                         "SELECT CharacterItemId,Code,EnhanceLevel FROM CharacterItem WHERE CharacterId=@id AND Status=0"))
         {
             Add(command, "@id", characterId);
             await using var reader = await command.ExecuteReaderAsync(token);
-            while (await reader.ReadAsync(token)) owned.Add(new OwnedItem(reader.GetInt64(0), reader.GetInt32(1)));
+            while (await reader.ReadAsync(token)) owned.Add(new OwnedItem(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt32(2)));
         }
 
         var equipped = new List<EquipmentSlotData>();
@@ -347,6 +347,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
                 Name = master.Name,
                 ResourceVariant = master.ImageNumber,
                 LimitLevel = master.LimitLevel,
+                Rarity = master.Rarity,
+                EnhanceLevel = item.EnhanceLevel,
             };
         }).OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ToArray();
 
@@ -361,6 +363,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             CharacterId = characterId,
             Items = inventory,
             Equipped = equipped.ToArray(),
+            Gold = identity.Gold,
             Appearance = new PlayerAppearance
             {
                 BodyType = identity.BodyType,
@@ -386,10 +389,12 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         "Bottom" => (byte)EquipmentSlotCode.Bottom,
         "Shield" => (byte)EquipmentSlotCode.Shield,
         "Weapon" => (byte)EquipmentSlotCode.Weapon,
+        "Accessory" => (byte)EquipmentSlotCode.Accessory,
+        "Gem" => (byte)EquipmentSlotCode.Gem,
         _ => null,
     };
 
-    private static readonly string[] EquipmentTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon"];
+    private static readonly string[] EquipmentTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem"];
     private static async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token)
     {
         CharacterServiceResponse<T>? last = null;
@@ -409,8 +414,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     }
     private static CharacterServiceResponse<T> Ok<T>(T data,string requestId="")=>new(){Result=0,Data=data,RequestId=requestId}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result,int error=0,string id="")=>new(){Result=(int)result,CharacterErrorCode=error,RequestId=id}; private static bool ValidRequestId(string id)=>Guid.TryParseExact(id,"N",out _); private static bool ValidOwner(string id)=>!string.IsNullOrWhiteSpace(id)&&id.Length<=96; private static string Hash<T>(T value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant(); private static bool SameLook(CharacterDefaultsData d,CharacterCreateData c)=>d.Eye==c.Eye&&d.Armor==c.Armor&&d.Helmet==c.Helmet&&d.HairStyle==c.HairStyle&&d.Cloak==c.Cloak&&d.Dress==c.Dress&&d.Pants==c.Pants&&d.Mustache==c.Mustache;
     private sealed class BasicLook { public int Code {get;set;} public int Type {get;set;} }
-    private sealed class EquipmentMaster { public int Code { get; set; } public string Type { get; set; } = string.Empty; public string Name { get; set; } = string.Empty; public int LimitLevel { get; set; } public int ImageNumber { get; set; } public byte Slot { get; set; } }
-    private sealed record OwnedItem(long CharacterItemId, int Code);
-    private sealed record CharacterIdentity(byte BodyType, byte ClassCode);
+    private sealed class EquipmentMaster { public int Code { get; set; } public string Type { get; set; } = string.Empty; public string Name { get; set; } = string.Empty; public int LimitLevel { get; set; } public int ImageNumber { get; set; } public int Rarity { get; set; } public byte Slot { get; set; } }
+    private sealed record OwnedItem(long CharacterItemId, int Code, int EnhanceLevel);
+    private sealed record CharacterIdentity(byte BodyType, byte ClassCode, long Gold);
     private sealed record Basic(int Exp,int Level,int Hp,int Mp,int X,int Y,long Gold);
 }

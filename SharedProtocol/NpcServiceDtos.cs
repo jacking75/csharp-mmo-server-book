@@ -10,3 +10,5 @@ public sealed class NpcSaveRequest { public int WorldId { get; set; } public str
 public sealed class NpcStateData { public long NpcId { get; set; } public float PositionX { get; set; } public float PositionY { get; set; } public byte PatrolTarget { get; set; } public long ExpectedVersion { get; set; } public long StateVersion { get; set; } }
 public sealed class NpcSaveData { public List<NpcStateData> Npcs { get; set; } = []; }
 public sealed class NpcFieldSnapshot { public int WorldId { get; set; } public int MapId { get; set; } public string NpcInstanceId { get; set; } = string.Empty; public long OwnerEpoch { get; set; } public long Sequence { get; set; } public NpcSnapshot[] Npcs { get; set; } = []; }
+public sealed class NpcDamageRequest { public int WorldId { get; set; } public long NpcId { get; set; } public long AttackerCharacterId { get; set; } public int Damage { get; set; } }
+public sealed class NpcDamageResult { public bool Found { get; set; } public int Hp { get; set; } public int MaxHp { get; set; } public bool Alive { get; set; } public int RetaliationDamage { get; set; } }
