@@ -37,6 +37,7 @@ try
     VerifyFieldRuntimeContracts();
     VerifyAdmissionRegistry();
     VerifyAuthoritativeMovement();
+    VerifySkillRules();
     VerifyServerConfigurationContracts();
     await VerifyBoundedQueuesAndTransferCancellationAsync();
 
@@ -125,6 +126,17 @@ try
             {
                 throw new InvalidOperationException("개발 기본 외형 fixture 검증에 실패했다.");
             }
+
+            // skills.json의 스킬 10개가 Master DB에 들어가야 한다.
+            command.CommandText = "SELECT COUNT(*) FROM Skill;";
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 10)
+            {
+                throw new InvalidOperationException("개발 스킬 fixture 검증에 실패했다.");
+            }
+
+            // 스킬 값을 바꿔 두고 아래에서 초기화를 다시 실행해 운영자가 바꾼 값이 유지되는지 확인한다.
+            command.CommandText = "UPDATE Skill SET Power = 999, CooldownMs = 500 WHERE SkillId = 1001;";
+            await command.ExecuteNonQueryAsync();
         }
 
         await using (var gameConnection = await developmentFactory.OpenAsync("GameWorld1"))
@@ -143,10 +155,24 @@ try
             if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 3)
                 throw new InvalidOperationException("SQLite Game 스키마 버전 migration에 실패했다.");
 
+            // npcs.json의 월드 1 NPC는 Map 1에 7마리, Map 2에 2마리다.
             command.CommandText = "SELECT COUNT(*) FROM NpcSpawn;";
-            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 2)
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 9)
             {
                 throw new InvalidOperationException("개발 NPC fixture 검증에 실패했다.");
+            }
+
+            // 맵 자료가 바뀌어도 NPC가 막힌 칸에 갇히지 않는지 확인한다.
+            command.CommandText = "SELECT MapId, SpawnX, SpawnY, PatrolX, PatrolY FROM NpcSpawn;";
+            await using (var reader = await command.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    var npcMapId = reader.GetInt32(0);
+                    if (!MapCatalog.IsWalkable(npcMapId, (float)reader.GetDouble(1), (float)reader.GetDouble(2))
+                        || !MapCatalog.IsWalkable(npcMapId, (float)reader.GetDouble(3), (float)reader.GetDouble(4)))
+                        throw new InvalidOperationException("NPC 고정 배치가 걸을 수 없는 칸이다.");
+                }
             }
 
             command.CommandText = "INSERT INTO Character (AccountId, Nickname, Exp, Level, Hp, Mp, LocationX, LocationY, Gold, ChannelNum, IsStatus, IsDelete) VALUES (99, 'KeepMe', 0, 1, 100, 50, 128, 128, 0, 1, 0, 0);";
@@ -161,6 +187,17 @@ try
             if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 1)
             {
                 throw new InvalidOperationException("SQLite 초기화 재실행이 사용자 캐릭터를 보존하지 못했다.");
+            }
+        }
+
+        await using (var masterConnection = await developmentFactory.OpenAsync("Master"))
+        {
+            await using var command = masterConnection.CreateCommand();
+            command.CommandText = "SELECT Power, CooldownMs FROM Skill WHERE SkillId = 1001;";
+            await using var reader = await command.ExecuteReaderAsync();
+            if (!await reader.ReadAsync() || reader.GetInt32(0) != 999 || reader.GetInt32(1) != 500)
+            {
+                throw new InvalidOperationException("초기화 재실행이 운영자가 바꾼 스킬 값을 덮어썼다.");
             }
         }
 
@@ -348,12 +385,78 @@ static void VerifyFieldRuntimeContracts()
         throw new InvalidOperationException("초당 입력 제한 검증에 실패했다.");
 }
 
+// 스킬 규칙은 코드가 아니라 자료가 정한다. 자료만 바꾼 두 스킬이 서로 다르게 동작하는지 확인한다.
+static void VerifySkillRules()
+{
+    var strike = new SkillData { SkillId = 1, Name = "강타", ClassCode = 0, Kind = (byte)SkillKind.Damage, Target = (byte)SkillTarget.Enemy, Power = 25, Range = 110, CooldownMs = 3000, RequiredLevel = 1 };
+    var shout = new SkillData { SkillId = 2, Name = "전투 함성", ClassCode = 0, Kind = (byte)SkillKind.Buff, Target = (byte)SkillTarget.Self, CooldownMs = 15000, DurationMs = 10000, BuffKind = (byte)SkillBuffKind.AttackPower, BuffValue = 40, RequiredLevel = 1 };
+    var guard = new SkillData { SkillId = 3, Name = "방어 태세", ClassCode = 0, Kind = (byte)SkillKind.Buff, Target = (byte)SkillTarget.Self, CooldownMs = 12000, DurationMs = 8000, BuffKind = (byte)SkillBuffKind.Defense, BuffValue = 50, RequiredLevel = 1 };
+    var mageOnly = new SkillData { SkillId = 4, Name = "화염구", ClassCode = 1, Kind = (byte)SkillKind.Damage, Target = (byte)SkillTarget.Enemy, Power = 35, Range = 280, CooldownMs = 4000, RequiredLevel = 5 };
+
+    var catalog = new SkillCatalog();
+    catalog.Load([strike, shout, guard, mageOnly]);
+    if (!catalog.Loaded || catalog.For(0, 1).Length != 3 || catalog.For(1, 1).Length != 0 || catalog.For(1, 5).Length != 1)
+        throw new InvalidOperationException("직업·레벨별 스킬 목록 검증에 실패했다.");
+    if (!catalog.TryGet(strike.SkillId, out var loaded) || loaded.Power != strike.Power || loaded.CooldownMs != strike.CooldownMs)
+        throw new InvalidOperationException("스킬 정의 조회 검증에 실패했다.");
+
+    var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "skill", AccountId = 1, CharacterId = 1, NickName = "Skill", WorldId = 1, ChannelId = 1, MapId = 1 };
+    var player = new PlayerState(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896, Level = 3 });
+    if (player.Level != 3) throw new InvalidOperationException("캐릭터 레벨 전달 검증에 실패했다.");
+
+    // 쿨다운은 자료의 CooldownMs가 그대로 적용된다.
+    if (!player.SkillReady(strike.SkillId, 1000)) throw new InvalidOperationException("첫 스킬 사용이 막혔다.");
+    player.StartCooldown(strike.SkillId, strike.CooldownMs, 1000);
+    if (player.SkillReady(strike.SkillId, 1000 + strike.CooldownMs - 1) || !player.SkillReady(strike.SkillId, 1000 + strike.CooldownMs))
+        throw new InvalidOperationException("스킬 쿨다운 검증에 실패했다.");
+    if (!player.SkillReady(shout.SkillId, 1000)) throw new InvalidOperationException("쿨다운이 다른 스킬까지 막았다.");
+
+    // 버프는 지속 시간이 지나면 사라지고, 같은 종류를 다시 걸면 갱신된다.
+    player.ApplyBuff(shout, 1000);
+    if (player.BuffValue(SkillBuffKind.AttackPower) != shout.BuffValue) throw new InvalidOperationException("공격력 버프 적용 검증에 실패했다.");
+    player.ApplyBuff(guard, 1000);
+    var damaged = PlayerState.MaxHitPoints - 40;
+    player.ApplyDamage(40, 1312, 896);
+    if (player.Hp != PlayerState.MaxHitPoints - 20 || player.Hp == damaged)
+        throw new InvalidOperationException("방어 버프 피해 감소 검증에 실패했다.");
+    if (player.Heal(1000) != 20 || player.Hp != PlayerState.MaxHitPoints)
+        throw new InvalidOperationException("회복 상한 검증에 실패했다.");
+    if (player.Snapshot(1000).Buffs.Length != 2 || player.Snapshot(1000).Level != 3)
+        throw new InvalidOperationException("버프 snapshot 검증에 실패했다.");
+
+    player.ExpireBuffs(1000 + guard.DurationMs);
+    if (player.BuffValue(SkillBuffKind.Defense) != 0 || player.BuffValue(SkillBuffKind.AttackPower) != shout.BuffValue)
+        throw new InvalidOperationException("버프 만료 검증에 실패했다.");
+    player.ExpireBuffs(1000 + shout.DurationMs);
+    if (player.Snapshot(1000).Buffs.Length != 0) throw new InvalidOperationException("만료된 버프가 남아 있다.");
+
+    var use = MemoryPackSerializer.Serialize(new UseSkillRequest { SkillId = strike.SkillId, TargetNpcId = 101 });
+    PacketHeader.Write(use, PacketId.UseSkillRequest);
+    if (PacketHeader.ReadId(use) != (ushort)PacketId.UseSkillRequest
+        || MemoryPackSerializer.Deserialize<UseSkillRequest>(use)?.TargetNpcId != 101)
+        throw new InvalidOperationException("스킬 사용 패킷 계약 검증에 실패했다.");
+}
+
 static void VerifyAuthoritativeMovement()
 {
     if (!MapCatalog.IsWalkable(1, 1312, 896) || MapCatalog.IsWalkable(1, 0, 0))
         throw new InvalidOperationException("Shared map collision verification failed.");
     if (!MapCatalog.TryGetPortal(1, 2180, 1284, out var portal) || portal.TargetMapId != 2 || !MapCatalog.IsWalkable(portal.TargetMapId, portal.TargetX, portal.TargetY))
         throw new InvalidOperationException("Field portal route verification failed.");
+
+    // 두 맵의 기본 Spawn과 포털 왕복이 모두 걸을 수 있는 칸인지 확인한다. 도착 칸이 다시 포털이면 무한 전이가 된다.
+    foreach (var mapId in new[] { 1, 2 })
+    {
+        if (!MapCatalog.TryGet(mapId, out var map) || !MapCatalog.IsWalkable(mapId, map.SpawnX, map.SpawnY))
+            throw new InvalidOperationException("Map spawn verification failed.");
+        foreach (var route in map.Portals)
+        {
+            if (!MapCatalog.IsWalkable(mapId, route.X, route.Y)
+                || !MapCatalog.IsWalkable(route.TargetMapId, route.TargetX, route.TargetY)
+                || MapCatalog.TryGetPortal(route.TargetMapId, route.TargetX, route.TargetY, out _))
+                throw new InvalidOperationException("Map portal round trip verification failed.");
+        }
+    }
     var world = new FieldWorld();
     var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "test", AccountId = 10, CharacterId = 20, NickName = "Mover", WorldId = 1, ChannelId = 1, MapId = 1 };
     if (!world.TryAdd(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896 }))
@@ -689,7 +792,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         throw new InvalidOperationException("Transfer cancellation setup failed.");
     }
 
-    var runtime = new FieldRuntime(registry, world, processor, new FieldServer.Infrastructure.NpcClient(new HttpClient()), options, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
+    var runtime = new FieldRuntime(registry, world, new SkillCatalog(), processor, new FieldServer.Infrastructure.NpcClient(new HttpClient()), options, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
     await runtime.StartAsync(CancellationToken.None);
     try
     {

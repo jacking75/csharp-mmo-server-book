@@ -23,6 +23,7 @@ builder.Services.AddSingleton(identity);
 builder.Services.AddSingleton(new ServerInstance(identity));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FieldWorld>();
+builder.Services.AddSingleton<SkillCatalog>();
 builder.Services.AddSingleton<AdmissionRegistry>();
 builder.Services.AddHttpClient<DbWorkerClient>((services, client) =>
 {

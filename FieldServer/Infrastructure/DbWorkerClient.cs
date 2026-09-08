@@ -23,6 +23,9 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAsync(EquipmentSaveRequest request, CancellationToken token)
         => PostRequestAsync<EquipmentStateData>("internal/equipment/change", request, token);
 
+    public Task<CharacterServiceResponse<SkillCatalogData>> SkillsAsync(int worldId, CancellationToken token)
+        => PostRequestAsync<SkillCatalogData>("internal/skills/list", new SkillCatalogRequest { WorldId = worldId }, token);
+
     public Task<CharacterServiceResponse<NpcOwnerData>> NpcOwnerAsync(int worldId, CancellationToken token)
         => PostNpcAsync<NpcOwnerData>("owner", new NpcLeaseRequest { WorldId = worldId, RequestId = Guid.NewGuid().ToString("N"), OwnerId = "field-owner-check" }, token);
 

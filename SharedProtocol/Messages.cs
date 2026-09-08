@@ -63,6 +63,9 @@ public partial class PlayerSnapshot
     public PlayerAppearance Appearance { get; set; } = new();
     public int Hp { get; set; }
     public int MaxHp { get; set; }
+    public int Level { get; set; }
+    /// <summary>걸려 있는 버프. 종류마다 최대 한 개다.</summary>
+    public PlayerBuffData[] Buffs { get; set; } = [];
 }
 
 [MemoryPackable]

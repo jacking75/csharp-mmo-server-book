@@ -13,6 +13,8 @@ public sealed class CombatHandler(FieldAdmissionProcessor admissions, FieldGameC
     public void RegisterTo(PacketDispatcher dispatcher)
     {
         dispatcher.Map(PacketId.AttackNpcRequest, Handle);
+        dispatcher.Map(PacketId.SkillListRequest, Handle);
+        dispatcher.Map(PacketId.UseSkillRequest, Handle);
     }
 
     private void Handle(NetworkPacket packet)

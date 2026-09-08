@@ -17,4 +17,8 @@ public enum PacketId : ushort
     ChangeEquipmentResponse = 1304,
     AppearanceChanged = 1305,
     AttackNpcRequest = 1401,
+    SkillListRequest = 1402,
+    SkillListResponse = 1403,
+    UseSkillRequest = 1404,
+    SkillUsed = 1405,
 }

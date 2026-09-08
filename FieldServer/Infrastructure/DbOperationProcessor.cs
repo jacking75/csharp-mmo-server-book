@@ -24,6 +24,9 @@ public sealed class DbOperationProcessor(DbWorkerClient client) : BackgroundServ
     public Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAsync(EquipmentSaveRequest request, CancellationToken token)
         => EnqueueAsync(stop => _client.ChangeEquipmentAsync(request, stop), Overloaded<EquipmentStateData>(), token);
 
+    public Task<CharacterServiceResponse<SkillCatalogData>> SkillsAsync(int worldId, CancellationToken token)
+        => EnqueueAsync(stop => _client.SkillsAsync(worldId, stop), Overloaded<SkillCatalogData>(), token);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var operation in _operations.Reader.ReadAllAsync(stoppingToken)) await operation(stoppingToken);

@@ -64,7 +64,15 @@ public sealed class AdmissionRegistry
             if (_entries.Count >= _options.MaxCharacters)
                 return CreateResponse(FieldAdmissionResult.Full, request);
 
-            if (runtime.MapId != request.MapId || !MapCatalog.IsWalkable(runtime.MapId, runtime.PositionX, runtime.PositionY)
+            if (runtime.MapId != request.MapId) return CreateResponse(FieldAdmissionResult.InvalidRequest, request, runtime);
+            // 맵 자료가 바뀌어 저장된 위치가 막히면 그 맵의 기본 Spawn으로 보정해 입장시킨다.
+            if (!MapCatalog.IsWalkable(runtime.MapId, runtime.PositionX, runtime.PositionY) && MapCatalog.TryGet(runtime.MapId, out var map))
+            {
+                runtime.PositionX = map.SpawnX;
+                runtime.PositionY = map.SpawnY;
+            }
+
+            if (!MapCatalog.IsWalkable(runtime.MapId, runtime.PositionX, runtime.PositionY)
                 || !_world.TryAdd(request, runtime) || !_world.TryGet(request.AdmissionId, out var player))
                 return CreateResponse(FieldAdmissionResult.InvalidRequest, request, runtime);
             _entries.Add(request.AdmissionId, new Entry(request, _timeProvider.GetTimestamp(), player));

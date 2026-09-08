@@ -6,13 +6,14 @@ using MemoryPack;
 
 namespace FieldServer.World;
 
-public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, DbOperationProcessor dbWorker, NpcClient npcClient, FieldOptions options, ILogger<FieldRuntime> logger) : BackgroundService
+public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, SkillCatalog skills, DbOperationProcessor dbWorker, NpcClient npcClient, FieldOptions options, ILogger<FieldRuntime> logger) : BackgroundService
 {
     private const int AttackDamage = 10;
     private const float AttackRangeSquared = 80f * 80f;
 
     private readonly AdmissionRegistry _registry = registry;
     private readonly FieldWorld _world = world;
+    private readonly SkillCatalog _skills = skills;
     private readonly DbOperationProcessor _dbWorker = dbWorker;
     private readonly NpcClient _npcClient = npcClient;
     private readonly FieldOptions _options = options;
@@ -56,6 +57,27 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
                 QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
                 return 0;
             }, token);
+            return;
+        }
+
+        if (packetId == PacketId.SkillListRequest)
+        {
+            await OnLoopAsync(() =>
+            {
+                QueuePublic(player, new SkillListResponse
+                {
+                    Result = (short)(_skills.Loaded ? 0 : (int)CharacterServiceResult.DatabaseFailure),
+                    Skills = _skills.For(player.Appearance.ClassCode, player.Level),
+                }, PacketId.SkillListResponse);
+                return 0;
+            }, token);
+            return;
+        }
+
+        if (packetId == PacketId.UseSkillRequest)
+        {
+            var useSkill = MemoryPackSerializer.Deserialize<UseSkillRequest>(publicPacket);
+            if (useSkill is not null) await UseSkillAsync(admissionId, player, useSkill, token);
             return;
         }
 
@@ -119,6 +141,114 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
             }
             return 0;
         }, token);
+    }
+
+    /// <summary>
+    /// 스킬 사용은 Field 루프에서 검증하고 쿨다운을 시작한 뒤 효과를 적용한다.
+    /// 검증에서 막히면 쿨다운을 쓰지 않고 시전자에게만 실패를 알린다.
+    /// </summary>
+    private async Task UseSkillAsync(string admissionId, PlayerState player, UseSkillRequest request, CancellationToken token)
+    {
+        var accepted = await OnLoopAsync(() => AcceptSkill(admissionId, player, request), token);
+        if (accepted.Skill is null)
+        {
+            await OnLoopAsync(() => { QueueSkillUsed(player, player, request.SkillId, request.TargetNpcId, accepted.Result, 0, 0); return 0; }, token);
+            return;
+        }
+
+        var skill = accepted.Skill;
+        var result = SkillUseResult.None;
+        var amount = 0;
+
+        switch ((SkillKind)skill.Kind)
+        {
+            case SkillKind.Damage:
+                var damage = await _npcClient.DamageAsync(request.TargetNpcId, player.Admission.CharacterId, accepted.Power, _options.WorldId, token);
+                if (damage is null || !damage.Found) { result = SkillUseResult.Failed; break; }
+                amount = accepted.Power;
+                if (damage.RetaliationDamage > 0)
+                {
+                    await OnLoopAsync(() =>
+                    {
+                        if (_world.TryGet(admissionId, out var current) && current == player)
+                            current.ApplyDamage(damage.RetaliationDamage, _options.SpawnX, _options.SpawnY);
+                        return 0;
+                    }, token);
+                }
+                break;
+            case SkillKind.Heal:
+                amount = await OnLoopAsync(() => player.Heal(skill.Power), token);
+                break;
+            default:
+                await OnLoopAsync(() => { player.ApplyBuff(skill, Environment.TickCount64); return 0; }, token);
+                amount = skill.BuffValue;
+                break;
+        }
+
+        await OnLoopAsync(() =>
+        {
+            IEnumerable<PlayerState> viewers = result == SkillUseResult.None
+                ? _world.Players.Where(value => value.MapId == player.MapId)
+                : [player];
+            foreach (var viewer in viewers)
+                QueueSkillUsed(viewer, player, skill.SkillId, request.TargetNpcId, result, amount, skill.CooldownMs);
+            return 0;
+        }, token);
+    }
+
+    // Field 루프에서만 호출한다. 통과하면 쿨다운이 시작되고 적용할 스킬과 최종 위력을 돌려준다.
+    private (SkillUseResult Result, SkillData? Skill, int Power) AcceptSkill(string admissionId, PlayerState player, UseSkillRequest request)
+    {
+        if (!_world.TryGet(admissionId, out var current) || current != player || player.Transferring) return (SkillUseResult.Failed, null, 0);
+        if (!_skills.TryGet(request.SkillId, out var skill)) return (SkillUseResult.UnknownSkill, null, 0);
+        if (!skill.Allows(player.Appearance.ClassCode, player.Level)) return (SkillUseResult.NotLearned, null, 0);
+
+        var now = Environment.TickCount64;
+        if (!player.SkillReady(skill.SkillId, now)) return (SkillUseResult.Cooling, null, 0);
+
+        if ((SkillTarget)skill.Target == SkillTarget.Enemy)
+        {
+            var npc = _world.NpcsFor(player.MapId).FirstOrDefault(value => value.NpcId == request.TargetNpcId);
+            if (npc is null) return (SkillUseResult.NoTarget, null, 0);
+            var dx = npc.X - player.X; var dy = npc.Y - player.Y;
+            if (dx * dx + dy * dy > skill.Range * skill.Range) return (SkillUseResult.OutOfRange, null, 0);
+        }
+
+        player.StartCooldown(skill.SkillId, skill.CooldownMs, now);
+        // 공격력 버프는 스킬 위력을 백분율만큼 올린다.
+        return (SkillUseResult.None, skill, skill.Power + skill.Power * player.BuffValue(SkillBuffKind.AttackPower) / 100);
+    }
+
+    private void QueueSkillUsed(PlayerState viewer, PlayerState caster, int skillId, long targetNpcId, SkillUseResult result, int amount, int cooldownMs)
+        => QueuePublic(viewer, new SkillUsed
+        {
+            CharacterId = caster.Admission.CharacterId,
+            SkillId = skillId,
+            TargetNpcId = targetNpcId,
+            Result = (short)result,
+            Amount = amount,
+            CooldownMs = cooldownMs,
+        }, PacketId.SkillUsed);
+
+    // 스킬 정의는 Master DB가 원본이다. 시작할 때 한 번 읽고 실패하면 이 Field에서는 스킬을 쓸 수 없다.
+    private async Task LoadSkillsAsync(CancellationToken token)
+    {
+        try
+        {
+            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            {
+                var loaded = await _dbWorker.SkillsAsync(_options.WorldId, token);
+                if (loaded.Result == 0 && loaded.Data is not null)
+                {
+                    _skills.Load(loaded.Data.Skills);
+                    _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Data.Skills.Count);
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(attempt), token);
+            }
+            _logger.LogWarning("Skill catalog load failed. Skills are unavailable on this field.");
+        }
+        catch (OperationCanceledException) { }
     }
 
     public Task<bool> QueueMoveAsync(string gatewayInstanceId, string sessionId, string admissionId, long routeEpoch, MoveInput input, CancellationToken token)
@@ -221,6 +351,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, D
 
     protected override async Task ExecuteAsync(CancellationToken token)
     {
+        // 스킬 정의는 배경에서 읽는다. 아직 못 읽었어도 이동·전투 tick은 그대로 돈다.
+        _ = LoadSkillsAsync(token);
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
         var nextSave = DateTimeOffset.UtcNow.AddSeconds(_options.SaveIntervalSeconds);
         while (await timer.WaitForNextTickAsync(token))

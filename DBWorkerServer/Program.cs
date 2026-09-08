@@ -18,6 +18,7 @@ var databaseProvider = builder.Configuration[$"{RelationalDatabaseOptions.Sectio
 builder.Services.AddSingleton(new DbRequestLimiter(databaseProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase) ? 8 : 64));
 builder.Services.AddScoped<CharacterRepository>();
 builder.Services.AddScoped<NpcRepository>();
+builder.Services.AddScoped<SkillRepository>();
 var app = builder.Build();
 
 app.Use(async (context, next) =>
@@ -74,4 +75,5 @@ app.MapPost("/internal/npcs/load", async (HttpRequest http, NpcLeaseRequest requ
 app.MapPost("/internal/npcs/save", async (HttpRequest http, NpcSaveRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.SaveAsync(request, token)));
 app.MapPost("/internal/npcs/release", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ReleaseAsync(request, token)));
 app.MapPost("/internal/npcs/owner", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.OwnerAsync(token)));
+app.MapPost("/internal/skills/list", async (HttpRequest http, SkillCatalogRequest request, SkillRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ListAsync(token)));
 app.Run();

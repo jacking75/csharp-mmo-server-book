@@ -119,6 +119,22 @@ public sealed class GatewayClient : IDisposable
         await SendAsync(packet, cancellationToken);
     }
 
+    public async Task RequestSkillListAsync(CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var packet = MemoryPackSerializer.Serialize(new SkillListRequest());
+        PacketHeader.Write(packet, PacketId.SkillListRequest);
+        await SendAsync(packet, cancellationToken);
+    }
+
+    public async Task UseSkillAsync(int skillId, long targetNpcId, CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var packet = MemoryPackSerializer.Serialize(new UseSkillRequest { SkillId = skillId, TargetNpcId = targetNpcId });
+        PacketHeader.Write(packet, PacketId.UseSkillRequest);
+        await SendAsync(packet, cancellationToken);
+    }
+
     public async Task RequestEquipmentInventoryAsync(CancellationToken cancellationToken)
     {
         if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
@@ -293,6 +309,16 @@ public sealed class GatewayClient : IDisposable
                     ?? throw new InvalidDataException("Appearance change is invalid.");
                 _events.Enqueue(new GatewayEvent(GatewayEventType.AppearanceChanged, string.Empty, AppearanceChanged: appearance));
                 break;
+            case PacketId.SkillListResponse:
+                var skills = MemoryPackSerializer.Deserialize<SkillListResponse>(packet)
+                    ?? throw new InvalidDataException("Skill list response is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.SkillList, string.Empty, SkillList: skills));
+                break;
+            case PacketId.SkillUsed:
+                var skillUsed = MemoryPackSerializer.Deserialize<SkillUsed>(packet)
+                    ?? throw new InvalidDataException("Skill use notification is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.SkillUsed, string.Empty, SkillUsed: skillUsed));
+                break;
             default:
                 throw new InvalidDataException("Gateway packet ID is invalid.");
         }
@@ -306,7 +332,8 @@ public sealed class GatewayClient : IDisposable
     }
 }
 
-public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged }
+public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed }
 public readonly record struct GatewayEvent(GatewayEventType Type, string Message, WorldSnapshot Snapshot = null,
     MapChanged MapChanged = null, EquipmentInventoryResponse EquipmentInventory = null,
-    ChangeEquipmentResponse EquipmentChanged = null, AppearanceChanged AppearanceChanged = null);
+    ChangeEquipmentResponse EquipmentChanged = null, AppearanceChanged AppearanceChanged = null,
+    SkillListResponse SkillList = null, SkillUsed SkillUsed = null);

@@ -105,7 +105,8 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
             var id = PacketHeader.ReadId(forwarded.PublicPacket);
             if (id is not ((ushort)PacketId.WorldSnapshot) and not ((ushort)PacketId.MapChanged)
                 and not ((ushort)PacketId.EquipmentInventoryResponse) and not ((ushort)PacketId.ChangeEquipmentResponse)
-                and not ((ushort)PacketId.AppearanceChanged)) continue;
+                and not ((ushort)PacketId.AppearanceChanged) and not ((ushort)PacketId.SkillListResponse)
+                and not ((ushort)PacketId.SkillUsed)) continue;
             _connections.Send(forwarded.SessionId, forwarded.PublicPacket);
         }
     }

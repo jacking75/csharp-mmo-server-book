@@ -19,6 +19,7 @@ var connections = new RelationalConnectionFactory(Options.Create(options));
 var defaults = await ReadFixtureAsync<CharacterDefaultsFixture>(Path.Combine(fixtureDirectory, "character-defaults.json"));
 var worlds = await ReadFixtureAsync<List<WorldFixture>>(Path.Combine(fixtureDirectory, "worlds.json"));
 var npcs = await ReadFixtureAsync<List<NpcFixture>>(Path.Combine(fixtureDirectory, "npcs.json"));
+var skills = await ReadFixtureAsync<List<SkillFixture>>(Path.Combine(fixtureDirectory, "skills.json"));
 
 await InitializeAsync("Account", "account.sql", connections, schemaDirectory, migrationDirectory);
 await InitializeAsync("Master", "master.sql", connections, schemaDirectory, migrationDirectory);
@@ -26,6 +27,7 @@ await InitializeAsync("GameWorld1", "game.sql", connections, schemaDirectory, mi
 await InitializeAsync("GameWorld2", "game.sql", connections, schemaDirectory, migrationDirectory);
 
 await SeedMasterAsync(connections, worlds, defaults);
+await SeedSkillsAsync(connections, skills);
 await SeedGameAsync(connections, "GameWorld1", 1, npcs);
 await SeedGameAsync(connections, "GameWorld2", 2, npcs);
 
@@ -116,7 +118,7 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
         }
         else if (schemaName == "master.sql")
         {
-            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt);",
+            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt);",
                 ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         }
         return;
@@ -149,8 +151,14 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
             ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         currentVersion = 2;
     }
+    if (schemaName == "master.sql" && currentVersion == 2)
+    {
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "005-skill.sql")),
+            ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        currentVersion = 3;
+    }
 
-    var expectedVersion = schemaName switch { "game.sql" => 3, "master.sql" => 2, _ => 1 };
+    var expectedVersion = schemaName switch { "game.sql" => 3, "master.sql" => 3, _ => 1 };
     if (currentVersion != expectedVersion)
     {
         throw new InvalidOperationException($"지원하지 않는 스키마 버전이다: {connectionName}");
@@ -160,6 +168,12 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'CharacterEquipment';")) != 1)
     {
         throw new InvalidOperationException($"SQLite 장비 스키마가 없다: {connectionName}");
+    }
+
+    if (schemaName == "master.sql" && Convert.ToInt32(await ScalarAsync(connection,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'Skill';")) != 1)
+    {
+        throw new InvalidOperationException($"SQLite 스킬 스키마가 없다: {connectionName}");
     }
 }
 
@@ -209,6 +223,23 @@ static async Task SeedMasterAsync(IRelationalConnectionFactory connections, IRea
             "INSERT INTO Item (Code, Type, Name, Hp, Mp, Tradable, Price, LimitLevel, Attack, Defence, ImageNumber, Rarity) VALUES ($code, $type, $name, 0, 0, 0, 0, $level, $attack, $defence, $image, $rarity);",
             ("$code", item.Code), ("$type", item.Type), ("$name", item.Name), ("$level", item.LimitLevel),
             ("$attack", item.Attack), ("$defence", item.Defence), ("$image", item.ImageNumber), ("$rarity", item.Rarity));
+    }
+}
+
+// 스킬은 값이 게임 규칙 그 자체다. 이미 있는 행은 운영자가 바꾼 값으로 보고 건드리지 않고 없는 스킬만 넣는다.
+static async Task SeedSkillsAsync(IRelationalConnectionFactory connections, IReadOnlyList<SkillFixture> skills)
+{
+    await using var connection = await connections.OpenAsync("Master");
+    foreach (var skill in skills)
+    {
+        if (await ScalarAsync(connection, "SELECT SkillId FROM Skill WHERE SkillId = $id;", ("$id", skill.SkillId)) is not null) continue;
+        await ExecuteAsync(connection,
+            "INSERT INTO Skill (SkillId, Name, ClassCode, Kind, Target, Power, RangePixels, CooldownMs, DurationMs, BuffKind, BuffValue, RequiredLevel, Enabled) "
+            + "VALUES ($id, $name, $class, $kind, $target, $power, $range, $cooldown, $duration, $buffKind, $buffValue, $level, 1);",
+            ("$id", skill.SkillId), ("$name", skill.Name), ("$class", skill.ClassCode), ("$kind", skill.Kind),
+            ("$target", skill.Target), ("$power", skill.Power), ("$range", skill.RangePixels),
+            ("$cooldown", skill.CooldownMs), ("$duration", skill.DurationMs), ("$buffKind", skill.BuffKind),
+            ("$buffValue", skill.BuffValue), ("$level", skill.RequiredLevel));
     }
 }
 
@@ -298,6 +329,8 @@ static string FindRepositoryRoot()
     throw new InvalidOperationException("database 디렉터리가 있는 저장소 루트를 찾을 수 없다.");
 }
 
+sealed record SkillFixture(int SkillId, string Name, int ClassCode, int Kind, int Target, int Power, double RangePixels,
+    int CooldownMs, int DurationMs, int BuffKind, int BuffValue, int RequiredLevel);
 sealed record WorldFixture(int WorldId, string WorldName, string GatewayIp, string GatewayPort);
 sealed record CharacterInfoFixture(int Code, int Exp, int Level, int Hp, int Mp, int LocationX, int LocationY, long Gold);
 sealed record BasicLookFixture(int Code, int Type, string Name);

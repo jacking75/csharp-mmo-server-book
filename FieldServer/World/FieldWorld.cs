@@ -15,20 +15,24 @@ public sealed class FieldWorld
     {
         if (TryGet(admissionId, out var player)) player.SetInput(input, timestamp);
     }
+    public const float TickMoveDistance = 12f;
     public void Tick(long timestamp)
     {
         foreach (var player in _players.Values)
         {
+            player.ExpireBuffs(timestamp);
             if (timestamp - player.LastInputTimestamp > 250 || (player.DirectionX == 0 && player.DirectionY == 0)) continue;
             var scale = player.DirectionX != 0 && player.DirectionY != 0 ? 0.70710678f : 1f;
-            var x = player.X + player.DirectionX * 12f * scale;
-            var y = player.Y + player.DirectionY * 12f * scale;
+            // 이동 속도 버프는 한 tick에 나아가는 거리를 늘린다.
+            var distance = TickMoveDistance * (1f + player.BuffValue(SkillBuffKind.MoveSpeed) / 100f) * scale;
+            var x = player.X + player.DirectionX * distance;
+            var y = player.Y + player.DirectionY * distance;
             if (MapCatalog.IsWalkable(player.MapId, x, player.Y)) player.MoveTo(x, player.Y);
             if (MapCatalog.IsWalkable(player.MapId, player.X, y)) player.MoveTo(player.X, y);
         }
     }
     public WorldSnapshot Snapshot(long tick) => new() { MapDataVersion = MapCatalog.MapDataVersion, ServerTick = tick,
-        Players = _players.Values.Select(x => x.Snapshot()).ToArray(), MapId = _players.Values.FirstOrDefault()?.MapId ?? 0 };
+        Players = _players.Values.Select(x => x.Snapshot(Environment.TickCount64)).ToArray(), MapId = _players.Values.FirstOrDefault()?.MapId ?? 0 };
     public bool ApplyNpcSnapshot(NpcFieldSnapshot snapshot)
     {
         if (_npcs.TryGetValue(snapshot.MapId, out var current) && (snapshot.OwnerEpoch < current.Epoch || snapshot.OwnerEpoch == current.Epoch && snapshot.Sequence <= current.Sequence)) return false;

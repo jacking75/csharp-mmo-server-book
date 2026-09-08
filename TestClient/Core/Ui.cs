@@ -23,6 +23,45 @@ public static class Ui
             new Vector2(0f, 0.5f), new Vector2(len, thickness), SpriteEffects.None, 0f);
     }
 
+    /// <summary>사각형에 내접하는 타원을 가로 띠로 근사해 채운다(나뭇잎·바위·그림자 등).</summary>
+    public static void FillEllipse(GameContext ctx, Rectangle bounds, Color color)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+            return;
+
+        int bands = Math.Clamp(bounds.Height / 5, 4, 14);
+        float bandHeight = bounds.Height / (float)bands;
+        float radiusX = bounds.Width / 2f;
+        float radiusY = bounds.Height / 2f;
+        float centerX = bounds.X + radiusX;
+        float centerY = bounds.Y + radiusY;
+
+        for (int i = 0; i < bands; i++)
+        {
+            float top = bounds.Y + i * bandHeight;
+            float normalized = (top + bandHeight / 2f - centerY) / radiusY;
+            float half = radiusX * MathF.Sqrt(MathF.Max(0f, 1f - normalized * normalized));
+            FillRect(ctx, new Rectangle((int)(centerX - half), (int)top, (int)(half * 2f), (int)MathF.Ceiling(bandHeight)), color);
+        }
+    }
+
+    /// <summary>사각형 안에 위쪽 꼭짓점을 향하는 삼각형을 가로 띠로 근사해 채운다(지붕·전나무).</summary>
+    public static void FillTriangleUp(GameContext ctx, Rectangle bounds, Color color)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+            return;
+
+        int bands = Math.Clamp(bounds.Height / 4, 4, 16);
+        float bandHeight = bounds.Height / (float)bands;
+        float centerX = bounds.X + bounds.Width / 2f;
+
+        for (int i = 0; i < bands; i++)
+        {
+            float half = bounds.Width / 2f * ((i + 1) / (float)bands);
+            FillRect(ctx, new Rectangle((int)(centerX - half), (int)(bounds.Y + i * bandHeight), (int)(half * 2f), (int)MathF.Ceiling(bandHeight)), color);
+        }
+    }
+
     public static void Border(GameContext ctx, Rectangle rect, int thickness, Color color)
     {
         FillRect(ctx, new Rectangle(rect.X, rect.Y, rect.Width, thickness), color);
