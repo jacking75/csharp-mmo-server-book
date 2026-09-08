@@ -23,4 +23,4 @@ dotnet build DBWorkerServer/DBWorkerServer.csproj
 dotnet run --project DBWorkerServer/DBWorkerServer.csproj
 ```
 
-스키마 초기화와 provider별 검증은 [로컬 개발 DB 안내](../docs/local-development.md)를 따른다.
+스키마 초기화와 provider별 검증은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.

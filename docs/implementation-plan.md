@@ -1345,7 +1345,7 @@ dotnet run --project TestClient/TestClient.csproj
 
 ### 19.2 만들 파일과 기존 스키마 확인
 
-새 파일은 `database/schema/`, `database/migrations/`, `database/fixtures/`, `docs/local-development.md`에 둔다. 실제 DDL 확보 전에는 기존 테이블을 DROP/CREATE하는 파일을 만들지 않는다. 개발 전용 신규 DB용 초기 생성 스크립트와 기존 DB용 증분 마이그레이션을 구분한다.
+새 파일은 `database/schema/`, `database/migrations/`, `database/fixtures/`, `docs/usage.md`에 둔다. 실제 DDL 확보 전에는 기존 테이블을 DROP/CREATE하는 파일을 만들지 않는다. 개발 전용 신규 DB용 초기 생성 스크립트와 기존 DB용 증분 마이그레이션을 구분한다.
 
 확인할 기존 테이블은 AccountDB.Account, MasterDB.World·CharacterInfo·CharacterBasicLook·Level·Item·ItemType, 각 GameDB.Character·CharacterItem·CharacterLook이다. 컬럼 대소문자, 기본값, FK, UNIQUE, InnoDB 여부를 기록한다. 특히 ChannelNum 기본값, LocationX/Y의 단위, IsStatus와 IsDelete 의미를 확인한다.
 
@@ -2063,7 +2063,7 @@ dotnet build TestClient/TestClient.csproj
 dotnet run --project tests/ImplementationChecks/ImplementationChecks.csproj
 ```
 
-개발 실행 순서는 SQLite 파일/마스터 초기화와 개발 Redis 준비 → DBWorker 각 월드 → CharacterInfo → Field 각 맵 → NPC 각 월드 → Gateway 각 인스턴스 → Login → TestClient다. MySQL·PostgreSQL 검증에서는 첫 관계형 DB 준비 단계만 해당 엔진으로 바꾼다. 실제 실행 주소·프로세스 ID·종료 결과를 `docs/local-development.md`에 재현 가능한 형태로 기록한다. DB 초기화는 Start-Servers의 자동 부수효과로 실행하지 않는다.
+개발 실행 순서는 SQLite 파일/마스터 초기화와 개발 Redis 준비 → DBWorker 각 월드 → CharacterInfo → Field 각 맵 → NPC 각 월드 → Gateway 각 인스턴스 → Login → TestClient다. MySQL·PostgreSQL 검증에서는 첫 관계형 DB 준비 단계만 해당 엔진으로 바꾼다. 실제 실행 주소·프로세스 ID·종료 결과를 `docs/usage.md`에 재현 가능한 형태로 기록한다. DB 초기화는 Start-Servers의 자동 부수효과로 실행하지 않는다.
 
 ### 27.3 6종 서버 종단 완료 시나리오
 

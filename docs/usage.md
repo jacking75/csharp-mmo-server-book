@@ -1,0 +1,121 @@
+# 프로젝트 사용 안내
+
+로컬 개발 환경에서 데이터베이스를 준비하고 전체 서버와 TestClient를 실행하며, 필요한 검증을 수행하는 방법을 한곳에 정리한 문서다. 서버별 단독 실행 설정은 각 서버의 README를 참고한다.
+
+## 준비 사항
+
+- .NET 10 SDK와 PowerShell이 필요하다.
+- 전체 온라인 구성을 실행하려면 Redis가 `127.0.0.1:6379`에서 실행 중이어야 한다.
+- 기본 관계형 데이터베이스는 SQLite다. MySQL과 PostgreSQL은 provider 공통 계약을 검증하거나 운영 provider를 전환할 때만 필요하다.
+- 내부 키와 DB 비밀번호는 저장소나 설정 파일에 기록하지 않고 환경변수 또는 운영 비밀 저장소로 주입한다.
+
+## 빠른 시작
+
+저장소 루트의 PowerShell에서 다음 순서로 실행한다.
+
+```powershell
+./tools/local/Initialize-Development.ps1
+$env:MMORPG_INTERNAL_KEY = "로컬 전용 임의 키"
+./tools/local/Start-Servers.ps1
+dotnet run --project TestClient/TestClient.csproj
+```
+
+`Initialize-Development.ps1`은 `.local-data/sqlite` 아래에 `account.db`, `master.db`, `game-world-1.db`, `game-world-2.db`를 만든다. 다시 실행하면 `SchemaVersion`과 기준 자료를 확인하면서 사용자 계정과 캐릭터는 보존한다. 다른 작업과 데이터를 격리하려면 `.local-data` 아래의 별도 경로를 `-DataDirectory`로 전달한다.
+
+```powershell
+./tools/local/Initialize-Development.ps1 -DataDirectory ./.local-data/my-run
+./tools/local/Start-Servers.ps1 -DataDirectory ./.local-data/my-run
+```
+
+`Start-Servers.ps1`은 기본적으로 로컬 검사와 DB 초기화를 수행한 뒤 다음 13개 프로세스를 숨김 창으로 시작한다.
+
+- 공용 LoginServer와 CharacterInfoServer를 각각 1개 시작한다.
+- 월드 1과 2에 DBWorkerServer와 NPCServer를 각각 1개씩 시작한다.
+- 각 월드의 Map 1과 Map 2에 FieldServer를 각각 1개씩 시작한다.
+- 월드 1에 GatewayServer A/B, 월드 2에 GatewayServer A를 시작한다.
+
+시작한 프로세스의 PID, `dotnet` 실행 파일과 DLL 경로는 `.local-data/server-pids.json`에 기록된다. 표준 출력과 오류 로그는 `.local-data/server-logs`에서 확인한다.
+
+사용을 마치면 다음 명령으로 이 도구가 시작한 프로세스만 종료한다.
+
+```powershell
+./tools/local/Stop-Servers.ps1
+```
+
+종료 도구는 기록한 PID의 실행 파일과 명령행 DLL이 모두 일치할 때만 종료한다. 다른 `dotnet` 프로세스나 같은 포트를 사용하는 프로세스를 일괄 종료하지 않는다. 장애 확인을 위해 기록된 프로세스 하나만 종료할 때는 `-Name`을 사용한다.
+
+## TestClient 사용
+
+온라인 모드에서는 계정 생성 또는 로그인, 월드 선택, 캐릭터 선택·생성, Gateway 입장, Field 이동 순서로 진행한다. 캐릭터 생성 시 체형과 직업을 선택할 수 있고, 온라인 필드의 `장비` 버튼에서 서버 인벤토리를 조회하고 장비를 변경할 수 있다. 변경된 외형은 같은 맵의 다른 클라이언트에도 전파된다.
+
+개발 시작 화면은 `login`, `select`, `create`, `field`, `equip` 인자로 선택한다. 서버 없이 장비 그래픽과 로컬 저장만 확인하려면 ClientOnly 설정을 사용하고 다음 명령으로 장비 화면을 연다.
+
+```powershell
+dotnet run --project TestClient/TestClient.csproj -- equip
+```
+
+상세 조작법과 리소스 생성 도구는 [TestClient 안내](../TestClient/README.md)를 따른다.
+
+## Login Server API
+
+개발 기본 주소는 `http://<host>:11500`이다. 모든 엔드포인트는 `POST`와 `application/json`을 사용하고, 요청·응답 필드는 camelCase다. 업무 성공 여부는 응답 본문의 정수 `result`로 판단하며 `0`이 성공이다. 업무 오류는 HTTP 200, 입력 모델 검증 오류는 HTTP 400으로 응답한다.
+
+| 엔드포인트 | 인증 | 설명 |
+| --- | :---: | --- |
+| `POST /CreateAccount` | 불필요 | 계정을 생성한다. |
+| `POST /Login` | 불필요 | 로그인하고 인증 토큰을 발급한다. |
+| `POST /WorldList` | 필요 | 접속 가능한 월드 목록을 조회한다. |
+| `POST /CharacterList` | 필요 | 월드의 캐릭터와 체형·직업·외형을 조회한다. |
+| `POST /CharacterCreationDefaults` | 필요 | 허용된 체형·직업·기본 외형 값을 조회한다. |
+| `POST /CreateCharacter` | 필요 | 캐릭터와 직업별 기본 장비를 생성한다. |
+| `POST /DeleteCharacter` | 필요 | 소유 캐릭터를 소프트 삭제한다. |
+| `POST /EnterField` | 필요 | 일회용 필드 입장 토큰과 Gateway 주소를 발급한다. |
+
+`/Login`과 `/CreateAccount`를 제외한 요청에는 `accountId`와 `authToken`이 필요하다. 일반적인 인증과 입장 순서는 다음과 같다.
+
+1. `/CreateAccount`로 계정을 생성한다.
+2. `/Login` 응답의 `accountId`와 `authToken`을 보관한다.
+3. `/WorldList`와 `/CharacterList`로 월드와 캐릭터를 선택한다.
+4. `/EnterField`에서 `enterFieldToken`과 Gateway 주소를 받는다.
+5. Gateway TCP 연결에서 입장 토큰을 한 번만 사용한다.
+
+인증 토큰은 Redis 세션과 비교한다. 입장 토큰은 여러 Gateway가 동시에 소비해도 하나의 요청만 성공한다. 전체 요청·응답 필드와 오류 코드는 [LoginServer HTTP API](../LoginServer/docs/http-api.md), 데이터 구조는 [DB 스키마](../LoginServer/docs/db-schema.md)를 따른다.
+
+## 로컬 검증
+
+전체 프로젝트 빌드와 SQLite 구현 회귀 검사는 다음 명령으로 실행한다.
+
+```powershell
+./tools/local/Run-Checks.ps1
+```
+
+온라인 구성과 장애 복구까지 확인하려면 목적에 맞는 검증 도구를 실행한다.
+
+```powershell
+./tools/local/Invoke-EndToEndChecks.ps1
+./tools/local/Invoke-T26Checks.ps1
+./tools/local/Invoke-DB03Checks.ps1
+```
+
+- `Invoke-EndToEndChecks.ps1`은 13개 프로세스에서 계정·캐릭터·입장·이동·장비·외형 전파·NPC·맵 전이·재접속 복원을 검증한다.
+- `Invoke-T26Checks.ps1`은 격리된 SQLite 데이터로 Field와 Gateway 장애, 임대 만료, 전체 재기동, NPC와 Map 2 복구, ClientOnly 저장을 검증한다.
+- `Invoke-DB03Checks.ps1`은 SQLite·MySQL·PostgreSQL의 공통 저장 계약을 검증한다.
+
+각 검증 도구는 실패하더라도 자신이 기록한 서버와 격리 DB 프로세스를 정리한다.
+
+## 관계형 DB 검증과 운영 전환
+
+`Invoke-DB03Checks.ps1`은 로컬 전용 MySQL과 PostgreSQL을 각각 `127.0.0.1:33307`, `127.0.0.1:55432`에서 시작한다. `db03_account`, `db03_master`, `db03_game1`, `db03_game2`라는 격리된 검증 DB만 초기화하고 종료 시 두 프로세스를 정리한다. MySQL 기본 위치는 `C:\Program Files\MySQL\MySQL Server 8.0`이며, PostgreSQL은 `.local-data/postgresql-*/pgsql/bin`을 찾거나 `-PostgreSqlBin`으로 지정한다.
+
+검사는 세 provider에서 스키마·Unicode·제약 조건, 자동 ID·트랜잭션·FK·월드 격리, writer lease·epoch·version, 요청 멱등성, 장비 계약, SQLite 전진 migration, NPC owner와 batch 저장을 확인한다. Redis는 관계형 provider와 별도로 `127.0.0.1:6379`에서 실행 중이어야 한다.
+
+운영 provider는 다음 순서로 전환한다.
+
+1. 대상 DB를 준비한다.
+2. `database/schema/<provider>`와 필요한 `database/migrations/<provider>`를 적용한다.
+3. DB03 공통 계약을 검증한다.
+4. 전체 서버를 종료한다.
+5. LoginServer와 월드별 DBWorker의 provider와 연결 문자열을 변경한다.
+6. 전체 서버를 시작하고 종단 흐름을 검증한다.
+
+실행 중인 연결을 다른 엔진으로 바꾸는 hot switch와 SQLite 개발 데이터의 자동 이전은 지원하지 않는다. 기존 운영 데이터 이전은 ID, FK, 계정 hash/salt, Unicode collation, boolean 제약과 identity 다음 값을 확인하는 별도 작업으로 수행한다.

@@ -3,7 +3,7 @@
 - 완료 시각: 2026-09-07 23:17:29 KST다.
 - `docs/implementation-plan.md`의 T01~T28과 DB01~DB03 상단 31개 Task 및 A0~B3 하위 체크리스트를 실제 완료 결과와 일치시켰다.
 - LoginServer·CharacterInfoServer·DBWorkerServer·GatewayServer·FieldServer·NPCServer README와 TestClient README를 현재 역할·설정·실행 경계로 갱신했다.
-- `docs/local-development.md`, `docs/local-server-runbook.md`, `docs/final-verification-status.md`, 이 검증 기록과 `working_log.md`를 같은 최종 결과로 맞췄다.
+- `docs/usage.md`, `docs/architecture.md`, `docs/final-verification-status.md`, 이 검증 기록과 `working_log.md`를 같은 최종 결과로 맞췄다.
 - 남은 제한은 운영 데이터 자동 이전, 실행 중 DB hot switch, 인터넷 공개 배포, 수천 동접 성능, 전투·경제이며 이번 구현 완료 범위와 구분했다.
 
 # T25 — 다중 서버 구성과 월드 격리
@@ -32,7 +32,7 @@
 - 완료 시각: 2026-09-07 23:10:57 KST다.
 - `./tools/local/Run-Checks.ps1`로 restore, 공유 프로젝트 3개, Login·CharacterInfo·DBWorker·Gateway·Field·NPC 6종 서버, TestClient, DatabaseSetup, ImplementationChecks, EndToEndChecks를 빌드했다. 모든 빌드는 경고 0개·오류 0개로 성공했고 SQLite 구현 검사가 통과했다.
 - SQLite·Redis에서 6종 13프로세스를 실제 실행해 계정·로그인, CharacterInfo cache miss와 DBWorker 원본, 캐릭터 생성·삭제·재조회, ticket 단일 소비, 두 Gateway 사용자 이동 snapshot, NPC 표시, Map1→Map2 전이·저장·재입장, 정상 퇴장을 확인했다.
-- 재현 명령과 PID 안전 종료 절차는 `docs/local-server-runbook.md`, provider 준비와 운영 전환은 `docs/local-development.md`에 기록했다.
+- 재현 명령, PID 안전 종료, provider 준비와 운영 전환 절차는 `docs/usage.md`에 기록했다.
 
 # T21~T24 — Field 전이와 NPC 동기화
 
@@ -125,7 +125,7 @@
 
 - 완료 시각: 2026-09-07 11:52:22 KST
 - 변경 파일: `database/schema/`에 SQLite·MySQL·PostgreSQL별 Account·Master·Game DDL을 추가했다. 런타임·중복 요청·NPC 테이블과 provider별 `001-initial.sql` migration, 공통 JSON fixture를 함께 추가했다.
-- 초기화: `tools/DatabaseSetup`은 SharedPersistence 연결 팩터리로 명시적인 SQLite 개발 파일 네 개를 만들고 WAL·FK·SchemaVersion을 확인한 뒤 기준 자료를 파라미터 INSERT로 적재한다. `tools/local/Initialize-Development.ps1`과 `docs/local-development.md`에 실행 절차를 기록했다.
+- 초기화: `tools/DatabaseSetup`은 SharedPersistence 연결 팩터리로 명시적인 SQLite 개발 파일 네 개를 만들고 WAL·FK·SchemaVersion을 확인한 뒤 기준 자료를 파라미터 INSERT로 적재한다. `tools/local/Initialize-Development.ps1`과 `docs/usage.md`에 실행 절차를 기록했다.
 - 실행 명령: `dotnet build LoginServer/LoginServer.csproj --no-restore`, `dotnet build tools/DatabaseSetup/DatabaseSetup.csproj --no-restore`, `dotnet build tests/ImplementationChecks/ImplementationChecks.csproj --no-restore`, `dotnet tests/ImplementationChecks/bin/Debug/net10.0/ImplementationChecks.dll`을 실행했다.
 - 결과: 세 프로젝트를 경고·오류 없이 빌드했다. 격리된 SQLite 개발 디렉터리에 초기화를 두 번 실행하여 월드 2개·기본 외형 7개·월드별 NPC 2개를 확인했고, 중간에 만든 캐릭터도 재실행 후 보존됐다.
 - 제약: MySQL·PostgreSQL DDL의 실제 서버 적용과 provider별 migration·CRUD 계약 검증은 DB03에서 수행한다. 기존 운영 DB의 DDL 확인과 데이터 이전은 실행하지 않았다.

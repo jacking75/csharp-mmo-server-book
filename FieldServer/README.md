@@ -23,4 +23,4 @@ dotnet build FieldServer/FieldServer.csproj
 dotnet run --project FieldServer/FieldServer.csproj
 ```
 
-같은 월드 DBWorker가 먼저 실행되어야 한다. 다중 맵 구성은 [로컬 서버 실행 안내](../docs/local-server-runbook.md)를 따른다.
+같은 월드 DBWorker가 먼저 실행되어야 한다. 다중 맵 구성은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.

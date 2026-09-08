@@ -13,7 +13,7 @@ LoginServer는 공개 HTTP 진입점이다. Account DB에서 계정을 생성·�
 - `CharacterInfo:BaseUrl`과 `CharacterInfo:InternalKey`에 내부 캐릭터 API 연결을 설정한다.
 - `ServiceIdentity`는 role `login`, world `0`으로 설정한다.
 
-내부 키와 DB 비밀번호는 설정 파일에 저장하지 않고 환경변수나 운영 비밀 저장소로 주입한다. 로컬 다중 서버 실행은 [로컬 서버 실행 안내](../docs/local-server-runbook.md)를 따른다.
+내부 키와 DB 비밀번호는 설정 파일에 저장하지 않고 환경변수나 운영 비밀 저장소로 주입한다. 로컬 다중 서버 실행은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.
 
 ## 단독 빌드·실행
 

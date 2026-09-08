@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title description">
+  <title id="title">캐릭터의 섹터 경계 이동에 따른 AOI 변경</title>
+  <desc id="description">맵을 정사각형 섹터로 분할하고 캐릭터가 C2에서 D2로 이동할 때 이전 AOI의 B열은 Leave, 겹치는 C와 D열은 유지 또는 Delta, 새 AOI의 E열은 Enter가 되는 구조를 설명한다.</desc>
+  <defs>
+    <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+    </pattern>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      text { font-family: "Segoe UI", "Noto Sans KR", sans-serif; fill: #0f172a; }
+      .title { font-size: 30px; font-weight: 700; }
+      .subtitle { font-size: 16px; fill: #475569; }
+      .panel-title { font-size: 21px; font-weight: 700; }
+      .panel-note { font-size: 14px; fill: #475569; }
+      .axis { font-size: 13px; font-weight: 700; fill: #64748b; text-anchor: middle; }
+      .entity-label { font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .card-title { font-size: 18px; font-weight: 700; }
+      .card-text { font-size: 14px; fill: #334155; }
+      .formula { font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; fill: #0f172a; }
+      .small { font-size: 12px; fill: #64748b; }
+    </style>
+  </defs>
+
+  <rect width="1440" height="900" fill="#f8fafc"/>
+  <text x="54" y="52" class="title">AOI: 섹터 경계를 넘을 때 보이는 엔티티가 바뀌는 과정</text>
+  <text x="54" y="81" class="subtitle">예시는 현재 섹터와 인접한 8개 섹터를 관심 영역으로 사용하는 반경 1 구조다.</text>
+
+  <g transform="translate(930 34)">
+    <rect x="0" y="0" width="18" height="18" rx="3" fill="#fee2e2" stroke="#ef4444"/>
+    <text x="27" y="14" class="small">이전 AOI에만 있음 → Leave</text>
+    <rect x="0" y="28" width="18" height="18" rx="3" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="27" y="42" class="small">두 AOI가 겹침 → 유지/Delta</text>
+    <rect x="220" y="0" width="18" height="18" rx="3" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="247" y="14" class="small">새 AOI에만 있음 → Enter</text>
+  </g>
+
+  <rect x="40" y="110" width="650" height="450" rx="16" fill="#ffffff" stroke="#cbd5e1" filter="url(#shadow)"/>
+  <text x="68" y="148" class="panel-title">1. 이동 전 — 캐릭터가 C2 섹터에 있음</text>
+  <text x="68" y="174" class="panel-note">관심 섹터는 B1부터 D3까지의 3×3 영역이다.</text>
+
+  <g aria-label="이동 전 맵">
+    <rect x="110" y="210" width="480" height="320" fill="#f8fafc"/>
+    <rect x="190" y="210" width="240" height="240" fill="#dbeafe" stroke="#3b82f6" stroke-width="3"/>
+    <rect x="270" y="290" width="80" height="80" fill="#60a5fa"/>
+    <rect x="110" y="210" width="480" height="320" fill="url(#grid)" stroke="#64748b" stroke-width="2"/>
+
+    <text x="150" y="199" class="axis">A</text><text x="230" y="199" class="axis">B</text>
+    <text x="310" y="199" class="axis">C</text><text x="390" y="199" class="axis">D</text>
+    <text x="470" y="199" class="axis">E</text><text x="550" y="199" class="axis">F</text>
+    <text x="94" y="255" class="axis">1</text><text x="94" y="335" class="axis">2</text>
+    <text x="94" y="415" class="axis">3</text><text x="94" y="495" class="axis">4</text>
+
+    <circle cx="310" cy="330" r="18" fill="#1d4ed8" stroke="#ffffff" stroke-width="4"/>
+    <text x="310" y="335" font-size="13" font-weight="700" text-anchor="middle" fill="#ffffff">나</text>
+    <text x="310" y="384" class="entity-label">현재 섹터 C2</text>
+
+    <circle cx="230" cy="250" r="12" fill="#ef4444"/>
+    <text x="230" y="277" class="entity-label">Player3</text>
+    <circle cx="390" cy="410" r="12" fill="#0ea5e9"/>
+    <text x="390" y="437" class="entity-label">Player2</text>
+    <circle cx="470" cy="330" r="12" fill="#22c55e"/>
+    <text x="470" y="357" class="entity-label">Npc2</text>
+
+    <line x1="334" y1="330" x2="374" y2="330" stroke="#2563eb" stroke-width="4" stroke-dasharray="7 5" marker-end="url(#arrow-blue)"/>
+    <text x="352" y="312" class="small" text-anchor="middle">경계 통과</text>
+  </g>
+
+  <text x="720" y="309" font-size="12" font-weight="700" text-anchor="middle">C2 → D2</text>
+  <line x1="697" y1="335" x2="743" y2="335" stroke="#475569" stroke-width="4" marker-end="url(#arrow-slate)"/>
+
+  <rect x="750" y="110" width="650" height="450" rx="16" fill="#ffffff" stroke="#cbd5e1" filter="url(#shadow)"/>
+  <text x="778" y="148" class="panel-title">2. 이동 후 — 캐릭터가 D2 섹터로 들어감</text>
+  <text x="778" y="174" class="panel-note">관심 섹터가 오른쪽으로 한 칸 이동하며 C1부터 E3까지가 된다.</text>
+
+  <g aria-label="이동 후 맵과 AOI 차이">
+    <rect x="820" y="210" width="480" height="320" fill="#f8fafc"/>
+    <rect x="900" y="210" width="80" height="240" fill="#fee2e2" stroke="#ef4444" stroke-width="3" stroke-dasharray="8 5"/>
+    <rect x="980" y="210" width="160" height="240" fill="#dbeafe" stroke="#3b82f6" stroke-width="3"/>
+    <rect x="1140" y="210" width="80" height="240" fill="#dcfce7" stroke="#22c55e" stroke-width="3"/>
+    <rect x="1060" y="290" width="80" height="80" fill="#4ade80"/>
+    <rect x="820" y="210" width="480" height="320" fill="url(#grid)" stroke="#64748b" stroke-width="2"/>
+
+    <text x="860" y="199" class="axis">A</text><text x="940" y="199" class="axis">B</text>
+    <text x="1020" y="199" class="axis">C</text><text x="1100" y="199" class="axis">D</text>
+    <text x="1180" y="199" class="axis">E</text><text x="1260" y="199" class="axis">F</text>
+    <text x="804" y="255" class="axis">1</text><text x="804" y="335" class="axis">2</text>
+    <text x="804" y="415" class="axis">3</text><text x="804" y="495" class="axis">4</text>
+
+    <circle cx="1100" cy="330" r="18" fill="#15803d" stroke="#ffffff" stroke-width="4"/>
+    <text x="1100" y="335" font-size="13" font-weight="700" text-anchor="middle" fill="#ffffff">나</text>
+    <text x="1100" y="384" class="entity-label">현재 섹터 D2</text>
+
+    <circle cx="940" cy="250" r="12" fill="#ef4444"/>
+    <text x="940" y="277" class="entity-label">Player3 · Leave</text>
+    <circle cx="1100" cy="410" r="12" fill="#0ea5e9"/>
+    <text x="1100" y="437" class="entity-label">Player2 · Delta</text>
+    <circle cx="1180" cy="330" r="12" fill="#22c55e"/>
+    <text x="1180" y="357" class="entity-label">Npc2 · Enter</text>
+
+    <text x="940" y="474" font-size="14" font-weight="700" text-anchor="middle" fill="#b91c1c">B열 이탈</text>
+    <text x="1060" y="474" font-size="14" font-weight="700" text-anchor="middle" fill="#1d4ed8">C·D열 유지</text>
+    <text x="1180" y="474" font-size="14" font-weight="700" text-anchor="middle" fill="#15803d">E열 진입</text>
+  </g>
+
+  <rect x="40" y="590" width="420" height="250" rx="14" fill="#ffffff" stroke="#cbd5e1" filter="url(#shadow)"/>
+  <circle cx="70" cy="625" r="8" fill="#6366f1"/>
+  <text x="90" y="632" class="card-title">맵과 섹터 인덱스</text>
+  <text x="70" y="670" class="formula">MapId → Sector(x, y) → EntityId 집합</text>
+  <text x="70" y="704" class="card-text">• 엔티티는 한 MapId에서 한 섹터에만 등록한다.</text>
+  <text x="70" y="733" class="card-text">• 같은 섹터 안의 이동은 인덱스를 바꾸지 않는다.</text>
+  <text x="70" y="762" class="card-text">• 경계를 넘을 때 이전 섹터에서 제거하고</text>
+  <text x="84" y="786" class="card-text">새 섹터에 추가한다.</text>
+
+  <rect x="480" y="590" width="420" height="250" rx="14" fill="#ffffff" stroke="#cbd5e1" filter="url(#shadow)"/>
+  <circle cx="510" cy="625" r="8" fill="#0ea5e9"/>
+  <text x="530" y="632" class="card-title">세션별 AOI 비교</text>
+  <text x="510" y="670" class="formula">Enter = Current - Previous</text>
+  <text x="510" y="701" class="formula">Delta = 교집합 중 version 변경</text>
+  <text x="510" y="732" class="formula">Leave = Previous - Current</text>
+  <text x="510" y="773" class="card-text">겹치는 섹터의 엔티티는 다시 Enter하지 않는다.</text>
+  <text x="510" y="802" class="card-text">상태가 바뀐 경우에만 Delta를 전송한다.</text>
+
+  <rect x="920" y="590" width="480" height="250" rx="14" fill="#ffffff" stroke="#cbd5e1" filter="url(#shadow)"/>
+  <circle cx="950" cy="625" r="8" fill="#22c55e"/>
+  <text x="970" y="632" class="card-title">섹터 경계 이동의 핵심</text>
+  <text x="950" y="670" class="card-text">1. 캐릭터의 CurrentSector를 C2에서 D2로 바꾼다.</text>
+  <text x="950" y="704" class="card-text">2. 조회 섹터가 B~D에서 C~E로 한 칸 이동한다.</text>
+  <text x="950" y="738" class="card-text">3. B열 엔티티는 Leave, E열 엔티티는 Enter가 된다.</text>
+  <text x="950" y="772" class="card-text">4. C·D열은 계속 보이며 변경된 상태만 Delta로 보낸다.</text>
+  <text x="950" y="806" class="card-text">5. 결과를 해당 세션의 제한된 송신 큐에 넣는다.</text>
+
+  <text x="720" y="875" class="small" text-anchor="middle">주의: 섹터 크기와 AOI 반경은 예시이며 구현 시 설정으로 정한다. AOI는 같은 MapId 안에서만 계산한다.</text>
+</svg>

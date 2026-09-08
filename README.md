@@ -1,174 +1,59 @@
 # C# MMORPG
-MMO RPG 프로젝트
+`.NET 10`과 C#으로 구현하는 다중 서버형 MMORPG 예제 프로젝트다. 로그인부터 월드 입장, 서버 권위 이동, 맵 전이, NPC 동기화, 온라인 장비 변경까지 실제 서버와 데이터베이스를 연결해 검증한다.
 
-현재 구현 범위와 플레이 가능한 MMORPG까지 남은 작업은 [`docs/server-completion-review.md`](docs/server-completion-review.md)에 정리되어 있다.
-  
-## 게임 서버 구조도
+## 현재 구현된 기능
 
-```mermaid
-graph TB
-    %% ─── 클라이언트 ───
-    CL1([🖥️ Client 1])
-    CL2([🖥️ Client 2])
-    CLN([🖥️ Client N])
+### 계정과 접속
 
-    %% ─── 로그인 서버 영역 ───
-    subgraph LOGIN_ZONE["🔐 Login Zone (Public)"]
-        LOGIN["🌐 Login Server\nASP.NET Core Web API\n게이트웨이 주소: 정적 설정"]
-        ACCOUNT_DB[("🗄️ Account DB\nMySQL")]
-        TOKEN_REDIS[("⚡ Token Redis\n인증/입장 토큰 관리")]
-    end
+- 계정 생성과 로그인, Redis 기반 인증 세션을 제공한다.
+- 월드 목록을 조회하고 월드별 캐릭터 데이터를 격리한다.
+- 일회용 `enterFieldToken`을 발급하고 여러 Gateway가 동시에 소비해도 하나만 성공하게 처리한다.
+- 중복 입장 방지, 인증 시간 제한, 정상 퇴장과 서버 측 세션 정리를 지원한다.
 
-    %% ─── 캐릭터 정보 관리 (내부 전용) ───
-    subgraph CHAR_ZONE["👤 Character Info Zone (Internal Only)"]
-        CHAR_API["🔒 Character Info\nAPI Server\n내부 전용 (캐시 계층)"]
-        CHAR_REDIS[("⚡ Character Redis\n캐릭터 캐시")]
-    end
+### 캐릭터와 장비
 
-    %% ─── 게임 월드 #1 ───
-    subgraph WORLD1["🌍 Game World #1"]
-        subgraph GW1["Gateway Layer"]
-            GW1_1["🚪 Gateway\nServer 1"]
-            GW1_N["🚪 Gateway\nServer N"]
-        end
-        subgraph FD1["Field Layer (맵/존 단위 분할)"]
-            FIELD1_1["⚔️ Field\nServer 1"]
-            FIELD1_N["⚔️ Field\nServer N"]
-        end
-        NPC1["🤖 NPC Server"]
-        DBWORKER1["⚙️ DBWorker Server"]
-        GAMEDB1[("🗄️ Game DB\nMySQL · 캐릭터 원본")]
-    end
+- 캐릭터 목록·생성·삭제와 서버 검증 기본 외형을 제공한다.
+- 남성·여성 체형과 전사·마법사·궁수 직업을 안정적인 서버 코드로 저장하고 전 구간에 전달한다.
+- 신규 캐릭터에게 모자·상의·하의·방패·무기별 테스트 장비 15종과 직업별 기본 장비를 지급한다.
+- 서버 인벤토리 조회, 장착·해제, 아이템 소유권·슬롯·레벨·version 검증을 지원한다.
+- 장비 명령은 `CommandId`로 멱등 처리하며, 재접속 뒤에도 저장된 장비와 외형을 복원한다.
+- 같은 맵의 다른 클라이언트에 변경된 캐릭터 외형을 즉시 전파한다.
 
-    %% ─── 게임 월드 #2 ───
-    subgraph WORLD2["🌍 Game World #2"]
-        subgraph GW2["Gateway Layer"]
-            GW2_1["🚪 Gateway\nServer 1"]
-            GW2_N["🚪 Gateway\nServer N"]
-        end
-        subgraph FD2["Field Layer (맵/존 단위 분할)"]
-            FIELD2_1["⚔️ Field\nServer 1"]
-            FIELD2_N["⚔️ Field\nServer N"]
-        end
-        NPC2["🤖 NPC Server"]
-        DBWORKER2["⚙️ DBWorker Server"]
-        GAMEDB2[("🗄️ Game DB\nMySQL · 캐릭터 원본")]
-    end
+### 월드와 NPC
 
-    %% ─── 게임 월드 #N ───
-    subgraph WORLDN["🌍 Game World #N"]
-        subgraph GWN["Gateway Layer"]
-            GWN_1["🚪 Gateway\nServer 1"]
-            GWN_N["🚪 Gateway\nServer N"]
-        end
-        subgraph FDN["Field Layer (맵/존 단위 분할)"]
-            FIELDN_1["⚔️ Field\nServer 1"]
-            FIELDN_N["⚔️ Field\nServer N"]
-        end
-        NPCN["🤖 NPC Server"]
-        DBWORKERN["⚙️ DBWorker Server"]
-        GAMEDBN[("🗄️ Game DB\nMySQL · 캐릭터 원본")]
-    end
+- Gateway가 현재 `MapId`와 route epoch에 따라 담당 FieldServer로 패킷을 전달한다.
+- FieldServer가 50ms 고정 틱에서 입력 순서·빈도, 이동 속도, 대각선 이동과 충돌을 검증한다.
+- Map 1과 Map 2 사이의 prepare·commit·cancel·activate 전이와 위치 저장·재입장을 지원한다.
+- NPCServer가 월드 owner lease를 획득해 NPC 순찰 위치를 계산하고 Field snapshot으로 동기화한다.
 
-    %% ════════════════════════════════
-    %%  연결 관계
-    %% ════════════════════════════════
+### 데이터와 안정성
 
-    %% 클라이언트 → 로그인
-    CL1 -->|"HTTP 로그인 요청"| LOGIN
-    CL2 -->|"HTTP 로그인 요청"| LOGIN
-    CLN -->|"HTTP 로그인 요청"| LOGIN
+- 개발 기본 DB는 SQLite이며 MySQL 8과 PostgreSQL에도 동일한 관계형 스키마와 계약을 제공한다.
+- CharacterInfoServer가 월드별 DBWorker를 원본으로 사용하고 Redis 캐시를 관리한다.
+- 캐릭터 runtime은 owner·epoch·lease와 낙관적 version으로 단일 writer를 보장한다.
+- 캐릭터 생성·삭제·runtime 저장·장비 변경에는 트랜잭션, 재시도와 멱등 영수증을 적용하고 NPC 상태는 version 기반 batch 트랜잭션으로 저장한다.
+- 기존 SQLite Game 스키마를 체형·직업·다섯 장비 슬롯이 있는 버전으로 전진 migration한다.
 
-    %% 로그인 서버 내부
-    LOGIN -->|"계정 검증"| ACCOUNT_DB
-    LOGIN -->|"토큰 저장/조회"| TOKEN_REDIS
+### TestClient와 자동 검증
 
-    %% 로그인 서버 → 캐릭터 정보 API
-    LOGIN -->|"캐릭터 정보 요청\nHTTP (Internal)"| CHAR_API
+- MonoGame TestClient에서 계정·월드·캐릭터 선택, 체형·직업 생성, 필드 이동과 온라인 장비 UI를 실행할 수 있다.
+- 캐릭터별 체형·직업·장비 레이어를 렌더링하고 원격 사용자의 외형 변경을 반영한다.
+- 서버 없이 다섯 장비 슬롯의 그래픽과 로컬 저장·복원을 확인하는 ClientOnly 모드를 제공한다.
+- SQLite·MySQL·PostgreSQL 공통 DB 계약 검사와 13개 로컬 프로세스 종단 검사를 제공한다.
 
-    %% 클라이언트 ↔ 게이트웨이 (로그인 후 TCP)
-    CL1 <-->|"TCP + EnterFieldToken\n(World #1)"| GW1_1
-    CL2 <-->|"TCP + EnterFieldToken\n(World #2)"| GW2_1
-    CLN <-->|"TCP + EnterFieldToken\n(World #N)"| GWN_1
+## 현재 범위의 경계
 
-    %% 게이트웨이 → Token Redis (입장 토큰 검증)
-    GW1 -->|"입장 토큰 검증"| TOKEN_REDIS
-    GW2 -->|"입장 토큰 검증"| TOKEN_REDIS
-    GWN -->|"입장 토큰 검증"| TOKEN_REDIS
+기본 공격·피해·사망·부활과 경험치·보상은 아직 구현되지 않았다. 관심 영역 기반 delta 동기화, 짧은 단절의 세션 재개, 채팅·파티·길드, 공개 서비스용 TLS·비밀번호 해시 강화·관측·배포 절차도 후속 범위다.
 
-    %% ── World #1 내부 흐름 ──
-    GW1 <-->|"위치 기반\n패킷 라우팅"| FD1
-    FD1 <-->|"NPC 상태 동기화"| NPC1
-    FD1 -->|"DB 작업 요청"| DBWORKER1
-    NPC1 -->|"DB 작업 요청"| DBWORKER1
-    DBWORKER1 -->|"Read/Write"| GAMEDB1
+## 기술 스택
 
-    %% ── World #2 내부 흐름 ──
-    GW2 <-->|"위치 기반\n패킷 라우팅"| FD2
-    FD2 <-->|"NPC 상태 동기화"| NPC2
-    FD2 -->|"DB 작업 요청"| DBWORKER2
-    NPC2 -->|"DB 작업 요청"| DBWORKER2
-    DBWORKER2 -->|"Read/Write"| GAMEDB2
+- .NET 10, C#, ASP.NET Core Web API다.
+- 공개 게임 TCP는 SuperSocketLite와 MemoryPack 프로토콜을 사용한다.
+- Redis는 인증 토큰과 캐릭터 캐시에 사용한다.
+- SQLite를 로컬 개발에 사용하며 MySQL 8·PostgreSQL 공통 계약을 검증한다.
 
-    %% ── World #N 내부 흐름 ──
-    GWN <-->|"위치 기반\n패킷 라우팅"| FDN
-    FDN <-->|"NPC 상태 동기화"| NPCN
-    FDN -->|"DB 작업 요청"| DBWORKERN
-    NPCN -->|"DB 작업 요청"| DBWORKERN
-    DBWORKERN -->|"Read/Write"| GAMEDBN
+## 문서
 
-    %% ── 캐릭터 정보 API → 각 월드 DBWorker (원본 조회/변경) ──
-    CHAR_API -->|"캐릭터 원본 조회/변경\nHTTP (Internal)"| DBWORKER1
-    CHAR_API -->|"캐릭터 원본 조회/변경\nHTTP (Internal)"| DBWORKER2
-    CHAR_API -->|"캐릭터 원본 조회/변경\nHTTP (Internal)"| DBWORKERN
-
-    %% 캐릭터 API → Redis (캐시)
-    CHAR_API -->|"캐시 갱신/조회"| CHAR_REDIS
-
-    %% ════════════════════════════════
-    %%  스타일
-    %% ════════════════════════════════
-    classDef client     fill:#4A90D9,stroke:#2C5F8A,color:#fff
-    classDef apiServer  fill:#27AE60,stroke:#1A7A42,color:#fff
-    classDef gateway    fill:#8E44AD,stroke:#6C2D8A,color:#fff
-    classDef gameServer fill:#E67E22,stroke:#B85C0A,color:#fff
-    classDef dbWorker   fill:#E74C3C,stroke:#B03A2E,color:#fff
-    classDef database   fill:#2C3E50,stroke:#1A252F,color:#fff
-    classDef redis      fill:#C0392B,stroke:#922B21,color:#fff
-    classDef charApi    fill:#16A085,stroke:#0E6B5A,color:#fff
-
-    class CL1,CL2,CLN client
-    class LOGIN apiServer
-    class GW1_1,GW1_N,GW2_1,GW2_N,GWN_1,GWN_N gateway
-    class FIELD1_1,FIELD1_N,FIELD2_1,FIELD2_N,FIELDN_1,FIELDN_N,NPC1,NPC2,NPCN gameServer
-    class DBWORKER1,DBWORKER2,DBWORKERN dbWorker
-    class ACCOUNT_DB,GAMEDB1,GAMEDB2,GAMEDBN database
-    class TOKEN_REDIS,CHAR_REDIS redis
-    class CHAR_API charApi
-```
-
-구조도의 주요 설계 결정과 검토 이력은 [`docs/architecture-review.md`](docs/architecture-review.md) 참고.
-
-- **토큰 검증**: Gateway가 Token Redis를 직접 조회해 `enterFieldToken`을 검증한다.
-- **Field Server**: 맵/존 단위로 분할 확장하며, Gateway가 캐릭터 위치 기반으로 담당 필드 서버에 라우팅한다.
-- **게이트웨이 주소**: Login Server가 `/EnterField` 응답에 넣는 주소는 정적 설정에서 가져온다.
-- **캐릭터 데이터 원본**: 각 월드의 Game DB. Character Info API는 DBWorker를 경유해 조회하는 캐시 계층이다.
-
-## Login Server API
-
-로그인 서버가 제공하는 HTTP API. **전체 요청/응답 규격은 [`LoginServer/docs/http-api.md`](LoginServer/docs/http-api.md)**, DB 스키마는 [`LoginServer/docs/db-schema.md`](LoginServer/docs/db-schema.md) 참고.
-
-- Base URL `http://<host>:11500`, 모든 API **POST + application/json**, 요청·응답 필드는 **camelCase**.
-- 성공/실패는 응답 본문의 `result`(정수, `0`=성공)로 판단. 업무 오류도 HTTP 200, 입력 검증 오류만 HTTP 400.
-- `/Login`·`/CreateAccount`를 제외한 모든 API는 요청에 `accountId` + `authToken` 필요.
-
-| 엔드포인트 | 인증 | 설명 |
-| --- | :---: | --- |
-| `POST /CreateAccount` | ✗ | 계정 생성 |
-| `POST /Login` | ✗ | 로그인 · 토큰 발급 |
-| `POST /WorldList` | ✓ | 월드 목록 |
-| `POST /CharacterList` | ✓ | 캐릭터 목록 |
-| `POST /CharacterCreationDefaults` | ✓ | 체형·직업·기본 외형 조회 |
-| `POST /CreateCharacter` | ✓ | 캐릭터 생성 |
-| `POST /DeleteCharacter` | ✓ | 캐릭터 삭제 |
-| `POST /EnterField` | ✓ | 필드 입장 토큰 발급 |
+- 설치, 실행, TestClient, Login API와 로컬 검증은 [프로젝트 사용 안내](docs/usage.md)를 따른다.
+- 서버 구성, 데이터 소유권과 주요 요청 흐름은 [서버 아키텍처](docs/architecture.md)에서 확인한다.
+- 서버별 상세 설정은 각 프로젝트 README, 구현 검증 근거는 [작업 로그](working_log.md)에서 확인한다.

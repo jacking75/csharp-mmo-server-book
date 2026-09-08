@@ -21,4 +21,4 @@ dotnet build CharacterInfoServer/CharacterInfoServer.csproj
 dotnet run --project CharacterInfoServer/CharacterInfoServer.csproj
 ```
 
-로컬 전체 구성과 환경변수 예시는 [로컬 서버 실행 안내](../docs/local-server-runbook.md)를 따른다.
+로컬 전체 구성과 환경변수 예시는 [프로젝트 사용 안내](../docs/usage.md)를 따른다.

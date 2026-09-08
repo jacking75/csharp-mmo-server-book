@@ -23,4 +23,4 @@ dotnet build GatewayServer/GatewayServer.csproj
 dotnet run --project GatewayServer/GatewayServer.csproj
 ```
 
-실행 전에 Redis와 같은 월드의 FieldServer가 준비되어 있어야 한다. 전체 구성은 [로컬 서버 실행 안내](../docs/local-server-runbook.md)를 따른다.
+실행 전에 Redis와 같은 월드의 FieldServer가 준비되어 있어야 한다. 전체 구성은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.
