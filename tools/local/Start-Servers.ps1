@@ -42,7 +42,7 @@ try {
         "CharacterInfo__LoginInternalKey" = $InternalKey
         "CharacterInfo__Worlds__0__InternalKey" = $InternalKey
         "CharacterInfo__Worlds__1__WorldId" = "2"
-        "CharacterInfo__Worlds__1__DbWorkerBaseUrl" = "http://127.0.0.1:11802/"
+        "CharacterInfo__Worlds__1__DbWorkerBaseUrl" = "http://127.0.0.1:25214/"
         "CharacterInfo__Worlds__1__InternalKey" = $InternalKey
         "DBWorker__InternalKey" = $InternalKey
         "Field__InternalKey" = $InternalKey
@@ -98,22 +98,22 @@ try {
     Start-ServerProcess "db-worker-world-1" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll"
     Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll"
     Start-ServerProcess "field-world-1-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" @{
-        "Urls" = "http://127.0.0.1:11602"
+        "Urls" = "http://127.0.0.1:25220"
         "ServiceIdentity__ServiceId" = "field-world-1-map-2"
         "ServiceIdentity__InstanceName" = "field-map-2"
         "Field__MapId" = "2"
         "Field__ServedMapIds__0" = "2"
-        "Field__GameTcpPort" = "11603"
+        "Field__GameTcpPort" = "25221"
     }
     Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll"
     Start-ServerProcess "gateway-world-1-b" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll" @{
         "ServiceIdentity__ServiceId" = "gateway-world-1-b"
         "ServiceIdentity__InstanceName" = "gateway-world-1-b"
-        "Gateway__Port" = "32452"
+        "Gateway__Port" = "25216"
     }
     Start-ServerProcess "npc-world-1" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/net10.0/NPCServer.dll"
     Start-ServerProcess "db-worker-world-2" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll" @{
-        "Urls" = "http://127.0.0.1:11802"
+        "Urls" = "http://127.0.0.1:25214"
         "ServiceIdentity__ServiceId" = "db-worker-world-2"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "db-worker-world-2"
@@ -121,46 +121,46 @@ try {
         "RelationalDatabase__Connections__Game" = "Data Source=game-world-2.db;Mode=ReadWrite;Foreign Keys=True"
     }
     Start-ServerProcess "field-world-2-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" @{
-        "Urls" = "http://127.0.0.1:11610"
+        "Urls" = "http://127.0.0.1:25222"
         "ServiceIdentity__ServiceId" = "field-world-2-map-1"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "field-world-2-map-1"
         "Field__WorldId" = "2"
-        "Field__DbWorkerUrl" = "http://127.0.0.1:11802/"
-        "Field__GameTcpPort" = "11611"
+        "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
+        "Field__GameTcpPort" = "25223"
     }
     Start-ServerProcess "field-world-2-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" @{
-        "Urls" = "http://127.0.0.1:11612"
+        "Urls" = "http://127.0.0.1:25224"
         "ServiceIdentity__ServiceId" = "field-world-2-map-2"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "field-world-2-map-2"
         "Field__WorldId" = "2"
         "Field__MapId" = "2"
         "Field__ServedMapIds__0" = "2"
-        "Field__DbWorkerUrl" = "http://127.0.0.1:11802/"
-        "Field__GameTcpPort" = "11613"
+        "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
+        "Field__GameTcpPort" = "25225"
     }
     Start-ServerProcess "gateway-world-2" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll" @{
         "ServiceIdentity__ServiceId" = "gateway-world-2"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "gateway-world-2-a"
         "Gateway__WorldId" = "2"
-        "Gateway__Port" = "32453"
-        "Gateway__FieldServerUrl" = "http://127.0.0.1:11610/"
-        "Gateway__FieldGamePort" = "11611"
-        "Gateway__FieldRoutes__0__HttpBaseUrl" = "http://127.0.0.1:11610/"
-        "Gateway__FieldRoutes__0__TcpPort" = "11611"
-        "Gateway__FieldRoutes__1__HttpBaseUrl" = "http://127.0.0.1:11612/"
-        "Gateway__FieldRoutes__1__TcpPort" = "11613"
+        "Gateway__Port" = "25217"
+        "Gateway__FieldServerUrl" = "http://127.0.0.1:25222/"
+        "Gateway__FieldGamePort" = "25223"
+        "Gateway__FieldRoutes__0__HttpBaseUrl" = "http://127.0.0.1:25222/"
+        "Gateway__FieldRoutes__0__TcpPort" = "25223"
+        "Gateway__FieldRoutes__1__HttpBaseUrl" = "http://127.0.0.1:25224/"
+        "Gateway__FieldRoutes__1__TcpPort" = "25225"
     }
     Start-ServerProcess "npc-world-2" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/net10.0/NPCServer.dll" @{
         "ServiceIdentity__ServiceId" = "npc-world-2"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "npc-world-2"
         "NPC__WorldId" = "2"
-        "NPC__DbWorkerUrl" = "http://127.0.0.1:11802/"
-        "NPC__FieldRoutes__0__Url" = "http://127.0.0.1:11610/"
-        "NPC__FieldRoutes__1__Url" = "http://127.0.0.1:11612/"
+        "NPC__DbWorkerUrl" = "http://127.0.0.1:25214/"
+        "NPC__FieldRoutes__0__Url" = "http://127.0.0.1:25222/"
+        "NPC__FieldRoutes__1__Url" = "http://127.0.0.1:25224/"
     }
 
     New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null

@@ -48,7 +48,7 @@ public sealed class GatewayOptions
     public int FieldRenewConfirmationSeconds { get; set; }
     public int AccountLeaseSeconds { get; set; } = 20;
     public string FieldGameHost { get; set; } = "127.0.0.1";
-    public int FieldGamePort { get; set; } = 11601;
+    public int FieldGamePort { get; set; } = 25219;
     public List<FieldRouteOptions> FieldRoutes { get; set; } = [];
 
     public void Validate()

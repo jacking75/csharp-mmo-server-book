@@ -58,7 +58,7 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 
 ## Login Server API
 
-개발 기본 주소는 `http://<host>:11500`이다. 모든 엔드포인트는 `POST`와 `application/json`을 사용하고, 요청·응답 필드는 camelCase다. 업무 성공 여부는 응답 본문의 정수 `result`로 판단하며 `0`이 성공이다. 업무 오류는 HTTP 200, 입력 모델 검증 오류는 HTTP 400으로 응답한다.
+개발 기본 주소는 `http://<host>:25211`이다. 모든 엔드포인트는 `POST`와 `application/json`을 사용하고, 요청·응답 필드는 camelCase다. 업무 성공 여부는 응답 본문의 정수 `result`로 판단하며 `0`이 성공이다. 업무 오류는 HTTP 200, 입력 모델 검증 오류는 HTTP 400으로 응답한다.
 
 | 엔드포인트 | 인증 | 설명 |
 | --- | :---: | --- |

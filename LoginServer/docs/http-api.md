@@ -11,7 +11,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| Base URL | `http://<host>:11500` (개발 기본값, `appsettings.json`의 `ServerAddress`) |
+| Base URL | `http://<host>:25211` (개발 기본값, `appsettings.json`의 `ServerAddress`) |
 | 메서드 | 모든 API **POST** |
 | 요청 Content-Type | `application/json` |
 | 응답 Content-Type | `application/json; charset=utf-8` |

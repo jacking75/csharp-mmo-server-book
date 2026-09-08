@@ -1,3 +1,17 @@
+## 2026-09-08 17:30:57 KST 로컬 개발 서버 포트를 25211~25225로 재배정
+
+- Login·CharacterInfo·DBWorker(월드1/2)·Gateway(월드1 A/B, 월드2 A)·Field(월드1·2 각 2맵 HTTP/TCP) 등 로컬 테스트 토폴로지 전체 15개 포트를 11xxx/32xxx 대역에서 25211~25225로 순차 재배정했다.
+- appsettings 계열, launchSettings.json, GatewayOptions.cs·FieldOptions.cs 기본값, TestClient 설정, Start-Servers.ps1, EndToEndChecks·T25/T26 검증 스크립트, DB fixture, 관련 문서를 함께 수정했다.
+- FieldServer map2의 DbWorkerUrl이 실제로는 CharacterInfoServer 포트를 가리키던 기존 오류와 worlds.json 월드2 gatewayPort가 실제 Gateway 포트와 다르던 기존 불일치는 값만 그대로 이전하고 수정하지 않았다.
+- 영향받는 9개 프로젝트를 각각 빌드해 경고·오류 0개를 확인했다.
+
+## 2026-09-08 13:10:46 KST Orca/Codex 훅 타임아웃 재발 원인 조사
+
+- 실제 `CODEX_HOME`의 훅 구성, 래퍼, 백업 파일과 생성 시각·해시를 대조했다.
+- Orca 관리 훅이 이전 수정을 다시 덮어쓰고 8개 이벤트에 10초 제한을 재등록한 사실을 확인했다.
+- Codex 실행 기록에서 도구 호출 전후로 각각 약 10초가 소요되는 타임라인을 확인했다.
+- 설정이나 훅 파일은 변경하지 않고 공식 문서와 공개 이슈를 바탕으로 영구 조치 선택지를 정리했다.
+
 ## 2026-09-08 12:21:08 KST Archify 제거와 AOI 섹터 이동 그림 교체
 
 - 전역 `C:\Users\heungbae\.agents\skills\archify` 스킬과 저장소의 기존 Archify 산출물을 제거했다.

@@ -77,7 +77,7 @@ try {
     $fieldDisconnect = Start-DisconnectClient "field-link"
     & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "field-world-1-map-1"
     Wait-Success $fieldDisconnect "Field link disconnect check"
-    dotnet $endToEndAssembly --world2-only --gateway-port 32453
+    dotnet $endToEndAssembly --world2-only --gateway-port 25217
     if ($LASTEXITCODE -ne 0) { throw "Unaffected world check failed after Field link loss." }
     Stop-AllServers
     Start-Sleep -Seconds 21

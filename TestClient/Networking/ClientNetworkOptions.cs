@@ -6,7 +6,7 @@ namespace TestClient.Networking;
 
 public sealed class ClientNetworkOptions
 {
-    public string LoginServerBaseUrl { get; set; } = "http://127.0.0.1:11500";
+    public string LoginServerBaseUrl { get; set; } = "http://127.0.0.1:25211";
     public int HttpTimeoutSeconds { get; set; } = 10;
     public int GatewayConnectTimeoutSeconds { get; set; } = 5;
     public int GatewayLoginTimeoutSeconds { get; set; } = 12;

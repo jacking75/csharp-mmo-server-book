@@ -21,7 +21,7 @@
       "commandName": "Project",
       "launchBrowser": false,
       "launchUrl": "Login",
-      "applicationUrl": "http://0.0.0.0:11500;",
+      "applicationUrl": "http://0.0.0.0:25211;",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }

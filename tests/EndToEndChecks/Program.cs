@@ -4,10 +4,10 @@ using System.Text.Json;
 using MemoryPack;
 using SharedProtocol;
 
-var loginUrl = new Uri(GetArgument(args, "--login-url", "http://127.0.0.1:11500/"));
+var loginUrl = new Uri(GetArgument(args, "--login-url", "http://127.0.0.1:25211/"));
 var gatewayHost = GetArgument(args, "--gateway-host", "127.0.0.1");
-var gatewayPort = int.Parse(GetArgument(args, "--gateway-port", "32451"));
-var secondaryGatewayPort = int.Parse(GetArgument(args, "--gateway-secondary-port", "32452"));
+var gatewayPort = int.Parse(GetArgument(args, "--gateway-port", "25215"));
+var secondaryGatewayPort = int.Parse(GetArgument(args, "--gateway-secondary-port", "25216"));
 var suffix = Guid.NewGuid().ToString("N")[..6];
 var email = $"e2e{suffix}@example.com";
 var password = "E2ePass123!";
@@ -100,7 +100,7 @@ await VerifyGatewayEntryAndLeaveAsync(gatewayHost, gatewayPort, accountId, ticke
 var concurrentEnter = await RequireSuccessAsync("EnterField for concurrent ticket check", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
 await VerifySingleTicketConsumptionAsync(gatewayHost, gatewayPort, secondaryGatewayPort, accountId, ReadString(concurrentEnter, "enterFieldToken"));
 var worldTwoEnter = await RequireSuccessAsync("EnterField world 2", await PostAsync("EnterField", new { accountId, authToken, worldId = 2, nickName = $"W{suffix}" }));
-await VerifyGatewayEntryAndLeaveAsync(gatewayHost, 32453, accountId, ReadString(worldTwoEnter, "enterFieldToken"), 2, 1);
+await VerifyGatewayEntryAndLeaveAsync(gatewayHost, 25217, accountId, ReadString(worldTwoEnter, "enterFieldToken"), 2, 1);
 await VerifyMultiGatewaySnapshotsAndNpcAsync(worldOneCharacterId);
 await VerifyPortalTransferAndReentryAsync(worldOneCharacterId);
 

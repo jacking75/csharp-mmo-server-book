@@ -14,7 +14,7 @@ public sealed class FieldOptions
     public string DbWorkerUrl { get; set; } = string.Empty;
     public string DbWorkerInternalKey { get; set; } = string.Empty;
     public int SaveIntervalSeconds { get; set; } = 5;
-    public int GameTcpPort { get; set; } = 11601;
+    public int GameTcpPort { get; set; } = 25219;
 
     public void Validate()
     {

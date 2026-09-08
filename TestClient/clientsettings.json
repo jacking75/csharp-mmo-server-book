@@ -1,5 +1,5 @@
 {
-  "loginServerBaseUrl": "http://127.0.0.1:11500",
+  "loginServerBaseUrl": "http://127.0.0.1:25211",
   "httpTimeoutSeconds": 10,
   "gatewayConnectTimeoutSeconds": 5,
   "gatewayLoginTimeoutSeconds": 12,
