@@ -1,0 +1,98 @@
+{
+  "$comment": [
+    "배포 토폴로지(O02). 어느 프로세스를 몇 개 띄우고 각각 무엇이 다른지가 전부 이 파일 하나에 있다.",
+    "예전에는 이 정보가 tools/local/Start-Servers.ps1 의 환경변수 override 로 흩어져 있어서,",
+    "배포 대상이 늘 때마다 스크립트를 고쳐야 했고 '지금 무엇이 떠 있어야 하는가'를 한눈에 볼 수 없었다.",
+    "",
+    "설정은 환경변수로만 주입한다(12-factor). appsettings.json 은 기본값일 뿐이고, 여기 Environment 가 이긴다.",
+    "비밀 값은 이 파일에 두지 않는다 — ${VAR} 는 배포 머신의 환경변수에서 읽는다."
+  ],
+
+  "Services": {
+    "login": { "Assembly": "LoginServer.dll" },
+    "character-info": { "Assembly": "CharacterInfoServer.dll" },
+    "db-worker": { "Assembly": "DBWorkerServer.dll" },
+    "field": { "Assembly": "FieldServer.dll" },
+    "gateway": { "Assembly": "GatewayServer.dll" },
+    "npc": { "Assembly": "NPCServer.dll" }
+  },
+
+  "Environment": {
+    "RelationalDatabase__DataDirectory": "${MMORPG_DATA_DIR}",
+    "DbConfig__Redis": "${MMORPG_REDIS}",
+    "Gateway__Redis": "${MMORPG_REDIS}",
+    "CharacterInfo__Redis": "${MMORPG_REDIS}",
+    "CharacterInfo__InternalKey": "${MMORPG_INTERNAL_KEY}",
+    "CharacterInfo__LoginInternalKey": "${MMORPG_INTERNAL_KEY}",
+    "CharacterInfo__Worlds__0__InternalKey": "${MMORPG_INTERNAL_KEY}",
+    "DBWorker__InternalKey": "${MMORPG_INTERNAL_KEY}",
+    "Field__InternalKey": "${MMORPG_INTERNAL_KEY}",
+    "Field__DbWorkerInternalKey": "${MMORPG_INTERNAL_KEY}",
+    "Gateway__FieldInternalKey": "${MMORPG_INTERNAL_KEY}",
+    "Gateway__DbWorkerInternalKey": "${MMORPG_INTERNAL_KEY}",
+    "NPC__InternalKey": "${MMORPG_INTERNAL_KEY}",
+    "Ops__ApiKey": "${MMORPG_OPS_KEY}"
+  },
+
+  "Processes": [
+    {
+      "Name": "login",
+      "Service": "login",
+      "ReadyUrl": "http://127.0.0.1:25211/health/ready",
+      "Environment": {}
+    },
+    {
+      "Name": "character-info",
+      "Service": "character-info",
+      "ReadyUrl": "http://127.0.0.1:25212/health/ready",
+      "Environment": {}
+    },
+    {
+      "Name": "db-worker-world-1",
+      "Service": "db-worker",
+      "ReadyUrl": "http://127.0.0.1:25213/health/ready",
+      "Environment": {}
+    },
+    {
+      "Name": "field-world-1-map-1",
+      "Service": "field",
+      "ReadyUrl": "http://127.0.0.1:25218/health/ready",
+      "ShutdownUrl": "http://127.0.0.1:25218/internal/shutdown",
+      "Environment": {}
+    },
+    {
+      "Name": "field-world-1-map-2",
+      "Service": "field",
+      "ReadyUrl": "http://127.0.0.1:25220/health/ready",
+      "ShutdownUrl": "http://127.0.0.1:25220/internal/shutdown",
+      "Environment": {
+        "Urls": "http://127.0.0.1:25220",
+        "ServiceIdentity__ServiceId": "field-world-1-map-2",
+        "ServiceIdentity__InstanceName": "field-map-2",
+        "Field__MapId": "2",
+        "Field__SpawnX": "640",
+        "Field__SpawnY": "512",
+        "Field__ServedMapIds__0": "2",
+        "Field__GameTcpPort": "25221"
+      }
+    },
+    {
+      "Name": "gateway-world-1",
+      "Service": "gateway",
+      "ReadyUrl": "http://127.0.0.1:26215/health/ready",
+      "ShutdownUrl": "http://127.0.0.1:26215/internal/shutdown",
+      "Environment": {}
+    },
+    {
+      "Name": "npc-world-1",
+      "Service": "npc",
+      "ReadyUrl": "http://127.0.0.1:25230/health/ready",
+      "Environment": {}
+    }
+  ],
+
+  "$shutdownOrder": [
+    "Gateway 를 먼저 내려야 Field 가 저장하는 사이에 새 입장이 들어오지 않는다(O01).",
+    "Stop-Deployment.ps1 이 이 순서를 지킨다: gateway -> field -> 나머지."
+  ]
+}

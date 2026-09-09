@@ -1,0 +1,225 @@
+# 기획 데이터 파이프라인 — 작성 → 검증 → 반영
+
+기획자가 **프로그래머의 재배포 없이** 밸런스를 바꾸는 구조다(C07). 상용 게임 개발 속도의 핵심이 이것이고,
+이 저장소에서 가장 늦게 갖춰진 것도 이것이다.
+
+```
+data/**/*.csv, data/maps/*.json   →   DataPipeline --validate   →   --import   →   서버 재기동
+      (기획자가 고친다)                 (참조·범위 검사)            (DB 반영)      (읽는다)
+```
+
+---
+
+## 1. 무엇이 자료가 되었나
+
+이 태스크 전까지 게임의 원본은 세 군데에 흩어져 있었다.
+
+| 자료 | 이전 | 지금 |
+| --- | --- | --- |
+| 맵 지형·오브젝트·포탈 | `SharedWorld/VillageMap.cs`의 칠하기 코드 | `data/maps/<id>-<이름>.json` |
+| 아이템·NPC·스킬·퀘스트 | 일부는 상수, 일부는 `database/fixtures/*.sql` | `data/master/*.csv` |
+| NPC 배치 | 고정 SQL | `data/game/npc_spawn.csv` |
+
+`database/schema/`와 `database/fixtures/`는 **삭제했다.** 스키마의 원본은 `database/migrations/`(O03),
+자료의 원본은 `data/`다. 같은 것을 말하는 파일이 두 벌 있으면 반드시 한쪽이 뒤처진다.
+
+---
+
+## 2. 파일 형식
+
+### 2.1 마스터 자료 (`data/master/*.csv`)
+
+전 월드가 공유하는 자료다. 첫 줄이 헤더이고 칸 이름이 DB 컬럼 이름과 같다.
+
+| 파일 | 헤더 | 비고 |
+| --- | --- | --- |
+| `world.csv` | `WorldId,WorldName,GatewayIp,GatewayPort` | 월드 목록. **여기 있는 월드 수만큼 Game DB에 반영한다** |
+| `item.csv` | `Code,Type,Name,Hp,Mp,LimitLevel,Attack,Defence,ImageNumber,Rarity,MaxStack,Tradable` | 판매가는 칸이 없다 — 3.3절 |
+| `item_type.csv` | `Code,Type,Name` | |
+| `npc_type.csv` | `NpcTypeId,Name,MaxHp,Attack,Defence,ExpReward,GoldReward,RespawnMs,AttackCooldownMs` | |
+| `npc_drop.csv` | `NpcTypeId,ItemCode,Permille` | 확률은 천분율 |
+| `skill.csv` | `SkillId,Name,ClassCode,Kind,Target,Power,RangePixels,CooldownMs,DurationMs,BuffKind,BuffValue,RequiredLevel,Enabled` | |
+| `quest.csv` | `QuestId,Name,Kind,TargetId,TargetCount,RequiredLevel,RewardExp,RewardGold,RewardItemCode,Enabled` | |
+| `class_stat.csv` | `ClassCode,Level,MaxHp,Attack,Defence,MoveSpeed,AttackRange,AttackCooldownMs` | |
+| `level_exp.csv` | `Level,NeedExp` | |
+| `character_info.csv` | `Code,Exp,Level,Hp,Mp,LocationX,LocationY,Gold` | 신규 캐릭터 기본값. **정확히 한 줄** |
+| `level.csv` | `Code,Level,Attack,Defence,Hp,Mp,NeedExp` | 레거시 표. **정확히 한 줄** |
+| `basic_look.csv` | `Code,Type,Name` | |
+
+### 2.2 월드 자료 (`data/game/npc_spawn.csv`)
+
+```
+WorldId,NpcId,MapId,NpcTypeId,SpawnX,SpawnY,PatrolX,PatrolY,MoveSpeed
+```
+
+`WorldId`로 어느 Game DB에 들어갈지 갈린다. 좌표는 픽셀이다.
+
+### 2.3 맵 (`data/maps/<id>-<이름>.json`)
+
+```json
+{
+  "mapId": 1,
+  "name": "Village",
+  "tileSize": 64,
+  "spawnX": 1312,
+  "spawnY": 896,
+  "tiles": ["CCCC...", "CCGG...", ...],
+  "objects": [ { "type": "...", "x": 0, "y": 0 } ],
+  "portals": [ { "x": 0, "y": 0, "width": 0, "height": 0, "targetMapId": 2, ... } ]
+}
+```
+
+`tiles`는 **글자 하나가 칸 하나**인 ASCII 격자다. 모든 줄의 길이가 같아야 한다.
+
+| 글자 | 지형 | 걸을 수 있나 |
+| --- | --- | --- |
+| `G` 풀 · `D` 흙 · `R` 길 · `S` 모래 · `F` 밭 · `L` 바닥 · `B` 다리 | 지면 | ○ |
+| `W` 물 · `C` 절벽 · `X` 벽 | 막힘 | ✕ |
+
+**왜 ASCII 격자인가.** 이진 형식이나 타일 인덱스 배열보다 지형이 눈에 보인다. 텍스트 diff가 그대로
+"어디가 바뀌었나"가 되고, 손으로 고칠 수 있다. 전용 에디터를 만들지 않기로 한 경계(C07)와 짝이 되는
+선택이다.
+
+### 2.4 `MapDataVersion`
+
+맵 자료의 내용 해시다. 예전에는 사람이 올리는 상수였고, 그래서 **자료를 고치고 상수를 올리는 것을
+잊는** 일이 생겼다. 지금은 파일에서 계산하므로 한 칸만 고쳐도 반드시 달라진다. 버전이 다른 프로세스는
+서로 입장을 거절한다 — 절반만 갱신된 배포에서 지형이 서버마다 다른 상태를 막는다.
+
+배포 배치가 저장소 구조와 다르면 `MMORPG_MAP_DIR` 환경변수로 맵 디렉터리를 직접 지정한다.
+
+---
+
+## 3. 검증
+
+**검증이 이 도구의 존재 이유다.** 잘못된 값을 그대로 DB에 넣으면 그 사실은 몇 시간 뒤 게임 안에서
+"이상한 동작"으로만 드러난다. 여기서 걸리면 **파일 이름과 줄 번호**와 함께 즉시 알 수 있다.
+
+```powershell
+dotnet tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll --validate
+```
+
+```
+검증 통과: 아이템 31, NPC 종류 3, 스킬 10, 퀘스트 3, NPC 배치 18
+```
+
+### 3.1 검사 항목
+
+| 종류 | 내용 |
+| --- | --- |
+| 기본 키 중복 | 모든 표에서 같은 키가 두 번 나오면 오류 |
+| 참조 무결성 | `npc_drop.NpcTypeId`/`ItemCode`, `quest.TargetId`/`RewardItemCode`, `npc_spawn.NpcTypeId`가 실제로 있는가 |
+| 값 범위 | `Permille` 1~1000, `MaxStack` ≥ 1, `TargetCount` ≥ 1 |
+| 맵 대조 | `npc_spawn`의 `MapId`가 존재하는가, **Spawn·Patrol 좌표가 걸을 수 있는 칸인가** |
+| 행 수 | `character_info.csv`·`level.csv`는 정확히 한 줄 |
+
+맵 대조가 특히 중요하다. 걸을 수 없는 칸에 배치된 NPC는 **오류 없이 그냥 게임에 나오지 않는다.**
+런타임에서는 증상이 "그 몬스터가 안 보인다"뿐이고, 원인을 찾는 데 몇 시간이 든다.
+
+### 3.2 오류가 있으면 반영하지 않는다
+
+`--validate` 실패면 종료 코드 1이고, `--import`를 함께 줘도 **한 줄도 쓰지 않는다.** 절반만 반영된
+자료가 검증 실패보다 나쁘다.
+
+---
+
+## 4. 반영
+
+```powershell
+# SQLite (개발)
+dotnet DataPipeline.dll --import --provider Sqlite --data-directory .local-data/sqlite
+
+# MySQL / PostgreSQL
+dotnet DataPipeline.dll --import --provider MySql `
+  --connection-master "Server=db;User Id=svc;Password=$env:DB_PW;Database=master;" `
+  --connection-world-1 "...Database=game_world_1;" --connection-world-2 "...Database=game_world_2;"
+```
+
+- `--source <디렉터리>`로 `data/` 대신 다른 디렉터리를 읽을 수 있다.
+- 접속 대상은 `world.csv`가 정한다. 월드가 셋이 되면 `--connection-world-3` 을 요구한다.
+- 3개 provider 모두에서 같은 코드가 돈다. 식별자는 provider dialect로 인용한다 — PostgreSQL은 인용하지
+  않은 식별자를 소문자로 접기 때문에, 인용을 빠뜨리면 `relation "npcstate" does not exist` 로 실패한다.
+
+### 4.1 덮어쓴다 — 그리고 지우지 않는다
+
+이 두 규칙이 반영 정책의 전부다.
+
+**덮어쓴다.** 예전 시딩은 "이미 있는 행은 건드리지 않는다"였다. 개발 DB를 다시 만들 때 손으로 고친
+값을 지키려는 규칙이었지만, 그 규칙이 있으면 **기획자가 CSV를 고쳐도 서버에 반영되지 않는다.**
+파이프라인이 생긴 지금은 CSV가 유일한 원본이고, 손으로 고친 값은 다음 반영에서 사라지는 것이 맞다.
+
+**지우지 않는다.** CSV에서 없어진 행을 DB에서 지우면 그 행을 참조하는 캐릭터 자료가 함께 깨진다.
+(그 아이템을 들고 있던 캐릭터, 그 퀘스트를 진행 중이던 캐릭터.) 쓰지 않을 자료는 `Enabled`를 0으로
+두는 것이 맞다.
+
+### 4.2 진행 중인 상태는 예외다
+
+`NpcState`(NPC의 현재 위치·순찰 목표)와 `NpcWorldLease`는 **없을 때만 만들고 덮어쓰지 않는다.**
+배치(`NpcSpawn`)는 기획 자료지만 현재 위치는 런타임 상태다. 반영할 때마다 NPC가 원위치로 순간이동하면
+그것은 자료 반영이 아니라 사고다.
+
+### 4.3 upsert 방식
+
+`MERGE`도 `ON CONFLICT`도 쓰지 않는다. 문법이 provider마다 갈라지기 때문이다. `UPDATE` 한 번 → 0행이면
+`INSERT` 순서로 한다. 왕복이 두 번이지만 파이프라인은 배포 때만 도는 도구라 그 비용이 문제되지 않는다.
+
+### 4.4 판매가는 계산한다
+
+`item.csv`에 가격 칸이 없다. 등급·능력치에서 만든다:
+
+```
+Tradable == 0  → 0
+그 외          → max(1, (Attack + Defence) × 10 + Rarity × 50 + 10)
+```
+
+기획자가 아이템을 하나 더할 때마다 가격까지 손으로 정하지 않아도 되게 한 것이다. 값 자체보다
+**가격 규칙이 한 곳에 있다**가 중요하다. 개별 가격이 필요해지면 그때 칸을 추가한다.
+
+---
+
+## 5. 언제 무엇을 다시 띄워야 하나
+
+| 고친 것 | 반영 방법 |
+| --- | --- |
+| `data/master/*.csv` (아이템·스킬·퀘스트·NPC 수치) | `--import` 후 해당 서버 재기동. 대부분 기동 시 한 번 읽는다 |
+| `data/game/npc_spawn.csv` | `--import` 후 FieldServer 재기동 |
+| `data/maps/*.json` | `--import`(검증용) + **모든** 게임 프로세스 재기동. `MapDataVersion`이 달라져 섞이면 입장이 거절된다 |
+| 스키마 자체 | 이 도구가 아니라 마이그레이션(O03). `docs/operations-runbook.md` 3절 |
+
+자료를 기동 중에 다시 읽는 기능(핫 리로드)은 만들지 않았다. 필요해지면 그때 만든다 — 지금은
+재기동이 초 단위이고, 핫 리로드는 "일부만 갱신된 상태"라는 새 실패 모드를 만든다.
+
+---
+
+## 6. 개발 환경 한 번에 만들기
+
+```powershell
+tools\local\Initialize-Development.ps1
+```
+
+이 스크립트가 `tools/DatabaseSetup`을 부르고, 그것이 **마이그레이션 → 파이프라인 반영** 순으로 돈다.
+즉 개발 DB의 자료도 이 파이프라인을 지나서 들어간다. 개발만 다른 경로로 채우면 그 경로가 곧 상용과의
+차이가 되고, 검증되지 않은 채 남는다.
+
+---
+
+## 7. 검증한 것
+
+| 항목 | 결과 |
+| --- | --- |
+| `--validate` | 아이템 31, NPC 종류 3, 스킬 10, 퀘스트 3, NPC 배치 18 통과 |
+| SQLite 반영 | Master 110행 / World 1 9행 / World 2 9행 |
+| MySQL 반영 | 동일 |
+| PostgreSQL 반영 | 동일 |
+| 손으로 고친 스킬 값이 재반영에서 덮어써짐 | `tests/ImplementationChecks` DB03 |
+| 걸을 수 없는 칸에 NPC 배치 → 오류로 걸림 | 검증 규칙 |
+
+---
+
+## 8. 알려진 한계
+
+- **CSV뿐이다.** 엑셀(.xlsx) 직접 읽기는 없다. 기획자는 엑셀에서 CSV로 내보낸다.
+- **버전 관리는 git뿐이다.** 누가 언제 어떤 값을 바꿨는지는 커밋 로그로 본다. 자료 전용 승인 절차는 없다.
+- **부분 반영이 없다.** "이 아이템만 반영"은 못 한다. 항상 전부다.
+- **롤백은 이전 CSV로 되돌려 다시 반영하는 것**이다. 자료 반영에 대한 별도 롤백 스크립트는 없다.
+- **전용 에디터가 없다.** C07의 명시된 경계다. 맵을 ASCII로 둔 것이 그 대신이다.

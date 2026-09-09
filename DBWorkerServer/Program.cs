@@ -3,6 +3,7 @@ using Serilog;
 using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
+using StackExchange.Redis;
 
 // 설정을 읽기 전에 터지는 시작 실패도 로그로 남긴다.
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
@@ -26,7 +27,10 @@ try
     // 주기 경로인 NPC 소유권 확인(/internal/npcs/owner)은 Field가 스냅샷마다 부르므로 제외한다.
     builder.AddGameServerTracing(identity.ServiceId, ["MySqlConnector", "Npgsql"], "/internal/npcs/owner");
     // 게임 루프가 없는 서버라 liveness는 "프로세스가 응답하는가"가 전부다. readiness만 DB 접속을 본다.
+    builder.Services.AddServiceDrain();
     builder.Services.AddHealthChecks()
+        // 종료가 시작되면 readiness가 먼저 내려간다(O01). Field·NPC는 이 신호로 다른 DBWorker를 찾는다.
+        .AddDrainCheck()
         .AddServiceCheck<IRelationalConnectionFactory>("database", async (connections, token) =>
         {
             await using var connection = await connections.OpenAsync("Game", token);
@@ -42,6 +46,19 @@ try
     builder.Services.AddScoped<NpcRepository>();
     builder.Services.AddScoped<SkillRepository>();
     builder.Services.AddScoped<CombatRepository>();
+    builder.Services.AddScoped<GmRepository>();
+    builder.Services.AddScoped<SocialRepository>();
+    builder.Services.AddScoped<EconomyRepository>();
+    builder.Services.AddScoped<QuestRepository>();
+    // 랭킹(C06)은 Redis Sorted Set 이 주인이다. 주기 스냅샷은 배경 서비스가 뜬다.
+    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options.Redis));
+    builder.Services.AddSingleton<RankingService>();
+    builder.Services.AddHostedService<RankingSnapshotService>();
+    // 게임 로그는 Log DB에 따로 쌓는다(O06). 적재는 배경에서 배치로 돌고 게임 트랜잭션을 막지 않는다.
+    builder.Services.AddSingleton<GameLogWriter>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<GameLogWriter>());
+    // Field가 종료 중에 마지막 저장을 보낸다. 그 요청이 끝날 틈을 주고 내려간다(O01).
+    builder.Services.AddServiceDrainHandler(readinessGrace: TimeSpan.FromSeconds(2));
     var app = builder.Build();
 
     app.UseGameServerRequestLogging("/internal/npcs/owner");
@@ -110,6 +127,46 @@ try
     app.MapPost("/internal/combat/catalog", async (HttpRequest http, CombatCatalogRequest request, CombatRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.CatalogAsync(token)));
     app.MapPost("/internal/combat/reward", async (HttpRequest http, CombatRewardRequest request, CombatRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.RewardAsync(request, token)));
     app.MapPost("/internal/items/discard", async (HttpRequest http, ItemDiscardRequest request, CombatRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.DiscardAsync(request, token)));
+    // 친구·길드(C03). 명령마다 현재 상태 전체를 돌려준다.
+    app.MapPost("/internal/social/command", async (HttpRequest http, SocialCommandRequestData request, SocialRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ExecuteAsync(request, token)));
+
+    // 상점·우편·거래(C04). 값은 서버가 정하고, 교환은 한 트랜잭션이며, CommandId 로 멱등하다.
+    app.MapPost("/internal/shop/command", async (HttpRequest http, ShopCommandRequestData request, EconomyRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ShopAsync(request, token)));
+    app.MapPost("/internal/mail/list", async (HttpRequest http, MailListRequestData request, EconomyRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.MailListAsync(request, token)));
+    app.MapPost("/internal/mail/claim", async (HttpRequest http, MailClaimRequestData request, EconomyRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.MailClaimAsync(request, token)));
+    app.MapPost("/internal/mail/send", async (HttpRequest http, MailSendRequestData request, EconomyRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.MailSendAsync(request, token)));
+    app.MapPost("/internal/trade/settle", async (HttpRequest http, TradeSettleRequestData request, EconomyRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.TradeSettleAsync(request, token)));
+
+    // 퀘스트(C05). 진행도는 처치 보상 트랜잭션이 함께 올린다.
+    app.MapPost("/internal/quests/list", async (HttpRequest http, QuestListRequestData request, QuestRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ListAsync(request, token)));
+    app.MapPost("/internal/quests/accept", async (HttpRequest http, QuestCommandRequestData request, QuestRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.AcceptAsync(request, token)));
+    app.MapPost("/internal/quests/complete", async (HttpRequest http, QuestCommandRequestData request, QuestRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.CompleteAsync(request, token)));
+
+    // 랭킹(C06).
+    app.MapPost("/internal/ranking/query", async (HttpRequest http, RankingQueryRequest request, RankingService ranking, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await ranking.QueryAsync(request, token)));
+
+    // GM 명령(O05). 감사 로그는 명령을 받은 LoginServer 쪽이 남긴다 - 누가 시켰는지는 거기만 안다.
+    app.MapPost("/internal/gm/character", async (HttpRequest http, GmCharacterRequest request, GmRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.CharacterAsync(request, token)));
+    app.MapPost("/internal/gm/item", async (HttpRequest http, GmItemGrantRequest request, GmRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.GrantItemAsync(request, token)));
+    // DB가 없는 서버(Gateway·Field)가 게임 로그를 보내는 자리다(O06). 큐에 넣고 바로 답한다.
+    app.MapPost("/internal/logs/append", (HttpRequest http, GameLogAppendRequest request, GameLogWriter logs) =>
+    {
+        if (!Valid(http, request.WorldId)) return UnauthorizedOrWorld(http, request.WorldId);
+        if (request.Events.Count > 500) return Results.BadRequest();
+        return Results.Ok(new { accepted = logs.Enqueue(request.Events) });
+    });
     app.Run();
 }
 catch (Exception exception)

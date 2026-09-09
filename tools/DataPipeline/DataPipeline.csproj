@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DataPipeline</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
+    <!-- NPC 배치가 걸을 수 있는 칸인지 확인하려면 맵 자료가 필요하다. -->
+    <ProjectReference Include="..\..\SharedWorld\SharedWorld.csproj" />
+    <ProjectReference Include="..\DatabaseMigrator\DatabaseMigrator.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+</Project>

@@ -1,17 +1,31 @@
 namespace SharedWorld;
 
+/// <summary>
+/// 이 프로세스가 아는 맵 전부(C07).
+///
+/// 예전에는 맵이 코드였다 — <c>VillageMap.Build()</c> 안의 칠하기·배치 호출이 원본이라, 지형 한 칸을
+/// 고치려면 프로그래머가 코드를 고치고 다시 배포해야 했다. 지금은 <c>data/maps/*.json</c> 이 원본이다.
+///
+/// 처음 쓰일 때 한 번 읽고 그대로 들고 있는다. 맵 자료는 기동 중에 바뀌지 않는다 —
+/// 바뀐 자료를 반영하려면 프로세스를 다시 띄운다. 그것이 <see cref="MapDataVersion"/> 이 존재하는 이유다.
+/// </summary>
 public static class MapCatalog
 {
-    /// <summary>맵 자료가 바뀌면 올린다. 버전이 다른 프로세스끼리는 서로 입장을 거절한다.</summary>
-    public const int MapDataVersion = 2;
+    /// <summary>맵 파일이 있는 디렉터리를 직접 지정한다. 배포 배치가 저장소 구조와 다를 때 쓴다.</summary>
+    public const string DirectoryVariable = "MMORPG_MAP_DIR";
 
-    private static readonly IReadOnlyDictionary<int, MapDefinition> Maps = new Dictionary<int, MapDefinition>
-    {
-        [1] = VillageMap.Build(),
-        [2] = TrainingMap.Build(),
-    };
+    private static readonly Lazy<MapSet> Loaded = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    public static bool TryGet(int mapId, out MapDefinition map) => Maps.TryGetValue(mapId, out map!);
+    /// <summary>
+    /// 맵 자료가 바뀌면 함께 바뀐다. 버전이 다른 프로세스끼리는 서로 입장을 거절한다.
+    /// 예전에는 사람이 올리는 상수였고, 그래서 자료를 고치고 상수를 잊는 일이 생겼다.
+    /// 지금은 파일 내용에서 계산하므로 한 칸만 고쳐도 반드시 달라진다.
+    /// </summary>
+    public static int MapDataVersion => Loaded.Value.Version;
+
+    public static bool TryGet(int mapId, out MapDefinition map) => Loaded.Value.Maps.TryGetValue(mapId, out map!);
+
+    public static IReadOnlyCollection<int> MapIds => [.. Loaded.Value.Maps.Keys];
 
     public static bool IsWalkable(int mapId, float x, float y)
     {
@@ -23,5 +37,59 @@ public static class MapCatalog
     {
         portal = default!;
         return TryGet(mapId, out var map) && (portal = map.Portals.FirstOrDefault(item => x >= item.X && x < item.X + item.Width && y >= item.Y && y < item.Y + item.Height)!) is not null;
+    }
+
+    private sealed record MapSet(IReadOnlyDictionary<int, MapDefinition> Maps, int Version);
+
+    private static MapSet Load()
+    {
+        var directory = ResolveDirectory();
+        var maps = new Dictionary<int, MapDefinition>();
+        // 파일 이름 순으로 읽는다. 버전 계산이 디렉터리 열거 순서에 흔들리지 않아야 하기 때문이다.
+        var files = Directory.GetFiles(directory, "*.json").OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal).ToArray();
+        if (files.Length == 0) throw new InvalidOperationException($"맵 자료가 하나도 없다: {directory}");
+
+        var version = 2166136261u;
+        foreach (var path in files)
+        {
+            var file = MapDataFile.Read(path);
+            var map = file.ToDefinition();
+            if (!maps.TryAdd(map.MapId, map)) throw new InvalidOperationException($"맵 번호가 겹친다: {map.MapId} ({path})");
+            foreach (var character in File.ReadAllText(path).Where(character => !char.IsWhiteSpace(character)))
+            {
+                version = (version ^ character) * 16777619u;
+            }
+        }
+
+        // 최상위 비트를 떨어뜨려 항상 양수로 만든다. 이 값이 패킷에 int로 실린다.
+        return new MapSet(maps, (int)(version & 0x7FFFFFFF));
+    }
+
+    /// <summary>
+    /// 맵 디렉터리를 찾는다. 실행 파일 옆에서 위로 올라가며 <c>data/maps</c> 를 찾고,
+    /// 못 찾으면 현재 디렉터리에서 다시 올라간다. 개발 실행과 배포 배치를 모두 같은 규칙으로 덮는다.
+    /// </summary>
+    private static string ResolveDirectory()
+    {
+        var configured = Environment.GetEnvironmentVariable(DirectoryVariable);
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            if (!Directory.Exists(configured)) throw new InvalidOperationException($"{DirectoryVariable} 가 가리키는 디렉터리가 없다: {configured}");
+            return configured;
+        }
+
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+        {
+            var directory = new DirectoryInfo(start);
+            while (directory is not null)
+            {
+                var candidate = Path.Combine(directory.FullName, "data", "maps");
+                if (Directory.Exists(candidate)) return candidate;
+                directory = directory.Parent;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"맵 자료(data/maps)를 찾을 수 없다. {DirectoryVariable} 환경 변수로 경로를 지정할 수 있다.");
     }
 }

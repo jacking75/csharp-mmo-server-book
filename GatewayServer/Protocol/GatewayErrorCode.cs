@@ -16,6 +16,12 @@ public enum GatewayErrorCode : short
 
     /// <summary>재개 토큰이 없거나 만료됐다. 로그인부터 다시 해야 한다(N05).</summary>
     ResumeRejected = 1009,
+
+    /// <summary>서버가 정상 종료 중이다. 클라이언트는 재접속을 안내한다(O01).</summary>
+    ServerShuttingDown = 1010,
+
+    /// <summary>운영자가 접속을 끊었다(O05).</summary>
+    KickedByOperator = 1011,
     FieldUnavailable = 1101,
     FieldEntryRejected = 1102,
     FieldEntryTimeout = 1103,

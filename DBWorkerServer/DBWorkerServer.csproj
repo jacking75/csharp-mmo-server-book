@@ -4,5 +4,7 @@
     <ProjectReference Include="..\SharedObservability\SharedObservability.csproj" />
     <ProjectReference Include="..\SharedPersistence\SharedPersistence.csproj" />
     <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
+    <!-- 랭킹(C06)은 Redis Sorted Set 이 주인이다. DB 정렬은 게임 트랜잭션과 같은 자원을 다툰다. -->
+    <PackageReference Include="StackExchange.Redis" />
   </ItemGroup>
 </Project>

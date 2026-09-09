@@ -1,0 +1,5 @@
+-- 친구와 길드(C03). 파티(C02)와 달리 재시작 뒤에도 남아야 하므로 Redis 가 아니라 Game DB 에 둔다.
+-- 접속 여부는 여기 두지 않는다 — 그것은 순간 상태라 Redis 가 주인이다.
+CREATE TABLE Friend (CharacterId BIGINT NOT NULL, FriendCharacterId BIGINT NOT NULL, CreatedAtUnixMs BIGINT NOT NULL, PRIMARY KEY (CharacterId, FriendCharacterId), CONSTRAINT FK_Friend_Character FOREIGN KEY (CharacterId) REFERENCES `Character`(CharacterId), CONSTRAINT FK_Friend_Friend FOREIGN KEY (FriendCharacterId) REFERENCES `Character`(CharacterId)) ENGINE=InnoDB;
+CREATE TABLE Guild (GuildId BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, Name VARCHAR(16) NOT NULL UNIQUE, LeaderCharacterId BIGINT NOT NULL, CreatedAtUnixMs BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE GuildMember (CharacterId BIGINT NOT NULL PRIMARY KEY, GuildId BIGINT NOT NULL, MemberRank INT NOT NULL DEFAULT 0 CHECK (MemberRank IN (0, 1, 2)), JoinedAtUnixMs BIGINT NOT NULL, INDEX IX_GuildMember_Guild (GuildId), CONSTRAINT FK_GuildMember_Guild FOREIGN KEY (GuildId) REFERENCES Guild(GuildId), CONSTRAINT FK_GuildMember_Character FOREIGN KEY (CharacterId) REFERENCES `Character`(CharacterId)) ENGINE=InnoDB;

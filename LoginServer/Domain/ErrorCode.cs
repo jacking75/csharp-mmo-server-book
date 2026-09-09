@@ -48,4 +48,10 @@ public enum ErrorCode
 
     /// <summary>로그인 실패가 반복돼 잠긴 계정이다(S03).</summary>
     LoginFailLocked = 31,
+
+    /// <summary>서버 점검 중이다. 화이트리스트에 없는 계정은 로그인도 입장도 할 수 없다(O05).</summary>
+    ServerMaintenance = 32,
+
+    /// <summary>제재(계정 정지) 중인 계정이다(O05).</summary>
+    AccountSanctioned = 33,
 }

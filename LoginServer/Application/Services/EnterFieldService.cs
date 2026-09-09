@@ -12,19 +12,25 @@ public class EnterFieldService
     private readonly ICharacterInfoClient _characters;
     private readonly IRedisStore _redis;
     private readonly IMasterDataProvider _master;
+    private readonly ServiceGate _gate;
     private readonly ILogger<EnterFieldService> _logger;
 
     public EnterFieldService(ICharacterInfoClient characters, IRedisStore redis, IMasterDataProvider master,
-        ILogger<EnterFieldService> logger)
+        ServiceGate gate, ILogger<EnterFieldService> logger)
     {
         _characters = characters;
         _redis = redis;
         _master = master;
+        _gate = gate;
         _logger = logger;
     }
 
     public async Task<EnterFieldResult> EnterAsync(Int64 accountId, Int32 worldId, String nickName, UserInfo userInfo)
     {
+        // 로그인만 막으면 점검 직전에 로그인해 둔 클라이언트가 그대로 들어온다(O05).
+        var gate = await _gate.CheckAsync(accountId);
+        if (gate != ErrorCode.None) return new EnterFieldResult { Result = gate };
+
         if (!_master.TryGetWorldInfo(worldId, out var worldInfo))
         {
             return new EnterFieldResult { Result = ErrorCode.InvalidWorld };

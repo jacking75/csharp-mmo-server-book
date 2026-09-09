@@ -53,6 +53,20 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     /// <summary>이 캐릭터가 습득한 스킬. 습득하지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다(G06).</summary>
     private readonly HashSet<int> _learnedSkills = [.. runtime.LearnedSkillIds];
 
+    /// <summary>
+    /// 같은 파티인 캐릭터들(C02). Gateway가 파티가 바뀔 때마다 밀어 넣는다.
+    /// 파티가 없으면 비어 있다. 경험치 분배 대상을 고를 때만 쓴다.
+    /// </summary>
+    public IReadOnlyList<long> PartyMemberIds { get; private set; } = [];
+
+    public void SetPartyMembers(IReadOnlyList<long> memberIds) => PartyMemberIds = memberIds;
+
+    /// <summary>
+    /// 골드를 DB가 말한 값으로 맞춘다(C04). Field는 골드를 스스로 바꾸지 않는다 —
+    /// 상점·우편·거래는 모두 DBWorker 트랜잭션이 정하고, 여기서는 화면에 보일 값만 따라간다.
+    /// </summary>
+    public void SetGold(long gold) { Gold = gold; Touch(); }
+
     private readonly StatCatalog _stats = stats;
     private readonly TimeProvider _time = time;
     private long _lastSuccessfulSaveTimestamp = time.GetTimestamp();

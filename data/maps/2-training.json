@@ -1,0 +1,1740 @@
+{
+  "mapId": 2,
+  "name": "Training",
+  "tileSize": 64,
+  "spawnX": 640,
+  "spawnY": 512,
+  "tiles": [
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGDDDDDDDDDDDDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGDDDDGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGDDDDGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGDDDDGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGDDDDGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGDDDDDDDDDDDLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLSSSSSSSSSSSSSSSLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGLLLLLLLLLLLLLLLLLLLLLLLLLLLGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSSSSSSSSSSSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSWWWWWWWWWSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSWWWWWWWWWSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSWWWWWWWWWSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSWWWWWWWWWSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSWWWWWWWWWSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSWWWWWWWWWSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSWWWWWWWWWSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGSSSSSSSSSSSGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGXX",
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+  ],
+  "objects": [
+    {
+      "type": "Flower",
+      "x": 25,
+      "y": 2
+    },
+    {
+      "type": "Flower",
+      "x": 29,
+      "y": 2
+    },
+    {
+      "type": "Bush",
+      "x": 30,
+      "y": 2
+    },
+    {
+      "type": "Bush",
+      "x": 32,
+      "y": 2
+    },
+    {
+      "type": "Bush",
+      "x": 33,
+      "y": 2
+    },
+    {
+      "type": "Flower",
+      "x": 39,
+      "y": 2
+    },
+    {
+      "type": "Flower",
+      "x": 42,
+      "y": 2
+    },
+    {
+      "type": "Bush",
+      "x": 50,
+      "y": 2
+    },
+    {
+      "type": "Bush",
+      "x": 52,
+      "y": 2
+    },
+    {
+      "type": "Rock",
+      "x": 14,
+      "y": 3
+    },
+    {
+      "type": "Flower",
+      "x": 28,
+      "y": 3
+    },
+    {
+      "type": "Flower",
+      "x": 30,
+      "y": 3
+    },
+    {
+      "type": "Bush",
+      "x": 35,
+      "y": 3
+    },
+    {
+      "type": "Rock",
+      "x": 50,
+      "y": 3
+    },
+    {
+      "type": "Tree",
+      "x": 4,
+      "y": 2
+    },
+    {
+      "type": "Tree",
+      "x": 8,
+      "y": 2
+    },
+    {
+      "type": "Rock",
+      "x": 29,
+      "y": 4
+    },
+    {
+      "type": "Tree",
+      "x": 32,
+      "y": 2
+    },
+    {
+      "type": "Flower",
+      "x": 34,
+      "y": 4
+    },
+    {
+      "type": "Flower",
+      "x": 38,
+      "y": 4
+    },
+    {
+      "type": "Tree",
+      "x": 39,
+      "y": 2
+    },
+    {
+      "type": "Rock",
+      "x": 2,
+      "y": 5
+    },
+    {
+      "type": "Flower",
+      "x": 8,
+      "y": 5
+    },
+    {
+      "type": "Bush",
+      "x": 13,
+      "y": 5
+    },
+    {
+      "type": "Bush",
+      "x": 18,
+      "y": 5
+    },
+    {
+      "type": "Bush",
+      "x": 20,
+      "y": 5
+    },
+    {
+      "type": "PineTree",
+      "x": 23,
+      "y": 2
+    },
+    {
+      "type": "Flower",
+      "x": 32,
+      "y": 5
+    },
+    {
+      "type": "PineTree",
+      "x": 34,
+      "y": 2
+    },
+    {
+      "type": "PineTree",
+      "x": 37,
+      "y": 2
+    },
+    {
+      "type": "PineTree",
+      "x": 42,
+      "y": 2
+    },
+    {
+      "type": "Flower",
+      "x": 56,
+      "y": 5
+    },
+    {
+      "type": "Flower",
+      "x": 60,
+      "y": 5
+    },
+    {
+      "type": "Tree",
+      "x": 17,
+      "y": 4
+    },
+    {
+      "type": "Bush",
+      "x": 19,
+      "y": 6
+    },
+    {
+      "type": "Tree",
+      "x": 44,
+      "y": 4
+    },
+    {
+      "type": "Tree",
+      "x": 57,
+      "y": 4
+    },
+    {
+      "type": "Rock",
+      "x": 6,
+      "y": 7
+    },
+    {
+      "type": "Bush",
+      "x": 13,
+      "y": 7
+    },
+    {
+      "type": "Flower",
+      "x": 20,
+      "y": 7
+    },
+    {
+      "type": "Bush",
+      "x": 24,
+      "y": 7
+    },
+    {
+      "type": "Rock",
+      "x": 31,
+      "y": 7
+    },
+    {
+      "type": "Rock",
+      "x": 36,
+      "y": 7
+    },
+    {
+      "type": "Tree",
+      "x": 46,
+      "y": 5
+    },
+    {
+      "type": "Rock",
+      "x": 48,
+      "y": 7
+    },
+    {
+      "type": "PineTree",
+      "x": 49,
+      "y": 4
+    },
+    {
+      "type": "PineTree",
+      "x": 54,
+      "y": 4
+    },
+    {
+      "type": "Bush",
+      "x": 4,
+      "y": 8
+    },
+    {
+      "type": "Flower",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "type": "PineTree",
+      "x": 21,
+      "y": 5
+    },
+    {
+      "type": "Tree",
+      "x": 25,
+      "y": 6
+    },
+    {
+      "type": "Rock",
+      "x": 46,
+      "y": 8
+    },
+    {
+      "type": "Flower",
+      "x": 47,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 50,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 51,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 52,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 53,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 54,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 55,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 56,
+      "y": 8
+    },
+    {
+      "type": "Rock",
+      "x": 19,
+      "y": 9
+    },
+    {
+      "type": "Flower",
+      "x": 27,
+      "y": 9
+    },
+    {
+      "type": "Tree",
+      "x": 33,
+      "y": 7
+    },
+    {
+      "type": "Flower",
+      "x": 37,
+      "y": 9
+    },
+    {
+      "type": "Flower",
+      "x": 41,
+      "y": 9
+    },
+    {
+      "type": "Fence",
+      "x": 50,
+      "y": 9
+    },
+    {
+      "type": "Rock",
+      "x": 52,
+      "y": 9
+    },
+    {
+      "type": "Fence",
+      "x": 56,
+      "y": 9
+    },
+    {
+      "type": "Rock",
+      "x": 58,
+      "y": 9
+    },
+    {
+      "type": "Flower",
+      "x": 59,
+      "y": 9
+    },
+    {
+      "type": "Flower",
+      "x": 5,
+      "y": 10
+    },
+    {
+      "type": "Flower",
+      "x": 11,
+      "y": 10
+    },
+    {
+      "type": "Flower",
+      "x": 13,
+      "y": 10
+    },
+    {
+      "type": "Rock",
+      "x": 29,
+      "y": 10
+    },
+    {
+      "type": "PineTree",
+      "x": 32,
+      "y": 7
+    },
+    {
+      "type": "PineTree",
+      "x": 40,
+      "y": 7
+    },
+    {
+      "type": "Bush",
+      "x": 49,
+      "y": 10
+    },
+    {
+      "type": "Fence",
+      "x": 50,
+      "y": 10
+    },
+    {
+      "type": "Bush",
+      "x": 52,
+      "y": 10
+    },
+    {
+      "type": "Flower",
+      "x": 54,
+      "y": 10
+    },
+    {
+      "type": "Fence",
+      "x": 56,
+      "y": 10
+    },
+    {
+      "type": "PineTree",
+      "x": 60,
+      "y": 7
+    },
+    {
+      "type": "Tree",
+      "x": 22,
+      "y": 9
+    },
+    {
+      "type": "PineTree",
+      "x": 28,
+      "y": 8
+    },
+    {
+      "type": "Flower",
+      "x": 34,
+      "y": 11
+    },
+    {
+      "type": "Bush",
+      "x": 38,
+      "y": 11
+    },
+    {
+      "type": "Flower",
+      "x": 40,
+      "y": 11
+    },
+    {
+      "type": "PineTree",
+      "x": 45,
+      "y": 8
+    },
+    {
+      "type": "Fence",
+      "x": 50,
+      "y": 11
+    },
+    {
+      "type": "Tree",
+      "x": 52,
+      "y": 9
+    },
+    {
+      "type": "Fence",
+      "x": 56,
+      "y": 11
+    },
+    {
+      "type": "Rock",
+      "x": 59,
+      "y": 11
+    },
+    {
+      "type": "Bush",
+      "x": 12,
+      "y": 12
+    },
+    {
+      "type": "Rock",
+      "x": 14,
+      "y": 12
+    },
+    {
+      "type": "PineTree",
+      "x": 15,
+      "y": 9
+    },
+    {
+      "type": "PineTree",
+      "x": 22,
+      "y": 9
+    },
+    {
+      "type": "Bush",
+      "x": 24,
+      "y": 12
+    },
+    {
+      "type": "Bush",
+      "x": 29,
+      "y": 12
+    },
+    {
+      "type": "Rock",
+      "x": 33,
+      "y": 12
+    },
+    {
+      "type": "PineTree",
+      "x": 34,
+      "y": 9
+    },
+    {
+      "type": "Bush",
+      "x": 41,
+      "y": 12
+    },
+    {
+      "type": "PineTree",
+      "x": 48,
+      "y": 9
+    },
+    {
+      "type": "Fence",
+      "x": 50,
+      "y": 12
+    },
+    {
+      "type": "Fence",
+      "x": 56,
+      "y": 12
+    },
+    {
+      "type": "PineTree",
+      "x": 3,
+      "y": 10
+    },
+    {
+      "type": "Tree",
+      "x": 7,
+      "y": 11
+    },
+    {
+      "type": "Bush",
+      "x": 12,
+      "y": 13
+    },
+    {
+      "type": "PineTree",
+      "x": 17,
+      "y": 10
+    },
+    {
+      "type": "Flower",
+      "x": 20,
+      "y": 13
+    },
+    {
+      "type": "Flower",
+      "x": 23,
+      "y": 13
+    },
+    {
+      "type": "Rock",
+      "x": 28,
+      "y": 13
+    },
+    {
+      "type": "Flower",
+      "x": 33,
+      "y": 13
+    },
+    {
+      "type": "Rock",
+      "x": 35,
+      "y": 13
+    },
+    {
+      "type": "PineTree",
+      "x": 36,
+      "y": 10
+    },
+    {
+      "type": "Rock",
+      "x": 43,
+      "y": 13
+    },
+    {
+      "type": "Fence",
+      "x": 50,
+      "y": 13
+    },
+    {
+      "type": "Rock",
+      "x": 53,
+      "y": 13
+    },
+    {
+      "type": "Fence",
+      "x": 56,
+      "y": 13
+    },
+    {
+      "type": "Flower",
+      "x": 3,
+      "y": 14
+    },
+    {
+      "type": "PineTree",
+      "x": 5,
+      "y": 11
+    },
+    {
+      "type": "Flower",
+      "x": 7,
+      "y": 14
+    },
+    {
+      "type": "Rock",
+      "x": 9,
+      "y": 14
+    },
+    {
+      "type": "Bush",
+      "x": 11,
+      "y": 14
+    },
+    {
+      "type": "Bush",
+      "x": 13,
+      "y": 14
+    },
+    {
+      "type": "Bush",
+      "x": 14,
+      "y": 14
+    },
+    {
+      "type": "Bush",
+      "x": 18,
+      "y": 14
+    },
+    {
+      "type": "Fence",
+      "x": 50,
+      "y": 14
+    },
+    {
+      "type": "Fence",
+      "x": 51,
+      "y": 14
+    },
+    {
+      "type": "Fence",
+      "x": 52,
+      "y": 14
+    },
+    {
+      "type": "Flower",
+      "x": 53,
+      "y": 14
+    },
+    {
+      "type": "Fence",
+      "x": 54,
+      "y": 14
+    },
+    {
+      "type": "Fence",
+      "x": 55,
+      "y": 14
+    },
+    {
+      "type": "Fence",
+      "x": 56,
+      "y": 14
+    },
+    {
+      "type": "PineTree",
+      "x": 11,
+      "y": 12
+    },
+    {
+      "type": "Bush",
+      "x": 19,
+      "y": 15
+    },
+    {
+      "type": "Lamp",
+      "x": 20,
+      "y": 14
+    },
+    {
+      "type": "Lamp",
+      "x": 46,
+      "y": 14
+    },
+    {
+      "type": "Rock",
+      "x": 53,
+      "y": 15
+    },
+    {
+      "type": "Bush",
+      "x": 56,
+      "y": 15
+    },
+    {
+      "type": "Tree",
+      "x": 57,
+      "y": 13
+    },
+    {
+      "type": "Rock",
+      "x": 49,
+      "y": 16
+    },
+    {
+      "type": "Rock",
+      "x": 60,
+      "y": 16
+    },
+    {
+      "type": "PineTree",
+      "x": 7,
+      "y": 14
+    },
+    {
+      "type": "CaveEntrance",
+      "x": 14,
+      "y": 16
+    },
+    {
+      "type": "Flower",
+      "x": 47,
+      "y": 17
+    },
+    {
+      "type": "Tree",
+      "x": 53,
+      "y": 15
+    },
+    {
+      "type": "PineTree",
+      "x": 60,
+      "y": 14
+    },
+    {
+      "type": "Rock",
+      "x": 3,
+      "y": 18
+    },
+    {
+      "type": "Flower",
+      "x": 5,
+      "y": 18
+    },
+    {
+      "type": "Bush",
+      "x": 18,
+      "y": 18
+    },
+    {
+      "type": "Bush",
+      "x": 47,
+      "y": 18
+    },
+    {
+      "type": "Bush",
+      "x": 58,
+      "y": 18
+    },
+    {
+      "type": "Bush",
+      "x": 11,
+      "y": 19
+    },
+    {
+      "type": "Flower",
+      "x": 14,
+      "y": 19
+    },
+    {
+      "type": "PineTree",
+      "x": 18,
+      "y": 16
+    },
+    {
+      "type": "Rock",
+      "x": 51,
+      "y": 19
+    },
+    {
+      "type": "Bush",
+      "x": 61,
+      "y": 19
+    },
+    {
+      "type": "Flower",
+      "x": 5,
+      "y": 20
+    },
+    {
+      "type": "Bush",
+      "x": 6,
+      "y": 20
+    },
+    {
+      "type": "PineTree",
+      "x": 4,
+      "y": 18
+    },
+    {
+      "type": "Flower",
+      "x": 11,
+      "y": 21
+    },
+    {
+      "type": "Rock",
+      "x": 13,
+      "y": 21
+    },
+    {
+      "type": "Flower",
+      "x": 17,
+      "y": 21
+    },
+    {
+      "type": "Crate",
+      "x": 28,
+      "y": 21
+    },
+    {
+      "type": "Crate",
+      "x": 31,
+      "y": 21
+    },
+    {
+      "type": "Crate",
+      "x": 34,
+      "y": 21
+    },
+    {
+      "type": "Crate",
+      "x": 37,
+      "y": 21
+    },
+    {
+      "type": "Well",
+      "x": 50,
+      "y": 20
+    },
+    {
+      "type": "Bush",
+      "x": 5,
+      "y": 22
+    },
+    {
+      "type": "Signpost",
+      "x": 11,
+      "y": 21
+    },
+    {
+      "type": "Rock",
+      "x": 13,
+      "y": 22
+    },
+    {
+      "type": "Bush",
+      "x": 16,
+      "y": 22
+    },
+    {
+      "type": "PineTree",
+      "x": 47,
+      "y": 19
+    },
+    {
+      "type": "PineTree",
+      "x": 53,
+      "y": 19
+    },
+    {
+      "type": "Rock",
+      "x": 9,
+      "y": 23
+    },
+    {
+      "type": "Bush",
+      "x": 12,
+      "y": 23
+    },
+    {
+      "type": "Rock",
+      "x": 13,
+      "y": 23
+    },
+    {
+      "type": "Bush",
+      "x": 8,
+      "y": 24
+    },
+    {
+      "type": "Bush",
+      "x": 15,
+      "y": 24
+    },
+    {
+      "type": "Bush",
+      "x": 16,
+      "y": 24
+    },
+    {
+      "type": "Flower",
+      "x": 19,
+      "y": 24
+    },
+    {
+      "type": "Flower",
+      "x": 48,
+      "y": 24
+    },
+    {
+      "type": "Rock",
+      "x": 2,
+      "y": 25
+    },
+    {
+      "type": "Flower",
+      "x": 3,
+      "y": 25
+    },
+    {
+      "type": "PineTree",
+      "x": 5,
+      "y": 22
+    },
+    {
+      "type": "PineTree",
+      "x": 13,
+      "y": 22
+    },
+    {
+      "type": "PineTree",
+      "x": 49,
+      "y": 22
+    },
+    {
+      "type": "Flower",
+      "x": 51,
+      "y": 25
+    },
+    {
+      "type": "Tree",
+      "x": 52,
+      "y": 23
+    },
+    {
+      "type": "Bush",
+      "x": 54,
+      "y": 25
+    },
+    {
+      "type": "Bush",
+      "x": 6,
+      "y": 26
+    },
+    {
+      "type": "Flower",
+      "x": 10,
+      "y": 26
+    },
+    {
+      "type": "Flower",
+      "x": 57,
+      "y": 26
+    },
+    {
+      "type": "Flower",
+      "x": 8,
+      "y": 27
+    },
+    {
+      "type": "PineTree",
+      "x": 10,
+      "y": 24
+    },
+    {
+      "type": "Crate",
+      "x": 28,
+      "y": 27
+    },
+    {
+      "type": "Crate",
+      "x": 31,
+      "y": 27
+    },
+    {
+      "type": "Crate",
+      "x": 34,
+      "y": 27
+    },
+    {
+      "type": "Crate",
+      "x": 37,
+      "y": 27
+    },
+    {
+      "type": "Bush",
+      "x": 55,
+      "y": 27
+    },
+    {
+      "type": "Rock",
+      "x": 61,
+      "y": 27
+    },
+    {
+      "type": "Flower",
+      "x": 6,
+      "y": 28
+    },
+    {
+      "type": "PineTree",
+      "x": 8,
+      "y": 25
+    },
+    {
+      "type": "Flower",
+      "x": 48,
+      "y": 28
+    },
+    {
+      "type": "Tree",
+      "x": 54,
+      "y": 26
+    },
+    {
+      "type": "PineTree",
+      "x": 59,
+      "y": 25
+    },
+    {
+      "type": "Flower",
+      "x": 4,
+      "y": 29
+    },
+    {
+      "type": "Tree",
+      "x": 15,
+      "y": 27
+    },
+    {
+      "type": "PineTree",
+      "x": 49,
+      "y": 26
+    },
+    {
+      "type": "Rock",
+      "x": 51,
+      "y": 29
+    },
+    {
+      "type": "Flower",
+      "x": 53,
+      "y": 29
+    },
+    {
+      "type": "PineTree",
+      "x": 54,
+      "y": 26
+    },
+    {
+      "type": "Tree",
+      "x": 57,
+      "y": 27
+    },
+    {
+      "type": "Bush",
+      "x": 3,
+      "y": 30
+    },
+    {
+      "type": "PineTree",
+      "x": 5,
+      "y": 27
+    },
+    {
+      "type": "PineTree",
+      "x": 13,
+      "y": 27
+    },
+    {
+      "type": "Rock",
+      "x": 18,
+      "y": 30
+    },
+    {
+      "type": "Crate",
+      "x": 22,
+      "y": 30
+    },
+    {
+      "type": "Crate",
+      "x": 24,
+      "y": 30
+    },
+    {
+      "type": "PineTree",
+      "x": 51,
+      "y": 27
+    },
+    {
+      "type": "PineTree",
+      "x": 56,
+      "y": 27
+    },
+    {
+      "type": "Bush",
+      "x": 61,
+      "y": 30
+    },
+    {
+      "type": "Tree",
+      "x": 3,
+      "y": 29
+    },
+    {
+      "type": "Tree",
+      "x": 9,
+      "y": 29
+    },
+    {
+      "type": "PineTree",
+      "x": 11,
+      "y": 28
+    },
+    {
+      "type": "Bush",
+      "x": 14,
+      "y": 31
+    },
+    {
+      "type": "PineTree",
+      "x": 16,
+      "y": 28
+    },
+    {
+      "type": "Flower",
+      "x": 19,
+      "y": 31
+    },
+    {
+      "type": "Campfire",
+      "x": 23,
+      "y": 31
+    },
+    {
+      "type": "Bush",
+      "x": 48,
+      "y": 31
+    },
+    {
+      "type": "Bush",
+      "x": 57,
+      "y": 31
+    },
+    {
+      "type": "Rock",
+      "x": 60,
+      "y": 31
+    },
+    {
+      "type": "Flower",
+      "x": 7,
+      "y": 32
+    },
+    {
+      "type": "Bush",
+      "x": 19,
+      "y": 32
+    },
+    {
+      "type": "Bush",
+      "x": 49,
+      "y": 32
+    },
+    {
+      "type": "Flower",
+      "x": 52,
+      "y": 32
+    },
+    {
+      "type": "Flower",
+      "x": 53,
+      "y": 32
+    },
+    {
+      "type": "Bush",
+      "x": 56,
+      "y": 32
+    },
+    {
+      "type": "Flower",
+      "x": 58,
+      "y": 32
+    },
+    {
+      "type": "PineTree",
+      "x": 3,
+      "y": 30
+    },
+    {
+      "type": "Bush",
+      "x": 7,
+      "y": 33
+    },
+    {
+      "type": "Bush",
+      "x": 9,
+      "y": 33
+    },
+    {
+      "type": "Rock",
+      "x": 12,
+      "y": 33
+    },
+    {
+      "type": "Tree",
+      "x": 53,
+      "y": 31
+    },
+    {
+      "type": "Rock",
+      "x": 15,
+      "y": 34
+    },
+    {
+      "type": "Rock",
+      "x": 16,
+      "y": 34
+    },
+    {
+      "type": "Rock",
+      "x": 19,
+      "y": 34
+    },
+    {
+      "type": "Lamp",
+      "x": 20,
+      "y": 33
+    },
+    {
+      "type": "Lamp",
+      "x": 46,
+      "y": 33
+    },
+    {
+      "type": "PineTree",
+      "x": 47,
+      "y": 31
+    },
+    {
+      "type": "PineTree",
+      "x": 52,
+      "y": 31
+    },
+    {
+      "type": "Tree",
+      "x": 59,
+      "y": 32
+    },
+    {
+      "type": "Tree",
+      "x": 12,
+      "y": 33
+    },
+    {
+      "type": "PineTree",
+      "x": 15,
+      "y": 32
+    },
+    {
+      "type": "Rock",
+      "x": 19,
+      "y": 35
+    },
+    {
+      "type": "Rock",
+      "x": 44,
+      "y": 35
+    },
+    {
+      "type": "Tree",
+      "x": 2,
+      "y": 34
+    },
+    {
+      "type": "PineTree",
+      "x": 6,
+      "y": 33
+    },
+    {
+      "type": "Flower",
+      "x": 8,
+      "y": 36
+    },
+    {
+      "type": "Bush",
+      "x": 10,
+      "y": 36
+    },
+    {
+      "type": "PineTree",
+      "x": 12,
+      "y": 33
+    },
+    {
+      "type": "Flower",
+      "x": 23,
+      "y": 36
+    },
+    {
+      "type": "Bush",
+      "x": 35,
+      "y": 36
+    },
+    {
+      "type": "Flower",
+      "x": 22,
+      "y": 37
+    },
+    {
+      "type": "Rock",
+      "x": 29,
+      "y": 37
+    },
+    {
+      "type": "Rock",
+      "x": 32,
+      "y": 37
+    },
+    {
+      "type": "Flower",
+      "x": 37,
+      "y": 37
+    },
+    {
+      "type": "Bush",
+      "x": 40,
+      "y": 37
+    },
+    {
+      "type": "Flower",
+      "x": 60,
+      "y": 37
+    },
+    {
+      "type": "Bush",
+      "x": 3,
+      "y": 38
+    },
+    {
+      "type": "PineTree",
+      "x": 4,
+      "y": 35
+    },
+    {
+      "type": "Rock",
+      "x": 13,
+      "y": 38
+    },
+    {
+      "type": "Flower",
+      "x": 16,
+      "y": 38
+    },
+    {
+      "type": "PineTree",
+      "x": 21,
+      "y": 35
+    },
+    {
+      "type": "Bush",
+      "x": 29,
+      "y": 38
+    },
+    {
+      "type": "Bush",
+      "x": 2,
+      "y": 39
+    },
+    {
+      "type": "Bush",
+      "x": 7,
+      "y": 39
+    },
+    {
+      "type": "Tree",
+      "x": 13,
+      "y": 37
+    },
+    {
+      "type": "PineTree",
+      "x": 16,
+      "y": 36
+    },
+    {
+      "type": "Bush",
+      "x": 26,
+      "y": 39
+    },
+    {
+      "type": "Bush",
+      "x": 39,
+      "y": 39
+    },
+    {
+      "type": "Rock",
+      "x": 2,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 8,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 13,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 15,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 21,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 25,
+      "y": 40
+    },
+    {
+      "type": "Tree",
+      "x": 26,
+      "y": 38
+    },
+    {
+      "type": "Flower",
+      "x": 29,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 31,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 39,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 58,
+      "y": 40
+    },
+    {
+      "type": "Bush",
+      "x": 59,
+      "y": 40
+    },
+    {
+      "type": "Bush",
+      "x": 25,
+      "y": 41
+    },
+    {
+      "type": "PineTree",
+      "x": 39,
+      "y": 38
+    },
+    {
+      "type": "Tree",
+      "x": 44,
+      "y": 39
+    },
+    {
+      "type": "Tree",
+      "x": 58,
+      "y": 39
+    },
+    {
+      "type": "Bush",
+      "x": 3,
+      "y": 42
+    },
+    {
+      "type": "PineTree",
+      "x": 8,
+      "y": 39
+    },
+    {
+      "type": "Bush",
+      "x": 12,
+      "y": 42
+    },
+    {
+      "type": "Bush",
+      "x": 13,
+      "y": 42
+    },
+    {
+      "type": "Flower",
+      "x": 19,
+      "y": 42
+    },
+    {
+      "type": "PineTree",
+      "x": 27,
+      "y": 39
+    },
+    {
+      "type": "Flower",
+      "x": 31,
+      "y": 42
+    },
+    {
+      "type": "Flower",
+      "x": 40,
+      "y": 42
+    },
+    {
+      "type": "Rock",
+      "x": 42,
+      "y": 42
+    },
+    {
+      "type": "Tree",
+      "x": 13,
+      "y": 41
+    },
+    {
+      "type": "Bush",
+      "x": 19,
+      "y": 43
+    },
+    {
+      "type": "Rock",
+      "x": 27,
+      "y": 43
+    },
+    {
+      "type": "PineTree",
+      "x": 31,
+      "y": 40
+    },
+    {
+      "type": "Flower",
+      "x": 59,
+      "y": 43
+    },
+    {
+      "type": "Tree",
+      "x": 60,
+      "y": 41
+    },
+    {
+      "type": "Flower",
+      "x": 2,
+      "y": 44
+    },
+    {
+      "type": "Tree",
+      "x": 4,
+      "y": 42
+    },
+    {
+      "type": "Bush",
+      "x": 10,
+      "y": 44
+    },
+    {
+      "type": "Flower",
+      "x": 13,
+      "y": 44
+    },
+    {
+      "type": "Bush",
+      "x": 14,
+      "y": 44
+    },
+    {
+      "type": "Tree",
+      "x": 18,
+      "y": 42
+    },
+    {
+      "type": "Tree",
+      "x": 29,
+      "y": 42
+    },
+    {
+      "type": "Flower",
+      "x": 36,
+      "y": 44
+    },
+    {
+      "type": "PineTree",
+      "x": 45,
+      "y": 41
+    },
+    {
+      "type": "Flower",
+      "x": 50,
+      "y": 44
+    },
+    {
+      "type": "Rock",
+      "x": 59,
+      "y": 44
+    },
+    {
+      "type": "Tree",
+      "x": 6,
+      "y": 43
+    },
+    {
+      "type": "Bush",
+      "x": 9,
+      "y": 45
+    },
+    {
+      "type": "Tree",
+      "x": 10,
+      "y": 43
+    },
+    {
+      "type": "Tree",
+      "x": 21,
+      "y": 43
+    },
+    {
+      "type": "Rock",
+      "x": 23,
+      "y": 45
+    },
+    {
+      "type": "Tree",
+      "x": 25,
+      "y": 43
+    },
+    {
+      "type": "Flower",
+      "x": 36,
+      "y": 45
+    },
+    {
+      "type": "Flower",
+      "x": 37,
+      "y": 45
+    },
+    {
+      "type": "Tree",
+      "x": 39,
+      "y": 43
+    },
+    {
+      "type": "Rock",
+      "x": 46,
+      "y": 45
+    },
+    {
+      "type": "Flower",
+      "x": 54,
+      "y": 45
+    }
+  ],
+  "portals": [
+    {
+      "x": 896,
+      "y": 1088,
+      "width": 64,
+      "height": 64,
+      "targetMapId": 1,
+      "targetX": 2112,
+      "targetY": 1216
+    }
+  ]
+}

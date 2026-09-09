@@ -39,6 +39,30 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<object>> DiscardItemAsync(ItemDiscardRequest request, CancellationToken token)
         => PostRequestAsync<object>("internal/items/discard", request, token);
 
+    // ---- 6단계 콘텐츠 (C04·C05) --------------------------------------------------------------
+    // 캐릭터의 골드·인벤토리를 건드리는 요청은 전부 Field 를 지난다. writer lease 를 쥔 곳이 Field 이기 때문이다.
+
+    public Task<CharacterServiceResponse<ShopResultData>> ShopAsync(ShopCommandRequestData request, CancellationToken token)
+        => PostRequestAsync<ShopResultData>("internal/shop/command", request, token);
+
+    public Task<CharacterServiceResponse<MailListData>> MailListAsync(MailListRequestData request, CancellationToken token)
+        => PostRequestAsync<MailListData>("internal/mail/list", request, token);
+
+    public Task<CharacterServiceResponse<ShopResultData>> MailClaimAsync(MailClaimRequestData request, CancellationToken token)
+        => PostRequestAsync<ShopResultData>("internal/mail/claim", request, token);
+
+    public Task<CharacterServiceResponse<object>> TradeSettleAsync(TradeSettleRequestData request, CancellationToken token)
+        => PostRequestAsync<object>("internal/trade/settle", request, token);
+
+    public Task<CharacterServiceResponse<QuestListData>> QuestListAsync(QuestListRequestData request, CancellationToken token)
+        => PostRequestAsync<QuestListData>("internal/quests/list", request, token);
+
+    public Task<CharacterServiceResponse<QuestCommandResultData>> QuestAcceptAsync(QuestCommandRequestData request, CancellationToken token)
+        => PostRequestAsync<QuestCommandResultData>("internal/quests/accept", request, token);
+
+    public Task<CharacterServiceResponse<QuestCommandResultData>> QuestCompleteAsync(QuestCommandRequestData request, CancellationToken token)
+        => PostRequestAsync<QuestCommandResultData>("internal/quests/complete", request, token);
+
     /// <summary>DBWorker 프로세스가 응답하는지만 본다. Field의 readiness(M03)가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.</summary>
     public async Task<bool> IsReachableAsync(CancellationToken token)
     {

@@ -29,8 +29,11 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     private readonly FieldAdmissionProcessor _fieldAdmissionProcessor;
     private readonly MoveInputHandler _moveInputHandler;
     private readonly EquipmentHandler _equipmentHandler;
-    private readonly CombatHandler _combatHandler;
+    private readonly FieldRequestHandler _fieldRequestHandler;
     private readonly LeaveFieldHandler _leaveFieldHandler;
+    private readonly ChatHandler _chatHandler;
+    private readonly PartyHandler _partyHandler;
+    private readonly SocialHandler _socialHandler;
     private readonly ClientConnectionRegistry _connections;
     private readonly AuthTimeoutMonitor _authTimeout;
 
@@ -44,8 +47,11 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         FieldAdmissionProcessor fieldAdmissionProcessor,
         MoveInputHandler moveInputHandler,
         EquipmentHandler equipmentHandler,
-        CombatHandler combatHandler,
+        FieldRequestHandler fieldRequestHandler,
         LeaveFieldHandler leaveFieldHandler,
+        ChatHandler chatHandler,
+        PartyHandler partyHandler,
+        SocialHandler socialHandler,
         ClientConnectionRegistry connections,
         AuthTimeoutMonitor authTimeout)
         : base(new DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>())
@@ -59,8 +65,11 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _fieldAdmissionProcessor = fieldAdmissionProcessor;
         _moveInputHandler = moveInputHandler;
         _equipmentHandler = equipmentHandler;
-        _combatHandler = combatHandler;
+        _fieldRequestHandler = fieldRequestHandler;
         _leaveFieldHandler = leaveFieldHandler;
+        _chatHandler = chatHandler;
+        _partyHandler = partyHandler;
+        _socialHandler = socialHandler;
         _connections = connections;
         _authTimeout = authTimeout;
 
@@ -80,8 +89,11 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _fieldAdmissionHandler.RegisterTo(_dispatcher);
         _moveInputHandler.RegisterTo(_dispatcher);
         _equipmentHandler.RegisterTo(_dispatcher);
-        _combatHandler.RegisterTo(_dispatcher);
+        _fieldRequestHandler.RegisterTo(_dispatcher);
         _leaveFieldHandler.RegisterTo(_dispatcher);
+        _chatHandler.RegisterTo(_dispatcher);
+        _partyHandler.RegisterTo(_dispatcher);
+        _socialHandler.RegisterTo(_dispatcher);
         _dispatcher.Start();
         _redis.Start();
         _authTimeout.Start();

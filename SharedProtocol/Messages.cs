@@ -71,6 +71,65 @@ public partial class FieldEnterResponse : PacketBase
     [MemoryPackOrder(11)] public string ResumeToken { get; set; } = string.Empty;
 }
 
+/// <summary>채팅 한 줄을 보낸다(C01). 범위와 대상 해석은 Gateway가 한다.</summary>
+[MemoryPackable]
+public partial class ChatRequest : PacketBase
+{
+    [MemoryPackOrder(3)] public byte Channel { get; set; }
+
+    /// <summary>귓속말 대상 닉네임. 다른 범위에서는 비어 있다.</summary>
+    [MemoryPackOrder(4)] public string Target { get; set; } = string.Empty;
+
+    [MemoryPackOrder(5)] public string Message { get; set; } = string.Empty;
+}
+
+/// <summary>받은 채팅 한 줄(C01).</summary>
+[MemoryPackable]
+public partial class ChatMessage : PacketBase
+{
+    [MemoryPackOrder(3)] public byte Channel { get; set; }
+    [MemoryPackOrder(4)] public string SenderName { get; set; } = string.Empty;
+    [MemoryPackOrder(5)] public string Message { get; set; } = string.Empty;
+}
+
+/// <summary>파티 명령(C02). 대상은 닉네임으로 지정한다 — 클라이언트가 캐릭터 번호를 알 필요가 없다.</summary>
+[MemoryPackable]
+public partial class PartyCommandRequest : PacketBase
+{
+    [MemoryPackOrder(3)] public byte Command { get; set; }
+    [MemoryPackOrder(4)] public string Target { get; set; } = string.Empty;
+}
+
+/// <summary>파티 상태(C02). 목록이 바뀔 때마다 파티원 전원에게 간다. 파티가 없으면 Members가 비어 있다.</summary>
+[MemoryPackable]
+public partial class PartyStateNotice : PacketBase
+{
+    [MemoryPackOrder(3)] public short Result { get; set; }
+    [MemoryPackOrder(4)] public long LeaderCharacterId { get; set; }
+    [MemoryPackOrder(5)] public PartyMemberEntry[] Members { get; set; } = [];
+}
+
+[MemoryPackable]
+public partial class PartyMemberEntry
+{
+    [MemoryPackOrder(0)] public long CharacterId { get; set; }
+    [MemoryPackOrder(1)] public string Name { get; set; } = string.Empty;
+}
+
+/// <summary>초대가 왔다(C02). 받은 쪽은 Accept 또는 Decline 으로 답한다.</summary>
+[MemoryPackable]
+public partial class PartyInviteNotice : PacketBase
+{
+    [MemoryPackOrder(3)] public string InviterName { get; set; } = string.Empty;
+}
+
+/// <summary>운영 공지(O05). 월드 전체 또는 전 월드에 뿌린다.</summary>
+[MemoryPackable]
+public partial class ServerNotice : PacketBase
+{
+    [MemoryPackOrder(3)] public string Message { get; set; } = string.Empty;
+}
+
 [MemoryPackable]
 public partial class LeaveFieldRequest : PacketBase { }
 
@@ -225,6 +284,23 @@ public sealed class FieldResumeRequest
     public string GatewayInstanceId { get; set; } = string.Empty;
     public string AdmissionId { get; set; } = string.Empty;
     public string SessionId { get; set; } = string.Empty;
+}
+
+/// <summary>Field가 들고 있는 캐릭터 사본을 DB에서 다시 읽는다(O05).</summary>
+public sealed class FieldRefreshRequest
+{
+    public string GatewayInstanceId { get; set; } = string.Empty;
+    public string AdmissionId { get; set; } = string.Empty;
+}
+
+/// <summary>운영 명령으로 캐릭터를 같은 맵 안의 다른 좌표로 옮긴다(O05).</summary>
+public sealed class FieldTeleportRequest
+{
+    public string GatewayInstanceId { get; set; } = string.Empty;
+    public string AdmissionId { get; set; } = string.Empty;
+    public int MapId { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
 }
 
 public sealed class FieldRenewRequest

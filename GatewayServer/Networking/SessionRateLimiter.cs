@@ -62,17 +62,24 @@ public sealed class SessionRateLimiter
     {
         PacketId.MoveInput => RateKind.Move,
         PacketId.AttackNpcRequest or PacketId.UseSkillRequest or PacketId.ReviveRequest
-            or PacketId.ChangeEquipmentRequest or PacketId.DiscardItemRequest => RateKind.Action,
+            or PacketId.ChangeEquipmentRequest or PacketId.DiscardItemRequest
+            // 6단계 콘텐츠 명령도 행동이다(C02~C05). 목록 조회 버킷에 같이 두면 창을 몇 개 여는 것만으로
+            // 파티 수락이나 거래 확정이 조용히 사라진다.
+            or PacketId.PartyCommandRequest or PacketId.SocialCommandRequest or PacketId.ShopCommandRequest
+            or PacketId.MailClaimRequest or PacketId.QuestCommandRequest or PacketId.TradeCommandRequest => RateKind.Action,
+        // 채팅은 사람이 치는 속도가 상한이다. 조회와 섞으면 둘 중 하나가 반드시 잘못된 한도를 갖는다(C01).
+        PacketId.ChatRequest => RateKind.Chat,
         _ => RateKind.Query,
     };
 
-    private enum RateKind { Move, Action, Query }
+    private enum RateKind { Move, Action, Query, Chat }
 
     private sealed class Buckets
     {
         private readonly Bucket _move;
         private readonly Bucket _action;
         private readonly Bucket _query;
+        private readonly Bucket _chat;
 
         public Buckets(GatewayOptions options, TimeProvider time)
         {
@@ -80,6 +87,7 @@ public sealed class SessionRateLimiter
             _move = new Bucket(options.MoveInputRatePerSecond, now);
             _action = new Bucket(options.ActionRatePerSecond, now);
             _query = new Bucket(options.QueryRatePerSecond, now);
+            _chat = new Bucket(options.ChatRatePerSecond, now);
         }
 
         public int Violations { get; private set; }
@@ -87,7 +95,7 @@ public sealed class SessionRateLimiter
 
         public bool Take(RateKind kind, long timestamp)
         {
-            var bucket = kind switch { RateKind.Move => _move, RateKind.Action => _action, _ => _query };
+            var bucket = kind switch { RateKind.Move => _move, RateKind.Action => _action, RateKind.Chat => _chat, _ => _query };
             if (bucket.Take(timestamp)) return true;
             Violations++;
             return false;

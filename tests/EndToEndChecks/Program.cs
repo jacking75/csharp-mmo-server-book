@@ -102,6 +102,7 @@ await VerifySingleTicketConsumptionAsync(gatewayHost, gatewayPort, secondaryGate
 var worldTwoEnter = await RequireSuccessAsync("EnterField world 2", await PostAsync("EnterField", new { accountId, authToken, worldId = 2, nickName = $"W{suffix}" }));
 await VerifyGatewayEntryAndLeaveAsync(gatewayHost, 25217, accountId, ReadString(worldTwoEnter, "enterFieldToken"), 2, 1);
 await VerifyMultiGatewaySnapshotsAndNpcAsync(worldOneCharacterId);
+await VerifyContentFeaturesAsync(worldOneCharacterId);
 // 재개 검사는 포털 전이보다 먼저 한다. 전이 검사가 캐릭터를 맵 2에 두고 끝나기 때문이다.
 await VerifySessionResumeAsync(worldOneCharacterId);
 await VerifyPortalTransferAndReentryAsync(worldOneCharacterId);
@@ -226,6 +227,161 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
         || restoredAppearance.Weapon != replacement.ResourceVariant)
         throw new InvalidOperationException("Equipment appearance was not restored after reconnecting.");
     await reconnected.LeaveAsync();
+}
+
+/// <summary>
+/// 6단계 콘텐츠를 한 번에 확인한다 — 채팅(C01), 파티(C02), 친구·길드(C03), 상점·우편·거래(C04),
+/// 퀘스트(C05), 랭킹(C06).
+///
+/// 두 세션을 서로 다른 Gateway 에 붙여 두는 것이 요점이다. 채팅과 파티는 "다른 프로세스에 붙어 있는
+/// 사람에게 닿는가"가 전부이고, 그것을 한 Gateway 안에서만 확인하면 아무것도 확인하지 않은 것과 같다.
+/// </summary>
+async Task VerifyContentFeaturesAsync(long firstCharacterId)
+{
+    var secondSuffix = Guid.NewGuid().ToString("N")[..6];
+    var secondEmail = $"c6{secondSuffix}@example.com";
+    var secondNickname = $"C{secondSuffix}";
+    await RequireSuccessAsync("Create content-check account", await PostAsync("CreateAccount", new { email = secondEmail, password }));
+    var secondLogin = await RequireSuccessAsync("Login content-check account", await PostAsync("Login", new { email = secondEmail, password }));
+    var secondAccountId = ReadInt64(secondLogin, "accountId");
+    var secondAuthToken = ReadString(secondLogin, "authToken");
+    var secondDefaults = await RequireSuccessAsync("Defaults content-check", await PostAsync("CharacterCreationDefaults", new { accountId = secondAccountId, authToken = secondAuthToken }));
+    var look = secondDefaults.GetProperty("defaults");
+    await RequireSuccessAsync("Create content-check character", await PostAsync("CreateCharacter", new
+    {
+        accountId = secondAccountId,
+        authToken = secondAuthToken,
+        worldId = 1,
+        createCharacterInfo = new
+        {
+            nickname = secondNickname,
+            bodyType = (byte)CharacterBodyType.Male,
+            classCode = (byte)CharacterClassCode.Warrior,
+            eye = ReadInt32(look, "eye"),
+            hairStyle = ReadInt32(look, "hairStyle"),
+            mustache = ReadInt32(look, "mustache"),
+            cloak = ReadInt32(look, "cloak"),
+            pants = ReadInt32(look, "pants"),
+            dress = ReadInt32(look, "dress"),
+            armor = ReadInt32(look, "armor"),
+            helmet = ReadInt32(look, "helmet")
+        }
+    }));
+    var secondCharacters = await RequireSuccessAsync("CharacterList content-check", await PostAsync("CharacterList", new { accountId = secondAccountId, authToken = secondAuthToken, worldId = 1 }));
+    var secondCharacterId = FindCharacterId(secondCharacters, secondNickname);
+
+    var firstEnter = await RequireSuccessAsync("EnterField content-check first", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+    var secondEnter = await RequireSuccessAsync("EnterField content-check second", await PostAsync("EnterField", new { accountId = secondAccountId, authToken = secondAuthToken, worldId = 1, nickName = secondNickname }));
+    await using var first = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(firstEnter, "enterFieldToken"), 1, 1);
+    await using var second = await OpenGatewayEntryAsync(gatewayHost, secondaryGatewayPort, secondAccountId, ReadString(secondEnter, "enterFieldToken"), 1, 1);
+    await Task.WhenAll(first.WaitForSnapshotAsync([firstCharacterId, secondCharacterId], requireNpc: false),
+        second.WaitForSnapshotAsync([firstCharacterId, secondCharacterId], requireNpc: false));
+
+    // ---- 채팅(C01): 다른 Gateway 에 붙은 사람에게 닿아야 한다 ----
+    var allText = $"hello-{secondSuffix}";
+    await first.SendChatAsync(ChatChannel.All, string.Empty, allText);
+    var heardAll = await second.WaitForChatAsync(message => message.Message == allText);
+    if (heardAll.SenderName != nickname) throw new InvalidOperationException("Chat sender name was not preserved across gateways.");
+
+    var whisperText = $"psst-{secondSuffix}";
+    await second.SendChatAsync(ChatChannel.Whisper, nickname, whisperText);
+    await first.WaitForChatAsync(message => message.Message == whisperText && message.Channel == (byte)ChatChannel.Whisper);
+
+    // ---- 파티(C02): 초대 -> 수락 -> 명단이 양쪽에 도착한다 ----
+    await first.SendPartyAsync(PartyCommand.Invite, secondNickname);
+    var invite = await second.WaitForPartyInviteAsync();
+    if (invite.InviterName != nickname) throw new InvalidOperationException("Party invite did not carry the inviter name.");
+    await second.SendPartyAsync(PartyCommand.Accept, string.Empty);
+    var partyOnFirst = await first.WaitForPartyStateAsync(state => state.Members.Length == 2);
+    var partyOnSecond = await second.WaitForPartyStateAsync(state => state.Members.Length == 2);
+    if (partyOnFirst.LeaderCharacterId != firstCharacterId || partyOnSecond.LeaderCharacterId != firstCharacterId)
+        throw new InvalidOperationException("Party leader was not the inviter.");
+    await first.SendPartyAsync(PartyCommand.Disband, string.Empty);
+    await second.WaitForPartyStateAsync(state => state.Members.Length == 0);
+
+    // ---- 친구·길드(C03): DB에 남고, 접속 여부는 Redis가 답한다 ----
+    await first.SendSocialAsync(SocialCommand.FriendAdd, secondNickname);
+    var friends = await first.WaitForSocialAsync(state => state.Friends.Any(friend => friend.CharacterId == secondCharacterId));
+    if (!friends.Friends.Single(friend => friend.CharacterId == secondCharacterId).Online)
+        throw new InvalidOperationException("Friend list did not report the online state of a connected character.");
+
+    var guildName = $"G{secondSuffix}";
+    await first.SendSocialAsync(SocialCommand.GuildCreate, guildName);
+    await first.WaitForSocialAsync(state => state.GuildName == guildName && state.GuildMembers.Length == 1);
+    await second.SendSocialAsync(SocialCommand.GuildJoin, guildName);
+    var joined = await second.WaitForSocialAsync(state => state.GuildName == guildName && state.GuildMembers.Length == 2);
+    if (joined.GuildLeaderCharacterId != firstCharacterId)
+        throw new InvalidOperationException("Guild leader was not the founder.");
+
+    // ---- 퀘스트(C05): 목록 -> 수락 ----
+    await first.SendQuestAsync(QuestCommand.List, 0, string.Empty);
+    var quests = await first.WaitForQuestListAsync();
+    if (quests.Quests.Length == 0) throw new InvalidOperationException("Quest catalog was empty.");
+    var firstQuest = quests.Quests.OrderBy(quest => quest.QuestId).First();
+    await first.SendQuestAsync(QuestCommand.Accept, firstQuest.QuestId, Guid.NewGuid().ToString("N"));
+    var accepted = await first.WaitForQuestCommandAsync();
+    if (accepted.Result != 0 || accepted.Status != (int)QuestStatus.Active)
+        throw new InvalidOperationException($"Quest accept failed with result {accepted.Result}.");
+
+    // ---- 랭킹(C06) ----
+    await first.SendRankingAsync(RankingBoard.Level, snapshot: false);
+    var ranking = await first.WaitForRankingAsync();
+    if (ranking.Result != 0) throw new InvalidOperationException($"Ranking query failed with result {ranking.Result}.");
+
+    // ---- 상점·거래(C04) ----
+    // 값이 오가는 것을 보려면 팔 물건이 있어야 한다. 운영 API(O05)로 재료 아이템을 지급해 그것을 쓴다.
+    // 운영 키가 없는 환경에서는 이 구간만 건너뛴다.
+    var opsKey = Environment.GetEnvironmentVariable("MMORPG_OPS_KEY") ?? Environment.GetEnvironmentVariable("MMORPG_INTERNAL_KEY");
+    if (!string.IsNullOrWhiteSpace(opsKey))
+    {
+        await GrantItemAsync(opsKey, firstCharacterId, 3001, 2);
+        // 지급은 DB를 직접 바꾸므로 Field가 들고 있던 사본을 다시 읽어야 한다(O05).
+        // 그 갱신이 인벤토리 응답으로 되돌아오는 것까지가 이 검증이다.
+        var refreshed = await first.WaitForAsync<EquipmentInventoryResponse>(PacketId.EquipmentInventoryResponse,
+            response => response.State is not null && response.State.Items.Any(item => item.Code == 3001));
+        var granted = refreshed.State!.Items.Where(item => item.Code == 3001).ToArray();
+
+        var sold = await first.ShopAsync(ShopCommand.Sell, 0, granted[0].CharacterItemId, 1);
+        if (sold.Result != 0 || sold.Gold <= 0) throw new InvalidOperationException($"Shop sell failed with result {sold.Result}.");
+        var bought = await first.ShopAsync(ShopCommand.Buy, 3001, 0, 1);
+        if (bought.Result != 0 || bought.Gold >= sold.Gold) throw new InvalidOperationException($"Shop buy failed with result {bought.Result}.");
+
+        // 거래는 양쪽이 각자 확정해야 성사된다. 확정 전에는 아무것도 오가지 않아야 한다.
+        var tradable = (await first.RequestEquipmentAsync()).Items.First(item => item.Code == 3001);
+        await first.SendTradeAsync(TradeCommand.Request, secondNickname, 0, 0);
+        await second.WaitForTradeAsync(state => state.PartnerName == nickname);
+        await second.SendTradeAsync(TradeCommand.Accept, string.Empty, 0, 0);
+        await first.WaitForTradeAsync(state => state.Accepted);
+        await first.SendTradeAsync(TradeCommand.Offer, string.Empty, tradable.CharacterItemId, 0);
+        await second.WaitForTradeAsync(state => state.PartnerItemId == tradable.CharacterItemId);
+        await first.SendTradeAsync(TradeCommand.Confirm, string.Empty, 0, 0);
+        await second.SendTradeAsync(TradeCommand.Confirm, string.Empty, 0, 0);
+        var closed = await second.WaitForTradeAsync(state => state.Closed);
+        if (closed.Result != 0) throw new InvalidOperationException($"Trade settlement failed with result {closed.Result}.");
+
+        var receiverInventory = await second.RequestEquipmentAsync();
+        if (receiverInventory.Items.All(item => item.CharacterItemId != tradable.CharacterItemId))
+            throw new InvalidOperationException("Traded item did not move to the partner inventory.");
+        var senderInventory = await first.RequestEquipmentAsync();
+        if (senderInventory.Items.Any(item => item.CharacterItemId == tradable.CharacterItemId))
+            throw new InvalidOperationException("Traded item stayed in the sender inventory.");
+    }
+
+    await Task.WhenAll(first.LeaveAsync(), second.LeaveAsync());
+    Console.WriteLine("Chat, party, friend/guild, shop, trade, quest, and ranking checks passed.");
+}
+
+/// <summary>운영 API로 아이템을 지급한다(O05). 거래·상점 검증이 쓸 물건을 만드는 용도다.</summary>
+async Task GrantItemAsync(string opsKey, long characterId, int itemCode, int quantity)
+{
+    using var request = new HttpRequestMessage(HttpMethod.Post, "ops/item")
+    {
+        Content = JsonContent.Create(new { WorldId = 1, CharacterId = characterId, ItemCode = itemCode, Quantity = quantity, RequestId = Guid.NewGuid().ToString("N"), Reason = "e2e" }),
+    };
+    request.Headers.Add("X-Ops-Key", opsKey);
+    request.Headers.Add("X-Ops-Actor", "e2e");
+    using var response = await http.SendAsync(request);
+    response.EnsureSuccessStatusCode();
 }
 
 async Task VerifyPortalTransferAndReentryAsync(long characterId)
@@ -663,6 +819,83 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
             if (changed.MapId != expectedMapId)
                 throw new InvalidOperationException($"Gateway transferred to map {changed.MapId}, expected {expectedMapId}.");
             return;
+        }
+    }
+
+    // ---- 6단계 콘텐츠 헬퍼 (C01~C06) --------------------------------------------------------
+    //
+    // 세션에는 시야 패킷이 끊임없이 흘러들어오므로, 기다리는 쪽은 원하는 번호가 나올 때까지 흘려보내야 한다.
+
+    public Task SendChatAsync(ChatChannel channel, string target, string message)
+        => SendAsync(new ChatRequest { Channel = (byte)channel, Target = target, Message = message }, PacketId.ChatRequest);
+
+    public Task<ChatMessage> WaitForChatAsync(Func<ChatMessage, bool> match)
+        => WaitForAsync(PacketId.ChatMessage, match);
+
+    public Task SendPartyAsync(PartyCommand command, string target)
+        => SendAsync(new PartyCommandRequest { Command = (byte)command, Target = target }, PacketId.PartyCommandRequest);
+
+    public Task<PartyInviteNotice> WaitForPartyInviteAsync()
+        => WaitForAsync<PartyInviteNotice>(PacketId.PartyInviteNotice, _ => true);
+
+    public Task<PartyStateNotice> WaitForPartyStateAsync(Func<PartyStateNotice, bool> match)
+        => WaitForAsync(PacketId.PartyStateNotice, match);
+
+    public Task SendSocialAsync(SocialCommand command, string target)
+        => SendAsync(new SocialCommandRequest { Command = (byte)command, Target = target }, PacketId.SocialCommandRequest);
+
+    public Task<SocialStateResponse> WaitForSocialAsync(Func<SocialStateResponse, bool> match)
+        => WaitForAsync(PacketId.SocialStateResponse, match);
+
+    public Task SendQuestAsync(QuestCommand command, int questId, string commandId)
+        => SendAsync(new QuestCommandRequest { Command = (byte)command, QuestId = questId, CommandId = commandId }, PacketId.QuestCommandRequest);
+
+    public Task<QuestListResponse> WaitForQuestListAsync() => WaitForAsync<QuestListResponse>(PacketId.QuestListResponse, _ => true);
+    public Task<QuestCommandResponse> WaitForQuestCommandAsync() => WaitForAsync<QuestCommandResponse>(PacketId.QuestCommandResponse, _ => true);
+
+    public Task SendRankingAsync(RankingBoard board, bool snapshot)
+        => SendAsync(new RankingRequest { Board = (byte)board, Snapshot = snapshot, Offset = 0, Count = 10 }, PacketId.RankingRequest);
+
+    public Task<RankingResponse> WaitForRankingAsync() => WaitForAsync<RankingResponse>(PacketId.RankingResponse, _ => true);
+
+    public async Task<ShopCommandResponse> ShopAsync(ShopCommand command, int itemCode, long characterItemId, int quantity)
+    {
+        var commandId = Guid.NewGuid().ToString("N");
+        await SendAsync(new ShopCommandRequest
+        {
+            CommandId = commandId, Command = (byte)command, ItemCode = itemCode,
+            CharacterItemId = characterItemId, Quantity = quantity,
+        }, PacketId.ShopCommandRequest);
+        return await WaitForAsync<ShopCommandResponse>(PacketId.ShopCommandResponse, response => response.CommandId == commandId);
+    }
+
+    public Task SendTradeAsync(TradeCommand command, string target, long characterItemId, long gold)
+        => SendAsync(new TradeCommandRequest { Command = (byte)command, Target = target, CharacterItemId = characterItemId, Gold = gold }, PacketId.TradeCommandRequest);
+
+    public Task<TradeStateNotice> WaitForTradeAsync(Func<TradeStateNotice, bool> match)
+        => WaitForAsync(PacketId.TradeStateNotice, match);
+
+    public async Task<T> WaitForAsync<T>(PacketId packetId, Func<T, bool> match) where T : PacketBase
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        // 무엇이 대신 왔는지를 함께 남긴다. "안 왔다"만으로는 어디가 막혔는지 알 수 없다.
+        var seen = new List<PacketId>();
+        try
+        {
+            while (true)
+            {
+                var packet = await ReadPacketAsync(_stream, timeout.Token);
+                var received = (PacketId)PacketHeader.ReadId(packet);
+                if (seen.Count < 40) seen.Add(received);
+                if (received != packetId) continue;
+                var message = MemoryPackSerializer.Deserialize<T>(packet);
+                if (message is not null && match(message)) return message;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"Expected packet {packetId} did not arrive. Seen=[{string.Join(',', seen.Distinct())}]");
         }
     }
 

@@ -48,6 +48,8 @@ try {
         "Field__InternalKey" = $InternalKey
         "Field__DbWorkerInternalKey" = $InternalKey
         "Gateway__FieldInternalKey" = $InternalKey
+        "Gateway__DbWorkerInternalKey" = $InternalKey
+        "Ops__ApiKey" = $InternalKey
         "NPC__InternalKey" = $InternalKey
     }
     $savedEnvironment = @{}
@@ -79,11 +81,11 @@ try {
         }
     }
 
-    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/LoginServer.dll"
+    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/net10.0/LoginServer.dll"
     Start-ServerProcess "character-info" "CharacterInfoServer/CharacterInfoServer.csproj" "CharacterInfoServer/bin/Debug/net10.0/CharacterInfoServer.dll"
     Start-ServerProcess "db-worker-world-1" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll"
     Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll"
-    Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll"
+    Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll"
     Start-ServerProcess "npc-world-1" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/net10.0/NPCServer.dll"
 
     New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null

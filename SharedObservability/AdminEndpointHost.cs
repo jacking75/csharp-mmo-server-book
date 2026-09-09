@@ -41,6 +41,16 @@ public sealed class AdminEndpointHost(IServiceProvider host, int port,
     public Task StopAsync(CancellationToken token) => _app?.StopAsync(token) ?? Task.CompletedTask;
 }
 
+/// <summary>
+/// 바깥 호스트의 수명주기를 운영 리스너 안으로 들여보내는 상자다.
+///
+/// <see cref="AdminEndpointHost"/>는 자기만의 DI를 가진 별도 WebApplication이라, 그 안에서
+/// <see cref="IHostApplicationLifetime"/>을 꺼내면 <b>리스너 자신의 것</b>이 나온다. 그것으로
+/// StopApplication을 부르면 리스너만 닫히고 게임 서버는 그대로 살아 있다(O01에서 실제로 겪었다).
+/// 그래서 바깥 것을 다른 타입으로 감싸 명시적으로 넘긴다.
+/// </summary>
+public sealed record HostLifetime(IHostApplicationLifetime Lifetime);
+
 public static class AdminEndpointHostExtensions
 {
     public static void AddAdminEndpoints(this IHostApplicationBuilder builder, int port,

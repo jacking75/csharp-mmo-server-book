@@ -193,7 +193,9 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 `gateway_sessions`(gauge) · `gateway_queue_depth`(gauge, `shard`) · `gateway_packets_total` · `gateway_auth_total`(`result`) · `gateway_field_link`(gauge, `map`, 1=연결)
 
 **DBWorker** — meter `MMORPG.DBWorker`
-`dbworker_limiter_rejected_total` · `dbworker_transaction_retries_total`(`repository`) · `dbworker_database_errors_total`(`repository`, `kind`)
+`dbworker_limiter_rejected_total` · `dbworker_transaction_retries_total`(`repository`) · `dbworker_database_errors_total`(`repository`, `kind`) · `gamelog_events_accepted_total` · `gamelog_events_dropped_total`
+
+`gamelog_events_dropped_total`이 0이 아니면 게임 로그 적재가 밀리고 있다는 뜻이다(O06). 이 파이프라인은 큐가 차면 **버리는** 것이 정책이라 오류 로그가 나지 않는다 — 이 계기가 유일한 신호다. 자세한 것은 [게임 로그](game-log.md) 3절.
 
 `kind`는 F03이 넣은 `dialect.Classify()`의 분류 결과다 — **데드락 수 = `dbworker_database_errors_total{kind="Deadlock"}`**. 엔드포인트별 요청율·지연은 직접 만들지 않았다. ASP.NET Core 기본 계측의 `http_server_request_duration_seconds{http_route=...}`가 그대로 준다.
 
@@ -240,6 +242,8 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 게임 루프 신호가 있는 서버는 Field뿐이라 나머지는 "프로세스가 응답하는가"가 그대로 liveness다.
 
+**여기에 O01이 `not-draining` 체크를 하나 더 얹었다.** 여섯 서버 전부 readiness에 붙는다. 종료가 시작되면 이 체크가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고, 이때 죽이면 저장이 끊긴다.
+
 **NPC의 readiness가 F02와 이어진다.** F02 전에는 NPCServer가 lease 획득에 실패하면 `BackgroundService`가 조용히 끝나고 **프로세스는 정상으로 보였다** — 실전에서 가장 위험한 종류의 장애다. 지금은 `Standby`(다른 인스턴스가 lease 보유)나 `Faulted`가 readiness에 그대로 드러난다.
 
 응답 본문은 상태만 싣는다. 설명과 예외 메시지는 넣지 않는다(접속 문자열 유출 방지).
@@ -257,7 +261,27 @@ GET /health/ready → 503 {"status":"Unhealthy","checks":{"field-tick":"Healthy"
 
 빠져나오는 길이 셋이다 — ① 200 응답, ② 프로세스가 이미 죽음(즉시 실패, stderr 로그 경로 안내), ③ **기본 60초 타임아웃**. Redis가 없어 readiness가 영영 안 되는 상황에서도 무한 대기하지 않는다. 실패하면 기존 정리 경로가 띄운 프로세스를 전부 종료한다.
 
-O02(컨테이너화)의 헬스체크가 이 엔드포인트를 그대로 쓴다.
+배포 실행(`tools/deploy/Start-Deployment.ps1`)도 같은 방식으로 `ReadyUrl`을 폴링한다. `docker/` 의 헬스체크도 이 엔드포인트를 쓰도록 써 두었지만 **실행 검증은 하지 않았다**.
+
+### 종료를 시작시키는 엔드포인트 (O01)
+
+Gateway와 Field는 `/internal/shutdown` 을 받으면 drain을 시작한다. 상태를 들고 있는 두 서버만 이 경로를 갖는다.
+
+```
+POST /internal/shutdown   → 202  (즉시 돌아온다. 마무리는 백그라운드)
+```
+
+이 엔드포인트는 **관리 리스너**(`AdminEndpointHost`)에 붙어 있고, 게임 포트와 분리되어 있다. 관리 리스너는 자기 DI 컨테이너를 갖기 때문에, 종료를 요청할 때 **바깥 호스트의 `IHostApplicationLifetime`** 을 넘겨줘야 한다(`HostLifetime` 래퍼). 그러지 않으면 관리 리스너 자신만 멈추고 서버는 계속 돈다 — 실제로 처음에 그렇게 만들어서 Gateway가 종료되지 않았다.
+
+종료 진행은 로그로 본다.
+
+```
+Drain started. ReadinessGraceMs=...
+Field drained. Characters=8 Failed=0
+Gateway drained. Sessions=6 Remaining=0
+```
+
+`Failed`가 0이 아니면 그 캐릭터의 진행이 유실됐다는 뜻이다. 절차는 [운영 런북](operations-runbook.md) 2.5절.
 
 ---
 
@@ -394,11 +418,13 @@ app.MapGameServerHealthChecks();
 - `/health/live`·`/health/ready`의 판정 분리(DBWorker를 내린 채 Field만 띄워 확인).
 - `traceparent`를 실어 보낸 요청이 Field와 DBWorker 로그에 같은 TraceId로 남는 것. **Field의 DB 큐(`DbOperationProcessor`)를 건너서도 유지된다** — 큐가 실행 흐름을 끊으므로 enqueue 시점에 `Activity.Current`를 캡처해 배경 루프에서 복원한다.
 - DBWorker의 리미터 거절·DB 오류 분류·재시도 카운터를 의도적으로 유발해 수치 일치 확인.
+- **(O 단계에서 추가)** Redis를 띄운 상태로 Gateway·Login·CharacterInfo를 포함한 전체 기동과 `Start-Servers.ps1`의 폴링 기동을 실제로 수행했다.
+- **(O 단계에서 추가)** drain 로그(`Field drained. Characters=8 Failed=0`, `Gateway drained. Sessions=6 Remaining=0`)와 `/internal/shutdown` 후 4.9초 내 종료.
+- **(O 단계에서 추가)** 게임 로그 517줄 적재, `gamelog_events_dropped_total = 0`.
 
 ### 확인하지 못한 것
-- **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 작업 환경에 Docker가 없다. 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증**이다. PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다.
-- **Redis가 필요한 서버 3종**(Gateway·Login·CharacterInfo)의 엔드포인트 실측. 작업 환경의 로컬 Redis가 사용 불능이었다.
-- `Start-Servers.ps1`의 13프로세스 폴링 기동 전체 실행(파서 검증까지만 했다).
+- **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 작업 환경에 Docker가 없다. 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증**이다. PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다. `docker/prometheus.yml`을 O02에서 써 두었지만 같은 이유로 실행되지 않았다.
+- **드롭 지표를 실제로 올려 보지 않았다.** `gamelog_events_dropped_total`은 정상 경로에서 0만 확인했다. 큐가 넘치는 상황을 재현해 값이 오르는 것까지는 보지 않았다.
 - 드라이버 DB span(MySQL/PostgreSQL 인스턴스를 띄우지 않았다).
 - 일부 카운터의 실제 값(`field_queue_dropped_total` 등) — 부하 중 해당 상황이 발생하지 않아 시계열이 나타나지 않았다. 카운터는 첫 증가 전까지 노출되지 않는다.
 

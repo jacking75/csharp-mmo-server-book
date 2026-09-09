@@ -1,9 +1,14 @@
 using System;
+using System.Threading.Tasks;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using System.Net.Http;
 
 using Serilog;
 
@@ -14,6 +19,7 @@ using GatewayServer.Redis;
 using GatewayServer.Field;
 using SharedObservability;
 using SharedProtocol;
+using StackExchange.Redis;
 
 // 설정을 읽기 전에 터지는 시작 실패도 로그로 남긴다.
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
@@ -41,15 +47,28 @@ try
             admin.Services.AddSingleton(host.GetRequiredService<RedisTokenStore>());
             admin.Services.AddSingleton(host.GetRequiredService<FieldGameConnectionManager>());
             // 게임 루프가 없는 서버라 liveness는 "프로세스가 응답하는가"가 전부다. readiness만 의존성을 본다.
+            // 종료 상태와 수명주기는 바깥 호스트의 것을 그대로 본다. 리스너에 새로 만들면 종료를 알아차리지 못한다.
+            admin.Services.AddSingleton(host.GetRequiredService<ServiceDrainState>());
+            admin.Services.AddSingleton(new HostLifetime(host.GetRequiredService<IHostApplicationLifetime>()));
             admin.Services.AddHealthChecks()
                 .AddServiceCheck<RedisTokenStore>("redis", tokens => tokens.IsConnected, GameServerHealthChecks.ReadyTag)
                 .AddServiceCheck<FieldGameConnectionManager>("field-links", fields => fields.AllLinksConnected,
-                    GameServerHealthChecks.ReadyTag);
+                    GameServerHealthChecks.ReadyTag)
+                // 종료가 시작되면 readiness가 먼저 내려간다(O01).
+                .AddDrainCheck();
         },
         admin =>
         {
             admin.MapGameServerMetrics();
             admin.MapGameServerHealthChecks();
+            // 정상 종료를 밖에서 시작시키는 자리(O01). 이 리스너는 루프백에만 열리고, 내부 키도 요구한다.
+            admin.MapPost(ServiceDrainExtensions.ShutdownPath, (Microsoft.AspNetCore.Http.HttpRequest request, HostLifetime host) =>
+            {
+                if (!request.Headers.TryGetValue("X-Internal-Key", out var key) || !InternalSecurity.KeyMatches(key, gateway.FieldInternalKey))
+                    return Microsoft.AspNetCore.Http.Results.Unauthorized();
+                _ = Task.Run(async () => { await Task.Delay(100); host.Lifetime.StopApplication(); });
+                return Microsoft.AspNetCore.Http.Results.Ok(new { result = 0 });
+            });
         });
     // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다(S02).
     var internalTls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
@@ -57,7 +76,21 @@ try
     if (internalTls.Enabled && string.IsNullOrWhiteSpace(internalTls.Thumbprint))
         throw new InvalidOperationException("InternalTls:Thumbprint is required when the Gateway connects over TLS.");
     builder.Services.AddSingleton(internalTls);
+    builder.Services.AddServiceDrain();
+    // 접속자마다 Field 반납 왕복이 필요하다. 기본 종료 시한(5초)으로는 모자란다.
+    builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
     builder.Services.AddSingleton<GatewayMetrics>();
+    // 접속·종료를 BI 로그로 남긴다(O06). 게임 루프가 아니라 배경 루프가 1초마다 묶어 보낸다.
+    builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = gateway.DbWorkerUrl, InternalKey = gateway.DbWorkerInternalKey, WorldId = gateway.WorldId });
+    builder.Services.AddHttpClient(nameof(GameLogClient), client =>
+    {
+        client.BaseAddress = new Uri(gateway.DbWorkerUrl);
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddSingleton(services => new GameLogClient(
+        services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GameLogClient)),
+        services.GetRequiredService<GameLogOptions>(),
+        services.GetRequiredService<ILogger<GameLogClient>>()));
 
     builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));
     builder.Services.AddSingleton(gateway);
@@ -65,6 +98,8 @@ try
     builder.Services.AddSingleton(new ServerInstance(identity));
     builder.Services.AddSingleton(TimeProvider.System);
 
+    // Redis 연결은 프로세스에 하나만 둔다. 토큰 저장소(S03)와 운영 명령 구독(O05)이 같이 쓴다.
+    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(gateway.Redis));
     builder.Services.AddSingleton<ClientConnectionRegistry>();
     builder.Services.AddSingleton<UserManager>();
     builder.Services.AddSingleton<RedisTokenStore>();
@@ -77,12 +112,35 @@ try
     builder.Services.AddSingleton<FieldGameConnectionManager>();
     builder.Services.AddSingleton<MoveInputHandler>();
     builder.Services.AddSingleton<EquipmentHandler>();
-    builder.Services.AddSingleton<CombatHandler>();
+    builder.Services.AddSingleton<FieldRequestHandler>();
     builder.Services.AddSingleton<LeaveFieldHandler>();
     builder.Services.AddSingleton<LoginHandler>();
+    builder.Services.AddSingleton<ChatHandler>();
+    builder.Services.AddSingleton<PartyStore>();
+    builder.Services.AddSingleton<PartyHandler>();
+    // 친구·길드(C03)와 랭킹(C06)은 소유 상태를 건드리지 않아 Gateway가 DBWorker에 바로 묻는다.
+    builder.Services.AddHttpClient(nameof(SocialHandler), client =>
+    {
+        client.BaseAddress = new Uri(gateway.DbWorkerUrl);
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddSingleton(services => new SocialHandler(
+        services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(SocialHandler)),
+        services.GetRequiredService<IConnectionMultiplexer>(),
+        gateway,
+        services.GetRequiredService<UserManager>(),
+        services.GetRequiredService<ClientConnectionRegistry>(),
+        services.GetRequiredService<ILogger<SocialHandler>>()));
     builder.Services.AddSingleton<AuthTimeoutMonitor>();
+    builder.Services.AddSingleton<GatewayDrainService>();
     builder.Services.AddHostedService<GatewayNetworkServer>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FieldGameConnectionManager>());
+    builder.Services.AddHostedService<OpsSubscriber>();
+    builder.Services.AddHostedService<ChatSubscriber>();
+    builder.Services.AddHostedService<PartySubscriber>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<GameLogClient>());
+    // 마지막에 등록해야 가장 먼저 멈춘다 — 네트워크와 작업 스레드가 아직 살아 있을 때 반납해야 하기 때문이다(O01).
+    builder.Services.AddServiceDrainHandler(host => host.GetRequiredService<GatewayDrainService>().DrainAsync);
 
     builder.Build().Run();
 }

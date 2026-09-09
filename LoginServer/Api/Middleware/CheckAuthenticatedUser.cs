@@ -30,8 +30,10 @@ public class CheckAuthenticatedUser
         var path = context.Request.Path.Value;
         // 메트릭 수집과 헬스체크는 계정 인증과 무관하다.
         // 이 미들웨어는 본문의 AuthToken을 요구하므로 그대로 두면 Prometheus도 오케스트레이터도 긁을 수 없다.
+        // 운영 API(O05)는 게임 계정이 아니라 운영 키로 인증한다. 본문에 AuthToken이 없으므로 이 미들웨어를 지난다.
         if (string.Equals(path, "/Login", StringComparison.Ordinal)
             || string.Equals(path, "/CreateAccount", StringComparison.Ordinal)
+            || context.Request.Path.StartsWithSegments("/ops", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path, GameServerMetrics.ScrapePath, StringComparison.Ordinal)
             || context.Request.Path.StartsWithSegments(GameServerHealthChecks.PathPrefix))
         {

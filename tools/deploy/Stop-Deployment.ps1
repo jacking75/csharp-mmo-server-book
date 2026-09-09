@@ -1,0 +1,75 @@
+﻿# 배포된 프로세스를 정상 종료한다(O01·O02).
+#
+# 순서가 전부다. Gateway 를 먼저 내려야 Field 가 저장하는 사이에 새 입장이 들어오지 않는다.
+# ShutdownUrl 이 있는 프로세스는 그 경로로 drain 을 시작시키고 끝날 때까지 기다린다.
+# 그 밖의 프로세스는 상태를 들고 있지 않으므로 그대로 멈춘다.
+param(
+    [string]$PublishRoot = "",
+    [int]$DrainTimeoutSeconds = 60,
+    [switch]$Force
+)
+
+$ErrorActionPreference = "Stop"
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+if ([string]::IsNullOrWhiteSpace($PublishRoot)) { $PublishRoot = Join-Path $repositoryRoot "artifacts\publish" }
+
+$pidFile = Join-Path $PublishRoot "deployment-pids.json"
+if (-not (Test-Path -LiteralPath $pidFile)) {
+    Write-Host "No deployment PID record exists."
+    return
+}
+
+# ConvertFrom-Json 은 배열을 파이프라인에 항목 하나로 흘린다. @( ... ) 로 바로 감싸면
+# 원소 7개가 아니라 "배열 1개"가 되므로, 먼저 변수에 받은 뒤 감싼다.
+$parsed = Get-Content -LiteralPath $pidFile -Raw -Encoding utf8 | ConvertFrom-Json
+$records = @($parsed)
+$internalKey = $env:MMORPG_INTERNAL_KEY
+
+# gateway -> field -> 나머지. 같은 종류 안에서는 기록된 순서를 따른다.
+function Get-DrainRank {
+    param([string]$Service)
+    switch ($Service) {
+        "gateway" { 0 }
+        "field"   { 1 }
+        default   { 2 }
+    }
+}
+
+if (-not $Force) {
+    if ([string]::IsNullOrWhiteSpace($internalKey)) {
+        Write-Warning "MMORPG_INTERNAL_KEY is not set. Skipping graceful shutdown."
+    }
+    else {
+        $draining = @()
+        foreach ($record in ($records | Where-Object { -not [string]::IsNullOrWhiteSpace($_.ShutdownUrl) } | Sort-Object { Get-DrainRank $_.Service })) {
+            $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
+            if ($null -eq $process) { continue }
+            try {
+                Invoke-WebRequest -Uri $record.ShutdownUrl -Method Post -Headers @{ "X-Internal-Key" = $internalKey } `
+                    -UseBasicParsing -TimeoutSec 5 | Out-Null
+                $draining += [pscustomobject]@{ Name = $record.Name; Process = $process }
+            }
+            catch {
+                Write-Warning "Graceful shutdown request failed for $($record.Name): $($_.Exception.Message)"
+            }
+        }
+
+        foreach ($entry in $draining) {
+            if ($entry.Process.WaitForExit($DrainTimeoutSeconds * 1000)) { Write-Host "$($entry.Name) drained and exited." }
+            else { Write-Warning "$($entry.Name) did not exit within $DrainTimeoutSeconds seconds. It will be terminated." }
+        }
+    }
+}
+
+$stopped = 0
+foreach ($record in $records) {
+    $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
+    # 정상 종료로 이미 사라졌으면 그것이 정상이다. 남아 있는 것만 멈춘다.
+    if ($null -eq $process) { $stopped++; continue }
+    Stop-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
+    if (-not $process.WaitForExit(10000)) { throw "PID $($record.ProcessId) did not stop within ten seconds." }
+    $stopped++
+}
+
+Remove-Item -LiteralPath $pidFile
+Write-Host "Stopped $stopped deployed processes."

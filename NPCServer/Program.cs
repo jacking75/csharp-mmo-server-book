@@ -25,7 +25,10 @@ try
     builder.AddGameServerTracing(identity.ServiceId, []);
     // F02가 만든 lease 상태가 그대로 readiness다. Standby(다른 인스턴스가 lease를 쥠)나 Faulted면 이 인스턴스는 일하지 않는다.
     // liveness는 lease를 보지 않는다 — 대기 중인 정상 프로세스를 죽이지 않기 위해서다.
+    builder.Services.AddServiceDrain();
     builder.Services.AddHealthChecks()
+        // 종료가 시작되면 readiness가 먼저 내려간다(O01). 월드 lease 반납은 NpcLoop의 finally가 이미 한다.
+        .AddDrainCheck()
         .AddServiceCheck<NpcLoop>("npc-lease", loop => loop.Status == NpcLoopStatus.Running, GameServerHealthChecks.ReadyTag);
     builder.Services.AddSingleton<NpcMetrics>();
     builder.Services.AddSingleton(options);
@@ -39,6 +42,7 @@ try
     });
     builder.Services.AddSingleton<NpcLoop>();
     builder.Services.AddHostedService(services => services.GetRequiredService<NpcLoop>());
+    builder.Services.AddServiceDrainHandler(readinessGrace: TimeSpan.FromMilliseconds(500));
 
     var app = builder.Build();
     app.UseGameServerRequestLogging();

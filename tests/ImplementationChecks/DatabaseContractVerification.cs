@@ -1,4 +1,5 @@
 using System.Data.Common;
+using DatabaseMigrator;
 using DBWorkerServer;
 using LoginServer.Domain;
 using LoginServer.Infrastructure.Database;
@@ -14,9 +15,19 @@ using StackExchange.Redis;
 
 internal static class DatabaseContractVerification
 {
-    private static readonly string[] LogicalDatabases = ["Account", "Master", "Game1", "Game2"];
+    private static readonly string[] LogicalDatabases = ["Account", "Master", "Game1", "Game2", "Log"];
 
-    public static async Task RunAsync(string providerName, string repositoryRoot)
+    // 논리 연결 이름 -> 마이그레이션 폴더. 월드 DB 두 벌은 같은 game 사다리를 쓴다.
+    private static readonly Dictionary<string, string> MigrationDatabases = new()
+    {
+        ["Account"] = "account",
+        ["Master"] = "master",
+        ["Game1"] = "game",
+        ["Game2"] = "game",
+        ["Log"] = "log",
+    };
+
+    public static async Task RunAsync(string providerName)
     {
         var provider = ParseProvider(providerName);
         var temporaryDirectory = Path.Combine(Path.GetTempPath(), $"db03-{provider}-{Guid.NewGuid():N}");
@@ -26,9 +37,9 @@ internal static class DatabaseContractVerification
         {
             var options = CreateOptions(provider, temporaryDirectory);
             await VerifyInvalidConfigurationAsync(provider, temporaryDirectory);
-            await InitializeSchemasAsync(options, repositoryRoot);
+            await InitializeSchemasAsync(options);
             await SeedAsync(options);
-            await VerifyContractsAsync(options, repositoryRoot);
+            await VerifyContractsAsync(options);
             Console.WriteLine($"DB03 R01-R12 contract checks passed for {provider}.");
         }
         finally
@@ -132,30 +143,41 @@ internal static class DatabaseContractVerification
         await Task.CompletedTask;
     }
 
-    private static async Task InitializeSchemasAsync(RelationalDatabaseOptions options, string repositoryRoot)
+    /// <summary>
+    /// 스키마를 마이그레이션으로 만든다(O03). 예전에는 <c>database/schema/{provider}</c> 의 전체 스키마를 통째로 실행해서
+    /// MySQL·PostgreSQL 마이그레이션이 한 번도 실행되지 않았고, 그래서 깨져 있어도 아무도 몰랐다.
+    /// 지금은 이 검증이 곧 세 Provider 마이그레이션 사다리의 실행 증거다.
+    /// </summary>
+    private static async Task InitializeSchemasAsync(RelationalDatabaseOptions options)
     {
-        var providerFolder = options.GetProvider() switch
-        {
-            DatabaseProvider.Sqlite => "sqlite",
-            DatabaseProvider.MySql => "mysql",
-            DatabaseProvider.PostgreSql => "postgresql",
-            _ => throw new InvalidOperationException()
-        };
-        var schemaNames = new Dictionary<string, string>
-        {
-            ["Account"] = "account.sql",
-            ["Master"] = "master.sql",
-            ["Game1"] = "game.sql",
-            ["Game2"] = "game.sql"
-        };
-        var factory = new RelationalConnectionFactory(Options.Create(options));
+        var runner = new MigrationRunner(new RelationalConnectionFactory(Options.Create(options)),
+            CreateDialect(options.GetProvider()), RepositoryPaths.FindRoot());
 
         foreach (var logicalName in LogicalDatabases)
         {
-            await using var connection = await factory.OpenAsync(logicalName);
-            await using var command = connection.CreateCommand();
-            command.CommandText = await File.ReadAllTextAsync(Path.Combine(repositoryRoot, "database", "schema", providerFolder, schemaNames[logicalName]));
-            await command.ExecuteNonQueryAsync();
+            var applied = await runner.UpAsync(logicalName, MigrationDatabases[logicalName]);
+            Require(applied.Count > 0, $"R13 {logicalName} migrations did not run.");
+        }
+
+        // 되돌리기 짝이 실제로 도는지도 여기서 본다. up만 검증하면 down 스크립트는 영원히 실행되지 않는다.
+        // 마이그레이션이 늘어도 이 검증이 깨지지 않도록 개수는 카탈로그에서 센다.
+        var expected = MigrationCatalog.Load(RepositoryPaths.FindRoot(), options.GetProvider(), "game").Count - 1;
+        var reverted = await runner.DownAsync("Game2", "game", targetOrder: 1);
+        Require(reverted.Count == expected, $"R13 game rollback reverted {reverted.Count} of {expected} migrations.");
+        Require((await runner.StatusAsync("Game2", "game")).Count(status => status.Applied) == 1, "R13 rollback left extra migrations applied.");
+        var reapplied = await runner.UpAsync("Game2", "game");
+        Require(reapplied.Count == expected, $"R13 game re-apply after rollback ran {reapplied.Count} of {expected} migrations.");
+    }
+
+    /// <summary>이미 최신인 DB에 다시 돌려도 아무 일이 없어야 한다. 저널이 없던 시절에는 여기서 자료가 날아갔다.</summary>
+    private static async Task ReapplyMigrationsAsync(RelationalDatabaseOptions options)
+    {
+        var runner = new MigrationRunner(new RelationalConnectionFactory(Options.Create(options)),
+            CreateDialect(options.GetProvider()), RepositoryPaths.FindRoot());
+        foreach (var logicalName in LogicalDatabases)
+        {
+            var applied = await runner.UpAsync(logicalName, MigrationDatabases[logicalName]);
+            Require(applied.Count == 0, $"R10 {logicalName} re-applied {applied.Count} migrations.");
         }
     }
 
@@ -199,7 +221,7 @@ internal static class DatabaseContractVerification
         }
     }
 
-    private static async Task VerifyContractsAsync(RelationalDatabaseOptions options, string repositoryRoot)
+    private static async Task VerifyContractsAsync(RelationalDatabaseOptions options)
     {
         var provider = options.GetProvider();
         var dialect = CreateDialect(provider);
@@ -289,7 +311,7 @@ internal static class DatabaseContractVerification
             await ExecuteAsync(accountConnection,
                 $"INSERT INTO {dialect.QuoteIdentifier("Account")} ({dialect.QuoteIdentifier("Email")},{dialect.QuoteIdentifier("SaltValue")},{dialect.QuoteIdentifier("HashedPassword")}) VALUES (@email,@salt,@hash)",
                 ("@email", marker), ("@salt", new string('a', 64)), ("@hash", new string('b', 64)));
-            await InitializeSchemasAsync(options, repositoryRoot);
+            await ReapplyMigrationsAsync(options);
             var preserved = await ScalarAsync(accountConnection,
                 $"SELECT COUNT(*) FROM {dialect.QuoteIdentifier("Account")} WHERE {dialect.QuoteIdentifier("Email")}=@email", ("@email", marker));
             Require(Convert.ToInt32(preserved) == 1, "R10 schema reapply did not preserve data.");

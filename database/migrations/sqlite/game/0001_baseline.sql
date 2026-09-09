@@ -1,0 +1,84 @@
+CREATE TABLE Character (
+    CharacterId INTEGER NOT NULL PRIMARY KEY,
+    AccountId INTEGER NOT NULL CHECK (AccountId > 0),
+    Nickname TEXT NOT NULL COLLATE BINARY UNIQUE CHECK (length(Nickname) BETWEEN 1 AND 8),
+    Exp INTEGER NOT NULL,
+    Level INTEGER NOT NULL,
+    Hp INTEGER NOT NULL,
+    Mp INTEGER NOT NULL,
+    LocationX INTEGER NOT NULL,
+    LocationY INTEGER NOT NULL,
+    Gold INTEGER NOT NULL,
+    ChannelNum INTEGER NOT NULL DEFAULT 1,
+    IsStatus INTEGER NOT NULL DEFAULT 0 CHECK (IsStatus IN (0, 1)),
+    IsDelete INTEGER NOT NULL DEFAULT 0 CHECK (IsDelete IN (0, 1))
+);
+
+CREATE TABLE CharacterItem (
+    CharacterItemId INTEGER NOT NULL PRIMARY KEY,
+    CharacterId INTEGER NOT NULL,
+    Code INTEGER NOT NULL,
+    Status INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
+);
+
+CREATE TABLE CharacterLook (
+    CharacterId INTEGER NOT NULL PRIMARY KEY,
+    Dress INTEGER NOT NULL,
+    Pants INTEGER NOT NULL,
+    Eye INTEGER NOT NULL,
+    HairStyle INTEGER NOT NULL,
+    Mustache INTEGER NOT NULL,
+    Cloak INTEGER NOT NULL,
+    Helmet INTEGER NOT NULL,
+    Armor INTEGER NOT NULL,
+    IsDelete INTEGER NOT NULL DEFAULT 0 CHECK (IsDelete IN (0, 1)),
+    FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
+);
+
+CREATE TABLE CharacterRuntime (
+    CharacterId INTEGER NOT NULL PRIMARY KEY,
+    MapId INTEGER NOT NULL,
+    PositionX REAL NOT NULL,
+    PositionY REAL NOT NULL,
+    StateVersion INTEGER NOT NULL DEFAULT 0,
+    OwnerEpoch INTEGER NOT NULL DEFAULT 0,
+    OwnerId TEXT NULL CHECK (OwnerId IS NULL OR length(OwnerId) <= 96),
+    LeaseExpiresAtUnixMs INTEGER NULL,
+    FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
+);
+
+CREATE TABLE OperationReceipt (
+    RequestId TEXT NOT NULL PRIMARY KEY CHECK (length(RequestId) = 32),
+    Operation TEXT NOT NULL CHECK (length(Operation) <= 32),
+    PayloadHash TEXT NOT NULL CHECK (length(PayloadHash) = 64),
+    ResponseJson TEXT NOT NULL,
+    CompletedAtUnixMs INTEGER NOT NULL
+);
+
+CREATE TABLE NpcSpawn (
+    NpcId INTEGER NOT NULL PRIMARY KEY,
+    MapId INTEGER NOT NULL,
+    SpawnX REAL NOT NULL,
+    SpawnY REAL NOT NULL,
+    PatrolX REAL NOT NULL,
+    PatrolY REAL NOT NULL,
+    MoveSpeed REAL NOT NULL,
+    Enabled INTEGER NOT NULL CHECK (Enabled IN (0, 1))
+);
+
+CREATE TABLE NpcState (
+    NpcId INTEGER NOT NULL PRIMARY KEY,
+    PositionX REAL NOT NULL,
+    PositionY REAL NOT NULL,
+    PatrolTarget INTEGER NOT NULL CHECK (PatrolTarget IN (0, 1)),
+    StateVersion INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (NpcId) REFERENCES NpcSpawn(NpcId)
+);
+
+CREATE TABLE NpcWorldLease (
+    Id INTEGER NOT NULL PRIMARY KEY CHECK (Id = 1),
+    OwnerId TEXT NULL CHECK (OwnerId IS NULL OR length(OwnerId) <= 96),
+    OwnerEpoch INTEGER NOT NULL DEFAULT 0,
+    LeaseExpiresAtUnixMs INTEGER NULL
+);

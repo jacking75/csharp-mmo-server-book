@@ -41,6 +41,29 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? me
     public Task<CharacterServiceResponse<object>> DiscardItemAsync(ItemDiscardRequest request, CancellationToken token)
         => EnqueueAsync(stop => _client.DiscardItemAsync(request, stop), Overloaded<object>(), token);
 
+    // ---- 6단계 콘텐츠 (C04·C05) --------------------------------------------------------------
+
+    public Task<CharacterServiceResponse<ShopResultData>> ShopAsync(ShopCommandRequestData request, CancellationToken token)
+        => EnqueueAsync(stop => _client.ShopAsync(request, stop), Overloaded<ShopResultData>(), token);
+
+    public Task<CharacterServiceResponse<MailListData>> MailListAsync(MailListRequestData request, CancellationToken token)
+        => EnqueueAsync(stop => _client.MailListAsync(request, stop), Overloaded<MailListData>(), token);
+
+    public Task<CharacterServiceResponse<ShopResultData>> MailClaimAsync(MailClaimRequestData request, CancellationToken token)
+        => EnqueueAsync(stop => _client.MailClaimAsync(request, stop), Overloaded<ShopResultData>(), token);
+
+    public Task<CharacterServiceResponse<object>> TradeSettleAsync(TradeSettleRequestData request, CancellationToken token)
+        => EnqueueAsync(stop => _client.TradeSettleAsync(request, stop), Overloaded<object>(), token);
+
+    public Task<CharacterServiceResponse<QuestListData>> QuestListAsync(QuestListRequestData request, CancellationToken token)
+        => EnqueueAsync(stop => _client.QuestListAsync(request, stop), Overloaded<QuestListData>(), token);
+
+    public Task<CharacterServiceResponse<QuestCommandResultData>> QuestAcceptAsync(QuestCommandRequestData request, CancellationToken token)
+        => EnqueueAsync(stop => _client.QuestAcceptAsync(request, stop), Overloaded<QuestCommandResultData>(), token);
+
+    public Task<CharacterServiceResponse<QuestCommandResultData>> QuestCompleteAsync(QuestCommandRequestData request, CancellationToken token)
+        => EnqueueAsync(stop => _client.QuestCompleteAsync(request, stop), Overloaded<QuestCommandResultData>(), token);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var operation in _operations.Reader.ReadAllAsync(stoppingToken)) await operation(stoppingToken);

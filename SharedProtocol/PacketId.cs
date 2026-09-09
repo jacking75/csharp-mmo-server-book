@@ -36,6 +36,38 @@ public enum PacketId : ushort
     /// <summary>시야에서 사라진 엔티티(N02).</summary>
     EntityLeave = 1212,
 
+    /// <summary>운영 공지(O05). 서버가 먼저 보낸다. 모르는 클라이언트는 무시하면 된다.</summary>
+    ServerNotice = 1501,
+
+    // 1600번대: 채팅(C01). 1700번대: 파티(C02). 1800번대: 친구·길드(C03).
+    // 1900번대: 상점·우편·거래(C04). 2200번대: 퀘스트(C05). 2300번대: 랭킹(C06).
+    // 2000번대는 Gateway<->Field 링크(InternalFieldPacketId)가 쓰므로 클라이언트 패킷에 쓰지 않는다.
+    ChatRequest = 1601,
+    ChatMessage = 1602,
+
+    PartyCommandRequest = 1701,
+    PartyStateNotice = 1702,
+    PartyInviteNotice = 1703,
+
+    SocialCommandRequest = 1801,
+    SocialStateResponse = 1802,
+
+    ShopCommandRequest = 1901,
+    ShopCommandResponse = 1902,
+    MailListRequest = 1903,
+    MailListResponse = 1904,
+    MailClaimRequest = 1905,
+    MailClaimResponse = 1906,
+    TradeCommandRequest = 1910,
+    TradeStateNotice = 1911,
+
+    QuestCommandRequest = 2201,
+    QuestListResponse = 2202,
+    QuestCommandResponse = 2203,
+
+    RankingRequest = 2301,
+    RankingResponse = 2302,
+
     EquipmentInventoryRequest = 1301,
     EquipmentInventoryResponse = 1302,
     ChangeEquipmentRequest = 1303,

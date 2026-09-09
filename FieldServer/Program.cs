@@ -30,11 +30,16 @@ try
     var tickTolerance = TimeSpan.FromSeconds(5);
     // liveness는 게임 루프만, readiness는 거기에 DBWorker까지 본다.
     // 첫 틱은 기동 후 50ms 안에 돌므로 "아직 틱이 없음"(SinceLastTick이 null)에 유예를 따로 두지 않는다.
+    builder.Services.AddServiceDrain();
     builder.Services.AddHealthChecks()
         .AddServiceCheck<FieldRuntime>("field-tick", runtime => runtime.SinceLastTick <= tickTolerance,
             GameServerHealthChecks.LiveTag, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<DbWorkerClient>("db-worker", (client, token) => client.IsReachableAsync(token),
-            GameServerHealthChecks.ReadyTag);
+            GameServerHealthChecks.ReadyTag)
+        // 종료가 시작되면 readiness가 먼저 내려간다(O01).
+        .AddDrainCheck();
+    // 접속자를 하나씩 저장하고 lease를 반납하는 데 기본 종료 시한(5초)으로는 모자란다.
+    builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
     // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다(S02).
     var tls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     tls.Validate();
@@ -57,12 +62,30 @@ try
         client.BaseAddress = uri;
         client.Timeout = TimeSpan.FromSeconds(3);
     });
+    // 게임 로그(O06)는 DBWorker로 보낸다. Field는 Log DB에 직접 붙지 않는다 — DB 접속은 DBWorker 한 곳으로 모은다.
+    builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = options.DbWorkerUrl, InternalKey = options.DbWorkerInternalKey, WorldId = options.WorldId });
+    // 큐를 하나만 두어야 하므로 타입 클라이언트(transient)가 아니라 이름 있는 클라이언트 + 싱글턴으로 만든다.
+    builder.Services.AddHttpClient(nameof(GameLogClient), client =>
+    {
+        client.BaseAddress = new Uri(options.DbWorkerUrl);
+        client.Timeout = TimeSpan.FromSeconds(3);
+    });
+    builder.Services.AddSingleton(services => new GameLogClient(
+        services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GameLogClient)),
+        services.GetRequiredService<GameLogOptions>(),
+        services.GetRequiredService<ILogger<GameLogClient>>()));
     builder.Services.AddSingleton<FieldRuntime>();
     builder.Services.AddSingleton<DbOperationProcessor>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<GameLogClient>());
     builder.Services.AddHostedService(services => services.GetRequiredService<DbOperationProcessor>());
     builder.Services.AddHostedService(services => services.GetRequiredService<FieldRuntime>());
     builder.Services.AddHostedService<AdmissionCleanupService>();
     builder.Services.AddHostedService<FieldGameServer>();
+    // 마지막에 등록해야 가장 먼저 멈춘다 — 게임 루프와 DB 큐가 아직 살아 있을 때 저장해야 하기 때문이다(O01).
+    builder.Services.AddServiceDrainHandler(
+        host => host.GetRequiredService<FieldRuntime>().DrainAsync,
+        // Gateway가 renew 응답으로 이 Field의 이탈을 알아차릴 틈을 준다(FieldRenewIntervalSeconds보다 짧게).
+        readinessGrace: TimeSpan.FromMilliseconds(500));
 
     var app = builder.Build();
     app.UseGameServerRequestLogging();
@@ -72,6 +95,14 @@ try
     bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
         && InternalSecurity.KeyMatches(value, internalKey);
 
+    // 배포 스크립트가 정상 종료를 시작시키는 자리(O01). 응답을 먼저 돌려주고 나서 종료를 건다 —
+    // 종료가 먼저면 이 요청 자체가 끊겨 호출한 쪽이 성공했는지 알 수 없다.
+    app.MapPost(ServiceDrainExtensions.ShutdownPath, (HttpRequest request, IHostApplicationLifetime lifetime) =>
+    {
+        if (!Authorized(request)) return Results.Unauthorized();
+        _ = Task.Run(async () => { await Task.Delay(100); lifetime.StopApplication(); });
+        return Results.Ok(new { result = 0 });
+    });
     app.MapPost("/internal/field/join", async (HttpRequest request, FieldJoinRequest join, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request)) return Results.Unauthorized();
@@ -91,6 +122,27 @@ try
         if (!IsGuid(resume.GatewayInstanceId) || !IsGuid(resume.AdmissionId) || string.IsNullOrWhiteSpace(resume.SessionId)) return Results.BadRequest();
         var resumed = await runtime.ResumeAsync(resume, token);
         return resumed is null ? Results.StatusCode(StatusCodes.Status409Conflict) : Results.Ok(resumed);
+    });
+    // GM이 DB를 직접 바꿨다(O05). 들고 있는 사본을 다시 읽는다.
+    app.MapPost("/internal/field/refresh", async (HttpRequest request, FieldRefreshRequest refresh, FieldRuntime runtime, CancellationToken token) =>
+    {
+        if (!Authorized(request)) return Results.Unauthorized();
+        if (!IsGuid(refresh.GatewayInstanceId) || !IsGuid(refresh.AdmissionId)) return Results.BadRequest();
+        return await runtime.RefreshInventoryAsync(refresh, token) ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status409Conflict);
+    });
+    // 파티가 바뀌었다(C02). Field는 Redis를 보지 않으므로 명단은 이 경로로만 들어온다.
+    app.MapPost("/internal/field/party", async (HttpRequest request, FieldPartyRequest party, FieldRuntime runtime, CancellationToken token) =>
+    {
+        if (!Authorized(request)) return Results.Unauthorized();
+        if (!IsGuid(party.GatewayInstanceId) || !IsGuid(party.AdmissionId) || party.MemberCharacterIds.Count > 8) return Results.BadRequest();
+        return await runtime.SetPartyAsync(party, token) ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status409Conflict);
+    });
+    app.MapPost("/internal/field/teleport", async (HttpRequest request, FieldTeleportRequest teleport, FieldRuntime runtime, CancellationToken token) =>
+    {
+        if (!Authorized(request)) return Results.Unauthorized();
+        if (!IsGuid(teleport.GatewayInstanceId) || !IsGuid(teleport.AdmissionId) || teleport.MapId <= 0
+            || !float.IsFinite(teleport.X) || !float.IsFinite(teleport.Y)) return Results.BadRequest();
+        return await runtime.TeleportAsync(teleport, token) ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status409Conflict);
     });
     app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest renew, AdmissionRegistry registry) =>
     {

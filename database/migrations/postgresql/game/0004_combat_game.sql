@@ -1,0 +1,5 @@
+ALTER TABLE "CharacterItem" ADD COLUMN "Quantity" INTEGER NOT NULL DEFAULT 1 CHECK ("Quantity" >= 1);
+ALTER TABLE "CharacterRuntime" ADD COLUMN "Hp" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "CharacterRuntime" ADD COLUMN "DeadAtUnixMs" BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE "NpcSpawn" ADD COLUMN "NpcTypeId" INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE "CharacterSkill" ("CharacterId" BIGINT NOT NULL REFERENCES "Character" ("CharacterId"), "SkillId" INTEGER NOT NULL, "SkillLevel" INTEGER NOT NULL DEFAULT 1 CHECK ("SkillLevel" >= 1), "LearnedAtUnixMs" BIGINT NOT NULL, PRIMARY KEY ("CharacterId", "SkillId"));

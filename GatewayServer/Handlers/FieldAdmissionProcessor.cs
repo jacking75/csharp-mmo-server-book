@@ -56,6 +56,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly Thread[] _workers;
     private readonly string _gatewayInstanceId = Guid.NewGuid().ToString("N");
     private readonly Timer _renewTimer;
+    private int _pendingLeaves;
     private readonly TimeProvider _time;
     private readonly GatewayMetrics _metrics;
     private long _routeEpoch;
@@ -172,11 +173,11 @@ public sealed class FieldAdmissionProcessor : IDisposable
     /// </summary>
     public void Disconnected(string sessionId)
     {
-        if (_pending.TryRemove(sessionId, out var pending)) { _commands.TryAdd(pending with { Kind = FieldAdmissionKind.Leave }); return; }
+        if (_pending.TryRemove(sessionId, out var pending)) { EnqueueLeave(pending); return; }
         if (!_active.TryRemove(sessionId, out var command)) return;
         if (_options.ResumeGraceSeconds <= 0 || command.ResumeToken.Length == 0)
         {
-            _commands.TryAdd(command with { Kind = FieldAdmissionKind.Leave });
+            EnqueueLeave(command);
             return;
         }
         _detached[command.ResumeToken] = new DetachedAdmission(command, _time.GetTimestamp());
@@ -211,7 +212,146 @@ public sealed class FieldAdmissionProcessor : IDisposable
     public bool BeginLeave(string sessionId)
     {
         if (!_active.TryRemove(sessionId, out var command)) return false;
-        return _commands.TryAdd(command with { Kind = FieldAdmissionKind.Leave });
+        return EnqueueLeave(command);
+    }
+
+    /// <summary>
+    /// 종료 절차(O01). 접속자에게 안내를 보내고, 입장을 Field에 반납한 뒤 처리가 끝날 때까지 기다린다.
+    ///
+    /// 반납(<see cref="FieldAdmissionKind.Leave"/>)은 Field의 <c>/internal/field/leave</c>를 부르고,
+    /// 그 안에서 캐릭터가 저장되고 writer lease가 풀린다. 그래서 여기서 기다리지 않고 프로세스를 내리면
+    /// 저장이 끝나기 전에 작업 스레드가 죽는다 — 기다리는 것이 이 메서드의 요점이다.
+    /// </summary>
+    /// <param name="notify">접속자 한 명에게 종료 안내 패킷을 보낸다. 실제 전송은 Gateway 쪽이 한다.</param>
+    public async Task DrainAsync(Action<string> notify, CancellationToken token)
+    {
+        var drained = 0;
+        foreach (var sessionId in _active.Keys.ToArray())
+        {
+            if (!_active.TryRemove(sessionId, out var command)) continue;
+            notify(sessionId);
+            if (EnqueueLeave(command)) drained++;
+            else _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
+        }
+
+        // 이 Gateway가 사라지면 돌아올 자리도 없다. 붙잡아 둔 입장은 지금 정식으로 내보낸다(N05).
+        foreach (var resumeToken in _detached.Keys.ToArray())
+            if (_detached.TryRemove(resumeToken, out var detached)) ReleaseDetached(detached.Command);
+
+        while (Volatile.Read(ref _pendingLeaves) > 0 && !token.IsCancellationRequested) await Task.Delay(50, token);
+        _logger.LogInformation("Gateway admissions drained. Sessions={Count} Remaining={Remaining}", drained, Volatile.Read(ref _pendingLeaves));
+    }
+
+    // 처리되지 않고 남은 반납 수. 종료 절차가 "저장이 끝났는가"를 이 값 하나로 판정한다(O01).
+    private bool EnqueueLeave(FieldAdmissionCommand command)
+    {
+        Interlocked.Increment(ref _pendingLeaves);
+        if (_commands.TryAdd(command with { Kind = FieldAdmissionKind.Leave })) return true;
+        Interlocked.Decrement(ref _pendingLeaves);
+        return false;
+    }
+
+    /// <summary>
+    /// 운영 명령으로 이 계정을 끊는다(O05). 입장까지 마친 세션만 대상이다 — 아직 입장 중인 세션은
+    /// 잠시 뒤 어차피 정리되고, 그 사이에 끊으면 Field에 반쯤 만들어진 입장이 남는다.
+    /// </summary>
+    public bool Kick(long accountId, Action<string> notify)
+    {
+        var target = _active.FirstOrDefault(entry => entry.Value.User.AccountId == accountId);
+        if (target.Key is null) return false;
+        notify(target.Key);
+        if (!BeginLeave(target.Key)) return false;
+        _connections.Close(target.Key);
+        return true;
+    }
+
+    /// <summary>
+    /// 운영 명령으로 캐릭터를 옮긴다(O05). 같은 맵 안에서만 옮긴다 —
+    /// 맵을 넘는 이동은 전이 절차(prepare/commit/activate) 전체를 타야 하고, 그것은 포탈이 하는 일이다.
+    /// </summary>
+    public bool Teleport(long characterId, int mapId, float x, float y)
+    {
+        var target = _active.FirstOrDefault(entry => entry.Value.User.CharacterId == characterId);
+        if (target.Key is null || target.Value.User.MapId != mapId || !_routes.TryGet(mapId, out var route)) return false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/teleport"))
+            {
+                Content = JsonContent.Create(new FieldTeleportRequest
+                {
+                    GatewayInstanceId = _gatewayInstanceId, AdmissionId = target.Value.AdmissionId, MapId = mapId, X = x, Y = y,
+                }),
+            };
+            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            using var response = _http.Send(request);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Ops teleport failed. Character={CharacterId} Map={MapId}", characterId, mapId);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Field가 들고 있는 이 캐릭터의 사본을 DB에서 다시 읽게 한다(O05).
+    /// 접속 중이 아니면 할 일이 없다 — 다음 입장에서 어차피 DB를 읽는다.
+    /// </summary>
+    public bool RefreshCharacter(long characterId)
+    {
+        var target = _active.FirstOrDefault(entry => entry.Value.User.CharacterId == characterId);
+        if (target.Key is null || !_routes.TryGet(target.Value.User.MapId, out var route)) return false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/refresh"))
+            {
+                Content = JsonContent.Create(new FieldRefreshRequest { GatewayInstanceId = _gatewayInstanceId, AdmissionId = target.Value.AdmissionId }),
+            };
+            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            using var response = _http.Send(request);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Ops refresh failed. Character={CharacterId}", characterId);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 이 세션이 지금 서 있는 맵. 입장 전이거나 이미 나갔으면 0이다.
+    /// <see cref="UserManager"/>의 값이 아니라 이쪽을 보는 이유는, 포탈로 맵을 옮기면 여기만 갱신되기 때문이다.
+    /// </summary>
+    public int MapOf(string sessionId) => _active.TryGetValue(sessionId, out var command) ? command.User.MapId : 0;
+
+    /// <summary>
+    /// 이 세션의 캐릭터와 경험치를 나눌 사람들을 Field에 밀어 넣는다(C02).
+    /// Field는 Redis를 보지 않으므로, 파티가 바뀌었다는 사실이 Field에 닿는 길은 이것뿐이다.
+    /// </summary>
+    public bool PushPartyMembers(string sessionId, IReadOnlyList<long> memberCharacterIds)
+    {
+        if (!_active.TryGetValue(sessionId, out var command)) return false;
+        if (!_routes.TryGet(command.User.MapId, out var route)) return false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/party"))
+            {
+                Content = JsonContent.Create(new FieldPartyRequest
+                {
+                    GatewayInstanceId = _gatewayInstanceId,
+                    AdmissionId = command.AdmissionId,
+                    MemberCharacterIds = [.. memberCharacterIds],
+                }),
+            };
+            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            using var response = _http.Send(request);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Party member push failed. Session={SessionId}", sessionId);
+            return false;
+        }
     }
 
     public bool IsCurrent(string sessionId, string admissionId) => _pending.TryGetValue(sessionId, out var command)
@@ -234,6 +374,9 @@ public sealed class FieldAdmissionProcessor : IDisposable
         if (!_pending.TryGetValue(sessionId, out var command) || command.AdmissionId != admissionId) return;
         _active.TryAdd(sessionId, command);
         _pending.TryRemove(sessionId, out _);
+        // 접속 표시는 여기서 바로 건다(C02·C03). 갱신 주기(기본 5초)를 기다리면 그동안 이 사람은
+        // 다른 Gateway 에게 "접속 중이 아님"으로 보이고, 파티 초대나 친구 목록이 그를 놓친다.
+        _tokens.MarkOnline(_options.WorldId, command.User.CharacterId, command.User.NickName);
         _commands.TryAdd(command with { Kind = FieldAdmissionKind.VisionReset });
     }
 
@@ -277,10 +420,15 @@ public sealed class FieldAdmissionProcessor : IDisposable
             {
                 if (command.Kind == FieldAdmissionKind.Leave)
                 {
-                    Leave(command);
-                    _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
-                    _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldLeaveResult, command.SessionId,
-                        new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), false, true)));
+                    try
+                    {
+                        Leave(command);
+                        _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
+                        _tokens.MarkOffline(_options.WorldId, command.User.CharacterId, command.User.NickName);
+                        _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldLeaveResult, command.SessionId,
+                            new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), false, true)));
+                    }
+                    finally { Interlocked.Decrement(ref _pendingLeaves); }
                     continue;
                 }
                 if (command.Kind == FieldAdmissionKind.VisionReset)
@@ -304,6 +452,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
             {
                 _logger.LogWarning(exception, "Field admission request failed. Session={SessionId} Kind={Kind}", command.SessionId, command.Kind);
                 if (command.Kind == FieldAdmissionKind.VisionReset) continue;
+                // Leave 분기는 자기 finally에서 이미 세었다. 여기서 또 빼면 음수가 된다.
                 var isLeave = command.Kind == FieldAdmissionKind.Leave;
                 _dispatcher.Enqueue(NetworkPacket.Internal(isLeave ? InternalPacketId.FieldLeaveResult : InternalPacketId.FieldAdmissionResult, command.SessionId,
                     new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), true, isLeave)));
@@ -402,9 +551,14 @@ public sealed class FieldAdmissionProcessor : IDisposable
                     }
                     foreach (var item in routeGroup.Where(item => result.RenewedAdmissionIds.Contains(item.Value.AdmissionId)))
                     {
-                        if (_tokens.Renew(item.Value.User.AccountId, item.Value.User.AccountOwnerToken)) continue;
-                        _active.TryRemove(item.Key, out _);
-                        _connections.Close(item.Key);
+                        if (!_tokens.Renew(item.Value.User.AccountId, item.Value.User.AccountOwnerToken))
+                        {
+                            _active.TryRemove(item.Key, out _);
+                            _connections.Close(item.Key);
+                            continue;
+                        }
+                        // 접속 표시도 같은 주기로 밀어 넣는다(C03). Gateway가 죽으면 TTL이 지나 저절로 사라진다.
+                        _tokens.MarkOnline(_options.WorldId, item.Value.User.CharacterId, item.Value.User.NickName);
                     }
                 }
                 }
@@ -480,6 +634,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         {
             _active.TryRemove(command.Key, out _);
             _tokens.Release(command.Value.User.AccountId, command.Value.User.AccountOwnerToken);
+            _tokens.MarkOffline(_options.WorldId, command.Value.User.CharacterId, command.Value.User.NickName);
             _connections.Close(command.Key);
         }
     }

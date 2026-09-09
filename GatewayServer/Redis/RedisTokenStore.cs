@@ -3,6 +3,7 @@ using System.Text;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SharedProtocol;
 using StackExchange.Redis;
 
 namespace GatewayServer.Redis;
@@ -10,19 +11,20 @@ namespace GatewayServer.Redis;
 public sealed record FieldTicket(long AccountId, long CharacterId, string NickName, int WorldId, int ChannelId, int MapId);
 public sealed record TicketConsumeResult(FieldTicket Ticket, string OwnerToken, bool StoreError, bool Accepted);
 
-public sealed class RedisTokenStore : IDisposable
+public sealed class RedisTokenStore
 {
     private const string ConsumeScript = "local value=redis.call('GET',KEYS[1]); if not value then return {0} end; local first=string.find(value,'|'); local second=first and string.find(value,'|',first+1); if not second or string.sub(value,1,first-1) ~= ARGV[3] then return {5} end; local expected=redis.call('GET',KEYS[2]); if not expected then return {1} end; if string.sub(value,first+1,second-1) ~= expected then return {2} end; if not redis.call('SET',KEYS[3],ARGV[1],'NX','PX',ARGV[2]) then return {3} end; redis.call('DEL',KEYS[1]); return {4,value}";
     private const string RenewScript = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) end return 0";
     private const string ReleaseScript = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0";
-    private readonly ConnectionMultiplexer _connection;
+    // 연결은 DI가 소유한다. 운영 명령 구독(O05)이 같은 연결을 쓴다.
+    private readonly IConnectionMultiplexer _connection;
     private readonly ILogger<RedisTokenStore> _logger;
     private readonly int _leaseMilliseconds;
 
-    public RedisTokenStore(IOptions<GatewayOptions> options, ILogger<RedisTokenStore> logger)
+    public RedisTokenStore(IConnectionMultiplexer connection, IOptions<GatewayOptions> options, ILogger<RedisTokenStore> logger)
     {
         _logger = logger;
-        _connection = ConnectionMultiplexer.Connect(options.Value.Redis);
+        _connection = connection;
         _leaseMilliseconds = Math.Clamp(options.Value.AccountLeaseSeconds, 5, 120) * 1000;
     }
 
@@ -50,6 +52,45 @@ public sealed class RedisTokenStore : IDisposable
         catch (Exception e) { _logger.LogWarning(e, "Account lease renewal failed. AccountId={AccountId}", accountId); return false; }
     }
 
+    /// <summary>
+    /// 접속 중인 캐릭터를 표시한다(C03). TTL을 두는 이유는 Gateway가 죽었을 때 "접속 중"이 영원히 남지 않게 하기 위해서다 —
+    /// 살아 있는 Gateway는 lease 갱신 주기마다 이 값을 다시 밀어 넣는다.
+    /// </summary>
+    public void MarkOnline(int worldId, long characterId, string nickName)
+    {
+        try
+        {
+            var expiry = TimeSpan.FromMilliseconds(_leaseMilliseconds);
+            var database = _connection.GetDatabase();
+            database.StringSet(OnlineKeys.Character(worldId, characterId), 1, expiry, flags: CommandFlags.FireAndForget);
+            database.StringSet(OnlineKeys.Nickname(worldId, nickName), characterId, expiry, flags: CommandFlags.FireAndForget);
+        }
+        catch (RedisException e) { _logger.LogWarning(e, "Online mark failed. CharacterId={CharacterId}", characterId); }
+    }
+
+    public void MarkOffline(int worldId, long characterId, string nickName)
+    {
+        try
+        {
+            var database = _connection.GetDatabase();
+            database.KeyDelete(OnlineKeys.Character(worldId, characterId), CommandFlags.FireAndForget);
+            database.KeyDelete(OnlineKeys.Nickname(worldId, nickName), CommandFlags.FireAndForget);
+        }
+        catch (RedisException e) { _logger.LogWarning(e, "Online clear failed. CharacterId={CharacterId}", characterId); }
+    }
+
+    /// <summary>닉네임으로 접속 중인 캐릭터를 찾는다. 없으면 0이다(C02).</summary>
+    public long FindOnlineCharacter(int worldId, string nickName)
+    {
+        if (string.IsNullOrWhiteSpace(nickName)) return 0;
+        try
+        {
+            var value = _connection.GetDatabase().StringGet(OnlineKeys.Nickname(worldId, nickName));
+            return value.HasValue && long.TryParse(value.ToString(), out var characterId) ? characterId : 0;
+        }
+        catch (RedisException e) { _logger.LogWarning(e, "Online lookup failed. NickName={NickName}", nickName); return 0; }
+    }
+
     public void Release(long accountId, string owner)
     {
         try { _connection.GetDatabase().ScriptEvaluate(ReleaseScript, [$"online-account:{accountId}"], [owner]); }
@@ -65,8 +106,6 @@ public sealed class RedisTokenStore : IDisposable
         try { ticket = new(accountId, characterId, Encoding.UTF8.GetString(Convert.FromBase64String(parts[6])), worldId, channelId, mapId); return !string.IsNullOrWhiteSpace(ticket.NickName); }
         catch (FormatException) { return false; }
     }
-
-    public void Dispose() => _connection.Dispose();
 
     private static string TokenHash(string ticket) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();
 }

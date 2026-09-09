@@ -1,0 +1,4 @@
+QuestId,Name,Kind,TargetId,TargetCount,RequiredLevel,RewardExp,RewardGold,RewardItemCode,Enabled
+1,슬라임 퇴치,0,1,5,1,60,30,3001,1
+2,늑대 사냥,0,2,5,2,150,60,3002,1
+3,동굴의 골렘,0,3,3,3,400,150,3003,1

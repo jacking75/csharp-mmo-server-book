@@ -1,10 +1,59 @@
 param(
-    [string[]]$Name
+    [string[]]$Name,
+    # 정상 종료를 기다리지 않고 바로 죽인다. 종료 절차 자체를 시험할 때만 쓴다.
+    [switch]$Force,
+    [int]$DrainTimeoutSeconds = 30
 )
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
+
+# 정상 종료(O01)를 시작시키는 주소. Windows에는 밖에서 SIGTERM을 보낼 방법이 없어 HTTP로 건다.
+# Gateway만 운영 리스너(게임 포트 + 1000)를 쓰고, 나머지는 서비스 포트를 그대로 쓴다.
+$shutdownUrls = @{
+    "field-world-1-map-1" = "http://127.0.0.1:25218"
+    "field-world-1-map-2" = "http://127.0.0.1:25220"
+    "field-world-2-map-1" = "http://127.0.0.1:25222"
+    "field-world-2-map-2" = "http://127.0.0.1:25224"
+    "gateway-world-1"     = "http://127.0.0.1:26215"
+    "gateway-world-1-b"   = "http://127.0.0.1:26216"
+    "gateway-world-2"     = "http://127.0.0.1:26217"
+}
+
+# Gateway가 먼저 접속자를 반납해야 Field가 저장할 것이 남지 않는다. 순서를 뒤집으면 Field가
+# 저장하는 사이에 Gateway가 계속 새 입장을 밀어 넣는다.
+$drainOrder = @("gateway-world-1", "gateway-world-1-b", "gateway-world-2",
+                "field-world-1-map-1", "field-world-1-map-2", "field-world-2-map-1", "field-world-2-map-2")
+
+function Invoke-GracefulShutdown {
+    param([object[]]$Records, [int]$TimeoutSeconds)
+
+    $draining = @()
+    foreach ($name in $drainOrder) {
+        $record = $Records | Where-Object { $_.Name -eq $name } | Select-Object -First 1
+        if ($null -eq $record) { continue }
+        $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
+        if ($null -eq $process) { continue }
+        try {
+            Invoke-WebRequest -Uri "$($shutdownUrls[$name])/internal/shutdown" -Method Post `
+                -Headers @{ "X-Internal-Key" = $env:MMORPG_INTERNAL_KEY } -UseBasicParsing -TimeoutSec 5 | Out-Null
+            $draining += [pscustomobject]@{ Name = $name; Process = $process }
+        }
+        catch {
+            Write-Warning "Graceful shutdown request failed for $name : $($_.Exception.Message)"
+        }
+    }
+
+    foreach ($entry in $draining) {
+        if ($entry.Process.WaitForExit($TimeoutSeconds * 1000)) {
+            Write-Host "$($entry.Name) drained and exited."
+        }
+        else {
+            Write-Warning "$($entry.Name) did not exit within $TimeoutSeconds seconds. It will be terminated."
+        }
+    }
+}
 
 if (-not (Test-Path -LiteralPath $pidFile)) {
     Write-Host "No local server PID record exists."
@@ -22,6 +71,15 @@ $remainingRecords = @($allRecords | Where-Object { $null -ne $Name -and $Name.Co
 if ($null -ne $Name -and $Name.Count -gt 0 -and $records.Count -eq 0) {
     throw "No recorded local server matches: $($Name -join ', ')."
 }
+if (-not $Force) {
+    if ([string]::IsNullOrWhiteSpace($env:MMORPG_INTERNAL_KEY)) {
+        Write-Warning "MMORPG_INTERNAL_KEY is not set. Skipping graceful shutdown."
+    }
+    else {
+        Invoke-GracefulShutdown -Records $records -TimeoutSeconds $DrainTimeoutSeconds
+    }
+}
+
 $stoppedCount = 0
 foreach ($record in @($records)) {
     $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue

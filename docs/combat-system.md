@@ -25,7 +25,7 @@
 
 ### 2.1 Master DB — 밸런스 표 (G01)
 
-스키마 버전 5에서 추가되었다(`database/migrations/{sqlite,mysql,postgresql}/007-combat-master.sql`). 개발용 초기값은 `database/fixtures/combat.json`에 있다.
+master 사다리의 5번 마이그레이션에서 추가되었다(`database/migrations/{sqlite,mysql,postgresql}/master/0005_*.sql`). 값의 원본은 `data/master/*.csv` 이며 기획 자료 파이프라인이 반영한다([기획 데이터 파이프라인](data-pipeline.md)).
 
 ```sql
 CREATE TABLE ClassStat (          -- 직업·레벨별 기본 능력치
@@ -433,7 +433,8 @@ FieldServer/World/FieldNpc.cs                   — Field가 소유하는 NPC
 FieldServer/World/PlayerState.cs                — 능력치 합산 캐시, HP·사망·성장·습득 스킬
 FieldServer/World/FieldRuntime.cs               — 공격·스킬·보상·부활·버리기 오케스트레이션
 NPCServer/Simulation/NpcLoop.cs                 — Field 없는 맵만 순찰·저장
-database/{schema,migrations,fixtures}           — 밸런스 표와 초기값(combat.json)
+database/migrations/*/master/                   — 밸런스 표 스키마
+data/master/*.csv                               — 밸런스 값의 원본(C07)
 tests/UnitTests/{CombatStat,PlayerDeath,Progression,FieldNpc}Tests.cs — 계산식·사망·성장·NPC 규칙
 ```
 

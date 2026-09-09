@@ -23,24 +23,33 @@ dotnet run --project TestClient/TestClient.csproj
 
 `Initialize-Development.ps1`은 `.local-data/sqlite` 아래에 `account.db`, `master.db`, `game-world-1.db`, `game-world-2.db`를 만든다. 다시 실행하면 `SchemaVersion`과 기준 자료를 확인하면서 사용자 계정과 캐릭터는 보존한다. 다른 작업과 데이터를 격리하려면 `.local-data` 아래의 별도 경로를 `-DataDirectory`로 전달한다.
 
-이미 만들어 둔 개발 DB가 있다면 이 도구를 한 번 더 실행해야 한다. Account DB에는 해시 방식을 담는 `HashAlgorithm`·`HashParams`·`HashVersion` 컬럼이 추가되고(migration 009, S01), Master DB에는 `Skill`과 전투 밸런스 표(`ClassStat`, `LevelExp`, `NpcType`, `NpcDrop`)가, Game DB에는 `CharacterSkill` 표와 `CharacterRuntime.Hp`·`DeadAtUnixMs`, `CharacterItem.Quantity`, `NpcSpawn.NpcTypeId` 컬럼이 추가된다. **기존 계정의 비밀번호는 그대로 쓸 수 있다** — 다음 로그인에 성공하는 순간 새 해시로 조용히 옮겨진다. 이미 있는 스킬·밸런스·NPC 행의 값은 덮어쓰지 않으므로 DB에서 직접 조정한 값은 그대로 유지된다(예외: `NpcSpawn.NpcTypeId`는 새로 생긴 컬럼이라 fixture 값으로 맞춘다).
+이 도구는 두 단계로 돈다 — **마이그레이션(O03)으로 스키마를 최신까지 올리고, 기획 자료 파이프라인(C07)으로 자료를 반영한다.** 이미 만들어 둔 개발 DB가 있어도 한 번 더 실행하면 부족한 마이그레이션만 적용된다. 사용자 계정과 캐릭터는 보존된다. **기존 계정의 비밀번호도 그대로 쓸 수 있다** — 다음 로그인에 성공하는 순간 새 해시로 조용히 옮겨진다(S01).
+
+**기준 자료는 덮어쓴다.** 아이템·스킬·NPC·퀘스트 값의 원본은 `data/` 아래의 CSV이고, 이 도구를 다시 실행하면 DB에서 직접 고친 값은 CSV 값으로 되돌아간다. 예전에는 "이미 있는 행은 건드리지 않는다"였지만, 그 규칙이 있으면 CSV를 고쳐도 서버에 반영되지 않는다. 자세한 이유는 [기획 데이터 파이프라인](data-pipeline.md) 4.1절.
 
 ### 전투 수치 조정
 
-전투 수치의 원본은 Master DB의 네 표다. FieldServer는 시작할 때 이 표를 한 번 읽으므로 값을 바꾼 뒤에는 **FieldServer를 다시 시작**하면 밸런스가 바뀐다 — 재컴파일은 필요 없다.
+전투 수치의 원본은 **`data/master/*.csv`** 이고, 파이프라인이 그것을 Master DB의 네 표에 반영한다. FieldServer는 시작할 때 이 표를 한 번 읽으므로 CSV를 고치고 → 반영하고 → **FieldServer를 다시 시작**하면 밸런스가 바뀐다 — 재컴파일은 필요 없다.
+
+```powershell
+dotnet tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll --validate
+dotnet tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll --import --provider Sqlite --data-directory .local-data/sqlite
+```
+
+DB에서 값을 직접 고쳐도 서버는 그 값을 읽는다. 다만 다음 반영에서 CSV 값으로 되돌아간다.
 
 | 표 | 바꾸면 달라지는 것 |
 | --- | --- |
-| `ClassStat` | 직업·레벨별 최대 HP, 공격, 방어, 이동 속도, 기본 공격 사거리와 쿨다운 |
-| `LevelExp` | 레벨별 필요 경험치. `NeedExp = 0`인 레벨이 상한이다. |
-| `NpcType` | NPC 종류별 HP, 공격, 방어, 경험치·골드 보상, 리스폰 시간, 반격 쿨다운 |
-| `NpcDrop` | NPC 종류별 드롭 아이템과 확률(천분율) |
+| `ClassStat` (`class_stat.csv`) | 직업·레벨별 최대 HP, 공격, 방어, 이동 속도, 기본 공격 사거리와 쿨다운 |
+| `LevelExp` (`level_exp.csv`) | 레벨별 필요 경험치. `NeedExp = 0`인 레벨이 상한이다. |
+| `NpcType` (`npc_type.csv`) | NPC 종류별 HP, 공격, 방어, 경험치·골드 보상, 리스폰 시간, 반격 쿨다운 |
+| `NpcDrop` (`npc_drop.csv`) | NPC 종류별 드롭 아이템과 확률(천분율) |
 
 `NpcSpawn.NpcTypeId`가 배치된 NPC와 `NpcType`을 잇는다. 자세한 내용은 [전투와 성장 시스템](combat-system.md)에 있다.
 
 ### 스킬 값 조정
 
-스킬은 Master DB의 `Skill` 표가 원본이다. 행의 값을 바꾸면 다른 스킬이 되고 행을 추가하면 새 스킬이 생긴다. `Kind`는 `0=피해, 1=회복, 2=버프`, `Target`은 `0=대상 지정, 1=자신`, `BuffKind`는 `1=공격력, 2=이동 속도, 3=방어`이며 `ClassCode`는 `0=전사, 1=마법사, 2=궁수, 255=모든 직업`이다. FieldServer는 시작할 때 표를 한 번 읽으므로 값을 바꾼 뒤에는 FieldServer를 다시 시작한다. 캐릭터는 조건을 만족하는 스킬을 생성 시점과 레벨업 시점에 습득하며, 배우지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다.
+스킬은 `data/master/skill.csv` 가 원본이고 Master DB의 `Skill` 표에 반영된다. 줄의 값을 바꾸면 다른 스킬이 되고 줄을 추가하면 새 스킬이 생긴다. `Kind`는 `0=피해, 1=회복, 2=버프`, `Target`은 `0=대상 지정, 1=자신`, `BuffKind`는 `1=공격력, 2=이동 속도, 3=방어`이며 `ClassCode`는 `0=전사, 1=마법사, 2=궁수, 255=모든 직업`이다. FieldServer는 시작할 때 표를 한 번 읽으므로 값을 바꾼 뒤에는 FieldServer를 다시 시작한다. 캐릭터는 조건을 만족하는 스킬을 생성 시점과 레벨업 시점에 습득하며, 배우지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다.
 
 ```powershell
 ./tools/local/Initialize-Development.ps1 -DataDirectory ./.local-data/my-run
@@ -147,10 +156,44 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 운영 provider는 다음 순서로 전환한다.
 
 1. 대상 DB를 준비한다.
-2. `database/schema/<provider>`와 필요한 `database/migrations/<provider>`를 적용한다.
-3. DB03 공통 계약을 검증한다.
-4. 전체 서버를 종료한다.
-5. LoginServer와 월드별 DBWorker의 provider와 연결 문자열을 변경한다.
-6. 전체 서버를 시작하고 종단 흐름을 검증한다.
+2. 마이그레이션을 적용한다 — `tools/deploy/Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "..."`. `database/schema/`는 삭제됐다. 스키마의 원본은 `database/migrations/<provider>/<database>/` 하나뿐이다.
+3. 기획 자료를 반영한다 — `DataPipeline.dll --import --provider MySql --connection-master "..."`. `database/fixtures/`도 삭제됐다.
+4. DB03 공통 계약을 검증한다.
+5. 전체 서버를 종료한다.
+6. LoginServer와 월드별 DBWorker의 provider와 연결 문자열을 변경한다.
+7. 전체 서버를 시작하고 종단 흐름을 검증한다.
 
 실행 중인 연결을 다른 엔진으로 바꾸는 hot switch와 SQLite 개발 데이터의 자동 이전은 지원하지 않는다. 기존 운영 데이터 이전은 ID, FK, 계정 hash/salt, Unicode collation, boolean 제약과 identity 다음 값을 확인하는 별도 작업으로 수행한다.
+
+## 배포와 운영
+
+개발 실행과 배포 실행은 스크립트가 다르다. 배포는 `bin/Debug`가 아니라 `artifacts/publish`를 띄우고,
+프로세스 목록이 스크립트가 아니라 `tools/deploy/deployment.json`에 있다.
+
+```powershell
+tools\deploy\Publish-Servers.ps1                        # 테스트 통과 후 publish
+tools\deploy\Invoke-Migrations.ps1 -Provider Sqlite -DataDirectory C:\mmorpg\data
+tools\deploy\Start-Deployment.ps1                       # ReadyUrl 폴링하며 순서대로 기동
+tools\deploy\Stop-Deployment.ps1                        # gateway -> field -> 나머지 순으로 drain 종료
+```
+
+필요한 환경변수는 `MMORPG_INTERNAL_KEY`, `MMORPG_OPS_KEY`, `MMORPG_REDIS`, `MMORPG_DATA_DIR`이다.
+값이 없으면 기동을 거부한다.
+
+백업과 복구 훈련:
+
+```powershell
+tools\ops\Backup-Database.ps1 -Provider Sqlite -DataDirectory .\.local-data\sqlite
+tools\ops\Invoke-RecoveryDrill.ps1        # 백업 -> 손상 -> 복구 -> 검증을 실제로 수행한다
+```
+
+`docker/` 아래 컨테이너 파일은 **작성만 했고 실행 검증을 하지 않았다.**
+
+절차와 장애 대응은 [운영 런북](operations-runbook.md)에 있다.
+
+## 문서
+
+- [운영 런북](operations-runbook.md) — 배포·종료·백업·복구·라이브 대응
+- [기획 데이터 파이프라인](data-pipeline.md) — CSV·맵 자료 작성과 반영
+- [게임 로그](game-log.md) — 적재 구조와 BI 질의 예시
+- [서버 아키텍처](architecture.md) · [패킷 규약](network-protocol.md) · [보안](security.md) · [관측](observability.md)

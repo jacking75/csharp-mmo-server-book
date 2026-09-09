@@ -1,0 +1,147 @@
+using System.Data.Common;
+
+using SharedPersistence;
+
+namespace DatabaseMigrator;
+
+/// <summary>저널이 본 한 마이그레이션의 상태.</summary>
+public sealed record MigrationStatus(string Id, bool Applied, bool ChecksumChanged, bool Reversible);
+
+/// <summary>
+/// 마이그레이션을 실제로 적용·회수한다. 세 Provider(SQLite·MySQL·PostgreSQL)를 모두 같은 코드로 돈다.
+///
+/// 예전에는 버전 사다리가 <c>tools/DatabaseSetup/Program.cs</c> 의 C# <c>if</c>문이었고 SQLite 경로가 박혀 있어서
+/// <c>database/migrations/mysql</c>·<c>postgresql</c> 의 SQL은 실행되는 곳이 아예 없었다(O03).
+///
+/// 저널은 <c>SchemaMigration</c> 표 하나다. 예전 <c>SchemaVersion</c>(숫자 하나)과 달리
+/// "어느 스크립트를 적용했는가"를 이름으로 남기므로, 논리 DB마다 번호를 따로 세도 충돌하지 않는다.
+/// </summary>
+public sealed class MigrationRunner(IRelationalConnectionFactory connections, IDatabaseDialect dialect, string repositoryRoot)
+{
+    private const string JournalTable = "SchemaMigration";
+
+    /// <param name="connectionName"><see cref="RelationalDatabaseOptions.Connections"/> 의 논리 이름(Account·Master·GameWorld1 …).</param>
+    /// <param name="database">마이그레이션 폴더 이름(account·master·game·log). 게임 월드가 여럿이어도 스크립트는 하나다.</param>
+    /// <param name="targetOrder">여기까지만 올린다. null이면 끝까지 올린다.</param>
+    public async Task<IReadOnlyList<string>> UpAsync(string connectionName, string database, int? targetOrder = null, CancellationToken token = default)
+    {
+        var migrations = MigrationCatalog.Load(repositoryRoot, dialect.Provider, database);
+        await using var connection = await connections.OpenAsync(connectionName, token);
+        await EnsureJournalAsync(connection, token);
+        var applied = await AppliedAsync(connection, token);
+        var executed = new List<string>();
+
+        foreach (var migration in migrations.Where(migration => targetOrder is null || migration.Order <= targetOrder))
+        {
+            if (applied.TryGetValue(migration.Id, out var checksum))
+            {
+                if (checksum != migration.Checksum)
+                    throw new InvalidOperationException(
+                        $"이미 적용된 마이그레이션의 내용이 바뀌었다: {database}/{migration.Id}. 스크립트를 되돌리고 새 마이그레이션을 추가해야 한다.");
+                continue;
+            }
+
+            await ApplyAsync(connection, migration, File.ReadAllText(migration.UpPath), forward: true, token);
+            executed.Add(migration.Id);
+        }
+
+        return executed;
+    }
+
+    /// <summary><paramref name="targetOrder"/> 번호까지만 남기고 그보다 뒤의 마이그레이션을 역순으로 되돌린다.</summary>
+    public async Task<IReadOnlyList<string>> DownAsync(string connectionName, string database, int targetOrder, CancellationToken token = default)
+    {
+        var migrations = MigrationCatalog.Load(repositoryRoot, dialect.Provider, database);
+        await using var connection = await connections.OpenAsync(connectionName, token);
+        await EnsureJournalAsync(connection, token);
+        var applied = await AppliedAsync(connection, token);
+        var reverted = new List<string>();
+
+        foreach (var migration in migrations.Where(migration => migration.Order > targetOrder).Reverse())
+        {
+            if (!applied.ContainsKey(migration.Id)) continue;
+            if (migration.DownPath is null)
+                throw new InvalidOperationException($"되돌리기 스크립트가 없다: {database}/{migration.Id}");
+            await ApplyAsync(connection, migration, File.ReadAllText(migration.DownPath), forward: false, token);
+            reverted.Add(migration.Id);
+        }
+
+        return reverted;
+    }
+
+    public async Task<IReadOnlyList<MigrationStatus>> StatusAsync(string connectionName, string database, CancellationToken token = default)
+    {
+        var migrations = MigrationCatalog.Load(repositoryRoot, dialect.Provider, database);
+        await using var connection = await connections.OpenAsync(connectionName, token);
+        await EnsureJournalAsync(connection, token);
+        var applied = await AppliedAsync(connection, token);
+        return [.. migrations.Select(migration => new MigrationStatus(migration.Id,
+            applied.ContainsKey(migration.Id),
+            applied.TryGetValue(migration.Id, out var checksum) && checksum != migration.Checksum,
+            migration.DownPath is not null))];
+    }
+
+    // 스크립트와 저널 기록을 한 트랜잭션에 묶는다. PostgreSQL·SQLite는 DDL도 트랜잭션 안이라 실패하면 통째로 되돌아간다.
+    // MySQL은 DDL이 암묵적으로 커밋되므로 중간에 실패하면 표는 남고 저널만 비게 된다 — 그때는 손으로 정리해야 한다.
+    private async Task ApplyAsync(DbConnection connection, Migration migration, string script, bool forward, CancellationToken token)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        try
+        {
+            await ExecuteAsync(connection, transaction, script, token);
+            if (forward)
+                await ExecuteAsync(connection, transaction,
+                    $"INSERT INTO {Quote(JournalTable)} ({Quote("MigrationId")},{Quote("Checksum")},{Quote("AppliedAtUnixMs")}) VALUES (@id,@checksum,@appliedAt)", token,
+                    ("@id", migration.Id), ("@checksum", migration.Checksum),
+                    ("@appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+            else
+                await ExecuteAsync(connection, transaction, $"DELETE FROM {Quote(JournalTable)} WHERE {Quote("MigrationId")}=@id", token, ("@id", migration.Id));
+            await transaction.CommitAsync(token);
+        }
+        catch (Exception exception)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw new InvalidOperationException($"마이그레이션 실패: {(forward ? "up" : "down")} {migration.Id} — {exception.Message}", exception);
+        }
+    }
+
+    private async Task EnsureJournalAsync(DbConnection connection, CancellationToken token)
+    {
+        var idType = dialect.Provider == DatabaseProvider.Sqlite ? "TEXT" : "VARCHAR(64)";
+        var suffix = dialect.Provider == DatabaseProvider.MySql ? " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin" : string.Empty;
+        await ExecuteAsync(connection, null,
+            $"CREATE TABLE IF NOT EXISTS {Quote(JournalTable)} ("
+            + $"{Quote("MigrationId")} {idType} NOT NULL PRIMARY KEY,"
+            + $"{Quote("Checksum")} CHAR(64) NOT NULL,"
+            + $"{Quote("AppliedAtUnixMs")} BIGINT NOT NULL){suffix}", token);
+    }
+
+    private async Task<Dictionary<string, string>> AppliedAsync(DbConnection connection, CancellationToken token)
+    {
+        var applied = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {Quote("MigrationId")},{Quote("Checksum")} FROM {Quote(JournalTable)}";
+        await using var reader = await command.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token)) applied[reader.GetString(0)] = reader.GetString(1).Trim();
+        return applied;
+    }
+
+    private string Quote(string identifier) => dialect.QuoteIdentifier(identifier);
+
+    private static async Task ExecuteAsync(DbConnection connection, DbTransaction? transaction, string sql, CancellationToken token,
+        params (string Name, object Value)[] parameters)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            command.Parameters.Add(parameter);
+        }
+
+        await command.ExecuteNonQueryAsync(token);
+    }
+}

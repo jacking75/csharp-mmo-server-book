@@ -8,5 +8,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
+    <ProjectReference Include="..\DatabaseMigrator\DatabaseMigrator.csproj" />
+    <ProjectReference Include="..\DataPipeline\DataPipeline.csproj" />
   </ItemGroup>
 </Project>

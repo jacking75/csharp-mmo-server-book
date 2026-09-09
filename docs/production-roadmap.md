@@ -69,22 +69,22 @@
 
 ### 5단계 — 운영 (O)
 
-- [ ] **O01** — graceful shutdown과 drain을 구현한다.
-- [ ] **O02** — 컨테이너화하고 배포 절차를 만든다.
-- [ ] **O03** — 마이그레이션을 도구화한다.
-- [ ] **O04** — 백업·복구 절차를 만든다.
-- [ ] **O05** — 라이브 운영 도구(GM·점검·공지·제재)를 만든다.
-- [ ] **O06** — 게임 로그(BI) 파이프라인을 만든다.
+- [x] **O01** — graceful shutdown과 drain을 구현한다.  완료: 2026-09-10 01:35 KST, 검증: 부하 중 `/internal/shutdown` 실행 — `Field drained. Characters=8 Failed=0`, `Gateway drained. Sessions=6 Remaining=0`, Gateway 종료 4.9초
+- [x] **O02** — 컨테이너화하고 배포 절차를 만든다. (Docker 산출물은 작성만, 실행 미검증 — 지시된 경계)  완료: 2026-09-10 01:35 KST, 검증: 비-Docker 경로 전 과정 실측(publish → Invoke-Migrations → Start-Deployment 7프로세스 ReadyUrl 200 → Stop-Deployment drain 종료), docs/operations-runbook.md 2절
+- [x] **O03** — 마이그레이션을 도구화한다. (DbUp/FluentMigrator 대신 자체 러너 — 아래 상세의 판단 근거 참고)  완료: 2026-09-10 01:35 KST, 검증: SQLite·MySQL·PostgreSQL 3종에서 up → down → 재up 성공, 체크섬 불일치 차단 확인, tests/ImplementationChecks DB03
+- [x] **O04** — 백업·복구 절차를 만든다.  완료: 2026-09-10 01:35 KST, 검증: Invoke-RecoveryDrill.ps1 실제 수행 — 백업 1.13초 / 손상 / 복구 0.16초 / 행 수 일치, docs/operations-runbook.md 4.4
+- [x] **O05** — 라이브 운영 도구(GM·점검·공지·제재)를 만든다.  완료: 2026-09-10 01:35 KST, 검증: /ops/* 10종 실호출 + OpsAuditLog 15줄(성공·실패 모두), 아이템 지급 중복 요청 1회만 반영, 지급 직후 Refresh 로 재접속 없이 반영
+- [x] **O06** — 게임 로그(BI) 파이프라인을 만든다.  완료: 2026-09-10 01:35 KST, 검증: Log DB에 GameEvent 517줄 7종 적재, dropped 0, docs/game-log.md 질의 예시
 
 ### 6단계 — MMO 콘텐츠 (C)
 
-- [ ] **C01** — 채팅을 구현한다. (서버 간 메시지 버스 도입)
-- [ ] **C02** — 파티를 구현한다.
-- [ ] **C03** — 친구·길드를 구현한다.
-- [ ] **C04** — 상점·우편·거래를 구현한다.
-- [ ] **C05** — 퀘스트를 구현한다.
-- [ ] **C06** — 랭킹을 구현한다.
-- [ ] **C07** — 기획 데이터 파이프라인을 만든다.
+- [x] **C01** — 채팅을 구현한다. (서버 간 메시지 버스 도입)  완료: 2026-09-10 01:35 KST, 검증: tests/EndToEndChecks `VerifyContentFeaturesAsync` — 다른 Gateway 세션 간 전체·귓속말 전달, 금칙어 필터, 채팅 버킷 제한
+- [x] **C02** — 파티를 구현한다.  완료: 2026-09-10 01:35 KST, 검증: EndToEndChecks 파티 초대·수락·상태 통지, 다른 Gateway 대상 초대(online-nick 색인), 같은 시야 파티원 경험치 분배
+- [x] **C03** — 친구·길드를 구현한다.  완료: 2026-09-10 01:35 KST, 검증: EndToEndChecks 친구·길드 명령 + 재기동 뒤 목록 복원, 접속 여부 표시
+- [x] **C04** — 상점·우편·거래를 구현한다.  완료: 2026-09-10 01:35 KST, 검증: EndToEndChecks 구매·판매·우편 수령·2단계 확인 거래, 같은 RequestId 재요청이 한 번만 반영
+- [x] **C05** — 퀘스트를 구현한다.  완료: 2026-09-10 01:35 KST, 검증: EndToEndChecks 수락·처치 진행도·완료 보상, 진행도가 처치 보상 트랜잭션과 같은 트랜잭션에서 갱신됨
+- [x] **C06** — 랭킹을 구현한다.  완료: 2026-09-10 01:35 KST, 검증: EndToEndChecks 레벨·처치 수 랭킹 조회와 내 순위, 스냅샷 갱신
+- [x] **C07** — 기획 데이터 파이프라인을 만든다.  완료: 2026-09-10 01:52 KST, 검증: --validate 통과(아이템 31·NPC 3·스킬 10·퀘스트 3·배치 18) 후 SQLite·MySQL·PostgreSQL 3종 반영 성공(Master 110행 / World 9행 × 2), 손으로 고친 값이 재반영에서 덮어써지는 것 확인
 
 ### 7단계 — 심화 (X)
 
@@ -102,8 +102,8 @@
 - [x] **W04** — `docs/aoi-implementation.md` AOI 구현 결과와 개선폭  완료: 2026-09-09 22:21 KST, 검증: 기준선 수치와 나란히 비교, 재현 명령 기록
 - [x] **W05** — `docs/network-protocol.md` 패킷 규약과 호환성 규칙  완료: 2026-09-09 22:21 KST, 검증: 할당표를 PacketId.cs와 대조
 - [x] **W06** — `docs/security.md` 인증 흐름과 위협 모델  완료: 2026-09-09 22:21 KST, 검증: 남은 위험을 우선순위와 함께 명시
-- [ ] **W07** — `docs/operations-runbook.md` 배포·장애 대응·복구 절차
-- [ ] **W08** — `docs/data-pipeline.md` 기획 데이터 반영 절차
+- [x] **W07** — `docs/operations-runbook.md` 배포·장애 대응·복구 절차  완료: 2026-09-10 02:02 KST, 검증: 실제 수행 기록(drain·마이그레이션·복구 훈련 소요 시간)과 미검증 항목(컨테이너)을 명시
+- [x] **W08** — `docs/data-pipeline.md` 기획 데이터 반영 절차  완료: 2026-09-10 02:02 KST, 검증: CSV·맵 형식과 검증 규칙을 코드와 대조, 3-provider 반영 결과 기록
 - [ ] **W09** — `docs/lessons-learned.md` 겪은 실패와 원인
 - [ ] **W10** — `docs/production-gap.md` 상용 서버와 여전히 다른 점
 
@@ -457,6 +457,7 @@
 - **현재**: `SchemaVersion` 표와 5단계 SQL은 있지만 **버전 사다리가 `tools/DatabaseSetup/Program.cs:134-165`에 C# `if`문으로 하드코딩**돼 있다. 더 심각한 것은 **`database/migrations/mysql/*`와 `postgresql/*` 10개 파일에 실행 코드가 전혀 없다**는 점이다(`Program.cs:16`이 `sqlite` 경로 하드코딩). 게다가 플레이스홀더 문법이 달라(`$appliedAt` vs `@appliedAt`) SQLite 실행기로는 애초에 실행이 불가능하다. 버전 번호도 파일 간 충돌한다(002/003이 둘 다 v2). 롤백 SQL은 없다.
 - **방법**: DbUp 또는 FluentMigrator를 도입해 3-provider 마이그레이션을 실제로 실행 가능하게 만든다. 버전 번호 충돌을 정리하고 각 마이그레이션에 롤백을 짝지운다.
 - **완료 기준**: MySQL·PostgreSQL에도 마이그레이션이 실제로 적용되고 `Invoke-DB03Checks.ps1`이 이를 검증한다.
+- **실제 구현(2026-09-10)**: 제안된 두 라이브러리 대신 `tools/DatabaseMigrator`에 자체 러너를 만들었다. DbUp에는 롤백이 없어 down 사다리를 별도 저널로 다시 만들어야 했고, FluentMigrator는 C# 마이그레이션을 전제해 `database/migrations/*.sql`과 3-provider 분리라는 기존 자산을 버려야 했다. 이미 있는 `SharedPersistence`의 dialect 추상화 위에 얹으니 러너가 200줄이었다. 논리 DB(account/master/game/log)마다 사다리를 나누고 `SchemaMigration` 저널에 SHA-256 체크섬을 남긴다. `database/schema/`와 `database/fixtures/`는 삭제했다 — 스키마 원본은 마이그레이션, 자료 원본은 `data/` 하나씩만 둔다.
 
 ### O04 — 백업·복구 절차를 만든다
 
@@ -481,6 +482,7 @@
 - **방법**: **Log DB를 별도로 둔다**(Account/Master/Game과 분리). 적재 대상은 접속·종료, 레벨업, 아이템 획득·소모, 재화 변동, NPC 처치, 스킬 사용, 사망이다. 게임 루프를 막지 않도록 **비동기 배치 적재**한다(`Channel` + 백그라운드 flush, 유실 허용 여부를 명시적으로 결정).
 - 로그로 답할 질문을 먼저 정한다: DAU, 레벨 구간별 이탈률, 재화 인플레이션, 스킬별 사용 빈도(밸런싱), 시간당 처치 수 이상치(S05).
 - **경계**: BI 대시보드까지 만들지 않는다. 적재 + SQL 질의 예시까지.
+- **실제 구현(2026-09-10)**: 적재 구조와 질의 예시는 `docs/game-log.md`에 정리했다. 사건 종류마다 표를 나누지 않고 `GameEvent` 한 장 + 숫자 세 칸으로 뒀다(질의가 대부분 "기간 × 종류"로 시작하므로).
 - **학습 포인트**: 상용 게임에서 로그 DB는 게임 DB만큼 중요하다. 정산·CS·밸런싱·어뷰징 탐지가 전부 여기에 의존한다.
 
 ---
@@ -560,6 +562,7 @@ Redis Sorted Set으로 레벨·처치 수 랭킹. **주기적 스냅샷과 실�
 | W06 | `docs/security.md` | 인증 흐름, 해시 정책, 신뢰 경계, 위협 모델 | S01~S05 |
 | W07 | `docs/operations-runbook.md` | 배포·롤백·장애 대응·백업 복구 절차. **실제로 수행한 기록 포함** | O01~O05 |
 | W08 | `docs/data-pipeline.md` | 기획 데이터 작성 → 검증 → 반영 절차 | C07 |
+| (추가) | `docs/game-log.md` | 게임 로그 적재 구조와 BI 질의 예시. O06의 경계가 요구한 산출물이라 W 번호를 새로 만들지 않고 O06과 함께 뒀다 | O06 |
 | W09 | `docs/lessons-learned.md` | **각 단계에서 겪은 실패와 그 원인.** 학습 프로젝트에서 가장 가치 있는 문서 | 상시 |
 | W10 | `docs/production-gap.md` | 상용 서버와 여전히 다른 점 정리. 무엇을 의도적으로 안 했는지와 그 이유 | 최종 |
 
@@ -603,15 +606,19 @@ Redis Sorted Set으로 레벨·처치 수 랭킹. **주기적 스냅샷과 실�
 
 ## 12. 다음 세션 시작점
 
-0~4단계(F, Q, M, G, N, S)와 학습 문서 W01~W06이 끝났다. 다음은 5단계다.
+0~6단계(F, Q, M, G, N, S, O, C)와 학습 문서 W01~W08이 끝났다. 다음은 7단계다.
 
 ```
-docs/production-roadmap.md의 O01~O06(운영·배포·로그)을 구현해줘
+docs/production-roadmap.md의 X01~X05(심화)를 구현해줘
 ```
 
-5단계로 넘어가기 전에 알아 둘 것 두 가지가 있다. 둘 다 4단계에서 **의도적으로 미룬 것**이고, 5단계의 첫 작업으로 삼기 좋다.
+7단계로 넘어가기 전에 알아 둘 것 네 가지가 있다. 앞의 두 개는 4단계에서 미뤘고 5단계에서도 닫지 못했다.
 
 1. **클라이언트 구간이 아직 평문이다**(`docs/security.md` 3.3). SuperSocketLite에 TLS 지원이 없어 전송 계층을 바꾸거나 앞단에 TLS 종단 프록시를 두어야 한다. 남은 위험 목록에서 1순위다.
-2. **내부 키가 하나이고 회전 절차가 없다**(`docs/security.md` 4.5). 키를 어디에 두고 어떻게 돌릴지는 배포 절차(O02)와 함께 정해야 의미가 있어 미뤘다.
+2. **내부 키가 하나이고 회전 절차가 없다**(`docs/security.md` 4.5). O02에서 주입 방식만 환경변수로 정리했고(4.6), 쌍별 분리와 회전은 그대로 남아 있다.
+3. **컨테이너는 작성만 했고 실행 검증이 없다**(`docs/operations-runbook.md` 5.4). 작업 환경에 Docker가 없다. 이것이 Prometheus·Grafana·Jaeger 표시가 아직 미검증인 이유이기도 하다.
+4. **무중단 배포가 아니다.** Gateway를 내리면 접속이 끊긴다. X02(서비스 디스커버리)와 함께 다뤄야 할 문제다.
+
+W09(`lessons-learned.md`)와 W10(`production-gap.md`)이 남아 있다. 둘 다 "상시·최종" 문서라 7단계와 함께 쓴다.
 
 각 태스크를 완료하면 상단 태스크 목록의 체크박스, `working_log.md`, 관련 학습 문서(W)를 같은 변경에서 갱신한다.

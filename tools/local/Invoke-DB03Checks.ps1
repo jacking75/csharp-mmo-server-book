@@ -102,7 +102,7 @@ try {
     $postgreSqlStarted = $true
     Wait-TcpPort $PostgreSqlPort
 
-    $databaseNames = @("db03_account", "db03_master", "db03_game1", "db03_game2")
+    $databaseNames = @("db03_account", "db03_master", "db03_game1", "db03_game2", "db03_log")
     $dropMySql = ($databaseNames | ForEach-Object { "DROP DATABASE IF EXISTS $_;" }) -join " "
     $createMySql = ($databaseNames | ForEach-Object { "CREATE DATABASE $_ CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;" }) -join " "
     & $mySqlClient --protocol=TCP --host=127.0.0.1 "--port=$MySqlPort" --user=root --batch -e "$dropMySql $createMySql"
@@ -122,10 +122,12 @@ try {
         MMORPG_DB03_MYSQL_MASTER = $mySqlPrefix + "Database=db03_master;"
         MMORPG_DB03_MYSQL_GAME1 = $mySqlPrefix + "Database=db03_game1;"
         MMORPG_DB03_MYSQL_GAME2 = $mySqlPrefix + "Database=db03_game2;"
+        MMORPG_DB03_MYSQL_LOG = $mySqlPrefix + "Database=db03_log;"
         MMORPG_DB03_POSTGRESQL_ACCOUNT = $postgreSqlPrefix + "Database=db03_account;"
         MMORPG_DB03_POSTGRESQL_MASTER = $postgreSqlPrefix + "Database=db03_master;"
         MMORPG_DB03_POSTGRESQL_GAME1 = $postgreSqlPrefix + "Database=db03_game1;"
         MMORPG_DB03_POSTGRESQL_GAME2 = $postgreSqlPrefix + "Database=db03_game2;"
+        MMORPG_DB03_POSTGRESQL_LOG = $postgreSqlPrefix + "Database=db03_log;"
     }
     foreach ($name in $environment.Keys) {
         $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, "Process")

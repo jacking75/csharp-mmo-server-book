@@ -100,6 +100,24 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         return hello is { Result: 0 } && hello.WorldId == _options.WorldId && hello.ServedMapIds.Contains(mapId);
     }
 
+    /// <summary>
+    /// Field 가 클라이언트로 보낼 수 있는 패킷 번호. 목록에 없는 것은 내보내지 않는다.
+    ///
+    /// 허용 목록인 이유는 Field 가 만든 바이트가 그대로 클라이언트에게 나가기 때문이다.
+    /// 새 기능을 넣고 여기에 더하는 것을 잊으면 그 응답은 조용히 사라진다 — 실제로 C04·C05 에서 한 번 그랬다.
+    /// </summary>
+    private static readonly HashSet<ushort> ForwardableToClient =
+    [
+        (ushort)PacketId.EntityEnter, (ushort)PacketId.EntityDelta, (ushort)PacketId.EntityLeave,
+        (ushort)PacketId.MapChanged, (ushort)PacketId.EquipmentInventoryResponse, (ushort)PacketId.ChangeEquipmentResponse,
+        (ushort)PacketId.AppearanceChanged, (ushort)PacketId.SkillListResponse, (ushort)PacketId.SkillUsed,
+        (ushort)PacketId.PlayerDied, (ushort)PacketId.PlayerRevived, (ushort)PacketId.CharacterProgress,
+        (ushort)PacketId.NpcKilled, (ushort)PacketId.DiscardItemResponse,
+        // 6단계 콘텐츠(C04·C05).
+        (ushort)PacketId.ShopCommandResponse, (ushort)PacketId.MailListResponse, (ushort)PacketId.MailClaimResponse,
+        (ushort)PacketId.QuestListResponse, (ushort)PacketId.QuestCommandResponse, (ushort)PacketId.TradeStateNotice,
+    ];
+
     private async Task ReceiveLoopAsync(Link link, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -134,14 +152,7 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
                 _metrics.ForwardDropped();
                 continue;
             }
-            var id = PacketHeader.ReadId(forwarded.PublicPacket);
-            if (id is not ((ushort)PacketId.EntityEnter) and not ((ushort)PacketId.EntityDelta)
-                and not ((ushort)PacketId.EntityLeave) and not ((ushort)PacketId.MapChanged)
-                and not ((ushort)PacketId.EquipmentInventoryResponse) and not ((ushort)PacketId.ChangeEquipmentResponse)
-                and not ((ushort)PacketId.AppearanceChanged) and not ((ushort)PacketId.SkillListResponse)
-                and not ((ushort)PacketId.SkillUsed) and not ((ushort)PacketId.PlayerDied)
-                and not ((ushort)PacketId.PlayerRevived) and not ((ushort)PacketId.CharacterProgress)
-                and not ((ushort)PacketId.NpcKilled) and not ((ushort)PacketId.DiscardItemResponse)) continue;
+            if (!ForwardableToClient.Contains(PacketHeader.ReadId(forwarded.PublicPacket))) continue;
             _connections.Send(forwarded.SessionId, forwarded.PublicPacket);
         }
     }

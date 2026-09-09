@@ -1,0 +1,3 @@
+ALTER TABLE Account DROP COLUMN HashVersion;
+ALTER TABLE Account DROP COLUMN HashParams;
+ALTER TABLE Account DROP COLUMN HashAlgorithm;

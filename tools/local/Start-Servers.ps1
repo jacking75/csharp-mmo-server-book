@@ -68,7 +68,10 @@ try {
         "Field__InternalKey" = $InternalKey
         "Field__DbWorkerInternalKey" = $InternalKey
         "Gateway__FieldInternalKey" = $InternalKey
+        "Gateway__DbWorkerInternalKey" = $InternalKey
         "NPC__InternalKey" = $InternalKey
+        # 운영 API(O05)의 키. 로컬에서는 내부 키를 그대로 쓴다.
+        "Ops__ApiKey" = $InternalKey
     }
     $savedEnvironment = @{}
     foreach ($environmentName in $commonEnvironment.Keys) {
@@ -145,7 +148,7 @@ try {
     }
 
     # 준비 확인 주소는 서비스 포트의 /health/ready다. 웹 호스트가 아닌 Gateway만 운영 리스너 포트(Gateway:Port + 1000)를 쓴다.
-    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/LoginServer.dll" "http://127.0.0.1:25211/health/ready"
+    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/net10.0/LoginServer.dll" "http://127.0.0.1:25211/health/ready"
     Start-ServerProcess "character-info" "CharacterInfoServer/CharacterInfoServer.csproj" "CharacterInfoServer/bin/Debug/net10.0/CharacterInfoServer.dll" "http://127.0.0.1:25212/health/ready"
     Start-ServerProcess "db-worker-world-1" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll" "http://127.0.0.1:25213/health/ready"
     Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25218/health/ready"
@@ -153,8 +156,8 @@ try {
     Start-ServerProcess "field-world-1-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25220/health/ready" @{
         "ASPNETCORE_ENVIRONMENT" = "Map2"
     }
-    Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll" "http://127.0.0.1:26215/health/ready"
-    Start-ServerProcess "gateway-world-1-b" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll" "http://127.0.0.1:26216/health/ready" @{
+    Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26215/health/ready"
+    Start-ServerProcess "gateway-world-1-b" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26216/health/ready" @{
         "ServiceIdentity__ServiceId" = "gateway-world-1-b"
         "ServiceIdentity__InstanceName" = "gateway-world-1-b"
         "Gateway__Port" = "25216"
@@ -188,12 +191,13 @@ try {
         "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Field__GameTcpPort" = "25225"
     }
-    Start-ServerProcess "gateway-world-2" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll" "http://127.0.0.1:26217/health/ready" @{
+    Start-ServerProcess "gateway-world-2" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26217/health/ready" @{
         "ServiceIdentity__ServiceId" = "gateway-world-2"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "gateway-world-2-a"
         "Gateway__WorldId" = "2"
         "Gateway__Port" = "25217"
+        "Gateway__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Gateway__FieldServerUrl" = "http://127.0.0.1:25222/"
         "Gateway__FieldGamePort" = "25223"
         "Gateway__FieldRoutes__0__HttpBaseUrl" = "http://127.0.0.1:25222/"

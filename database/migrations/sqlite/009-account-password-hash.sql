@@ -1,4 +1,0 @@
-ALTER TABLE Account ADD COLUMN HashAlgorithm TEXT NOT NULL DEFAULT 'sha256';
-ALTER TABLE Account ADD COLUMN HashParams TEXT NOT NULL DEFAULT '';
-ALTER TABLE Account ADD COLUMN HashVersion INTEGER NOT NULL DEFAULT 1;
-INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt);

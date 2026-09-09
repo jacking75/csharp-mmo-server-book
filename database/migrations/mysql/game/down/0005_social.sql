@@ -1,0 +1,3 @@
+DROP TABLE GuildMember;
+DROP TABLE Guild;
+DROP TABLE Friend;

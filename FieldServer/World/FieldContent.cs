@@ -1,0 +1,77 @@
+using SharedProtocol;
+
+namespace FieldServer.World;
+
+/// <summary>
+/// 같은 Field 안의 두 사람이 진행 중인 거래(C04).
+///
+/// 거래에 "서로 가까이 있어야 한다"는 제약을 걸었으므로 두 사람은 반드시 같은 Field에 있다.
+/// 그래서 세션을 Redis에 나눠 둘 이유가 없고, 게임 루프 스레드가 잠금 없이 다룰 수 있다.
+///
+/// 상태 기계는 네 칸이다: 신청 → 수락 → (각자 제안·확정) → 성사.
+/// <b>제안이 바뀌면 양쪽 확정이 함께 풀린다.</b> 그러지 않으면 "상대가 확정한 뒤 몰래 바꾸기"가 통한다.
+/// </summary>
+public sealed class TradeSession
+{
+    public required string TradeId { get; init; }
+    public required long LeftCharacterId { get; init; }
+    public required long RightCharacterId { get; init; }
+
+    public bool Accepted { get; set; }
+    public long LeftItemId { get; private set; }
+    public long LeftGold { get; private set; }
+    public bool LeftConfirmed { get; private set; }
+    public long RightItemId { get; private set; }
+    public long RightGold { get; private set; }
+    public bool RightConfirmed { get; private set; }
+
+    public bool Involves(long characterId) => characterId == LeftCharacterId || characterId == RightCharacterId;
+    public long PartnerOf(long characterId) => characterId == LeftCharacterId ? RightCharacterId : LeftCharacterId;
+    public bool BothConfirmed => LeftConfirmed && RightConfirmed;
+
+    public void Offer(long characterId, long itemId, long gold)
+    {
+        if (characterId == LeftCharacterId) { LeftItemId = itemId; LeftGold = gold; }
+        else { RightItemId = itemId; RightGold = gold; }
+        // 제안이 바뀌면 확정은 처음부터 다시 받는다.
+        LeftConfirmed = false;
+        RightConfirmed = false;
+    }
+
+    public void Confirm(long characterId)
+    {
+        if (characterId == LeftCharacterId) LeftConfirmed = true;
+        else RightConfirmed = true;
+    }
+
+    public TradeSettleRequestData ToSettleRequest(int worldId, string commandId) => new()
+    {
+        WorldId = worldId,
+        CommandId = commandId,
+        LeftCharacterId = LeftCharacterId,
+        LeftCharacterItemId = LeftItemId,
+        LeftGold = LeftGold,
+        RightCharacterId = RightCharacterId,
+        RightCharacterItemId = RightItemId,
+        RightGold = RightGold,
+    };
+
+    /// <summary>이 캐릭터가 보는 화면. 내 쪽과 상대 쪽을 나눠 담는다.</summary>
+    public TradeStateNotice ViewFor(long characterId, string partnerName, EconomyResult result, bool closed)
+    {
+        var mine = characterId == LeftCharacterId;
+        return new TradeStateNotice
+        {
+            Result = (short)result,
+            PartnerName = partnerName,
+            Accepted = Accepted,
+            MyItemId = mine ? LeftItemId : RightItemId,
+            MyGold = mine ? LeftGold : RightGold,
+            MyConfirmed = mine ? LeftConfirmed : RightConfirmed,
+            PartnerItemId = mine ? RightItemId : LeftItemId,
+            PartnerGold = mine ? RightGold : LeftGold,
+            PartnerConfirmed = mine ? RightConfirmed : LeftConfirmed,
+            Closed = closed,
+        };
+    }
+}

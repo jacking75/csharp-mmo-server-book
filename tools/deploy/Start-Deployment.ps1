@@ -1,0 +1,126 @@
+﻿# 배포된 산출물을 띄운다(O02).
+#
+# tools/local/Start-Servers.ps1 과 무엇이 다른가:
+#   - bin/Debug 가 아니라 artifacts/publish 를 띄운다.
+#   - 프로세스 목록과 프로세스별 차이가 스크립트가 아니라 deployment.json 에 있다.
+#   - 설정은 환경변수로만 들어간다(12-factor). 비밀 값은 배포 머신의 환경변수에서 읽는다.
+#
+# 필요한 환경변수: MMORPG_INTERNAL_KEY, MMORPG_OPS_KEY, MMORPG_REDIS, MMORPG_DATA_DIR
+param(
+    [string]$Manifest = "",
+    [string]$PublishRoot = "",
+    [string]$LogDirectory = "",
+    [int]$ReadyTimeoutSeconds = 60
+)
+
+$ErrorActionPreference = "Stop"
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+if ([string]::IsNullOrWhiteSpace($Manifest)) { $Manifest = Join-Path $PSScriptRoot "deployment.json" }
+if ([string]::IsNullOrWhiteSpace($PublishRoot)) { $PublishRoot = Join-Path $repositoryRoot "artifacts\publish" }
+if ([string]::IsNullOrWhiteSpace($LogDirectory)) { $LogDirectory = Join-Path $repositoryRoot "artifacts\logs" }
+
+$pidFile = Join-Path $PublishRoot "deployment-pids.json"
+if (Test-Path -LiteralPath $pidFile) {
+    throw "A deployment PID record already exists. Run Stop-Deployment.ps1 first: $pidFile"
+}
+
+$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+$deployment = Get-Content -LiteralPath $Manifest -Raw -Encoding utf8 | ConvertFrom-Json
+
+# ${VAR} 를 배포 머신의 환경변수로 바꾼다. 값이 없으면 배포를 멈춘다 — 빈 키로 뜬 서버가 더 위험하다.
+function Resolve-Value {
+    param([string]$Value)
+    [regex]::Replace($Value, '\$\{(\w+)\}', {
+        param($match)
+        $name = $match.Groups[1].Value
+        $resolved = [Environment]::GetEnvironmentVariable($name)
+        if ([string]::IsNullOrWhiteSpace($resolved)) { throw "Required environment variable is not set: $name" }
+        $resolved
+    })
+}
+
+function ConvertTo-Hashtable {
+    param($Object)
+    $result = @{}
+    if ($null -eq $Object) { return $result }
+    foreach ($property in $Object.PSObject.Properties) {
+        $result[$property.Name] = Resolve-Value ([string]$property.Value)
+    }
+    return $result
+}
+
+$commonEnvironment = ConvertTo-Hashtable $deployment.Environment
+New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
+$started = @()
+
+function Wait-Ready {
+    param([string]$Name, [System.Diagnostics.Process]$Process, [string]$ReadyUrl, [int]$TimeoutSeconds)
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if ($Process.HasExited) {
+            throw "$Name exited during startup (exit code $($Process.ExitCode)). See $LogDirectory\$Name.stderr.log"
+        }
+        try {
+            $response = Invoke-WebRequest -Uri $ReadyUrl -UseBasicParsing -TimeoutSec 2
+            if ($response.StatusCode -eq 200) { Write-Host "$Name is ready."; return }
+        }
+        catch {
+            # 기동 중에는 접속 거부와 503이 정상이다.
+        }
+        Start-Sleep -Milliseconds 500
+    }
+
+    throw "$Name did not become ready within $TimeoutSeconds seconds: $ReadyUrl"
+}
+
+try {
+    foreach ($process in $deployment.Processes) {
+        $service = $deployment.Services.($process.Service)
+        if ($null -eq $service) { throw "Unknown service in manifest: $($process.Service)" }
+        $workingDirectory = Join-Path $PublishRoot $process.Service
+        $assembly = Join-Path $workingDirectory $service.Assembly
+        if (-not (Test-Path -LiteralPath $assembly)) { throw "Published assembly is missing: $assembly" }
+
+        $environment = $commonEnvironment.Clone()
+        foreach ($entry in (ConvertTo-Hashtable $process.Environment).GetEnumerator()) {
+            $environment[$entry.Key] = $entry.Value
+        }
+        # 인스턴스 이름은 로그 파일 이름이 된다. 프로세스마다 달라야 로그가 한 파일에 뒤섞이지 않는다.
+        if (-not $environment.ContainsKey("ServiceIdentity__ServiceId")) {
+            $environment["ServiceIdentity__ServiceId"] = $process.Name
+        }
+
+        $previous = @{}
+        foreach ($name in $environment.Keys) {
+            $previous[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+            [Environment]::SetEnvironmentVariable($name, $environment[$name], "Process")
+        }
+
+        try {
+            $handle = Start-Process -FilePath $dotnetPath -ArgumentList @($assembly) -WorkingDirectory $workingDirectory `
+                -WindowStyle Hidden -PassThru `
+                -RedirectStandardOutput (Join-Path $LogDirectory "$($process.Name).stdout.log") `
+                -RedirectStandardError (Join-Path $LogDirectory "$($process.Name).stderr.log")
+            $started += [pscustomobject]@{
+                Name = $process.Name
+                ProcessId = $handle.Id
+                ShutdownUrl = $process.ShutdownUrl
+                Service = $process.Service
+            }
+            Wait-Ready -Name $process.Name -Process $handle -ReadyUrl $process.ReadyUrl -TimeoutSeconds $ReadyTimeoutSeconds
+        }
+        finally {
+            foreach ($name in $environment.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $previous[$name], "Process")
+            }
+        }
+    }
+
+    ConvertTo-Json -InputObject ([object[]]$started) -Depth 4 | Set-Content -LiteralPath $pidFile -Encoding utf8
+    Write-Host "Deployment started. PID record: $pidFile"
+}
+catch {
+    foreach ($entry in $started) { Stop-Process -Id $entry.ProcessId -ErrorAction SilentlyContinue }
+    throw
+}

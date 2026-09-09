@@ -433,3 +433,9 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# 배포 비밀 값. 예시는 docker/.env.sample 이 담는다(O02).
+docker/.env
+
+# Log DB 마이그레이션(O06)은 소스다. 위의 [Ll]og/ 규칙이 이 디렉터리까지 지우므로 되살린다.
+!database/migrations/*/log/

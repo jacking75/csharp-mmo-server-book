@@ -7,6 +7,7 @@ using LoginServer.Application.Services;
 using LoginServer.Infrastructure.Database;
 using LoginServer.Infrastructure.CharacterInfo;
 using LoginServer.Infrastructure.MasterData;
+using LoginServer.Infrastructure.Ops;
 using LoginServer.Infrastructure.Redis;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -18,6 +19,7 @@ using Serilog;
 using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
+using StackExchange.Redis;
 
 // 설정을 읽기 전에 터지는 시작 실패도 로그로 남긴다.
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
@@ -38,7 +40,10 @@ try
     builder.AddGameServerTracing(identity.ServiceId, ["MySqlConnector", "Npgsql"]);
     // 게임 루프가 없는 서버라 liveness는 "프로세스가 응답하는가"가 전부다.
     // readiness는 로그인이 실제로 쓰는 두 의존성만 본다. CharacterInfo는 이 서버보다 뒤에 뜨므로 여기서 기다리지 않는다.
+    builder.Services.AddServiceDrain();
     builder.Services.AddHealthChecks()
+        // 종료가 시작되면 readiness가 먼저 내려간다(O01). 앞단은 이 신호로 새 요청을 다른 인스턴스로 보낸다.
+        .AddDrainCheck()
         .AddServiceCheck<RedisStore>("redis", store => store.IsConnected, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<IRelationalConnectionFactory>("database", async (connections, token) =>
         {
@@ -59,9 +64,16 @@ try
         client.Timeout = TimeSpan.FromSeconds(3);
     });
     builder.Services.AddSingleton<ICharacterInfoClient, CharacterInfoClient>();
+    builder.Services.AddSingleton<IGmClient, GmClient>();
+    // 운영 도구(O05)의 점검 상태·명령 방송도 같은 Redis를 쓴다. 연결은 프로세스에 하나만 둔다.
+    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(
+        configuration["DbConfig:Redis"] ?? throw new InvalidOperationException("DbConfig:Redis is required.")));
     // 헬스체크가 Redis 연결 상태를 읽어야 해서 구현체로도 꺼낼 수 있게 둔다(MasterDataProvider와 같은 방식).
     builder.Services.AddSingleton<RedisStore>();
     builder.Services.AddSingleton<IRedisStore>(sp => sp.GetRequiredService<RedisStore>());
+    builder.Services.AddSingleton<IOpsStore, OpsRedisStore>();
+    builder.Services.AddTransient<IAccountSanctionRepository, AccountSanctionRepository>();
+    builder.Services.AddTransient<IOpsAuditLog, OpsAuditRepository>();
     builder.Services.AddSingleton<MasterDataProvider>();
     builder.Services.AddSingleton<IMasterDataProvider>(sp => sp.GetRequiredService<MasterDataProvider>());
 
@@ -74,6 +86,8 @@ try
     builder.Services.AddScoped<EnterFieldService>();
     builder.Services.AddScoped<WorldListService>();
     builder.Services.AddScoped<CharacterCreationDefaultsService>();
+    builder.Services.AddScoped<ServiceGate>();
+    builder.Services.AddScoped<OpsService>();
 
     builder.Services.AddControllers();
 
@@ -96,6 +110,9 @@ try
             RateLimitPartition.GetFixedWindowLimiter(ClientKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = globalPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
     });
+
+    // 처리 중인 HTTP 요청이 끝날 틈을 주고 내려간다. 상태를 들고 있지 않으므로 마무리 작업은 없다.
+    builder.Services.AddServiceDrainHandler(readinessGrace: TimeSpan.FromMilliseconds(500));
 
     var app = builder.Build();
 

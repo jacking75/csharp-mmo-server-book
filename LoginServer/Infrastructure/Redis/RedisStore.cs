@@ -5,23 +5,22 @@ using System.Text;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
-using LoginServer.Infrastructure.Database;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
 namespace LoginServer.Infrastructure.Redis;
 
-public sealed class RedisStore : IRedisStore, IDisposable
+public sealed class RedisStore : IRedisStore
 {
     private const string SetLoginScript = "local session=cjson.decode(ARGV[1]); session.LoginGeneration=ARGV[2]; redis.call('SET', KEYS[1], cjson.encode(session), 'EX', ARGV[3]); redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3]); return 1";
     private const string IssueTicketScript = "if redis.call('EXISTS', KEYS[3]) == 1 then return 0 end; redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2]); return 1";
     private const string ReleaseIfOwnerScript = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
-    private readonly ConnectionMultiplexer _connection;
+    // 연결은 DI가 소유한다. 운영 도구(O05)의 점검 상태·명령 방송이 같은 연결을 쓴다.
+    private readonly IConnectionMultiplexer _connection;
     private readonly ILogger<RedisStore> _logger;
 
-    public RedisStore(IOptions<DbConfig> config, ILogger<RedisStore> logger)
-    { _logger = logger; _connection = ConnectionMultiplexer.Connect(config.Value.Redis); }
+    public RedisStore(IConnectionMultiplexer connection, ILogger<RedisStore> logger)
+    { _logger = logger; _connection = connection; }
 
     /// <summary>Redis 연결이 살아 있는가. readiness(M03)가 읽는다.</summary>
     public bool IsConnected => _connection.IsConnected;
@@ -118,8 +117,6 @@ public sealed class RedisStore : IRedisStore, IDisposable
 
     /// <summary>이 횟수만큼 연속으로 틀리면 잠근다.</summary>
     private const int LoginFailureLimit = 10;
-
-    public void Dispose() => _connection.Dispose();
 
     private static string TokenHash(string ticket) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();
 }

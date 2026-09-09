@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- 게임 로그 클라이언트(O06)가 GameEventRecord 를 쓴다. SharedProtocol 은 잎 라이브러리라 순환이 생기지 않는다. -->
+    <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.Async" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />

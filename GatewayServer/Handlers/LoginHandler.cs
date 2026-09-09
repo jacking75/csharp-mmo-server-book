@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Concurrent;
 
 using Microsoft.Extensions.Logging;
@@ -6,6 +7,7 @@ using MemoryPack;
 using GatewayServer.Networking;
 using GatewayServer.Protocol;
 using GatewayServer.Redis;
+using SharedObservability;
 using SharedProtocol;
 
 namespace GatewayServer.Handlers;
@@ -23,7 +25,11 @@ public sealed class LoginHandler
     private readonly RedisTokenStore _tokenStore;
     private readonly FieldAdmissionProcessor _fieldAdmission;
     private readonly GatewayMetrics _metrics;
+    private readonly GameLogClient _gameLog;
     private readonly ILogger<LoginHandler> _logger;
+
+    // 접속 시각. 종료 로그의 "얼마나 있었나"를 여기서 뺀다(O06). 세션마다 하나라 세션 종료 때 지운다.
+    private readonly ConcurrentDictionary<string, long> _loginAtUnixMs = new();
 
     // 토큰 조회가 진행 중인 세션. 응답 전 재요청으로 Redis 큐가 불어나는 것을 막는다.
     // 서로 다른 세션이 다른 샤드 스레드에서 동시에 만지므로 ConcurrentDictionary를 쓴다.
@@ -36,6 +42,7 @@ public sealed class LoginHandler
         RedisTokenStore tokenStore,
         FieldAdmissionProcessor fieldAdmission,
         GatewayMetrics metrics,
+        GameLogClient gameLog,
         ILogger<LoginHandler> logger)
     {
         _connections = connections;
@@ -44,6 +51,7 @@ public sealed class LoginHandler
         _tokenStore = tokenStore;
         _fieldAdmission = fieldAdmission;
         _metrics = metrics;
+        _gameLog = gameLog;
         _logger = logger;
     }
 
@@ -154,6 +162,8 @@ public sealed class LoginHandler
 
         Reply(sessionId, GatewayErrorCode.None);
         _fieldAdmission.Begin(sessionId, _users.Find(sessionId));
+        _loginAtUnixMs[sessionId] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _gameLog.Enqueue(GameEventType.Login, result.AccountId, result.Result.Ticket.CharacterId);
         _logger.LogDebug("로그인 성공 Account={AccountId} Nick={NickName}", result.AccountId, result.UserInfo.NickName);
     }
 
@@ -212,6 +222,11 @@ public sealed class LoginHandler
     private void HandleDisconnected(NetworkPacket packet)
     {
         _pendingLogins.TryRemove(packet.SessionId, out _);
+        if (_users.Find(packet.SessionId) is { } user && _loginAtUnixMs.TryRemove(packet.SessionId, out var loginAt))
+        {
+            var seconds = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - loginAt) / 1000;
+            _gameLog.Enqueue(GameEventType.Logout, user.AccountId, user.CharacterId, seconds);
+        }
         _fieldAdmission.Disconnected(packet.SessionId);
         _users.Remove(packet.SessionId);
     }

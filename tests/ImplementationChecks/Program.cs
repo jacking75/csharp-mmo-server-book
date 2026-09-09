@@ -10,6 +10,7 @@ using LoginServer.Infrastructure.Database;
 using LoginServer.Infrastructure.MasterData;
 using SharedProtocol;
 using SharedPersistence;
+using DatabaseMigrator;
 using System.Diagnostics;
 using FieldServer;
 using FieldServer.World;
@@ -26,7 +27,7 @@ using System.Text.Json;
 var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.NewGuid():N}.db");
 var requestedProvider = GetArgument(args, "--provider", "Sqlite");
 
-await DatabaseContractVerification.RunAsync(requestedProvider, Environment.CurrentDirectory);
+await DatabaseContractVerification.RunAsync(requestedProvider);
 
 if (!requestedProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
 {
@@ -85,19 +86,6 @@ try
         {
             throw new InvalidOperationException("Sqlite 기본 CRUD 검증에 실패했다.");
         }
-
-        var schemaDirectory = Path.Combine(Environment.CurrentDirectory, "database", "schema", "sqlite");
-        foreach (var schemaName in new[] { "account.sql", "master.sql", "game.sql" })
-        {
-            command.CommandText = await File.ReadAllTextAsync(Path.Combine(schemaDirectory, schemaName));
-            await command.ExecuteNonQueryAsync();
-        }
-
-        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'Character';";
-        if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 1)
-        {
-            throw new InvalidOperationException("Game SQLite 스키마 검증에 실패했다.");
-        }
     }
 
     var developmentDirectory = Path.Combine(Path.GetTempPath(), $"database-setup-{Guid.NewGuid():N}");
@@ -138,7 +126,8 @@ try
                 throw new InvalidOperationException("개발 스킬 fixture 검증에 실패했다.");
             }
 
-            // 스킬 값을 바꿔 두고 아래에서 초기화를 다시 실행해 운영자가 바꾼 값이 유지되는지 확인한다.
+            // 스킬 값을 손으로 바꿔 두고, 아래에서 파이프라인을 다시 돌려 CSV 값으로 되돌아오는지 확인한다(C07).
+            // 예전에는 반대였다 — 이미 있는 행은 건드리지 않았고, 그래서 기획자가 CSV를 고쳐도 반영되지 않았다.
             command.CommandText = "UPDATE Skill SET Power = 999, CooldownMs = 500 WHERE SkillId = 1001;";
             await command.ExecuteNonQueryAsync();
         }
@@ -155,16 +144,18 @@ try
             command.CommandText = "SELECT COUNT(*) FROM CharacterEquipment WHERE CharacterId = (SELECT CharacterId FROM Character WHERE Nickname = 'Legacy') AND CharacterItemId IS NULL AND Version = 0;";
             if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 7)
                 throw new InvalidOperationException("기존 캐릭터의 장비 슬롯 migration에 실패했다.");
-            // game.sql의 현재 버전은 4다(008-combat-game.sql까지). 여기 숫자는 새 migration을 더할 때 함께 올린다.
-            command.CommandText = "SELECT MAX(Version) FROM SchemaVersion;";
-            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 4)
+            // 0001만 올려 둔 예전 DB가 사다리 끝까지 올라와야 한다. 개수는 카탈로그에서 세므로
+            // 마이그레이션을 더해도 이 검증이 깨지지 않는다.
+            var expectedMigrations = MigrationCatalog.Load(RepositoryPaths.FindRoot(), DatabaseProvider.Sqlite, "game").Count;
+            command.CommandText = "SELECT COUNT(*) FROM SchemaMigration;";
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != expectedMigrations)
                 throw new InvalidOperationException("SQLite Game 스키마 버전 migration에 실패했다.");
 
-            // npcs.json의 월드 1 NPC는 Map 1에 7마리, Map 2에 2마리다.
+            // data/game/npc_spawn.csv의 월드 1 NPC는 Map 1에 7마리, Map 2에 2마리다.
             command.CommandText = "SELECT COUNT(*) FROM NpcSpawn;";
             if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 9)
             {
-                throw new InvalidOperationException("개발 NPC fixture 검증에 실패했다.");
+                throw new InvalidOperationException("개발 NPC 배치 자료 검증에 실패했다.");
             }
 
             // 맵 자료가 바뀌어도 NPC가 막힌 칸에 갇히지 않는지 확인한다.
@@ -198,11 +189,12 @@ try
         await using (var masterConnection = await developmentFactory.OpenAsync("Master"))
         {
             await using var command = masterConnection.CreateCommand();
+            // 기획 자료의 주인은 CSV다(C07). 손으로 바꾼 값은 다음 반영에서 사라지는 것이 맞다.
             command.CommandText = "SELECT Power, CooldownMs FROM Skill WHERE SkillId = 1001;";
             await using var reader = await command.ExecuteReaderAsync();
-            if (!await reader.ReadAsync() || reader.GetInt32(0) != 999 || reader.GetInt32(1) != 500)
+            if (!await reader.ReadAsync() || reader.GetInt32(0) == 999 || reader.GetInt32(1) == 500)
             {
-                throw new InvalidOperationException("초기화 재실행이 운영자가 바꾼 스킬 값을 덮어썼다.");
+                throw new InvalidOperationException("파이프라인 재실행이 CSV 값을 반영하지 못했다.");
             }
         }
 
@@ -579,7 +571,9 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     if (spawns.Result != 0 || spawns.Data is null || spawns.Data.Npcs.Count == 0 || spawns.Data.Npcs.Any(npc => npc.MapId != 1 || npc.NpcTypeId <= 0))
         throw new InvalidOperationException("NPC spawn catalog verification failed.");
 
-    var combat = new CombatRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", InventoryCapacity = 64 });
+    var combatOptions = new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", InventoryCapacity = 64, Redis = LocalRedis.Endpoint };
+    var combat = new CombatRepository(connections, new SqliteDatabaseDialect(), combatOptions,
+        new QuestRepository(connections, new SqliteDatabaseDialect(), combatOptions));
     var catalog = await combat.CatalogAsync(CancellationToken.None);
     if (catalog.Result != 0 || catalog.Data is null || catalog.Data.ClassStats.Count == 0 || catalog.Data.NpcTypes.Count == 0 || catalog.Data.LevelExps.Count == 0)
         throw new InvalidOperationException("Combat catalog verification failed.");
@@ -708,6 +702,8 @@ static void VerifyServerConfigurationContracts()
         Redis = LocalRedis.Endpoint,
         WorldId = 1,
         FieldInternalKey = "test-key",
+        DbWorkerUrl = "http://127.0.0.1:11801/",
+        DbWorkerInternalKey = "test-key",
         FieldAdmissionQueueCapacity = 10,
         FieldAdmissionWorkerCount = 1,
         FieldAdmissionTimeoutSeconds = 3,
@@ -736,7 +732,7 @@ static void VerifyServerConfigurationContracts()
     };
     field.Validate();
 
-    new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 20 }.Validate();
+    new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 20, Redis = LocalRedis.Endpoint }.Validate();
     new CharacterInfoOptions
     {
         LoginInternalKey = "test-key",
@@ -898,24 +894,13 @@ static async Task RunDatabaseSetupAsync(string dataDirectory)
 // migration이 나중에 더하는 것들이다. 현재 스키마에서 이것들을 빼야 "version 1 시절의 DB"가 되고,
 // 그래야 migration이 실제로 열과 표를 더하는지 확인할 수 있다. 같은 이름의 열이 다른 표에도 있으므로
 // (Character.Hp는 처음부터 있었고 CharacterRuntime.Hp는 008이 더했다) 반드시 표와 짝으로 적는다.
-// 열이나 표를 더하는 migration을 새로 만들 때는 여기에도 함께 넣어야 한다.
-// 최상위 문(top-level statements) 파일이라 필드를 둘 수 없다. 지역 변수로 두면 static 지역 함수가 볼 수 없으므로 메서드로 노출한다.
-static HashSet<(string Table, string Column)> ColumnsAddedByMigrations() =>
-[
-    ("Character", "BodyType"), ("Character", "ClassCode"),                  // 002
-    ("CharacterItem", "EnhanceLevel"),                                      // 004
-    ("CharacterItem", "Quantity"),                                          // 008
-    ("CharacterRuntime", "Hp"), ("CharacterRuntime", "DeadAtUnixMs"),       // 008
-    ("NpcSpawn", "NpcTypeId"),                                              // 008
-];
-
-static HashSet<string> TablesAddedByMigrations() => ["CharacterEquipment", "CharacterSkill"];
-
+// 예전 DB를 흉내 낸다: 마이그레이션 사다리의 첫 칸(0001_baseline)까지만 올린 game DB다.
+// 예전에는 현재 전체 스키마에서 "나중에 추가된 열·표"를 문자열로 골라내 되돌려 만들었는데,
+// 그 목록을 손으로 관리해야 했고 실제 마이그레이션과 어긋나도 아무도 몰랐다(O03).
 static async Task CreateLegacyGameDatabaseAsync(string dataDirectory)
 {
     Directory.CreateDirectory(dataDirectory);
-    var databasePath = Path.Combine(dataDirectory, "game-world-1.db");
-    await File.WriteAllBytesAsync(databasePath, []);
+    await File.WriteAllBytesAsync(Path.Combine(dataDirectory, "game-world-1.db"), []);
     var options = new RelationalDatabaseOptions
     {
         Provider = "Sqlite",
@@ -926,36 +911,11 @@ static async Task CreateLegacyGameDatabaseAsync(string dataDirectory)
         }
     };
     var factory = new RelationalConnectionFactory(Options.Create(options));
-    await using var connection = await factory.OpenAsync("Legacy");
-    var schemaPath = Path.Combine(Environment.CurrentDirectory, "database", "schema", "sqlite", "game.sql");
-    var currentSchema = await File.ReadAllLinesAsync(schemaPath);
-    var legacySchema = new StringBuilder();
-    var currentTable = string.Empty;
-    var skippingTable = false;
-    var addedColumns = ColumnsAddedByMigrations();
-    var addedTables = TablesAddedByMigrations();
-    foreach (var line in currentSchema)
-    {
-        if (line.StartsWith("CREATE TABLE IF NOT EXISTS ", StringComparison.Ordinal))
-        {
-            currentTable = line["CREATE TABLE IF NOT EXISTS ".Length..].Split(' ', '(')[0];
-            skippingTable = addedTables.Contains(currentTable);
-            if (skippingTable) continue;
-        }
-        else if (skippingTable)
-        {
-            if (line.Trim() == ");") skippingTable = false;
-            continue;
-        }
-        else if (addedColumns.Contains((currentTable, line.TrimStart().Split(' ')[0]))) continue;
-        legacySchema.AppendLine(line);
-    }
+    var runner = new MigrationRunner(factory, new SqliteDatabaseDialect(), RepositoryPaths.FindRoot());
+    await runner.UpAsync("Legacy", "game", targetOrder: 1);
 
+    await using var connection = await factory.OpenAsync("Legacy");
     await using var command = connection.CreateCommand();
-    command.CommandText = legacySchema.ToString();
-    await command.ExecuteNonQueryAsync();
-    command.CommandText = "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (1, 0);";
-    await command.ExecuteNonQueryAsync();
     command.CommandText = "INSERT INTO Character (AccountId, Nickname, Exp, Level, Hp, Mp, LocationX, LocationY, Gold) VALUES (98, 'Legacy', 0, 1, 100, 50, 128, 128, 0);";
     await command.ExecuteNonQueryAsync();
 }

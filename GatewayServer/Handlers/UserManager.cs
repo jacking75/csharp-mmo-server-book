@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Extensions.Options;
 using GatewayServer.Protocol;
 
@@ -41,6 +43,18 @@ public sealed class UserManager
     {
         lock (_gate) return _usersBySession.GetValueOrDefault(sessionId);
     }
+
+    /// <summary>
+    /// 이 Gateway에 붙어 있는 세션 중 그 캐릭터의 것을 찾는다. 없으면 null이다(C02).
+    /// 계정과 달리 색인을 따로 두지 않고 훑는 이유는, 이 조회가 귓속말·파티 명령처럼 드문 경로에서만
+    /// 쓰이고 세션 수가 한 프로세스당 수천 규모이기 때문이다. 이동·전투 경로에는 쓰지 않는다.
+    /// </summary>
+    public string FindSessionByCharacter(long characterId)
+    {
+        lock (_gate)
+            return _usersBySession.FirstOrDefault(entry => entry.Value.CharacterId == characterId).Key;
+    }
+
 }
 
 public sealed record ConnectedUser(long AccountId, long CharacterId, string NickName, int WorldId, int ChannelId, int MapId, string AccountOwnerToken);

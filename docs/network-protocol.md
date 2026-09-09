@@ -130,12 +130,59 @@ public partial class MoveInput : PacketBase
 | 1410 | `NpcKilled` | F → G → C | NPC 처치와 보상 |
 | 1411 | `DiscardItemRequest` | C → G → F | 아이템 버리기 |
 | 1412 | `DiscardItemResponse` | F → G → C | 결과 |
+| 1501 | `ServerNotice` | G → C | 운영 공지(O05). 서버가 먼저 보낸다 |
+| 1601 | `ChatRequest` | C → G | 채팅 입력(전체/맵/귓속말) |
+| 1602 | `ChatMessage` | G → C | 채팅 전달 |
+| 1701 | `PartyCommandRequest` | C → G | 초대·수락·거절·탈퇴·추방·해산 |
+| 1702 | `PartyStateNotice` | G → C | 파티 구성과 멤버 상태 |
+| 1703 | `PartyInviteNotice` | G → C | 받은 초대 |
+| 1801 | `SocialCommandRequest` | C → G | 친구·길드 명령 |
+| 1802 | `SocialStateResponse` | G → C | 친구 목록 + 길드 상태(접속 여부 포함) |
+| 1901 | `ShopCommandRequest` | C → G → F | 구매·판매 |
+| 1902 | `ShopCommandResponse` | F → G → C | 결과 |
+| 1903 | `MailListRequest` | C → G → F | 우편함 조회 |
+| 1904 | `MailListResponse` | F → G → C | 우편 목록 |
+| 1905 | `MailClaimRequest` | C → G → F | 우편 수령 |
+| 1906 | `MailClaimResponse` | F → G → C | 결과 |
+| 1910 | `TradeCommandRequest` | C → G → F | 거래 제안·등록·잠금·확정·취소 |
+| 1911 | `TradeStateNotice` | F → G → C | 거래창 상태 |
+| 2201 | `QuestCommandRequest` | C → G → F | 수락·완료·목록 |
+| 2202 | `QuestListResponse` | F → G → C | 진행 중·수락 가능 퀘스트 |
+| 2203 | `QuestCommandResponse` | F → G → C | 명령 결과 |
+| 2301 | `RankingRequest` | C → G | 랭킹 조회(레벨/처치 수) |
+| 2302 | `RankingResponse` | G → C | 순위 목록 + 내 순위 |
+
+#### 대역 규칙
+
+번호를 평평하게 다 쓰지 않고 기능별 대역을 둔다. 무엇을 다루는 번호인지가 번호만 보고 드러나야
+기능이 늘 때 어디에 붙일지를 고민하지 않는다.
+
+| 대역 | 용도 |
+| --- | --- |
+| 1000번대 | 인증·세션 |
+| 1100번대 | 입장·퇴장 |
+| 1200번대 | 이동·시야 |
+| 1300번대 | 인벤토리·외형 |
+| 1400번대 | 전투·성장 |
+| 1500번대 | 운영 공지(O05) |
+| 1600번대 | 채팅(C01) |
+| 1700번대 | 파티(C02) |
+| 1800번대 | 친구·길드(C03) |
+| 1900번대 | 상점·우편·거래(C04) |
+| **2000번대** | **쓰지 않는다.** Gateway↔Field 링크(`InternalFieldPacketId`)가 이 범위를 쓴다 |
+| 2200번대 | 퀘스트(C05) |
+| 2300번대 | 랭킹(C06) |
 
 ### 5.2 내부 전용
 
 8000 이상은 Gateway 안에서만 쓰는 번호다(`InternalPacketId`). 네트워크로 이 번호가 들어오면 위조로 보고 세션을 끊는다.
 
 Gateway ↔ Field 링크는 별도 번호 공간을 쓴다(`InternalFieldPacketId`): `GatewayHello`, `FieldHello`, `LinkPing`/`LinkPong`, `ForwardMoveInput`, `ForwardClientPacket`, `ForwardPublicPacket`, `FieldTransferRequest`.
+
+Field가 보낸 공개 패킷을 Gateway가 그대로 흘려보내지는 않는다.
+`FieldGameConnectionManager.ForwardableToClient` 에 **명시된 번호만** 나간다. 목록에 없는 번호는
+오류가 아니라 **조용히 버려진다** — 새 Field→클라이언트 패킷을 더할 때 이 목록에 넣는 것을 잊으면
+서버 로그는 "보냈다"고 말하고 클라이언트는 아무것도 받지 못한다. (C05 구현 중 실제로 겪은 증상이다.)
 
 ---
 
@@ -178,8 +225,16 @@ public partial class PlayerDeltaData
 | 종류 | 기본 한도 | 해당 패킷 |
 | --- | --- | --- |
 | 이동 | 초당 40 | `MoveInput` |
-| 행동 | 초당 20 | `AttackNpcRequest`, `UseSkillRequest`, `ReviveRequest`, `ChangeEquipmentRequest`, `DiscardItemRequest` |
-| 조회 | 초당 5 | 나머지(로그인·재개·퇴장·목록 조회) |
+| 행동 | 초당 20 | `AttackNpcRequest`, `UseSkillRequest`, `ReviveRequest`, `ChangeEquipmentRequest`, `DiscardItemRequest`, `PartyCommandRequest`, `SocialCommandRequest`, `ShopCommandRequest`, `MailClaimRequest`, `QuestCommandRequest`, `TradeCommandRequest` |
+| 채팅 | 초당 2 | `ChatRequest` |
+| 조회 | 초당 5 | 나머지(로그인·재개·퇴장·목록 조회·랭킹) |
+
+**6단계 콘텐츠 명령을 조회가 아니라 행동으로 분류한 이유.** 처음에는 전부 조회 버킷(초당 5)에
+두었는데, 창을 몇 개 열고 랭킹을 불러오는 정도로 버킷이 비어 **파티 수락과 거래 확정이 조용히
+사라졌다.** 사람이 누를 수 있는 빈도는 "상태를 바꾸는 명령"이 "목록을 여는 것"보다 훨씬 높다.
+
+채팅을 따로 둔 이유는 상한이 사람이 치는 속도이기 때문이다. 조회와 섞으면 둘 중 하나는 반드시
+잘못된 한도를 갖게 된다.
 
 넘긴 패킷은 **조용히 버린다.** 화면 전환처럼 잠깐 몰리는 정상 동작까지 끊으면 그것대로 장애이기 때문이다. 다만 누적 위반이 `RateLimitViolationsBeforeClose`(기본 200)를 넘긴 세션은 끊는다.
 
@@ -190,7 +245,8 @@ public partial class PlayerDeltaData
 - **패킷 체크섬과 시퀀스 번호가 없다.** TCP가 전송 오류를 잡고 링크는 TLS로 감쌌으므로(S02) 지금 구조에서 추가 이득이 적다고 판단했다. UDP를 쓰게 되면 반드시 다시 봐야 한다.
 - **버전 협상이 "같으면 통과, 다르면 거절"뿐이다.** 하위 호환 범위(예: 2~3 모두 허용)를 표현할 수 없다. 실제로 여러 버전을 동시에 지원해야 할 때 이 규칙부터 늘려야 한다.
 - **강제 업데이트 안내에 버전 정보가 실리지 않는다.** 클라이언트는 `ProtocolVersionMismatch`만 받는다. 최소 요구 버전이나 스토어 링크를 실으려면 `ForceCloseNotification`에 필드를 (끝 번호로) 추가한다.
-- **패킷 ID가 하나의 평평한 공간이다.** 기능이 늘면 대역별 규칙(1000=인증, 1200=월드, …)이 흐려진다. C 단계에서 채팅·파티·길드가 들어오면 정리가 필요하다.
+- **대역 규칙이 문서와 주석에만 있다.** 5.1절의 대역표를 강제하는 검사가 없어서, 새 번호를 엉뚱한 대역에 붙여도 빌드는 통과한다. 2000번대를 피하는 규칙도 마찬가지다.
+- **Field→클라이언트 허용 목록을 손으로 관리한다.** 5.2절 참고. 빠뜨리면 오류 없이 패킷만 사라진다.
 
 ---
 

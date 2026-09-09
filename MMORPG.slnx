@@ -31,6 +31,9 @@
     <Project Path="tests/UnitTests/UnitTests.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/DatabaseBackup/DatabaseBackup.csproj" />
+    <Project Path="tools/DatabaseMigrator/DatabaseMigrator.csproj" />
     <Project Path="tools/DatabaseSetup/DatabaseSetup.csproj" />
+    <Project Path="tools/DataPipeline/DataPipeline.csproj" />
   </Folder>
 </Solution>

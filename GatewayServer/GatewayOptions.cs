@@ -39,6 +39,11 @@ public sealed class GatewayOptions
     public int PacketQueueSoftLimit { get; set; }
 
     public int WorldId { get; set; }
+
+    // 게임 로그(O06)를 보낼 곳. Gateway는 DB에 직접 붙지 않으므로 접속·종료 기록을 DBWorker에 맡긴다.
+    public string DbWorkerUrl { get; set; }
+    public string DbWorkerInternalKey { get; set; }
+
     public string FieldServerUrl { get; set; }
     public string FieldInternalKey { get; set; }
     public int FieldAdmissionQueueCapacity { get; set; }
@@ -56,6 +61,13 @@ public sealed class GatewayOptions
     public int MoveInputRatePerSecond { get; set; } = 40;
     public int ActionRatePerSecond { get; set; } = 20;
     public int QueryRatePerSecond { get; set; } = 5;
+
+    // 채팅은 따로 센다(C01). 조회와 같은 버킷에 두면 화면 한 번 열 때 채팅이 막히고,
+    // 반대로 채팅에 맞춰 조회 한도를 올리면 목록 조회가 남용 통로가 된다.
+    public int ChatRatePerSecond { get; set; } = 2;
+
+    /// <summary>채팅에서 가릴 낱말. 기획 자료라 설정으로 뺀다 — 바꾸려고 재배포하지 않기 위해서다.</summary>
+    public List<string> BannedWords { get; set; } = [];
 
     // 제한을 이만큼 넘긴 세션은 끊는다. 화면 전환처럼 잠깐 몰리는 정상 동작과 구분하기 위한 여유다.
     public int RateLimitViolationsBeforeClose { get; set; } = 200;
@@ -79,8 +91,11 @@ public sealed class GatewayOptions
         if (FieldRenewIntervalSeconds <= 0 || FieldRenewConfirmationSeconds <= 0 || FieldRenewConfirmationSeconds >= AccountLeaseSeconds)
             throw new InvalidOperationException("Gateway Field renewal settings are invalid.");
         if (ResumeGraceSeconds is < 0 or > 600) throw new InvalidOperationException("Gateway:ResumeGraceSeconds is invalid.");
-        if (MoveInputRatePerSecond < 1 || ActionRatePerSecond < 1 || QueryRatePerSecond < 1 || RateLimitViolationsBeforeClose < 1)
+        if (MoveInputRatePerSecond < 1 || ActionRatePerSecond < 1 || QueryRatePerSecond < 1 || ChatRatePerSecond < 1
+            || RateLimitViolationsBeforeClose < 1)
             throw new InvalidOperationException("Gateway rate limit settings are invalid.");
+        if (!Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey))
+            throw new InvalidOperationException("Gateway:DbWorkerUrl and Gateway:DbWorkerInternalKey are required.");
         if (FieldRoutes.Count == 0) throw new InvalidOperationException("Gateway:FieldRoutes is required.");
         if (FieldRoutes.Any(route => route.MapId <= 0 || string.IsNullOrWhiteSpace(route.FieldInstanceName)
             || !Uri.TryCreate(route.HttpBaseUrl, UriKind.Absolute, out _)
