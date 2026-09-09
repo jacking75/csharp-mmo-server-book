@@ -118,7 +118,7 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
         }
         else if (schemaName == "master.sql")
         {
-            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt);",
+            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt), (4, $appliedAt);",
                 ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         }
         return;
@@ -157,8 +157,14 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
             ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         currentVersion = 3;
     }
+    if (schemaName == "master.sql" && currentVersion == 3)
+    {
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "006-world-gateway-port.sql")),
+            ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        currentVersion = 4;
+    }
 
-    var expectedVersion = schemaName switch { "game.sql" => 3, "master.sql" => 3, _ => 1 };
+    var expectedVersion = schemaName switch { "game.sql" => 3, "master.sql" => 4, _ => 1 };
     if (currentVersion != expectedVersion)
     {
         throw new InvalidOperationException($"지원하지 않는 스키마 버전이다: {connectionName}");

@@ -1,0 +1,52 @@
+# tools/local/Start-Servers.ps1이 띄우는 13프로세스를 전부 담는다.
+# 포트 규칙: 웹 호스트 5종(Login/CharacterInfo/DBWorker/Field/NPC)은 서비스 포트에 /metrics를 함께 열고,
+#            웹 호스트가 아닌 Gateway는 Gateway:Port + 1000 자리에 운영 전용 리스너를 따로 연다.
+global:
+  # 50ms 틱을 보려면 기본 15초 간격으로는 너무 성기다.
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: field
+    static_configs:
+      - targets: ["host.docker.internal:25218"]
+        labels: { service: field-world-1-map-1, world: "1", map: "1" }
+      - targets: ["host.docker.internal:25220"]
+        labels: { service: field-world-1-map-2, world: "1", map: "2" }
+      - targets: ["host.docker.internal:25222"]
+        labels: { service: field-world-2-map-1, world: "2", map: "1" }
+      - targets: ["host.docker.internal:25224"]
+        labels: { service: field-world-2-map-2, world: "2", map: "2" }
+
+  - job_name: gateway
+    static_configs:
+      - targets: ["host.docker.internal:26215"]
+        labels: { service: gateway-world-1, world: "1" }
+      - targets: ["host.docker.internal:26216"]
+        labels: { service: gateway-world-1-b, world: "1" }
+      - targets: ["host.docker.internal:26217"]
+        labels: { service: gateway-world-2, world: "2" }
+
+  - job_name: npc
+    static_configs:
+      - targets: ["host.docker.internal:25230"]
+        labels: { service: npc-world-1, world: "1" }
+      - targets: ["host.docker.internal:25231"]
+        labels: { service: npc-world-2, world: "2" }
+
+  - job_name: db-worker
+    static_configs:
+      - targets: ["host.docker.internal:25213"]
+        labels: { service: db-worker-world-1, world: "1" }
+      - targets: ["host.docker.internal:25214"]
+        labels: { service: db-worker-world-2, world: "2" }
+
+  - job_name: login
+    static_configs:
+      - targets: ["host.docker.internal:25211"]
+        labels: { service: login }
+
+  - job_name: character-info
+    static_configs:
+      - targets: ["host.docker.internal:25212"]
+        labels: { service: character-info }

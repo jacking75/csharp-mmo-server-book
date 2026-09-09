@@ -29,12 +29,12 @@ public sealed class SqliteDatabaseDialect : DatabaseDialect
             return DatabaseErrorKind.Other;
         }
 
+        // 제약 위반은 확장 코드라야 종류를 구분할 수 있고(SQLITE_CONSTRAINT_*), 잠금 경합은 기본 코드로 온다.
         return sqliteException.SqliteExtendedErrorCode switch
         {
             787 => DatabaseErrorKind.ForeignKeyViolation,
-            5 or 6 => DatabaseErrorKind.Busy,
-            19 => DatabaseErrorKind.DuplicateKey,
-            _ => DatabaseErrorKind.Other
+            1555 or 2067 => DatabaseErrorKind.DuplicateKey,
+            _ => sqliteException.SqliteErrorCode is 5 or 6 ? DatabaseErrorKind.Busy : DatabaseErrorKind.Other
         };
     }
 }

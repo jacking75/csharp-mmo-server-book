@@ -26,6 +26,9 @@ public sealed class RedisTokenStore : IDisposable
         _leaseMilliseconds = Math.Clamp(options.Value.AccountLeaseSeconds, 5, 120) * 1000;
     }
 
+    /// <summary>Redis 연결이 살아 있는가. readiness(M03)가 읽는다.</summary>
+    public bool IsConnected => _connection.IsConnected;
+
     public TicketConsumeResult Consume(long accountId, string ticket)
     {
         try

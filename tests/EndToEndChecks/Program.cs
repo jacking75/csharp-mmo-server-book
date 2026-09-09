@@ -166,7 +166,7 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
         throw new InvalidOperationException("World snapshot did not preserve server character appearance identity.");
 
     var inventory = await first.RequestEquipmentAsync();
-    if (inventory.Items.Length != 15 || inventory.Equipped.Length != 5)
+    if (inventory.Items.Length != 21 || inventory.Equipped.Length != 7)
         throw new InvalidOperationException("Server equipment inventory did not contain the expected starter equipment.");
     var weaponSlot = inventory.Equipped.Single(slot => slot.Slot == (byte)EquipmentSlotCode.Weapon);
     var replacement = inventory.Items.Single(item => item.Slot == (byte)EquipmentSlotCode.Weapon
@@ -201,9 +201,9 @@ async Task VerifyPortalTransferAndReentryAsync(long characterId)
 {
     var enter = await RequireSuccessAsync("EnterField for portal transfer", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
     await using var session = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(enter, "enterFieldToken"), 1, 1);
-    var sequence = await session.MoveForAsync(0, 1, 0, TimeSpan.FromSeconds(3));
-    sequence = await session.MoveForAsync(sequence, 0, 1, TimeSpan.FromMilliseconds(1600));
-    await session.MoveForAsync(sequence, 1, 0, TimeSpan.FromMilliseconds(750));
+    // 마을 스폰(1312, 896)에서 동굴 포털(2176, 1280)까지 걸어간다. 두 구간 모두 장식물을 피해 가는 경로다.
+    var sequence = await session.MoveForAsync(0, 0, 1, TimeSpan.FromMilliseconds(1600));
+    await session.MoveForAsync(sequence, 1, 0, TimeSpan.FromSeconds(4));
     await session.WaitForMapChangedAsync(2);
     await session.LeaveAsync();
 

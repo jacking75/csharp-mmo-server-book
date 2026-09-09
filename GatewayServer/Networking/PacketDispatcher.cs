@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Threading;
 
 using Microsoft.Extensions.Logging;
@@ -24,14 +26,17 @@ public sealed class PacketDispatcher
     private readonly ClientConnectionRegistry _connections;
     private readonly int _queueSoftLimit;
     private readonly ILogger<PacketDispatcher> _logger;
+    private readonly GatewayMetrics _metrics;
 
     public PacketDispatcher(
         IOptions<GatewayOptions> options,
         ClientConnectionRegistry connections,
-        ILogger<PacketDispatcher> logger)
+        ILogger<PacketDispatcher> logger,
+        GatewayMetrics metrics)
     {
         _connections = connections;
         _logger = logger;
+        _metrics = metrics;
 
         var count = options.Value.PacketThreadCount;
         if (count <= 0)
@@ -50,6 +55,16 @@ public sealed class PacketDispatcher
         for (var i = 0; i < count; i++)
         {
             _queues[i] = new BlockingCollection<NetworkPacket>();
+        }
+
+        metrics.ObserveShardQueueDepth(ShardQueueDepths);
+    }
+
+    private IEnumerable<Measurement<int>> ShardQueueDepths()
+    {
+        for (var i = 0; i < _queues.Length; i++)
+        {
+            yield return new Measurement<int>(_queues[i].Count, new TagList { { "shard", i } });
         }
     }
 
@@ -128,6 +143,7 @@ public sealed class PacketDispatcher
                 if (_handlers.TryGetValue(id, out var handler))
                 {
                     handler(packet);
+                    _metrics.PacketProcessed();
                 }
                 else
                 {

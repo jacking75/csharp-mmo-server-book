@@ -2,14 +2,18 @@ using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using SharedPersistence;
 using SharedProtocol;
 using SqlKata.Execution;
 
 namespace DBWorkerServer;
 
-public sealed class CharacterRepository(IRelationalConnectionFactory connections, IDatabaseDialect dialect, DbWorkerOptions options)
+public sealed class CharacterRepository(IRelationalConnectionFactory connections, IDatabaseDialect dialect, DbWorkerOptions options, ILogger<CharacterRepository>? logger = null, DbWorkerMetrics? metrics = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger<CharacterRepository>.Instance;
+    private readonly DbWorkerMetrics _metrics = metrics ?? new DbWorkerMetrics();
+
     private static readonly string[] SqlIdentifiers =
     [
         "CharacterRuntime", "CharacterEquipment", "OperationReceipt", "CharacterBasicLook", "CharacterItem", "CharacterLook",
@@ -34,7 +38,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
                 .Where("IsDelete", 0).Select("CharacterId", "Eye", "HairStyle", "Mustache", "Cloak", "Pants", "Dress", "Armor", "Helmet").GetAsync<CharacterAppearance>()).ToList();
             return Ok(new CharacterListData { Characters = characters, Looks = looks });
         }
-        catch { return Fail<CharacterListData>(CharacterServiceResult.DatabaseFailure, 13); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<CharacterListData>(exception, nameof(ListAsync), 13); }
     }
 
     public async Task<CharacterServiceResponse<CharacterDefaultsData>> DefaultsAsync(CancellationToken token)
@@ -47,7 +52,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             if (!Enumerable.Range(1, 7).All(codes.ContainsKey)) return Fail<CharacterDefaultsData>(CharacterServiceResult.NotFound, 26);
             return Ok(new CharacterDefaultsData { BodyType = (byte)CharacterBodyType.Male, ClassCode = (byte)CharacterClassCode.Warrior, Eye = 0, Armor = codes[1], Helmet = codes[2], HairStyle = codes[3], Cloak = codes[4], Dress = codes[5], Pants = codes[6], Mustache = codes[7] });
         }
-        catch { return Fail<CharacterDefaultsData>(CharacterServiceResult.DatabaseFailure, 26); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<CharacterDefaultsData>(exception, nameof(DefaultsAsync), 26); }
     }
 
     public Task<CharacterServiceResponse<long>> CreateAsync(CharacterCreateRequest request, CancellationToken token)
@@ -71,7 +77,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             var payloadHash = Hash(request);
             var existing = await ReceiptAsync<long>(connection, transaction, request.RequestId, "create", payloadHash, token);
             if (existing is not null) return existing;
-            await ReserveReceiptAsync(connection, transaction, request.RequestId, "create", payloadHash, token);
+            if (!await ReserveReceiptAsync(connection, transaction, request.RequestId, "create", payloadHash, token))
+            { await transaction.RollbackAsync(token); return Fail<long>(CharacterServiceResult.DatabaseFailure, 14, request.RequestId); }
             var basic = await BasicAsync(token);
             var id = await InsertCharacterAsync(connection, transaction, request.AccountId, request.Character, basic, token);
             var fields = request.Character;
@@ -98,7 +105,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             await transaction.CommitAsync(token);
             return response;
         }
-        catch { return Fail<long>(CharacterServiceResult.DatabaseFailure, 14, request.RequestId); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<long>(exception, nameof(CreateAsync), 14, request.RequestId); }
     }
 
     public Task<CharacterServiceResponse<object>> DeleteAsync(CharacterDeleteRequest request, CancellationToken token)
@@ -114,14 +122,16 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
             var hash = Hash(request); var prior = await ReceiptAsync<object>(connection, transaction, request.RequestId, "delete", hash, token);
             if (prior is not null) return prior;
-            await ReserveReceiptAsync(connection, transaction, request.RequestId, "delete", hash, token);
+            if (!await ReserveReceiptAsync(connection, transaction, request.RequestId, "delete", hash, token))
+            { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.DatabaseFailure, 16, request.RequestId); }
             var rows = await ExecuteAsync(connection, transaction, "UPDATE Character SET IsDelete=1 WHERE CharacterId=@id AND AccountId=@account AND Nickname=@name AND IsDelete=0 AND NOT EXISTS (SELECT 1 FROM CharacterRuntime WHERE CharacterId=@id AND OwnerId IS NOT NULL)", token, ("@id", request.CharacterId), ("@account", request.AccountId), ("@name", request.NickName));
             if (rows != 1) { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.OwnershipMismatch, 16, request.RequestId); }
             await ExecuteAsync(connection, transaction, "UPDATE CharacterLook SET IsDelete=1 WHERE CharacterId=@id", token, ("@id", request.CharacterId));
             await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET Status=1 WHERE CharacterId=@id", token, ("@id", request.CharacterId));
             var response = Ok<object>(new(), request.RequestId); await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token); await transaction.CommitAsync(token); return response;
         }
-        catch { return Fail<object>(CharacterServiceResult.DatabaseFailure, 16, request.RequestId); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<object>(exception, nameof(DeleteAsync), 16, request.RequestId); }
     }
 
     public async Task<CharacterServiceResponse<CharacterEntryData>> EntryAsync(CharacterEntryRequest request, CancellationToken token)
@@ -134,7 +144,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
                 .Select("Character.AccountId", "Character.CharacterId", "Character.ChannelNum", "CharacterRuntime.MapId").FirstOrDefaultAsync<CharacterEntryData>();
             return entry is null ? Fail<CharacterEntryData>(CharacterServiceResult.NotFound, 11) : Ok(entry);
         }
-        catch { return Fail<CharacterEntryData>(CharacterServiceResult.DatabaseFailure, 13); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<CharacterEntryData>(exception, nameof(EntryAsync), 13); }
     }
 
     public Task<CharacterServiceResponse<RuntimeData>> AcquireAsync(RuntimeAcquireRequest request, CancellationToken token)
@@ -155,7 +166,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             data.Equipment = await EquipmentAsync(connection, transaction, request.CharacterId, catalog, token);
             await transaction.CommitAsync(token); return Ok(data, request.RequestId);
         }
-        catch { return Fail<RuntimeData>(CharacterServiceResult.DatabaseFailure); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<RuntimeData>(exception, nameof(AcquireAsync), id: request.RequestId); }
     }
 
     public Task<CharacterServiceResponse<RuntimeData>> SaveAsync(RuntimeSaveRequest request, CancellationToken token)
@@ -171,7 +183,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             var payloadHash = Hash(request);
             var existing = await ReceiptAsync<RuntimeData>(connection, transaction, request.RequestId, "runtime-save", payloadHash, token);
             if (existing is not null) return existing;
-            await ReserveReceiptAsync(connection, transaction, request.RequestId, "runtime-save", payloadHash, token);
+            if (!await ReserveReceiptAsync(connection, transaction, request.RequestId, "runtime-save", payloadHash, token))
+            { await transaction.RollbackAsync(token); return Fail<RuntimeData>(CharacterServiceResult.DatabaseFailure, id: request.RequestId); }
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token); var expiry = now + options.WriterLeaseSeconds * 1000L;
             var rows = await ExecuteAsync(connection, transaction, "UPDATE CharacterRuntime SET MapId=@map,PositionX=@x,PositionY=@y,StateVersion=StateVersion+1,LeaseExpiresAtUnixMs=@expiry WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch AND StateVersion=@version AND LeaseExpiresAtUnixMs>=@now", token, ("@map", request.MapId), ("@x", request.PositionX), ("@y", request.PositionY), ("@expiry", expiry), ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@version", request.ExpectedVersion), ("@now", now));
             if (rows != 1) { await transaction.RollbackAsync(token); return Fail<RuntimeData>(CharacterServiceResult.VersionConflict); }
@@ -181,13 +194,15 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             await transaction.CommitAsync(token);
             return response;
         }
-        catch { return Fail<RuntimeData>(CharacterServiceResult.DatabaseFailure); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<RuntimeData>(exception, nameof(SaveAsync), id: request.RequestId); }
     }
 
     public async Task<CharacterServiceResponse<object>> ReleaseAsync(RuntimeLeaseRequest request, CancellationToken token)
     {
         try { using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token); await using var c = await connections.OpenAsync("Game", token); await ExecuteAsync(c, null, "UPDATE CharacterRuntime SET OwnerId=NULL, LeaseExpiresAtUnixMs=NULL WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch", token, ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch)); return Ok<object>(new()); }
-        catch { return Fail<object>(CharacterServiceResult.DatabaseFailure); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<object>(exception, nameof(ReleaseAsync), id: request.RequestId); }
     }
 
     public async Task<CharacterServiceResponse<EquipmentStateData>> LoadEquipmentAsync(EquipmentLoadRequest request, CancellationToken token)
@@ -201,7 +216,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             return Ok(state);
         }
         catch (KeyNotFoundException) { return Fail<EquipmentStateData>(CharacterServiceResult.NotFound); }
-        catch { return Fail<EquipmentStateData>(CharacterServiceResult.DatabaseFailure); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<EquipmentStateData>(exception, nameof(LoadEquipmentAsync)); }
     }
 
     public Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAsync(EquipmentSaveRequest request, CancellationToken token)
@@ -223,7 +239,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             var payloadHash = Hash(request);
             var existing = await ReceiptAsync<EquipmentStateData>(connection, transaction, request.CommandId, "equipment-change", payloadHash, token);
             if (existing is not null) return existing;
-            await ReserveReceiptAsync(connection, transaction, request.CommandId, "equipment-change", payloadHash, token);
+            if (!await ReserveReceiptAsync(connection, transaction, request.CommandId, "equipment-change", payloadHash, token))
+            { await transaction.RollbackAsync(token); return Fail<EquipmentStateData>(CharacterServiceResult.DatabaseFailure, id: request.CommandId); }
 
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
             var level = await ScalarAsync(connection, transaction,
@@ -264,7 +281,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             await transaction.CommitAsync(token);
             return response;
         }
-        catch { return Fail<EquipmentStateData>(CharacterServiceResult.DatabaseFailure, id: request.CommandId); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<EquipmentStateData>(exception, nameof(ChangeEquipmentAsync), id: request.CommandId); }
     }
 
     private async Task<CharacterServiceResponse<T>?> ReceiptAsync<T>(DbConnection c, DbTransaction t, string id, string operation, string hash, CancellationToken token)
@@ -274,8 +292,20 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         if (reader.GetString(0) != operation || reader.GetString(1) != hash) return Fail<T>(CharacterServiceResult.RequestConflict, 29, id);
         return JsonSerializer.Deserialize<CharacterServiceResponse<T>>(reader.GetString(2));
     }
-    private async Task ReserveReceiptAsync(DbConnection c, DbTransaction t, string id, string operation, string hash, CancellationToken token)
-    { await ExecuteAsync(c, t, "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs) VALUES (@id,@operation,@hash,'',0)", token, ("@id", id), ("@operation", operation), ("@hash", hash)); }
+    /// <summary>같은 RequestId를 다른 요청이 먼저 예약했으면 false다. 재시도가 그 요청이 남긴 영수증을 그대로 재생한다.</summary>
+    private async Task<bool> ReserveReceiptAsync(DbConnection c, DbTransaction t, string id, string operation, string hash, CancellationToken token)
+    {
+        try
+        {
+            await ExecuteAsync(c, t, "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs) VALUES (@id,@operation,@hash,'',0)", token, ("@id", id), ("@operation", operation), ("@hash", hash));
+            return true;
+        }
+        catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
+        {
+            _logger.LogWarning(exception, "[CharacterRepository.ReserveReceipt] 같은 RequestId가 이미 진행 중이다. Operation: {Operation} RequestId: {RequestId}", operation, id);
+            return false;
+        }
+    }
     private async Task CompleteReceiptAsync<T>(DbConnection c, DbTransaction t, string id, CharacterServiceResponse<T> response, CancellationToken token)
     { await ExecuteAsync(c, t, "UPDATE OperationReceipt SET ResponseJson=@json,CompletedAtUnixMs=@time WHERE RequestId=@id", token, ("@id", id), ("@json", JsonSerializer.Serialize(response)), ("@time", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); }
     private async Task<RuntimeData> RuntimeAsync(DbConnection c, DbTransaction t, long id, CancellationToken token) { await using var cmd = Command(c, t, "SELECT CharacterRuntime.MapId,CharacterRuntime.PositionX,CharacterRuntime.PositionY,CharacterRuntime.StateVersion,CharacterRuntime.OwnerEpoch,Character.Level FROM CharacterRuntime JOIN Character ON Character.CharacterId=CharacterRuntime.CharacterId WHERE CharacterRuntime.CharacterId=@id"); Add(cmd,"@id",id); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new RuntimeData { MapId=r.GetInt32(0), PositionX=Convert.ToSingle(r.GetValue(1)), PositionY=Convert.ToSingle(r.GetValue(2)), StateVersion=r.GetInt64(3), OwnerEpoch=r.GetInt64(4), Level=Convert.ToInt32(r.GetValue(5))}; }
@@ -394,8 +424,9 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         _ => null,
     };
 
+    private const string RepositoryName = "character";
     private static readonly string[] EquipmentTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem"];
-    private static async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token)
+    private async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token)
     {
         CharacterServiceResponse<T>? last = null;
         for (var attempt = 1; attempt <= 3; attempt++)
@@ -407,10 +438,23 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
                 return last;
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(attempt * 20), token);
+            _metrics.TransactionRetried(RepositoryName);
+            await Task.Delay(RetryDelay(attempt), token);
         }
 
         return last!;
+    }
+
+    /// <summary>지수 백오프 + 지터. 같은 순간에 실패한 요청들이 한꺼번에 다시 몰리지 않게 한다.</summary>
+    private static TimeSpan RetryDelay(int attempt) => TimeSpan.FromMilliseconds(20 * (1 << (attempt - 1)) + Random.Shared.Next(0, 20));
+
+    /// <summary>DB 예외를 분류해 로그로 남긴다. 중복키는 다시 걸어도 같은 결과이므로 재시도 대상인 DatabaseFailure로 뭉개지 않는다.</summary>
+    private CharacterServiceResponse<T> FailFromDatabase<T>(Exception exception, string operation, int error = 0, string id = "")
+    {
+        var kind = dialect.Classify(exception);
+        _metrics.DatabaseError(RepositoryName, kind);
+        _logger.LogError(exception, "[CharacterRepository.{Operation}] DB 예외 Kind: {Kind} RequestId: {RequestId}", operation, kind, id);
+        return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure, error, id);
     }
     private static CharacterServiceResponse<T> Ok<T>(T data,string requestId="")=>new(){Result=0,Data=data,RequestId=requestId}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result,int error=0,string id="")=>new(){Result=(int)result,CharacterErrorCode=error,RequestId=id}; private static bool ValidRequestId(string id)=>Guid.TryParseExact(id,"N",out _); private static bool ValidOwner(string id)=>!string.IsNullOrWhiteSpace(id)&&id.Length<=96; private static string Hash<T>(T value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant(); private static bool SameLook(CharacterDefaultsData d,CharacterCreateData c)=>d.Eye==c.Eye&&d.Armor==c.Armor&&d.Helmet==c.Helmet&&d.HairStyle==c.HairStyle&&d.Cloak==c.Cloak&&d.Dress==c.Dress&&d.Pants==c.Pants&&d.Mustache==c.Mustache;
     private sealed class BasicLook { public int Code {get;set;} public int Type {get;set;} }

@@ -18,9 +18,10 @@ public sealed class ClientConnectionRegistry
     private readonly ConcurrentDictionary<string, Entry> _sessions = new();
     private readonly ILogger<ClientConnectionRegistry> _logger;
 
-    public ClientConnectionRegistry(ILogger<ClientConnectionRegistry> logger)
+    public ClientConnectionRegistry(ILogger<ClientConnectionRegistry> logger, GatewayMetrics metrics)
     {
         _logger = logger;
+        metrics.ObserveSessions(() => _sessions.Count);
     }
 
     public void Register(ClientSession session)

@@ -1,11 +1,16 @@
 using System.Data.Common;
+using Microsoft.Extensions.Logging.Abstractions;
 using SharedPersistence;
 using SharedProtocol;
 
 namespace DBWorkerServer;
 
-public sealed class NpcRepository(IRelationalConnectionFactory connections, IDatabaseDialect dialect, DbWorkerOptions options)
+public sealed class NpcRepository(IRelationalConnectionFactory connections, IDatabaseDialect dialect, DbWorkerOptions options, ILogger<NpcRepository>? logger = null, DbWorkerMetrics? metrics = null)
 {
+    private const string RepositoryName = "npc";
+    private readonly ILogger _logger = logger ?? NullLogger<NpcRepository>.Instance;
+    private readonly DbWorkerMetrics _metrics = metrics ?? new DbWorkerMetrics();
+
     private static readonly string[] SqlIdentifiers =
     [
         "NpcWorldLease", "LeaseExpiresAtUnixMs", "StateVersion", "PatrolTarget", "PositionX", "PositionY",
@@ -29,21 +34,24 @@ public sealed class NpcRepository(IRelationalConnectionFactory connections, IDat
             if (rows != 1) { await t.RollbackAsync(token); return Fail<NpcOwnerData>(CharacterServiceResult.Busy); }
             var owner = await Owner(c, t, token); await t.CommitAsync(token); return Ok(owner, request.RequestId);
         }
-        catch { return Fail<NpcOwnerData>(CharacterServiceResult.DatabaseFailure); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<NpcOwnerData>(exception, nameof(AcquireAsync)); }
     }
 
     public async Task<CharacterServiceResponse<NpcOwnerData>> RenewAsync(NpcLeaseRequest request, CancellationToken token)
     {
         if (!Valid(request) || request.OwnerEpoch <= 0) return Fail<NpcOwnerData>(CharacterServiceResult.InvalidRequest);
         try { using var writeLease=await DatabaseWriteGate.EnterAsync(dialect.Provider,token); await using var c=await connections.OpenAsync("Game",token); var now=await dialect.GetDatabaseUnixMillisecondsAsync(c,null,token); var rows=await Execute(c,null,"UPDATE NpcWorldLease SET LeaseExpiresAtUnixMs=@expiry WHERE Id=1 AND OwnerId=@owner AND OwnerEpoch=@epoch AND LeaseExpiresAtUnixMs>=@now",token,("@expiry",now+options.WriterLeaseSeconds*1000L),("@owner",request.OwnerId),("@epoch",request.OwnerEpoch),("@now",now)); return rows==1?Ok(new NpcOwnerData{OwnerId=request.OwnerId,OwnerEpoch=request.OwnerEpoch},request.RequestId):Fail<NpcOwnerData>(CharacterServiceResult.OwnershipMismatch); }
-        catch { return Fail<NpcOwnerData>(CharacterServiceResult.DatabaseFailure); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<NpcOwnerData>(exception, nameof(RenewAsync)); }
     }
 
     public async Task<CharacterServiceResponse<NpcLoadData>> LoadAsync(NpcLeaseRequest request, CancellationToken token)
     {
         if (!Valid(request) || request.OwnerEpoch <= 0) return Fail<NpcLoadData>(CharacterServiceResult.InvalidRequest);
         try { await using var c=await connections.OpenAsync("Game",token); var owner=await Owner(c,null,token); if(owner.OwnerId!=request.OwnerId||owner.OwnerEpoch!=request.OwnerEpoch)return Fail<NpcLoadData>(CharacterServiceResult.OwnershipMismatch); await using var cmd=Cmd(c,null,"SELECT s.NpcId,s.MapId,s.SpawnX,s.SpawnY,s.PatrolX,s.PatrolY,s.MoveSpeed,COALESCE(t.PositionX,s.SpawnX),COALESCE(t.PositionY,s.SpawnY),COALESCE(t.PatrolTarget,1),COALESCE(t.StateVersion,0) FROM NpcSpawn s LEFT JOIN NpcState t ON t.NpcId=s.NpcId WHERE s.Enabled=1"); await using var reader=await cmd.ExecuteReaderAsync(token); var data=new NpcLoadData{OwnerEpoch=owner.OwnerEpoch}; while(await reader.ReadAsync(token)) data.Npcs.Add(new NpcSpawnData{NpcId=reader.GetInt64(0),MapId=reader.GetInt32(1),SpawnX=Convert.ToSingle(reader.GetValue(2)),SpawnY=Convert.ToSingle(reader.GetValue(3)),PatrolX=Convert.ToSingle(reader.GetValue(4)),PatrolY=Convert.ToSingle(reader.GetValue(5)),MoveSpeed=Convert.ToSingle(reader.GetValue(6)),PositionX=Convert.ToSingle(reader.GetValue(7)),PositionY=Convert.ToSingle(reader.GetValue(8)),PatrolTarget=Convert.ToByte(reader.GetValue(9)),StateVersion=reader.GetInt64(10)}); return Ok(data,request.RequestId); }
-        catch { return Fail<NpcLoadData>(CharacterServiceResult.DatabaseFailure); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<NpcLoadData>(exception, nameof(LoadAsync)); }
     }
 
     public Task<CharacterServiceResponse<NpcSaveData>> SaveAsync(NpcSaveRequest request,CancellationToken token)
@@ -53,16 +61,29 @@ public sealed class NpcRepository(IRelationalConnectionFactory connections, IDat
     {
         if (!Valid(request) || request.OwnerEpoch<=0 || request.Npcs.Count is 0 or >16 || request.Npcs.Select(x => x.NpcId).Distinct().Count() != request.Npcs.Count || request.Npcs.Any(x=>x.NpcId<=0||!float.IsFinite(x.PositionX)||!float.IsFinite(x.PositionY)||x.PatrolTarget>1)) return Fail<NpcSaveData>(CharacterServiceResult.InvalidRequest);
         try { using var writeLease=await DatabaseWriteGate.EnterAsync(dialect.Provider,token); await using var c=await connections.OpenAsync("Game",token); await using var t=await dialect.BeginWriteTransactionAsync(c,token); var owner=await Owner(c,t,token); if(owner.OwnerId!=request.OwnerId||owner.OwnerEpoch!=request.OwnerEpoch){await t.RollbackAsync(token);return Fail<NpcSaveData>(CharacterServiceResult.OwnershipMismatch);} var result=new NpcSaveData(); foreach(var npc in request.Npcs){var exists=await Exists(c,t,npc.NpcId,token);if(!exists){await t.RollbackAsync(token);return Fail<NpcSaveData>(CharacterServiceResult.NotFound);} var inserted=await Execute(c,t,"INSERT INTO NpcState (NpcId,PositionX,PositionY,PatrolTarget,StateVersion) SELECT @id,@x,@y,@target,0 WHERE NOT EXISTS (SELECT 1 FROM NpcState WHERE NpcId=@id)",token,("@id",npc.NpcId),("@x",npc.PositionX),("@y",npc.PositionY),("@target",npc.PatrolTarget)); var version=inserted==1?0:npc.ExpectedVersion+1; var rows=inserted==1?1:await Execute(c,t,"UPDATE NpcState SET PositionX=@x,PositionY=@y,PatrolTarget=@target,StateVersion=StateVersion+1 WHERE NpcId=@id AND StateVersion=@version",token,("@id",npc.NpcId),("@x",npc.PositionX),("@y",npc.PositionY),("@target",npc.PatrolTarget),("@version",npc.ExpectedVersion)); if(rows!=1){await t.RollbackAsync(token);return Fail<NpcSaveData>(CharacterServiceResult.VersionConflict);} result.Npcs.Add(new NpcStateData{NpcId=npc.NpcId,PositionX=npc.PositionX,PositionY=npc.PositionY,PatrolTarget=npc.PatrolTarget,StateVersion=version});} await t.CommitAsync(token);return Ok(result,request.RequestId); }
-        catch{return Fail<NpcSaveData>(CharacterServiceResult.DatabaseFailure);}
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<NpcSaveData>(exception, nameof(SaveAsync)); }
     }
 
-    public async Task<CharacterServiceResponse<object>> ReleaseAsync(NpcLeaseRequest request,CancellationToken token){try{using var writeLease=await DatabaseWriteGate.EnterAsync(dialect.Provider,token);await using var c=await connections.OpenAsync("Game",token);await Execute(c,null,"UPDATE NpcWorldLease SET OwnerId=NULL,LeaseExpiresAtUnixMs=NULL WHERE Id=1 AND OwnerId=@owner AND OwnerEpoch=@epoch",token,("@owner",request.OwnerId),("@epoch",request.OwnerEpoch));return Ok<object>(new(),request.RequestId);}catch{return Fail<object>(CharacterServiceResult.DatabaseFailure);}}
-    public async Task<CharacterServiceResponse<NpcOwnerData>> OwnerAsync(CancellationToken token){try{await using var c=await connections.OpenAsync("Game",token);return Ok(await Owner(c,null,token));}catch{return Fail<NpcOwnerData>(CharacterServiceResult.DatabaseFailure);}}
+    public async Task<CharacterServiceResponse<object>> ReleaseAsync(NpcLeaseRequest request,CancellationToken token){try{using var writeLease=await DatabaseWriteGate.EnterAsync(dialect.Provider,token);await using var c=await connections.OpenAsync("Game",token);await Execute(c,null,"UPDATE NpcWorldLease SET OwnerId=NULL,LeaseExpiresAtUnixMs=NULL WHERE Id=1 AND OwnerId=@owner AND OwnerEpoch=@epoch",token,("@owner",request.OwnerId),("@epoch",request.OwnerEpoch));return Ok<object>(new(),request.RequestId);}catch(OperationCanceledException){throw;}catch(Exception exception){return FailFromDatabase<object>(exception,nameof(ReleaseAsync));}}
+    public async Task<CharacterServiceResponse<NpcOwnerData>> OwnerAsync(CancellationToken token){try{await using var c=await connections.OpenAsync("Game",token);return Ok(await Owner(c,null,token));}catch(OperationCanceledException){throw;}catch(Exception exception){return FailFromDatabase<NpcOwnerData>(exception,nameof(OwnerAsync));}}
     private static bool Valid(NpcLeaseRequest x)=>x.WorldId>0&&Guid.TryParseExact(x.RequestId,"N",out _)&&!string.IsNullOrWhiteSpace(x.OwnerId)&&x.OwnerId.Length<=96;
     private static bool Valid(NpcSaveRequest x)=>x.WorldId>0&&Guid.TryParseExact(x.RequestId,"N",out _)&&!string.IsNullOrWhiteSpace(x.OwnerId)&&x.OwnerId.Length<=96;
     private async Task<NpcOwnerData> Owner(DbConnection c,DbTransaction? t,CancellationToken token){await using var cmd=Cmd(c,t,"SELECT OwnerId,OwnerEpoch FROM NpcWorldLease WHERE Id=1");await using var r=await cmd.ExecuteReaderAsync(token);if(!await r.ReadAsync(token))return new();return new(){OwnerId=r.IsDBNull(0)?string.Empty:r.GetString(0),OwnerEpoch=r.GetInt64(1)};}
     private async Task<bool> Exists(DbConnection c, DbTransaction t, long npcId, CancellationToken token){await using var cmd=Cmd(c,t,"SELECT 1 FROM NpcSpawn WHERE NpcId=@id AND Enabled=1");var p=cmd.CreateParameter();p.ParameterName="@id";p.Value=npcId;cmd.Parameters.Add(p);return await cmd.ExecuteScalarAsync(token) is not null;}
     private DbCommand Cmd(DbConnection c,DbTransaction? t,string sql){var cmd=c.CreateCommand();cmd.Transaction=t;cmd.CommandText=SqlIdentifierQuoter.Quote(sql,dialect,SqlIdentifiers);return cmd;} private async Task<int> Execute(DbConnection c,DbTransaction? t,string sql,CancellationToken token,params(string,object)[] ps){await using var cmd=Cmd(c,t,sql);foreach(var p in ps){var x=cmd.CreateParameter();x.ParameterName=p.Item1;x.Value=p.Item2;cmd.Parameters.Add(x);}return await cmd.ExecuteNonQueryAsync(token);}
-    private static async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token){CharacterServiceResponse<T>? last=null;for(var attempt=1;attempt<=3;attempt++){token.ThrowIfCancellationRequested();last=await action();if(last.Result!=(int)CharacterServiceResult.DatabaseFailure||attempt==3)return last;await Task.Delay(TimeSpan.FromMilliseconds(attempt*20),token);}return last!;}
+    private async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token){CharacterServiceResponse<T>? last=null;for(var attempt=1;attempt<=3;attempt++){token.ThrowIfCancellationRequested();last=await action();if(last.Result!=(int)CharacterServiceResult.DatabaseFailure||attempt==3)return last;_metrics.TransactionRetried(RepositoryName);await Task.Delay(RetryDelay(attempt),token);}return last!;}
+
+    /// <summary>지수 백오프 + 지터. 같은 순간에 실패한 요청들이 한꺼번에 다시 몰리지 않게 한다.</summary>
+    private static TimeSpan RetryDelay(int attempt) => TimeSpan.FromMilliseconds(20 * (1 << (attempt - 1)) + Random.Shared.Next(0, 20));
+
+    /// <summary>DB 예외를 분류해 로그로 남긴다. 중복키는 다시 걸어도 같은 결과이므로 재시도 대상인 DatabaseFailure로 뭉개지 않는다.</summary>
+    private CharacterServiceResponse<T> FailFromDatabase<T>(Exception exception, string operation)
+    {
+        var kind = dialect.Classify(exception);
+        _metrics.DatabaseError(RepositoryName, kind);
+        _logger.LogError(exception, "[NpcRepository.{Operation}] DB 예외 Kind: {Kind}", operation, kind);
+        return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure);
+    }
     private static CharacterServiceResponse<T> Ok<T>(T x,string id="")=>new(){Result=0,Data=x,RequestId=id}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult e)=>new(){Result=(int)e};
 }

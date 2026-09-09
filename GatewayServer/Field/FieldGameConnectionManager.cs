@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
@@ -15,14 +18,18 @@ using SharedWorld;
 
 namespace GatewayServer.Field;
 
-public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRouteTable routes, FieldAdmissionProcessor admissions, ClientConnectionRegistry connections, ILogger<FieldGameConnectionManager> logger) : BackgroundService
+public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRouteTable routes, FieldAdmissionProcessor admissions, ClientConnectionRegistry connections, TimeProvider time, GatewayMetrics metrics, ILogger<FieldGameConnectionManager> logger) : BackgroundService
 {
     private readonly GatewayOptions _options = options;
     private readonly FieldRouteTable _routes = routes;
     private readonly FieldAdmissionProcessor _admissions = admissions;
     private readonly ClientConnectionRegistry _connections = connections;
+    private readonly TimeProvider _time = time;
     private readonly ILogger<FieldGameConnectionManager> _logger = logger;
     private readonly ConcurrentDictionary<int, Link> _links = new();
+
+    /// <summary>모든 맵 링크가 붙어 있는가. 하나라도 끊겼으면 그 맵의 플레이어를 받을 수 없다. readiness(M03)가 읽는다.</summary>
+    public bool AllLinksConnected => _routes.Routes.All(route => _links.ContainsKey(route.MapId));
 
     public async Task<bool> ForwardMoveAsync(string sessionId, string admissionId, MoveInput input, CancellationToken token)
     {
@@ -43,7 +50,15 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
     }
 
     protected override Task ExecuteAsync(CancellationToken token)
-        => Task.WhenAll(_routes.Routes.Select(route => RunLinkAsync(route, token)));
+    {
+        metrics.ObserveFieldLinks(LinkStates);
+        return Task.WhenAll(_routes.Routes.Select(route => RunLinkAsync(route, token)));
+    }
+
+    // 링크가 끊긴 맵은 그 맵의 모든 플레이어가 멈춘 것이므로 0이 그대로 장애 신호다.
+    private IEnumerable<Measurement<int>> LinkStates()
+        => _routes.Routes.Select(route => new Measurement<int>(_links.ContainsKey(route.MapId) ? 1 : 0,
+            new TagList { { "map", route.MapId } }));
 
     private async Task RunLinkAsync(FieldRouteOptions route, CancellationToken token)
     {
@@ -53,7 +68,7 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
             {
                 using var client = new TcpClient();
                 await client.ConnectAsync(route.TcpHost, route.TcpPort, token);
-                var link = new Link(client.GetStream());
+                var link = new Link(client.GetStream(), _time);
                 var hello = new GatewayHello { ProtocolVersion = 1, MapDataVersion = MapCatalog.MapDataVersion, GatewayInstanceId = _admissions.GatewayInstanceId, WorldId = _options.WorldId, InternalKey = _options.FieldInternalKey };
                 if (!await link.SendAsync(hello, InternalFieldPacketId.GatewayHello, token) || !await ReceiveHelloAsync(link, route.MapId, token)) throw new IOException("Field hello was rejected.");
                 _links[route.MapId] = link;
@@ -132,17 +147,19 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
     }
     private static async Task ReadExactAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken token) { var offset = 0; while (offset < buffer.Length) { var read = await stream.ReadAsync(buffer[offset..], token); if (read == 0) throw new IOException("Field link closed."); offset += read; } }
 
-    private sealed class Link(NetworkStream stream)
+    // pong이 얼마나 오래 안 왔는지를 재므로 단조 증가 눈금을 쓴다.
+    private sealed class Link(NetworkStream stream, TimeProvider time)
     {
         private readonly SemaphoreSlim _sendLock = new(1, 1);
+        private readonly TimeProvider _time = time;
         private long _pingSequence;
-        private long _lastPongTimestamp = Environment.TickCount64;
+        private long _lastPongTimestamp = time.GetTimestamp();
         public NetworkStream Stream { get; } = stream;
-        public TimeSpan PongAge => TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _lastPongTimestamp));
+        public TimeSpan PongAge => _time.GetElapsedTime(Interlocked.Read(ref _lastPongTimestamp));
         public long NextPing() => Interlocked.Increment(ref _pingSequence);
         public void ConfirmPong(long sequence)
         {
-            if (sequence <= Volatile.Read(ref _pingSequence)) Interlocked.Exchange(ref _lastPongTimestamp, Environment.TickCount64);
+            if (sequence <= Volatile.Read(ref _pingSequence)) Interlocked.Exchange(ref _lastPongTimestamp, _time.GetTimestamp());
         }
         public async Task<bool> SendAsync<T>(T message, InternalFieldPacketId id, CancellationToken token) where T : PacketBase
         {

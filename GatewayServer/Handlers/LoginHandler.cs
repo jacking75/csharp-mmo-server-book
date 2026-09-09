@@ -22,6 +22,7 @@ public sealed class LoginHandler
     private readonly RedisProcessor _redis;
     private readonly RedisTokenStore _tokenStore;
     private readonly FieldAdmissionProcessor _fieldAdmission;
+    private readonly GatewayMetrics _metrics;
     private readonly ILogger<LoginHandler> _logger;
 
     // 토큰 조회가 진행 중인 세션. 응답 전 재요청으로 Redis 큐가 불어나는 것을 막는다.
@@ -34,6 +35,7 @@ public sealed class LoginHandler
         RedisProcessor redis,
         RedisTokenStore tokenStore,
         FieldAdmissionProcessor fieldAdmission,
+        GatewayMetrics metrics,
         ILogger<LoginHandler> logger)
     {
         _connections = connections;
@@ -41,6 +43,7 @@ public sealed class LoginHandler
         _redis = redis;
         _tokenStore = tokenStore;
         _fieldAdmission = fieldAdmission;
+        _metrics = metrics;
         _logger = logger;
     }
 
@@ -157,8 +160,10 @@ public sealed class LoginHandler
         _users.Remove(packet.SessionId);
     }
 
+    // 로그인 응답은 전부 여기를 지난다. 인증 실패율은 이 한 곳에서만 세면 된다.
     private void Reply(string sessionId, GatewayErrorCode result)
     {
+        _metrics.AuthCompleted(result);
         var response = new LoginResponse { Result = (short)result };
         var data = MemoryPackSerializer.Serialize(response);
         PacketHeader.Write(data, PacketId.LoginResponse);

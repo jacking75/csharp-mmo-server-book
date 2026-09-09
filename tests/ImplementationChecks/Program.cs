@@ -1,5 +1,8 @@
+// 여기는 외부 의존(DB·Redis·HTTP·자식 프로세스)이 필요한 통합 검증을 둔다.
+// 외부 의존 없이 도는 순수 로직은 tests/UnitTests에 있으므로 새 순수 로직 검증은 그쪽에 추가한다.
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using MemoryPack;
 using LoginServer.Application;
 using LoginServer.Domain;
@@ -36,8 +39,9 @@ try
     VerifySharedProtocol();
     VerifyFieldRuntimeContracts();
     VerifyAdmissionRegistry();
-    VerifyAuthoritativeMovement();
-    VerifySkillRules();
+    VerifyMapRoutes();
+    VerifyMapScopedSnapshot();
+    VerifyInjectedClock();
     VerifyServerConfigurationContracts();
     await VerifyBoundedQueuesAndTransferCancellationAsync();
 
@@ -316,21 +320,6 @@ static void VerifySharedProtocol()
     {
         throw new InvalidOperationException("장비 외형 전파 직렬화 계약 검증에 실패했다.");
     }
-
-    var oversizedPacketRejected = false;
-    try
-    {
-        PacketHeader.Write(new byte[PacketHeader.MaxFrameSize + 1], PacketId.LoginRequest);
-    }
-    catch (ArgumentOutOfRangeException)
-    {
-        oversizedPacketRejected = true;
-    }
-
-    if (!oversizedPacketRejected)
-    {
-        throw new InvalidOperationException("최대 프레임 크기 검증에 실패했다.");
-    }
 }
 
 static void VerifyAdmissionRegistry()
@@ -376,71 +365,36 @@ static void VerifyFieldRuntimeContracts()
     var restoredPing = MemoryPackSerializer.Deserialize<LinkPing>(ping);
     if (PacketHeader.ReadId(ping) != (ushort)InternalFieldPacketId.LinkPing || restoredPing?.Sequence != 9)
         throw new InvalidOperationException("내부 링크 ping 계약 검증에 실패했다.");
-
-    var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "rate", AccountId = 1, CharacterId = 1, NickName = "Rate", WorldId = 1, ChannelId = 1, MapId = 1, RouteEpoch = 1 };
-    var player = new PlayerState(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896 });
-    for (uint sequence = 1; sequence <= 30; sequence++)
-        if (!player.SetInput(new MoveInput { Sequence = sequence, DirectionX = 1 }, sequence)) throw new InvalidOperationException("입력 제한 이전 입력이 거절됐다.");
-    if (player.SetInput(new MoveInput { Sequence = 31, DirectionX = 1 }, 31))
-        throw new InvalidOperationException("초당 입력 제한 검증에 실패했다.");
 }
 
-// 스킬 규칙은 코드가 아니라 자료가 정한다. 자료만 바꾼 두 스킬이 서로 다르게 동작하는지 확인한다.
-static void VerifySkillRules()
+// 시간에 걸린 규칙은 실제로 기다리지 않고 FakeTimeProvider로 시계를 밀어 경계 시점을 그대로 확인한다.
+// 버프·쿨다운 만료 경계는 tests/UnitTests가 본다. 여기는 Field 입장 lease만 본다.
+static void VerifyInjectedClock()
 {
-    var strike = new SkillData { SkillId = 1, Name = "강타", ClassCode = 0, Kind = (byte)SkillKind.Damage, Target = (byte)SkillTarget.Enemy, Power = 25, Range = 110, CooldownMs = 3000, RequiredLevel = 1 };
-    var shout = new SkillData { SkillId = 2, Name = "전투 함성", ClassCode = 0, Kind = (byte)SkillKind.Buff, Target = (byte)SkillTarget.Self, CooldownMs = 15000, DurationMs = 10000, BuffKind = (byte)SkillBuffKind.AttackPower, BuffValue = 40, RequiredLevel = 1 };
-    var guard = new SkillData { SkillId = 3, Name = "방어 태세", ClassCode = 0, Kind = (byte)SkillKind.Buff, Target = (byte)SkillTarget.Self, CooldownMs = 12000, DurationMs = 8000, BuffKind = (byte)SkillBuffKind.Defense, BuffValue = 50, RequiredLevel = 1 };
-    var mageOnly = new SkillData { SkillId = 4, Name = "화염구", ClassCode = 1, Kind = (byte)SkillKind.Damage, Target = (byte)SkillTarget.Enemy, Power = 35, Range = 280, CooldownMs = 4000, RequiredLevel = 5 };
+    var time = new FakeTimeProvider();
 
-    var catalog = new SkillCatalog();
-    catalog.Load([strike, shout, guard, mageOnly]);
-    if (!catalog.Loaded || catalog.For(0, 1).Length != 3 || catalog.For(1, 1).Length != 0 || catalog.For(1, 5).Length != 1)
-        throw new InvalidOperationException("직업·레벨별 스킬 목록 검증에 실패했다.");
-    if (!catalog.TryGet(strike.SkillId, out var loaded) || loaded.Power != strike.Power || loaded.CooldownMs != strike.CooldownMs)
-        throw new InvalidOperationException("스킬 정의 조회 검증에 실패했다.");
-
-    var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "skill", AccountId = 1, CharacterId = 1, NickName = "Skill", WorldId = 1, ChannelId = 1, MapId = 1 };
-    var player = new PlayerState(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896, Level = 3 });
-    if (player.Level != 3) throw new InvalidOperationException("캐릭터 레벨 전달 검증에 실패했다.");
-
-    // 쿨다운은 자료의 CooldownMs가 그대로 적용된다.
-    if (!player.SkillReady(strike.SkillId, 1000)) throw new InvalidOperationException("첫 스킬 사용이 막혔다.");
-    player.StartCooldown(strike.SkillId, strike.CooldownMs, 1000);
-    if (player.SkillReady(strike.SkillId, 1000 + strike.CooldownMs - 1) || !player.SkillReady(strike.SkillId, 1000 + strike.CooldownMs))
-        throw new InvalidOperationException("스킬 쿨다운 검증에 실패했다.");
-    if (!player.SkillReady(shout.SkillId, 1000)) throw new InvalidOperationException("쿨다운이 다른 스킬까지 막았다.");
-
-    // 버프는 지속 시간이 지나면 사라지고, 같은 종류를 다시 걸면 갱신된다.
-    player.ApplyBuff(shout, 1000);
-    if (player.BuffValue(SkillBuffKind.AttackPower) != shout.BuffValue) throw new InvalidOperationException("공격력 버프 적용 검증에 실패했다.");
-    player.ApplyBuff(guard, 1000);
-    var damaged = PlayerState.MaxHitPoints - 40;
-    player.ApplyDamage(40, 1312, 896);
-    if (player.Hp != PlayerState.MaxHitPoints - 20 || player.Hp == damaged)
-        throw new InvalidOperationException("방어 버프 피해 감소 검증에 실패했다.");
-    if (player.Heal(1000) != 20 || player.Hp != PlayerState.MaxHitPoints)
-        throw new InvalidOperationException("회복 상한 검증에 실패했다.");
-    if (player.Snapshot(1000).Buffs.Length != 2 || player.Snapshot(1000).Level != 3)
-        throw new InvalidOperationException("버프 snapshot 검증에 실패했다.");
-
-    player.ExpireBuffs(1000 + guard.DurationMs);
-    if (player.BuffValue(SkillBuffKind.Defense) != 0 || player.BuffValue(SkillBuffKind.AttackPower) != shout.BuffValue)
-        throw new InvalidOperationException("버프 만료 검증에 실패했다.");
-    player.ExpireBuffs(1000 + shout.DurationMs);
-    if (player.Snapshot(1000).Buffs.Length != 0) throw new InvalidOperationException("만료된 버프가 남아 있다.");
-
-    var use = MemoryPackSerializer.Serialize(new UseSkillRequest { SkillId = strike.SkillId, TargetNpcId = 101 });
-    PacketHeader.Write(use, PacketId.UseSkillRequest);
-    if (PacketHeader.ReadId(use) != (ushort)PacketId.UseSkillRequest
-        || MemoryPackSerializer.Deserialize<UseSkillRequest>(use)?.TargetNpcId != 101)
-        throw new InvalidOperationException("스킬 사용 패킷 계약 검증에 실패했다.");
+    // 입장 lease는 LeaseSeconds가 지나야 회수된다.
+    var options = new FieldOptions
+    {
+        WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896,
+        MaxCharacters = 1, LeaseSeconds = 15, CleanupIntervalSeconds = 1,
+    };
+    var registry = new AdmissionRegistry(options, time);
+    var join = new FieldJoinRequest
+    {
+        GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"),
+        AccountId = 2, CharacterId = 20, NickName = "Lease", WorldId = 1, ChannelId = 1,
+    };
+    if (registry.Join(join).Result != 0 || registry.Count != 1) throw new InvalidOperationException("lease 검증 준비에 실패했다.");
+    time.Advance(TimeSpan.FromSeconds(options.LeaseSeconds - 1));
+    if (registry.TakeExpired().Count != 0 || registry.Count != 1) throw new InvalidOperationException("lease가 만료 전에 회수됐다.");
+    time.Advance(TimeSpan.FromSeconds(1));
+    if (registry.TakeExpired().Count != 1 || registry.Count != 0) throw new InvalidOperationException("lease가 만료된 뒤에도 남아 있다.");
 }
 
-static void VerifyAuthoritativeMovement()
+// 맵 자료가 서로 이어지는지 확인한다. 통행 판정 자체(IsWalkable)와 이동 적분은 tests/UnitTests가 본다.
+static void VerifyMapRoutes()
 {
-    if (!MapCatalog.IsWalkable(1, 1312, 896) || MapCatalog.IsWalkable(1, 0, 0))
-        throw new InvalidOperationException("Shared map collision verification failed.");
     if (!MapCatalog.TryGetPortal(1, 2180, 1284, out var portal) || portal.TargetMapId != 2 || !MapCatalog.IsWalkable(portal.TargetMapId, portal.TargetX, portal.TargetY))
         throw new InvalidOperationException("Field portal route verification failed.");
 
@@ -457,17 +411,38 @@ static void VerifyAuthoritativeMovement()
                 throw new InvalidOperationException("Map portal round trip verification failed.");
         }
     }
-    var world = new FieldWorld();
-    var admission = new FieldJoinRequest { GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = "test", AccountId = 10, CharacterId = 20, NickName = "Mover", WorldId = 1, ChannelId = 1, MapId = 1 };
-    if (!world.TryAdd(admission, new RuntimeData { MapId = 1, PositionX = 1312, PositionY = 896 }))
-        throw new InvalidOperationException("Field player add verification failed.");
-    world.ApplyMove(admission.AdmissionId, new MoveInput { Sequence = 1, DirectionX = 1, DirectionY = 1 }, 1000);
-    world.Tick(1001);
-    if (!world.TryGet(admission.AdmissionId, out var player) || player.X <= 1312 || player.Y <= 896)
-        throw new InvalidOperationException("Authoritative diagonal movement verification failed.");
-    world.ApplyMove(admission.AdmissionId, new MoveInput { Sequence = 1, DirectionX = -1, DirectionY = 0 }, 1002);
-    world.Tick(1003);
-    if (player.LastInputSequence != 1) throw new InvalidOperationException("Out-of-order input verification failed.");
+}
+
+// 한 FieldServer가 맵을 여러 개 담아도 스냅샷에는 자기 맵의 플레이어만 담겨야 한다.
+static void VerifyMapScopedSnapshot()
+{
+    var options = new FieldOptions
+    {
+        WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896, MaxCharacters = 32,
+        LeaseSeconds = 15, CleanupIntervalSeconds = 1, ServedMapIds = [1, 2], DbWorkerUrl = "http://127.0.0.1:11801/",
+        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601, NpcServerUrl = "http://127.0.0.1:11802/"
+    };
+    options.Validate();
+
+    var world = new FieldWorld(new FakeTimeProvider());
+    foreach (var mapId in options.ServedMapIds)
+    {
+        if (!MapCatalog.TryGet(mapId, out var map)) throw new InvalidOperationException("맵 자료 조회에 실패했다.");
+        var admission = new FieldJoinRequest
+        {
+            GatewayInstanceId = Guid.NewGuid().ToString("N"), AdmissionId = Guid.NewGuid().ToString("N"), SessionId = $"map-{mapId}",
+            AccountId = mapId, CharacterId = mapId, NickName = $"Map{mapId}", WorldId = 1, ChannelId = 1, MapId = mapId
+        };
+        if (!world.TryAdd(admission, new RuntimeData { MapId = mapId, PositionX = map.SpawnX, PositionY = map.SpawnY }))
+            throw new InvalidOperationException("맵별 캐릭터 추가에 실패했다.");
+    }
+
+    foreach (var mapId in options.ServedMapIds)
+    {
+        var snapshot = world.Snapshot(1, mapId);
+        if (snapshot.MapId != mapId || snapshot.Players.Length != 1 || snapshot.Players[0].CharacterId != mapId)
+            throw new InvalidOperationException("월드 스냅샷 맵 필터 검증에 실패했다.");
+    }
 }
 
 static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
@@ -594,12 +569,13 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     if (npcSaved.Result != 0 || npcLoaded.Result != 0 || npcLoaded.Data?.Npcs.Single(npc => npc.NpcId == 101).PositionX != 336)
         throw new InvalidOperationException("NPC state restore verification failed.");
 
-    var snapshots = new FieldWorld();
+    var snapshotClock = new FakeTimeProvider();
+    var snapshots = new FieldWorld(snapshotClock);
     var newest = new NpcFieldSnapshot { WorldId = 1, MapId = 1, OwnerEpoch = 2, Sequence = 2, Npcs = [new NpcSnapshot { NpcId = 101, X = 336, Y = 640 }] };
     var older = new NpcFieldSnapshot { WorldId = newest.WorldId, MapId = newest.MapId, OwnerEpoch = newest.OwnerEpoch, Sequence = 1, Npcs = newest.Npcs };
-    if (!snapshots.ApplyNpcSnapshot(newest) || snapshots.ApplyNpcSnapshot(older))
+    if (!snapshots.ApplyNpcSnapshot(newest) || snapshots.ApplyNpcSnapshot(older) || snapshots.NpcsFor(1).Length != 1)
         throw new InvalidOperationException("NPC snapshot ordering verification failed.");
-    Thread.Sleep(2100);
+    snapshotClock.Advance(TimeSpan.FromMilliseconds(2001));
     if (snapshots.NpcsFor(1).Length != 0) throw new InvalidOperationException("NPC snapshot expiry verification failed.");
 }
 
@@ -748,7 +724,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         SaveIntervalSeconds = 5,
         DbWorkerUrl = "http://worker.test/",
         DbWorkerInternalKey = "test-key",
-        GameTcpPort = 33451
+        GameTcpPort = 33451,
     };
     using var http = new HttpClient(new DelayedHttpHandler()) { BaseAddress = new Uri(options.DbWorkerUrl) };
     var processor = new FieldServer.Infrastructure.DbOperationProcessor(new FieldServer.Infrastructure.DbWorkerClient(http, options));
@@ -770,8 +746,10 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         try { await task; } catch (OperationCanceledException) { }
     }
 
-    var registry = new AdmissionRegistry(options, TimeProvider.System);
-    var world = new FieldWorld();
+    // 큐 항목 수명은 실전 기본값(5초) 그대로 두고, 기다리는 대신 시계를 민다.
+    var time = new FakeTimeProvider();
+    var registry = new AdmissionRegistry(options, time);
+    var world = new FieldWorld(time);
     var admission = new FieldJoinRequest
     {
         GatewayInstanceId = Guid.NewGuid().ToString("N"),
@@ -792,7 +770,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         throw new InvalidOperationException("Transfer cancellation setup failed.");
     }
 
-    var runtime = new FieldRuntime(registry, world, new SkillCatalog(), processor, new FieldServer.Infrastructure.NpcClient(new HttpClient()), options, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
+    var runtime = new FieldRuntime(registry, world, new SkillCatalog(), processor, new FieldServer.Infrastructure.NpcClient(new HttpClient()), options, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
     await runtime.StartAsync(CancellationToken.None);
     try
     {
@@ -808,6 +786,23 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         {
             throw new InvalidOperationException("Prepared transfer failure did not resume the source player.");
         }
+
+        // 주인 Gateway는 자기 패킷을 가져가고, 남의 Gateway 소유 항목은 수명이 지나면 버려져 큐가 0으로 수렴해야 한다.
+        var inventoryRequest = MemoryPackSerializer.Serialize(new EquipmentInventoryRequest());
+        PacketHeader.Write(inventoryRequest, PacketId.EquipmentInventoryRequest);
+        await runtime.QueueClientPacketAsync(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest, CancellationToken.None);
+        if ((await runtime.TakePublicPacketsAsync(admission.GatewayInstanceId, CancellationToken.None)).Length != 1)
+            throw new InvalidOperationException("주인 Gateway가 자기 패킷을 가져가지 못했다.");
+
+        var departedGateway = Guid.NewGuid().ToString("N");
+        await runtime.QueueClientPacketAsync(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest, CancellationToken.None);
+        if ((await runtime.TakePublicPacketsAsync(departedGateway, CancellationToken.None)).Length != 0)
+            throw new InvalidOperationException("다른 Gateway가 남의 패킷을 가져갔다.");
+        time.Advance(TimeSpan.FromMilliseconds(options.DeferredItemLifetimeMs + 1));
+        if ((await runtime.TakePublicPacketsAsync(departedGateway, CancellationToken.None)).Length != 0
+            || runtime.DroppedQueueItems != 1
+            || (await runtime.TakePublicPacketsAsync(admission.GatewayInstanceId, CancellationToken.None)).Length != 0)
+            throw new InvalidOperationException("수명이 지난 큐 항목이 버려지지 않았다.");
     }
     finally
     {

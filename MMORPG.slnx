@@ -1,0 +1,36 @@
+<!--
+  저장소 전체 솔루션. `dotnet build MMORPG.slnx` 한 번으로 서버·공용 라이브러리·테스트·도구를 모두 빌드한다.
+
+  TestClient/TestClient.csproj 와 TestClient/tools/AssetGen/AssetGen.csproj 는 일부러 뺐다.
+  둘 다 Windows 전용이라 Linux CI 러너에서 빌드되지 않는다.
+    - TestClient: net10.0-windows + WinForms + MonoGame.Framework.WindowsDX.
+      게다가 Content/GameFont.spritefont 가 시스템 폰트 "Malgun Gothic" 을 요구해서
+      한글 폰트가 없는 GitHub windows 러너에서도 MGCB 콘텐츠 빌드가 실패한다.
+    - AssetGen: SkiaSharp.NativeAssets.Win32 를 쓰는 Windows 전용 SVG->PNG 도구다.
+  이 둘은 tools/local/Run-Checks.ps1 의 Windows 전용 단계가 계속 빌드한다.
+-->
+<Solution>
+  <Folder Name="/Shared/">
+    <Project Path="SharedObservability/SharedObservability.csproj" />
+    <Project Path="SharedPersistence/SharedPersistence.csproj" />
+    <Project Path="SharedProtocol/SharedProtocol.csproj" />
+    <Project Path="SharedWorld/SharedWorld.csproj" />
+  </Folder>
+  <Folder Name="/Servers/">
+    <Project Path="CharacterInfoServer/CharacterInfoServer.csproj" />
+    <Project Path="DBWorkerServer/DBWorkerServer.csproj" />
+    <Project Path="FieldServer/FieldServer.csproj" />
+    <Project Path="GatewayServer/GatewayServer.csproj" />
+    <Project Path="LoginServer/LoginServer.csproj" />
+    <Project Path="NPCServer/NPCServer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EndToEndChecks/EndToEndChecks.csproj" />
+    <Project Path="tests/ImplementationChecks/ImplementationChecks.csproj" />
+    <Project Path="tests/LoadClient/LoadClient.csproj" />
+    <Project Path="tests/UnitTests/UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/DatabaseSetup/DatabaseSetup.csproj" />
+  </Folder>
+</Solution>

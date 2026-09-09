@@ -1,0 +1,95 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+
+namespace FieldServer.Infrastructure;
+
+/// <summary>
+/// Field 서버의 게임 지표. 50ms 루프 안에서 호출되므로 계측이 측정 대상을 왜곡하지 않도록 할당을 만들지 않는다.
+/// 태그는 값 타입인 <see cref="TagList"/>로 넘기고 태그 문자열은 호출자가 상수로 갖는다.
+/// </summary>
+public sealed class FieldMetrics
+{
+    public const string MeterName = "MMORPG.Field";
+
+    // 50ms 루프를 재는 히스토그램이라 기본 버킷(ms 기준 0~1000)이 전혀 맞지 않는다. 경계를 직접 준다.
+    // 0.5ms부터 500ms까지 — 정상 틱(수 ms)과 완전히 밀린 틱(수백 ms)이 같은 그래프에서 보여야 한다.
+    private static readonly InstrumentAdvice<double> TickSecondsAdvice = new()
+    {
+        HistogramBucketBoundaries = [0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5],
+    };
+
+    private static readonly InstrumentAdvice<int> CommandCountAdvice = new()
+    {
+        HistogramBucketBoundaries = [0, 1, 2, 5, 10, 25, 50, 100, 250, 500],
+    };
+
+    private readonly Meter _meter = new(MeterName);
+    private readonly Histogram<double> _tickDuration;
+    private readonly Histogram<double> _tickDelay;
+    private readonly Histogram<int> _tickCommands;
+    private readonly Counter<long> _snapshotSent;
+    private readonly Counter<long> _queueDropped;
+    private readonly Counter<long> _queueRejected;
+    private readonly Counter<long> _dbQueueRejected;
+
+    private int _characters;
+    private int _commandQueueDepth;
+    private int _publicPacketQueueDepth;
+
+    public FieldMetrics()
+    {
+        _tickDuration = _meter.CreateHistogram<double>("field.tick.duration", "s",
+            "한 틱이 실제로 일한 시간(커맨드 처리 + 월드 갱신 + 저장 시작).", advice: TickSecondsAdvice);
+        _tickDelay = _meter.CreateHistogram<double>("field.tick.delay", "s",
+            "틱이 예정보다 늦게 시작한 정도. 플레이어가 체감하는 밀림이다.", advice: TickSecondsAdvice);
+        _tickCommands = _meter.CreateHistogram<int>("field.tick.commands", "{command}",
+            "한 틱에서 처리한 커맨드 수.", advice: CommandCountAdvice);
+        _snapshotSent = _meter.CreateCounter<long>("field.snapshot.sent", "By",
+            "Gateway로 내보낸 월드 스냅샷 바이트. 초당 대역폭은 rate()로 본다.");
+        _queueDropped = _meter.CreateCounter<long>("field.queue.dropped", "{item}",
+            "주인 Gateway가 가져가지 않아 수명이 지나 버린 큐 항목 수.");
+        _queueRejected = _meter.CreateCounter<long>("field.queue.rejected", "{item}",
+            "큐 상한을 넘겨 거절한 항목 수.");
+        _dbQueueRejected = _meter.CreateCounter<long>("field.db.queue.rejected", "{request}",
+            "DBWorker 요청 큐가 가득 차 거절한 요청 수.");
+
+        _meter.CreateObservableGauge("field.characters", () => Volatile.Read(ref _characters), "{character}",
+            "이 Field에 접속해 있는 캐릭터 수.");
+        _meter.CreateObservableGauge("field.queue.depth", QueueDepths, "{item}",
+            "틱 시작 시점에 큐에 쌓여 있던 항목 수.");
+    }
+
+    /// <summary>
+    /// 한 틱에서 "실제로 일한 시간"과 "예정보다 늦게 시작한 정도"를 나눠 잰다.
+    /// duration이 짧은데 delay만 크면 원인은 이 루프 바깥(GC 일시정지·ThreadPool 기아·타이머 정밀도)이고,
+    /// 둘이 함께 커지면 루프가 들어오는 일을 감당하지 못하는 것이다. 원인이 다르면 대응도 다르므로 따로 잰다.
+    /// </summary>
+    public void RecordTick(TimeSpan duration, TimeSpan delay, int commands)
+    {
+        _tickDuration.Record(duration.TotalSeconds);
+        _tickDelay.Record(delay.TotalSeconds);
+        _tickCommands.Record(commands);
+    }
+
+    /// <summary>계기로 읽을 값은 권위 루프가 밀어 넣는다. 다른 스레드가 월드를 들여다보지 않게 하기 위해서다.</summary>
+    public void RecordWorldState(int characters, int commandQueueDepth, int publicPacketQueueDepth)
+    {
+        Volatile.Write(ref _characters, characters);
+        Volatile.Write(ref _commandQueueDepth, commandQueueDepth);
+        Volatile.Write(ref _publicPacketQueueDepth, publicPacketQueueDepth);
+    }
+
+    public void SnapshotSent(int bytes) => _snapshotSent.Add(bytes);
+
+    public void QueueDropped(string queue, int count) => _queueDropped.Add(count, new TagList { { "queue", queue } });
+
+    public void QueueRejected(string queue) => _queueRejected.Add(1, new TagList { { "queue", queue } });
+
+    public void DbQueueRejected() => _dbQueueRejected.Add(1);
+
+    private IEnumerable<Measurement<int>> QueueDepths()
+    {
+        yield return new Measurement<int>(Volatile.Read(ref _commandQueueDepth), new TagList { { "queue", "command" } });
+        yield return new Measurement<int>(Volatile.Read(ref _publicPacketQueueDepth), new TagList { { "queue", "public packet" } });
+    }
+}

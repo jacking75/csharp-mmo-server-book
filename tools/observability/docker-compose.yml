@@ -1,0 +1,52 @@
+# 로컬 13프로세스의 /metrics를 긁어 그래프로 보고, 요청 하나의 span을 단계별로 보는 최소 구성이다.
+#   docker compose -f tools/observability/docker-compose.yml up -d
+#   Prometheus http://localhost:9090 , Grafana http://localhost:3000 , Jaeger http://localhost:16686
+# 서버는 컨테이너 밖(호스트)에서 tools/local/Start-Servers.ps1로 돈다.
+# 메트릭은 Prometheus가 긁어 가지만 추적은 서버가 밀어 넣는다. 그래서 서버를 띄우기 전에 주소를 알려 줘야 한다.
+#   $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4317"
+# 이 변수가 없으면 서버는 TraceId만 만들고(로그 상관은 그대로 동작한다) 내보내지 않는다.
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: mmorpg-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      # 부하 시험 결과만 보면 되므로 오래 담아 두지 않는다.
+      - --storage.tsdb.retention.time=3d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    # Docker Desktop은 host.docker.internal을 스스로 넣어 주지만 Linux 데몬은 넣어 주지 않는다.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: mmorpg-jaeger
+    ports:
+      # 추적 UI. 느린 요청 하나를 골라 단계별 소요 시간을 본다.
+      - "16686:16686"
+      # OTLP 수집. 서버의 OTEL_EXPORTER_OTLP_ENDPOINT가 이 주소를 가리킨다(기본 프로토콜이 gRPC라 4317이다).
+      - "4317:4317"
+      - "4318:4318"
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      # 부하 시험 결과만 보면 되므로 메모리에만 담는다.
+      SPAN_STORAGE_TYPE: memory
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    container_name: mmorpg-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      # 로컬 관측용이라 로그인 절차를 두지 않는다.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus

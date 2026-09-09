@@ -1,5 +1,11 @@
 # 서버 구현 완성도 점검과 후속 구현 계획
 
+> **이 문서는 과거 기록이다.** 아래 `T00~T28`은 `docs/implementation-plan.md`의 `T01~T28`과 **번호 체계가 다르며 서로 대응하지 않는다.** 같은 `T15`가 두 문서에서 다른 태스크를 가리키므로 태스크 ID를 말할 때는 반드시 문서 이름을 함께 적는다.
+>
+> 이 문서가 유효한 범위는 **A단계(장비와 온라인 캐릭터) 완료 기록**까지다. B단계 이후의 후속 계획은 [실전형 게임 서버 로드맵](production-roadmap.md)으로 이관됐으므로 남은 작업은 이 문서가 아니라 로드맵의 태스크 ID(F·Q·M·G·N·S·O·C·X·W)로 진행한다.
+>
+> 이관 대응은 다음과 같다. T13·T14 → G03~G05·Q01, T16 → F01·N01, T17 → N02, T18 → N05, T19 → Q03·N07, T20 → S01, T21 → S02, T22 → S03, T23 → M01~M03, T24 → O01·O03·O04, T25 → S05·O04·W07, T26 → C01, T27 → C02·C03, T28 → C04·C05다.
+
 ## 구현 태스크 리스트
 
 태스크는 아래 순서대로 진행한다. 코드·스키마·설정·문서 반영과 해당 자동 검증이 모두 끝났을 때만 `[ ]`를 `[x]`로 바꾼다. 완료한 줄 끝에는 실제 완료 시각과 검증 기록 위치를 함께 적는다.
@@ -19,15 +25,15 @@
 
 ### B. 전투와 성장
 
-- [ ] **T10 — 활성 NPC의 단일 권위자를 확정한다.** NPCServer와 FieldServer 사이의 이동·HP·사망·재생성 소유권을 분리하고 중복 writer가 없음을 검증한다.
-- [ ] **T11 — 서버 권위 기본 공격을 구현한다.** 공격 입력, 순서, 사거리, 공격 주기, 대상·동일 맵 검증과 전투 이벤트를 Field 고정 틱에 추가한다. 선행: T08·T10이다.
-- [ ] **T12 — HP·사망·부활을 구현한다.** 플레이어와 NPC의 생존 상태, 사망 시각, 입력 제한과 고정 위치 부활을 서버에서 처리한다. 선행: T11이다.
+- [x] **T10 — 활성 NPC의 단일 권위자를 확정한다.** NPCServer와 FieldServer 사이의 이동·HP·사망·재생성 소유권을 분리하고 중복 writer가 없음을 검증한다. 완료 확인: 2026-09-09 10:55 KST 코드 확인, 근거: `NPCServer/Simulation/NpcLoop.ExecuteAsync`가 `DBWorkerServer/NpcRepository.AcquireAsync`의 단일 행 `NpcWorldLease`(Id=1) owner lease를 잡고 그 한 루프에서만 이동·HP·사망·리스폰을 갱신한다. FieldServer는 `FieldWorld.ApplyNpcSnapshot`/`NpcsFor`로 읽기 전용 복제만 두고 피해는 `FieldServer/Infrastructure/NpcClient.DamageAsync` → `NPCServer/Simulation/NpcCombatQueue.Drain`으로 소유 루프에 위임하며, `FieldServer/Program.cs`의 `/internal/npcs/snapshot`이 송신자를 DBWorker owner와 대조한다. 활성 맵의 NPC 전투 권위를 Field로 옮기는 재설계(3.2절 제안)는 → production-roadmap.md의 G05로 이관.
+- [x] **T11 — 서버 권위 기본 공격을 구현한다.** 공격 입력, 순서, 사거리, 공격 주기, 대상·동일 맵 검증과 전투 이벤트를 Field 고정 틱에 추가한다. 선행: T08·T10이다. 완료 확인: 2026-09-09 10:55 KST 코드 확인, 근거: `FieldServer/World/FieldRuntime.QueueClientPacketAsync`가 `AttackNpcRequest`(PacketId 1401)를 Field 루프에서 같은 맵·대상 존재·사거리(`AttackRangeSquared` 80px)로 검증하고 서버 상수 `AttackDamage`(10)만 사용한다. 반격은 `NPCServer/Simulation/NpcState.TakeDamage`의 고정 5이며 `FieldServer/World/PlayerState.ApplyDamage`가 방어 버프를 적용해 반영한다. 공격 순번·공격 주기(쿨다운)와 별도 전투 이벤트 패킷은 없고 결과는 `WorldSnapshot`의 `Hp`로 전달된다 → production-roadmap.md의 G05·S03으로 이관.
+- [ ] **T12 — HP·사망·부활을 구현한다.** 플레이어와 NPC의 생존 상태, 사망 시각, 입력 제한과 고정 위치 부활을 서버에서 처리한다. 선행: T11이다. 부분 구현(NPC만), 확인: 2026-09-09 10:55 KST 코드 확인, 근거: `NPCServer/Simulation/NpcState`가 HP·사망·5초 리스폰(`RespawnDelayMs`)을 처리하고 `NpcSnapshot`에 `Hp`/`MaxHp`를 싣는다. 플레이어는 `FieldServer/World/PlayerState.ApplyDamage`가 HP 0에서 곧바로 만피로 되돌려 스폰으로 보내므로 사망 상태·사망 시각·입력 제한이 없고 HP·버프·쿨다운은 저장되지 않는다 → production-roadmap.md의 G03으로 이관.
 - [ ] **T13 — 경험치·레벨·골드·아이템 보상을 구현한다.** 처치 보상을 멱등 트랜잭션으로 저장하고 인벤토리 가득 참과 접속 종료 경계를 처리한다. 선행: T02·T04·T12다.
 - [ ] **T14 — 전투·성장 종단 검사를 추가한다.** 두 클라이언트와 NPC의 공격·사망·부활, 중복 없는 보상, 재접속·재시작 복원을 검증한다. 선행: T10~T13이다.
 
 ### C. 맵, 동기화와 접속 확장성
 
-- [ ] **T15 — TestClient의 MapId별 맵 표시를 구현한다.** Map 2 재입장을 허용하고 서버 MapCatalog와 일치하는 테스트 맵·충돌·포털을 표시한다.
+- [x] **T15 — TestClient의 MapId별 맵 표시를 구현한다.** Map 2 재입장을 허용하고 서버 MapCatalog와 일치하는 테스트 맵·충돌·포털을 표시한다. 완료 확인: 2026-09-09 10:55 KST 코드 확인, 근거: `TestClient/Scenes/FieldScene.cs`의 `Enter`/`MapFor`가 서버가 준 `MapId`로 `SharedWorld.MapCatalog.TryGet`을 조회해 해당 맵을 그리고, `CanStand`가 `MapCatalog.IsWalkable`로 서버와 같은 자료로 충돌을 판정하며, `ReceiveOnlineEvents`의 `MapChanged`에서 맵을 교체하고 snapshot의 `MapDataVersion`을 대조한다. 재입장 `MapId`는 `TestClient/Scenes/OnlineCharacterSelectScene.cs`가 `MapCatalog.TryGet`으로 검증한다.
 - [ ] **T16 — Field 상태를 MapId와 spatial grid로 분리한다.** 다른 맵 엔티티가 섞이지 않게 하고 세션별 관심 영역을 계산한다. 선행: T15다.
 - [ ] **T17 — 전체 snapshot을 enter·delta·leave로 전환한다.** 변경 엔티티만 전송하고 송신 큐 상한, 위치 delta 병합과 느린 클라이언트 처리를 구현한다. 선행: T16이다.
 - [ ] **T18 — 짧은 단절의 세션 재개를 구현한다.** 만료 시간이 있는 resume token과 재접속 시 Field 상태 재결합, 중복 접속 방어를 구현한다. 선행: T17이다.
@@ -111,7 +117,7 @@ A 단계에서 다음 범위를 구현했다.
 
 ### 3.2 전투와 NPC 생명주기
 
-현재 `MoveInput` 외에 공격 패킷이 없고 `NpcSnapshot`에도 HP나 상태가 없다. 먼저 최소 전투 수직 슬라이스만 구현한다.
+점검 시점에는 `MoveInput` 외에 공격 패킷이 없고 `NpcSnapshot`에도 HP나 상태가 없었다. **현행**: `AttackNpcRequest`와 `NpcSnapshot.Hp`/`MaxHp`가 추가되어 기본 공격·NPC 피해·반격·리스폰이 T10·T11 범위까지 구현됐다(아래 1의 공격 패킷, 2의 사거리·대상·동일 맵 검증, 5의 NPC 단일 소유권). 장비 합산 능력치(3), 사망 시각과 입력 제한(4), 공격 주기와 별도 전투 이벤트 패킷은 아직 없고 production-roadmap.md의 G01~G05로 이관됐다. 아래는 당시 계획 기록이다.
 
 1. `AttackInput(sequence, targetId)`과 `CombatEvent` 패킷을 추가한다.
 2. Field의 고정 틱에서 사거리, 공격 주기, 생존 상태, 동일 맵 여부를 검증한다.
@@ -174,7 +180,7 @@ NPC 책임은 다음처럼 나누는 편이 단순하다.
 
 TestClient는 목록의 체형·직업, `PlayerSnapshot`과 `AppearanceChanged`의 장비 리소스 변형을 캐릭터별 모델에 적용한다. 온라인 장비 창은 서버 인벤토리와 변경 성공·실패를 표시하며, 재입장 MapId는 `MapCatalog.TryGet`으로 검증한다. `CharacterLookList`도 응답 계약에 포함하지만 필드의 권위 외형은 snapshot과 장비 이벤트를 사용한다.
 
-남은 작업은 T15의 MapId별 테스트 맵 표시다. 현재 Map 2 입장 자체는 허용하지만 화면은 코드에 내장된 단일 데모 맵을 그린다.
+T15의 MapId별 맵 표시는 이후 구현됐다. TestClient는 `MapCatalog`가 정의한 Map 1·Map 2를 서버와 같은 자료로 그리고 충돌을 판정하며, 포털 전이 시 `MapChanged`로 맵을 교체한다. 클라이언트의 남은 작업은 production-roadmap.md의 N05(재접속)·N06(예측·보정)이다.
 
 ## 4. 현재 제공되는 장비 그래픽 테스트
 

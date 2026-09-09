@@ -42,4 +42,5 @@ public enum ErrorCode
     CharacterServiceUnavailable = 27,
     CharacterBusy = 28,
     InvalidRequestId = 29,
+    CreateAccountFailNonAsciiPassword = 30,
 }

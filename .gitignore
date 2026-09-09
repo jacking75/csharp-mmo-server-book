@@ -23,6 +23,8 @@ mono_crash.*
 # Build results
 [Dd]ebug/
 [Bb]inDebug/
+# GatewayServer 가 Release 구성에서 내보내는 출력 경로
+[Bb]in[Rr]elease/
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/

@@ -51,6 +51,11 @@ public sealed class GatewayOptions
     public int FieldGamePort { get; set; } = 25219;
     public List<FieldRouteOptions> FieldRoutes { get; set; } = [];
 
+    // Gateway는 웹 호스트가 아니라 /metrics·/health를 열 리스너를 따로 세운다(SharedObservability.AdminEndpointHost).
+    // 그 포트는 게임 포트에서 유도한다. 로컬은 한 바이너리를 Gateway 3프로세스로 띄우면서 Gateway:Port만 바꾸므로,
+    // 설정 파일에 고정 포트를 두면 세 프로세스가 같은 포트를 잡아 충돌한다.
+    public int AdminPort => Port + 1000;
+
     public void Validate()
     {
         if (WorldId <= 0) throw new InvalidOperationException("Gateway:WorldId is invalid.");

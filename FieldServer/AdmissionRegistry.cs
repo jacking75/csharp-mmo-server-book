@@ -23,7 +23,7 @@ public sealed class AdmissionRegistry
         _world = world;
     }
 
-    public AdmissionRegistry(FieldOptions options, TimeProvider timeProvider) : this(options, timeProvider, new FieldWorld()) { }
+    public AdmissionRegistry(FieldOptions options, TimeProvider timeProvider) : this(options, timeProvider, new FieldWorld(timeProvider)) { }
 
     public FieldJoinResponse Join(FieldJoinRequest request)
     {

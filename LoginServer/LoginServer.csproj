@@ -2,19 +2,25 @@
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
+        <!--
+          Directory.Build.props 의 Nullable=enable 을 여기서만 되돌린다.
+          켜면 경고 49개(대부분 CS8618)가 나오고 TreatWarningsAsErrors 와 겹쳐 빌드가 깨진다.
+          `!` 로 경고만 끄면 타입 안전성은 못 얻고 코드만 더러워지므로, DTO·설정 클래스의
+          nullable 주석을 제대로 붙이는 마이그레이션은 별도 작업으로 남긴다.
+        -->
         <Nullable>disable</Nullable>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     </PropertyGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\SharedObservability\SharedObservability.csproj" />
         <ProjectReference Include="..\SharedPersistence\SharedPersistence.csproj" />
         <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
-        <PackageReference Include="CloudStructures" Version="3.4.2" />
-        <PackageReference Include="StackExchange.Redis" Version="2.9.32" />
-        <PackageReference Include="MySqlConnector" Version="2.6.1" />
-        <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
-        <PackageReference Include="SqlKata" Version="4.0.1" />
-        <PackageReference Include="SqlKata.Execution" Version="4.0.1" />
+        <PackageReference Include="CloudStructures" />
+        <PackageReference Include="StackExchange.Redis" />
+        <PackageReference Include="MySqlConnector" />
+        <PackageReference Include="SqlKata" />
+        <PackageReference Include="SqlKata.Execution" />
     </ItemGroup>
 
 </Project>

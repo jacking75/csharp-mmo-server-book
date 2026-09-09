@@ -9,8 +9,8 @@
 
   <ItemGroup>
     <!-- SVG -> PNG 래스터화 전용 도구. 게임 본체에는 포함하지 않는다. -->
-    <PackageReference Include="Svg.Skia" Version="5.1.1" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="3.119.2" />
+    <PackageReference Include="Svg.Skia" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" />
   </ItemGroup>
 
 </Project>

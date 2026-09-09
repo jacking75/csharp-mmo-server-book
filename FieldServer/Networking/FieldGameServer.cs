@@ -3,14 +3,16 @@ using System.Net.Sockets;
 using MemoryPack;
 using SharedProtocol;
 using SharedWorld;
+using FieldServer.Infrastructure;
 using FieldServer.World;
 
 namespace FieldServer.Networking;
 
-public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, IConfiguration configuration, ILogger<FieldGameServer> logger) : BackgroundService
+public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, FieldMetrics metrics, IConfiguration configuration, ILogger<FieldGameServer> logger) : BackgroundService
 {
     private readonly FieldOptions _options = options;
     private readonly FieldRuntime _runtime = runtime;
+    private readonly FieldMetrics _metrics = metrics;
     private readonly string _internalKey = configuration["Field:InternalKey"] ?? string.Empty;
     private readonly ILogger<FieldGameServer> _logger = logger;
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
@@ -112,6 +114,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 var publicPacket = MemoryPackSerializer.Serialize(snapshot);
                 PacketHeader.Write(publicPacket, PacketId.WorldSnapshot);
                 if (publicPacket.Length > 7000) throw new InvalidDataException("World snapshot is too large.");
+                _metrics.SnapshotSent(publicPacket.Length);
                 await session.SendAsync(new ForwardPublicPacket { SessionId = routed.SessionId, AdmissionId = routed.AdmissionId, RouteEpoch = routed.RouteEpoch, PublicPacket = publicPacket }, InternalFieldPacketId.ForwardPublicPacket, token);
             }
         }

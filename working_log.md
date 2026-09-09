@@ -1,3 +1,26 @@
+## 2026-09-09 16:09 KST 로드맵 0단계·1단계 완료 — 잠복 결함 정리와 측정 기반 구축
+
+- `docs/production-roadmap.md`의 0단계 F01~F07과 1단계 Q01~Q04·M01~M04, 학습 문서 W01·W02까지 **15개 태스크를 전부 완료**했다. 서브에이전트를 파일 소유권이 겹치지 않는 웨이브로 나눠 병렬 실행하고, 웨이브마다 통합 빌드·검증으로 합쳤다.
+- **0단계(F)**: 맵 필터가 없어 다른 맵 플레이어가 서로 보이던 스냅샷 결함, 실패 시 조용히 영구 정지하던 NPCServer(백오프 재시작 + `NpcLoopStatus` 노출), `catch {}` 19곳 제거와 `dialect.Classify()` 실제 연결(SQLite 분류가 틀려 unique 위반이 `Other`로 떨어지던 것도 교정), worlds.json 월드2 포트 불일치(migration 006)와 죽은 `appsettings.Map2.json` 활성화, 비ASCII 비밀번호 가입 차단, 큐 무한 재큐잉·무제한 큐·만료 예약 미청소를 고쳤다.
+- **1단계(Q/M)**: xUnit 단위 테스트 31개(실제 대기 0, 108ms)와 커버리지 도입, `TimeProvider` 주입으로 시간 축 통일(단조/벽시계 구분, 실시간 대기 2.2초 제거), 헤드리스 봇 부하 클라이언트 `tests/LoadClient`, `SharedObservability` 기반 6서버 로그 통일·상관 ID·메트릭·헬스체크·분산 추적, 루트 `MMORPG.slnx`·`Directory.Build.props`·중앙 패키지 관리·GitHub Actions CI를 만들었다.
+- **측정으로 얻은 결론**: 봇 32명은 5분을 못 버티고 T+18초에 붕괴하는데, **원인은 자원이 아니었다.** 서버 메트릭으로 보니 Field 틱 처리는 평균 114µs(50ms 예산의 0.23%), 큐 깊이 0~3, GC 정지 100초당 32ms, ThreadPool 큐 0으로 전부 결백했다. 병목은 요청을 50ms 게임 루프에 직렬로 태우는 **구조**이고(맵당 이동 입력 처리 상한 초당 약 19건), 스냅샷은 `317 + 88×(N−1)` 바이트로 전체 대역폭이 O(N²)다. 3단계 N01~N03이 비교할 기준선을 `docs/performance-baseline.md`(W01)에 기록했다.
+- **통합 중 발견한 선재 결함 2건**을 함께 고쳤다. `EndToEndChecks`의 장비 단언이 7슬롯 21종 확장 이전 값(15/5)으로 남아 있었고, 포털 테스트의 고정 이동 경로가 맵 장식 커밋에서 생긴 장애물에 막혀 있었다(`SharedWorld`만으로 서버 없이 재현 후 통과 경로 탐색).
+- 최종 상태: `dotnet build MMORPG.slnx` 15개 프로젝트 **경고 0개, 오류 0개**, 단위 테스트 31/31 통과. Grafana·Jaeger 표시와 Redis 의존 서버 3종의 엔드포인트 실측은 작업 환경에 Docker가 없고 로컬 Redis(MSYS 빌드)가 fork 에뮬레이션 실패로 불능이 되어 **미검증**으로 남겼다. `docs/observability.md`(W02) 9절에 명시했다.
+
+## 2026-09-09 10:25 KST 실전형 게임 서버 로드맵 작성
+
+- 서버 코드·테스트·도구·설정 전체를 조사해 상용 게임 서버와의 격차를 정리하고 `docs/production-roadmap.md`를 새로 작성했다. 0단계 결함 정리부터 7단계 심화까지 약 50개 태스크를 `목적/현재 상태(파일:줄 근거)/구현 방법/완료 기준/학습 포인트` 형식으로 담았다.
+- 조사에서 확인한 주요 사실: 테스트 프레임워크·CI·컨테이너·헬스체크·메트릭·분산추적·부하 도구가 전부 없고, Serilog는 Login/Gateway에만 있으며, 스냅샷 경로가 O(N²)에 7000바이트 초과 시 링크를 끊고, `MaxCharacters`가 32명으로 하드 제한돼 있다.
+- 잠복 결함 7건을 F01~F07로 분리했다. 스냅샷 맵 필터 누락, NPCServer의 조용한 영구 정지, `catch {}` 예외 소실, worlds.json 월드2 포트 불일치, 비밀번호 `Encoding.ASCII` 손상, 큐 무한 재큐잉, 기존 태스크 문서의 T번호 충돌이다.
+- `docs/server-completion-review.md`의 T번호가 `implementation-plan.md`와 충돌하고 상태도 최신 커밋과 어긋나 있어, 새 로드맵을 기준 문서로 삼고 접두어 체계(F/Q/M/G/N/S/O/C/X/W)를 새로 정의했다.
+- 전체 61개 태스크의 체크박스 목록을 문서 상단으로 올리고 상세 명세에서는 체크박스를 제거해, 진행 상태가 한 곳에서만 관리되도록 했다.
+
+## 2026-09-09 09:48 KST 스킬 시스템 아키텍처 문서화
+
+- `docs/skill-system.md`를 새로 작성해 데이터 드리븐 스킬 시스템(Master DB `Skill` 표, `SkillData` DTO, 로딩·검증·실행·브로드캐스트 흐름, 버프/쿨다운 상태, 다른 시스템과의 연동, 확장 방법)을 상세히 설명했다.
+- 클래스 구조와 로딩·사용 흐름을 mermaid 다이어그램으로 표현하고, 실제 코드(`SkillDtos.cs`, `SkillCatalog.cs`, `FieldRuntime.cs`, `PlayerState.cs`, `FieldWorld.cs`, `SkillRepository.cs`)를 직접 읽어 근거를 확인했다.
+- `docs/architecture.md`의 기존 "스킬과 버프" 절에 새 문서로 가는 링크를 추가했다.
+
 ## 2026-09-09 02:12 KST 필드 확장·꾸미기와 데이터 기반 스킬 시스템 구현
 
 - Map 1을 40x24에서 100x64(6400x4096), Map 2를 20x16에서 64x48로 넓히고 마을 광장·호수·강과 다리·숲·밭·해변·훈련장으로 꾸몄다. 지형과 오브젝트 배치를 SharedWorld의 `MapBuilder`로 옮겨 클라이언트·Field·NPC가 같은 자료로 충돌을 판정하게 하고 `MapDataVersion`을 2로 올렸다.

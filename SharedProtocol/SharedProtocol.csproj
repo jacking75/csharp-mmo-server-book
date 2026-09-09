@@ -1,10 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!--
+      Directory.Build.props 의 Nullable=enable 을 여기서만 되돌린다.
+      경고는 3곳뿐이지만(CharacterServiceResponse<T>.Data, LoginRequest.EnterFieldToken,
+      RuntimeData.Equipment) 여기에 nullable 주석을 붙이면 그 주석이 이 어셈블리를 참조하는
+      모든 nullable=enable 프로젝트로 전파돼 새 경고가 생긴다. 프로토콜 계약의 null 허용 여부는
+      S04(프로토콜 버저닝)에서 계약을 손볼 때 함께 정한다.
+    -->
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MemoryPack" Version="1.21.4" />
+    <PackageReference Include="MemoryPack" />
   </ItemGroup>
 </Project>

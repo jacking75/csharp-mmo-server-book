@@ -1,23 +1,51 @@
 using CharacterInfoServer;
+using Serilog;
+using SharedObservability;
 using SharedProtocol;
 using StackExchange.Redis;
 
-var builder = WebApplication.CreateBuilder(args);
-var options = builder.Configuration.GetSection("CharacterInfo").Get<CharacterInfoOptions>() ?? new CharacterInfoOptions();
-options.LoginInternalKey = builder.Configuration["CharacterInfo:LoginInternalKey"] ?? options.LoginInternalKey;
-options.Validate();
-var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
-identity.Validate("character-info", false);
-builder.Services.AddSingleton(options); builder.Services.AddHttpClient(nameof(DbWorkerClient), client => client.Timeout = TimeSpan.FromSeconds(3));
-builder.Services.AddSingleton(identity); builder.Services.AddSingleton(new ServerInstance(identity));
-builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(builder.Configuration["CharacterInfo:Redis"] ?? throw new InvalidOperationException("CharacterInfo:Redis is required.")));
-builder.Services.AddSingleton<DbWorkerClient>(); builder.Services.AddSingleton<CharacterInfoService>();
-var app = builder.Build();
-bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value) && string.Equals(value, options.LoginInternalKey, StringComparison.Ordinal);
-IResult Denied() => Results.Unauthorized();
-app.MapPost("/internal/characters/list", async (HttpRequest h, CharacterListRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.ListAsync(r,t)));
-app.MapPost("/internal/characters/defaults", async (HttpRequest h, CharacterDefaultsRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.DefaultsAsync(r,t)));
-app.MapPost("/internal/characters/create", async (HttpRequest h, CharacterCreateRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.CreateAsync(r,t)));
-app.MapPost("/internal/characters/delete", async (HttpRequest h, CharacterDeleteRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.DeleteAsync(r,t)));
-app.MapPost("/internal/characters/entry", async (HttpRequest h, CharacterEntryRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.EntryAsync(r,t)));
-app.Run();
+// 설정을 읽기 전에 터지는 시작 실패도 로그로 남긴다.
+Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
+
+try
+{
+    var builder = WebApplication.CreateBuilder(args);
+    var options = builder.Configuration.GetSection("CharacterInfo").Get<CharacterInfoOptions>() ?? new CharacterInfoOptions();
+    options.LoginInternalKey = builder.Configuration["CharacterInfo:LoginInternalKey"] ?? options.LoginInternalKey;
+    options.Validate();
+    var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
+    identity.Validate("character-info", false);
+    builder.AddGameServerLogging(identity.ServiceId);
+    // 게임 지표는 없고 공통 지표(런타임·요청·서버 간 호출)만 낸다. /metrics는 서비스 포트에 함께 연다.
+    builder.AddGameServerMetrics(identity.ServiceId);
+    builder.AddGameServerTracing(identity.ServiceId, []);
+    // 게임 루프가 없는 서버라 liveness는 "프로세스가 응답하는가"가 전부다.
+    // readiness는 Redis만 본다. DBWorker는 이 서버보다 뒤에 뜨므로 여기서 기다리면 기동 순서가 서로를 막는다.
+    builder.Services.AddHealthChecks()
+        .AddServiceCheck<IConnectionMultiplexer>("redis", redis => redis.IsConnected, GameServerHealthChecks.ReadyTag);
+    builder.Services.AddSingleton(options);
+    builder.Services.AddHttpClient(nameof(DbWorkerClient), client => client.Timeout = TimeSpan.FromSeconds(3));
+    builder.Services.AddSingleton(identity); builder.Services.AddSingleton(new ServerInstance(identity));
+    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(builder.Configuration["CharacterInfo:Redis"] ?? throw new InvalidOperationException("CharacterInfo:Redis is required.")));
+    builder.Services.AddSingleton<DbWorkerClient>(); builder.Services.AddSingleton<CharacterInfoService>();
+    var app = builder.Build();
+    app.UseGameServerRequestLogging();
+    app.MapGameServerMetrics();
+    app.MapGameServerHealthChecks();
+    bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value) && string.Equals(value, options.LoginInternalKey, StringComparison.Ordinal);
+    IResult Denied() => Results.Unauthorized();
+    app.MapPost("/internal/characters/list", async (HttpRequest h, CharacterListRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.ListAsync(r, t)));
+    app.MapPost("/internal/characters/defaults", async (HttpRequest h, CharacterDefaultsRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.DefaultsAsync(r, t)));
+    app.MapPost("/internal/characters/create", async (HttpRequest h, CharacterCreateRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.CreateAsync(r, t)));
+    app.MapPost("/internal/characters/delete", async (HttpRequest h, CharacterDeleteRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.DeleteAsync(r, t)));
+    app.MapPost("/internal/characters/entry", async (HttpRequest h, CharacterEntryRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.EntryAsync(r, t)));
+    app.Run();
+}
+catch (Exception exception)
+{
+    Log.Fatal(exception, "캐릭터 정보 서버가 예기치 않게 종료되었습니다");
+}
+finally
+{
+    Log.CloseAndFlush();
+}

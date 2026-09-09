@@ -1,10 +1,13 @@
 using System.Net.Http.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using SharedProtocol;
 
 namespace CharacterInfoServer;
 
-public sealed class DbWorkerClient(IHttpClientFactory clients, CharacterInfoOptions options)
+public sealed class DbWorkerClient(IHttpClientFactory clients, CharacterInfoOptions options, ILogger<DbWorkerClient>? logger = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger<DbWorkerClient>.Instance;
+
     public async Task<CharacterServiceResponse<T>> PostAsync<T>(int worldId, string path, object request, CancellationToken token)
     {
         var world = options.Worlds.SingleOrDefault(x => x.WorldId == worldId);
@@ -19,6 +22,11 @@ public sealed class DbWorkerClient(IHttpClientFactory clients, CharacterInfoOpti
                 ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new CharacterServiceResponse<T> { Result = 7 }
                 : new CharacterServiceResponse<T> { Result = 7 };
         }
-        catch { return new CharacterServiceResponse<T> { Result = 7 }; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "[DbWorkerClient.Post] DBWorker 호출 실패 WorldId: {WorldId} Path: {Path}", worldId, path);
+            return new CharacterServiceResponse<T> { Result = 7 };
+        }
     }
 }

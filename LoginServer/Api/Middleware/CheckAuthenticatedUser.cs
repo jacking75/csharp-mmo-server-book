@@ -8,6 +8,7 @@ using LoginServer.Application.Ports;
 using LoginServer.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using SharedObservability;
 
 namespace LoginServer.Api.Middleware;
 
@@ -27,8 +28,12 @@ public class CheckAuthenticatedUser
     public async Task Invoke(HttpContext context)
     {
         var path = context.Request.Path.Value;
+        // 메트릭 수집과 헬스체크는 계정 인증과 무관하다.
+        // 이 미들웨어는 본문의 AuthToken을 요구하므로 그대로 두면 Prometheus도 오케스트레이터도 긁을 수 없다.
         if (string.Equals(path, "/Login", StringComparison.Ordinal)
-            || string.Equals(path, "/CreateAccount", StringComparison.Ordinal))
+            || string.Equals(path, "/CreateAccount", StringComparison.Ordinal)
+            || string.Equals(path, GameServerMetrics.ScrapePath, StringComparison.Ordinal)
+            || context.Request.Path.StartsWithSegments(GameServerHealthChecks.PathPrefix))
         {
             await _next(context);
             return;

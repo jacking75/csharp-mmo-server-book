@@ -1,0 +1,58 @@
+# 저장소 공통 코드 스타일. 지금 코드베이스에 이미 자리잡은 관례를 글로 옮긴 것이다.
+#
+# 스타일 규칙의 심각도는 suggestion/silent 로만 둔다.
+# Directory.Build.props 가 TreatWarningsAsErrors=true 를 켜 두었으므로 여기서 warning 이상을
+# 쓰면 기존 코드가 그대로 빌드 실패로 바뀐다. 스타일은 편집기에서 안내만 하고 빌드는 막지 않는다.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml}]
+indent_size = 2
+
+[*.md]
+# 마크다운은 줄 끝 공백 두 개가 줄바꿈이라 지우지 않는다.
+trim_trailing_whitespace = false
+
+[*.{csproj,props,targets,slnx,config}]
+indent_size = 2
+
+[*.cs]
+# 네임스페이스는 파일 스코프. 현재 182개 .cs 파일 전부가 이 형태다.
+csharp_style_namespace_declarations = file_scoped:suggestion
+
+# 중괄호는 Allman.
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+
+# 타입이 우변에서 드러나면 var 를 쓴다.
+csharp_style_var_for_built_in_types = false:silent
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = false:silent
+
+# 표현식 본문은 한 줄짜리 멤버에만.
+csharp_style_expression_bodied_methods = when_on_single_line:silent
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_expression_bodied_accessors = true:suggestion
+
+# using 은 네임스페이스 바깥, System 을 맨 위로.
+csharp_using_directive_placement = outside_namespace:suggestion
+dotnet_sort_system_directives_first = true
+
+# private 필드는 _camelCase.
+dotnet_naming_rule.private_fields_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_underscore.style = underscore_camel_case
+dotnet_naming_rule.private_fields_underscore.severity = suggestion
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel_case.required_prefix = _
+dotnet_naming_style.underscore_camel_case.capitalization = camel_case

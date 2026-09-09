@@ -1,0 +1,424 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text.Json;
+using MemoryPack;
+using SharedProtocol;
+
+/// <summary>
+/// 봇 한 개의 수명이다. 계정 생성 → 로그인 → 캐릭터 생성 → 입장 → 랜덤 워크 + 주기적 스킬 → 퇴장.
+/// 실제 클라이언트와 같은 순서로 HTTP와 TCP를 쓰고, 측정값은 공개 속성으로 남긴다.
+/// </summary>
+sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost, int gatewayPort, int worldId, long measureFrom, long deadline)
+{
+    // 서버는 초당 30회를 넘는 이동 입력을 3회까지만 봐준 뒤 이동을 막는다(PlayerState.SetInput).
+    // 최소 주기 50ms는 초당 20회라 그 한도 아래다.
+    private const int MoveIntervalMinMs = 50;
+    private const int MoveIntervalMaxMs = 100;
+    private const int TurnIntervalMs = 500;
+    private const int SkillRetryMs = 1000;
+
+    // 스폰에서 이만큼 멀어지면 되돌아온다. 맵 1의 포털은 스폰에서 940픽셀 떨어져 있어 이 반경 밖이다.
+    private const float WanderRadius = 400f;
+
+    private readonly ConcurrentQueue<(uint Sequence, long SentAt)> _pendingMoves = new();
+    private readonly Dictionary<int, long> _skillReadyAt = [];
+    private TcpClient? _client;
+    private NetworkStream? _stream;
+    private long _characterId;
+    private long _enteredAt;
+    private long _droppedAt;
+    private long _lastSnapshotAt;
+    private float _spawnX;
+    private float _spawnY;
+    private uint _sequence;
+    private bool _leaving;
+    private volatile SkillData[] _skills = [];
+    private volatile Vision _vision = new(0f, 0f, []);
+
+    public int Index => index;
+    public bool Entered { get; private set; }
+    public string? Failure { get; private set; }
+    public int Disconnects { get; private set; }
+    public int MapId { get; private set; }
+    public long MovesSent { get; private set; }
+    public long SkillsUsed { get; private set; }
+    public long ReceivedBytes { get; private set; }
+    public long SnapshotCount { get; private set; }
+    public long SnapshotBytes { get; private set; }
+    public List<double> MoveRttMs { get; } = [];
+    public List<double> SnapshotIntervalMs { get; } = [];
+
+    /// <summary>이 봇이 측정 구간에 실제로 접속해 있던 시간(초). 도중에 끊겼으면 끊긴 시각까지만 센다.</summary>
+    public double MeasuredSeconds => Entered
+        ? Math.Max(0d, ElapsedMs(Math.Max(_enteredAt, measureFrom), _droppedAt == 0 ? deadline : Math.Min(deadline, _droppedAt)) / 1000d)
+        : 0d;
+
+    public async Task RunAsync()
+    {
+        try
+        {
+            await EnterAsync();
+        }
+        catch (Exception exception)
+        {
+            Failure = exception.Message;
+            Dispose();
+            return;
+        }
+
+        using var session = new CancellationTokenSource();
+        var receive = ReceiveAsync(session.Token);
+        try
+        {
+            await SendAsync(new SkillListRequest(), PacketId.SkillListRequest, session.Token);
+            await PlayAsync(session.Token);
+            _leaving = true;
+            await SendAsync(new LeaveFieldRequest(), PacketId.LeaveFieldRequest, session.Token);
+        }
+        catch (Exception exception)
+        {
+            // 여기서 _leaving을 세우지 않는다. 정상 퇴장이 아니었다는 사실을 수신 루프가 끊김으로 세어야 한다.
+            Failure ??= exception.Message;
+        }
+
+        // 퇴장 응답을 받으면 수신 루프가 스스로 끝난다. 응답이 없으면 5초 뒤 접는다.
+        session.CancelAfter(TimeSpan.FromSeconds(5));
+        await receive;
+        Dispose();
+    }
+
+    private async Task EnterAsync()
+    {
+        var email = $"load{tag}@example.com";
+        var password = "LoadPass123!";
+        var nickname = $"L{tag}";
+
+        await RequireSuccessAsync("CreateAccount", await PostAsync("CreateAccount", new { email, password }));
+        var login = await RequireSuccessAsync("Login", await PostAsync("Login", new { email, password }));
+        var accountId = ReadInt64(login, "accountId");
+        var authToken = ReadString(login, "authToken");
+        var defaults = await RequireSuccessAsync("CharacterCreationDefaults", await PostAsync("CharacterCreationDefaults", new { accountId, authToken }));
+        var look = defaults.GetProperty("defaults");
+        await RequireSuccessAsync("CreateCharacter", await PostAsync("CreateCharacter", new
+        {
+            accountId,
+            authToken,
+            worldId,
+            createCharacterInfo = new
+            {
+                nickname,
+                bodyType = (byte)CharacterBodyType.Female,
+                classCode = (byte)CharacterClassCode.Archer,
+                eye = ReadInt32(look, "eye"),
+                hairStyle = ReadInt32(look, "hairStyle"),
+                mustache = ReadInt32(look, "mustache"),
+                cloak = ReadInt32(look, "cloak"),
+                pants = ReadInt32(look, "pants"),
+                dress = ReadInt32(look, "dress"),
+                armor = ReadInt32(look, "armor"),
+                helmet = ReadInt32(look, "helmet"),
+            },
+        }));
+        var enter = await RequireSuccessAsync("EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId, nickName = nickname }));
+
+        var field = await ConnectAsync(accountId, ReadString(enter, "enterFieldToken"));
+        _characterId = field.CharacterId;
+        _spawnX = field.SpawnX;
+        _spawnY = field.SpawnY;
+        MapId = field.MapId;
+        _vision = new Vision(field.SpawnX, field.SpawnY, []);
+        _enteredAt = Stopwatch.GetTimestamp();
+        Entered = true;
+    }
+
+    private async Task<FieldEnterResponse> ConnectAsync(long accountId, string ticket)
+    {
+        // 왕복 지연을 재므로 Nagle을 끈다. 실제 게임 클라이언트도 같은 설정을 쓴다.
+        var client = new TcpClient { NoDelay = true };
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await client.ConnectAsync(gatewayHost, gatewayPort, timeout.Token);
+            var stream = client.GetStream();
+            var loginRequest = MemoryPackSerializer.Serialize(new LoginRequest { AccountId = accountId, EnterFieldToken = ticket });
+            PacketHeader.Write(loginRequest, PacketId.LoginRequest);
+            await stream.WriteAsync(loginRequest, timeout.Token);
+
+            var loginSucceeded = false;
+            while (true)
+            {
+                var packet = await ReadPacketAsync(stream, timeout.Token);
+                switch ((PacketId)PacketHeader.ReadId(packet))
+                {
+                    case PacketId.LoginResponse:
+                        var login = MemoryPackSerializer.Deserialize<LoginResponse>(packet)
+                            ?? throw new InvalidOperationException("Gateway returned an invalid login response.");
+                        loginSucceeded = login.Result == 0;
+                        break;
+                    case PacketId.FieldEnterResponse:
+                        var field = MemoryPackSerializer.Deserialize<FieldEnterResponse>(packet)
+                            ?? throw new InvalidOperationException("Gateway returned an invalid field response.");
+                        if (!loginSucceeded || field.Result != 0)
+                            throw new InvalidOperationException($"Gateway refused the field entry. Result={field.Result}.");
+                        _client = client;
+                        _stream = stream;
+                        return field;
+                    case PacketId.ForceClose:
+                        throw new InvalidOperationException("Gateway rejected the field ticket.");
+                }
+            }
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>이동 입력과 스킬 사용을 종료 시각까지 반복한다.</summary>
+    private async Task PlayAsync(CancellationToken token)
+    {
+        var random = new Random(index * 7919 + 17);
+        var turnTicks = Ticks(TurnIntervalMs);
+        var direction = (X: (sbyte)0, Y: (sbyte)0);
+        var nextTurn = 0L;
+
+        while (Stopwatch.GetTimestamp() < deadline)
+        {
+            var now = Stopwatch.GetTimestamp();
+            if (now >= nextTurn)
+            {
+                direction = ChooseDirection(random);
+                nextTurn = now + turnTicks;
+            }
+
+            // 보내기 전에 큐에 넣는다. 스냅샷이 먼저 도착해 왕복 지연이 부풀려지는 일을 막는다.
+            var input = new MoveInput { Sequence = ++_sequence, DirectionX = direction.X, DirectionY = direction.Y };
+            _pendingMoves.Enqueue((input.Sequence, Stopwatch.GetTimestamp()));
+            await SendAsync(input, PacketId.MoveInput, token);
+            // 측정 구간에서 보낸 것만 센다. 왕복 지연 표본 수와 나란히 놓으면 응답받지 못한 입력이 드러난다.
+            if (now >= measureFrom) MovesSent++;
+
+            await TryUseSkillAsync(now, token);
+            await Task.Delay(random.Next(MoveIntervalMinMs, MoveIntervalMaxMs + 1), token);
+        }
+    }
+
+    /// <summary>스폰 반경 밖으로 나가면 스폰 쪽으로 돌아온다. 포털을 밟으면 맵이 바뀌어 측정 조건이 흐트러진다.</summary>
+    private (sbyte X, sbyte Y) ChooseDirection(Random random)
+    {
+        var vision = _vision;
+        var dx = vision.X - _spawnX;
+        var dy = vision.Y - _spawnY;
+        if (dx * dx + dy * dy > WanderRadius * WanderRadius)
+            return ((sbyte)Math.Sign(-dx), (sbyte)Math.Sign(-dy));
+        return ((sbyte)random.Next(-1, 2), (sbyte)random.Next(-1, 2));
+    }
+
+    /// <summary>쿨다운이 끝난 스킬을 하나 쓴다. 적을 겨냥하는 스킬은 사거리 안에 NPC가 있을 때만 쓴다.</summary>
+    private async Task TryUseSkillAsync(long now, CancellationToken token)
+    {
+        foreach (var skill in _skills)
+        {
+            if (!SkillReady(skill.SkillId, now)) continue;
+
+            var targetNpcId = (SkillTarget)skill.Target == SkillTarget.Enemy ? NearestNpcInRange(skill.Range) : 0L;
+            if ((SkillTarget)skill.Target == SkillTarget.Enemy && targetNpcId == 0)
+            {
+                StartCooldown(skill.SkillId, now, SkillRetryMs);
+                continue;
+            }
+
+            // 서버가 SkillUsed로 실제 쿨다운을 알려 주면 그 값으로 덮어쓴다.
+            StartCooldown(skill.SkillId, now, skill.CooldownMs);
+            await SendAsync(new UseSkillRequest { SkillId = skill.SkillId, TargetNpcId = targetNpcId }, PacketId.UseSkillRequest, token);
+            return;
+        }
+    }
+
+    private bool SkillReady(int skillId, long now)
+    {
+        lock (_skillReadyAt) return !_skillReadyAt.TryGetValue(skillId, out var readyAt) || now >= readyAt;
+    }
+
+    private void StartCooldown(int skillId, long now, int cooldownMs)
+    {
+        lock (_skillReadyAt) _skillReadyAt[skillId] = now + Ticks(cooldownMs);
+    }
+
+    private long NearestNpcInRange(float range)
+    {
+        var vision = _vision;
+        var best = 0L;
+        var bestDistance = range * range;
+        foreach (var npc in vision.Npcs)
+        {
+            var dx = npc.X - vision.X;
+            var dy = npc.Y - vision.Y;
+            var distance = dx * dx + dy * dy;
+            if (distance > bestDistance) continue;
+            bestDistance = distance;
+            best = npc.NpcId;
+        }
+        return best;
+    }
+
+    private async Task ReceiveAsync(CancellationToken token)
+    {
+        try
+        {
+            while (true)
+            {
+                var packet = await ReadPacketAsync(_stream!, token);
+                var now = Stopwatch.GetTimestamp();
+                var measuring = now >= measureFrom && now < deadline;
+                if (measuring) ReceivedBytes += packet.Length;
+
+                switch ((PacketId)PacketHeader.ReadId(packet))
+                {
+                    case PacketId.WorldSnapshot:
+                        HandleSnapshot(packet, now, measuring);
+                        break;
+                    case PacketId.SkillListResponse:
+                        // 쿨다운이 짧은 스킬부터 시도한다.
+                        var list = MemoryPackSerializer.Deserialize<SkillListResponse>(packet);
+                        if (list is not null) _skills = [.. list.Skills.OrderBy(skill => skill.CooldownMs)];
+                        break;
+                    case PacketId.SkillUsed:
+                        HandleSkillUsed(packet, now, measuring);
+                        break;
+                    case PacketId.LeaveFieldResponse:
+                        return;
+                    case PacketId.ForceClose:
+                        Drop("Gateway closed the session.");
+                        return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_leaving) Drop("The bot did not leave normally.");
+        }
+        catch (Exception exception) when (exception is IOException or SocketException)
+        {
+            if (!_leaving) Drop(exception.Message);
+        }
+    }
+
+    /// <summary>연결이 끊겼다. 끊긴 시각을 남겨야 초당 수신 바이트를 접속해 있던 시간으로만 나눈다.</summary>
+    private void Drop(string reason)
+    {
+        Disconnects++;
+        Failure ??= reason;
+        _droppedAt = Stopwatch.GetTimestamp();
+    }
+
+    private void HandleSnapshot(byte[] packet, long now, bool measuring)
+    {
+        var snapshot = MemoryPackSerializer.Deserialize<WorldSnapshot>(packet);
+        if (snapshot is null) return;
+        MapId = snapshot.MapId;
+
+        foreach (var player in snapshot.Players)
+        {
+            if (player.CharacterId != _characterId) continue;
+            _vision = new Vision(player.X, player.Y, snapshot.Npcs);
+            AckMoves(player.LastProcessedInputSequence, now);
+            break;
+        }
+
+        if (!measuring)
+        {
+            _lastSnapshotAt = now;
+            return;
+        }
+
+        SnapshotCount++;
+        SnapshotBytes += packet.Length;
+        if (_lastSnapshotAt > 0) SnapshotIntervalMs.Add(ElapsedMs(_lastSnapshotAt, now));
+        _lastSnapshotAt = now;
+    }
+
+    private void HandleSkillUsed(byte[] packet, long now, bool measuring)
+    {
+        var used = MemoryPackSerializer.Deserialize<SkillUsed>(packet);
+        if (used is null || used.CharacterId != _characterId) return;
+        var failed = used.Result != (short)SkillUseResult.None;
+        if (!failed && measuring) SkillsUsed++;
+        StartCooldown(used.SkillId, now, failed ? SkillRetryMs : used.CooldownMs);
+    }
+
+    /// <summary>서버가 처리했다고 알린 입력 번호까지를 왕복 지연 표본으로 옮긴다.</summary>
+    private void AckMoves(uint acknowledged, long now)
+    {
+        while (_pendingMoves.TryPeek(out var pending) && pending.Sequence <= acknowledged)
+        {
+            if (!_pendingMoves.TryDequeue(out pending)) break;
+            if (pending.SentAt >= measureFrom) MoveRttMs.Add(ElapsedMs(pending.SentAt, now));
+        }
+    }
+
+    private async Task SendAsync<T>(T message, PacketId packetId, CancellationToken token) where T : PacketBase
+    {
+        var packet = MemoryPackSerializer.Serialize(message);
+        PacketHeader.Write(packet, packetId);
+        await _stream!.WriteAsync(packet, token);
+    }
+
+    private void Dispose()
+    {
+        _stream?.Dispose();
+        _client?.Dispose();
+    }
+
+    private async Task<JsonElement> PostAsync(string path, object body)
+    {
+        using var response = await http.PostAsJsonAsync(path, body);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        return document.RootElement.Clone();
+    }
+
+    private static Task<JsonElement> RequireSuccessAsync(string operation, JsonElement response)
+        => ReadInt32(response, "result") == 0
+            ? Task.FromResult(response)
+            : throw new InvalidOperationException($"{operation} returned result {ReadInt32(response, "result")}.");
+
+    private static async Task<byte[]> ReadPacketAsync(NetworkStream stream, CancellationToken token)
+    {
+        var header = new byte[PacketHeader.Size];
+        await ReadExactlyAsync(stream, header, token);
+        var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
+        if (size is < PacketHeader.Size or > PacketHeader.MaxFrameSize)
+            throw new InvalidOperationException("Gateway returned an invalid frame length.");
+
+        var packet = new byte[size];
+        Buffer.BlockCopy(header, 0, packet, 0, PacketHeader.Size);
+        await ReadExactlyAsync(stream, packet.AsMemory(PacketHeader.Size), token);
+        return packet;
+    }
+
+    private static async Task ReadExactlyAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken token)
+    {
+        var offset = 0;
+        while (offset < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer[offset..], token);
+            if (read == 0) throw new IOException("Gateway closed the connection.");
+            offset += read;
+        }
+    }
+
+    private static int ReadInt32(JsonElement element, string property) => element.GetProperty(property).GetInt32();
+    private static long ReadInt64(JsonElement element, string property) => element.GetProperty(property).GetInt64();
+    private static string ReadString(JsonElement element, string property) => element.GetProperty(property).GetString()
+        ?? throw new InvalidOperationException($"Response property {property} is missing.");
+
+    private static double ElapsedMs(long from, long to) => (to - from) * 1000d / Stopwatch.Frequency;
+    private static long Ticks(int milliseconds) => milliseconds * Stopwatch.Frequency / 1000;
+
+    /// <summary>수신 루프가 보내는 쪽에 알려 주는 최신 시야. 통째로 바꿔 끼워 찢어진 값을 읽지 않는다.</summary>
+    private sealed record Vision(float X, float Y, NpcSnapshot[] Npcs);
+}

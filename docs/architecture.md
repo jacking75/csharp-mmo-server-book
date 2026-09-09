@@ -121,6 +121,8 @@ NPCServer는 100ms 틱으로 순찰을 계산하고 5초마다 DBWorker에 상�
 
 ## 스킬과 버프
 
+데이터 모델, 로딩·검증·실행 흐름과 클래스 구조는 [스킬 시스템](skill-system.md)에서 자세히 다룬다.
+
 스킬 정의는 Master DB의 `Skill` 표가 원본이다. 한 행이 스킬 하나이며 처리 방식(`Kind`), 대상(`Target`), 위력, 사거리, 쿨다운, 지속 시간, 버프 종류와 증가량, 요구 직업·레벨을 담는다. 서버는 종류별 처리기만 가지고 있으므로 표의 값을 바꾸면 다른 스킬이 되고 행을 추가하면 코드 변경 없이 새 스킬이 생긴다.
 
 FieldServer는 시작할 때 DBWorker의 `internal/skills/list`로 정의를 한 번 읽어 메모리에 둔다. 클라이언트가 `SkillListRequest`를 보내면 그 캐릭터의 직업·레벨로 거른 목록을 돌려주고, `UseSkillRequest`는 Field 루프에서 다음 순서로 검증한다.

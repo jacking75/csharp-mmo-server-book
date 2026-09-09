@@ -23,6 +23,9 @@ public sealed class RedisStore : IRedisStore, IDisposable
     public RedisStore(IOptions<DbConfig> config, ILogger<RedisStore> logger)
     { _logger = logger; _connection = ConnectionMultiplexer.Connect(config.Value.Redis); }
 
+    /// <summary>Redis 연결이 살아 있는가. readiness(M03)가 읽는다.</summary>
+    public bool IsConnected => _connection.IsConnected;
+
     public async Task<ErrorCode> SetAccountInfo(long accountId, string token)
     {
         try

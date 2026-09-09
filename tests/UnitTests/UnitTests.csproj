@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    외부 의존(DB·Redis·HTTP)이 없는 순수 로직만 담는 단위 테스트다.
+    서버를 띄우거나 Redis를 켜지 않아도 dotnet test 한 번으로 전부 돈다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\SharedProtocol\SharedProtocol.csproj" />
+    <ProjectReference Include="..\..\SharedWorld\SharedWorld.csproj" />
+    <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
+    <ProjectReference Include="..\..\FieldServer\FieldServer.csproj" />
+    <ProjectReference Include="..\..\DBWorkerServer\DBWorkerServer.csproj" />
+  </ItemGroup>
+</Project>

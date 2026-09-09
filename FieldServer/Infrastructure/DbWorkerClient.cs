@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using SharedObservability;
 using SharedProtocol;
 
 namespace FieldServer.Infrastructure;
@@ -28,6 +29,13 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
 
     public Task<CharacterServiceResponse<NpcOwnerData>> NpcOwnerAsync(int worldId, CancellationToken token)
         => PostNpcAsync<NpcOwnerData>("owner", new NpcLeaseRequest { WorldId = worldId, RequestId = Guid.NewGuid().ToString("N"), OwnerId = "field-owner-check" }, token);
+
+    /// <summary>DBWorker 프로세스가 응답하는지만 본다. Field의 readiness(M03)가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.</summary>
+    public async Task<bool> IsReachableAsync(CancellationToken token)
+    {
+        using var response = await _client.GetAsync(GameServerHealthChecks.LivePath, token);
+        return response.IsSuccessStatusCode;
+    }
 
     private async Task<CharacterServiceResponse<T>> PostAsync<T>(string action, object payload, CancellationToken token)
         => await PostRequestAsync<T>($"internal/runtime/{action}", payload, token);

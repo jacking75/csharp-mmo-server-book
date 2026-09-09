@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -50,7 +51,11 @@ public sealed class FieldAdmissionProcessor : IDisposable
             throw new InvalidOperationException("Gateway Field admission configuration is invalid.");
 
         _commands = new BlockingCollection<FieldAdmissionCommand>(Math.Max(1, _options.FieldAdmissionQueueCapacity));
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Clamp(_options.FieldAdmissionTimeoutSeconds, 1, 30)) };
+        // traceparent는 HttpClient 기본 계측이 실어 보낸다. 별도 핸들러가 필요 없다.
+        _http = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(Math.Clamp(_options.FieldAdmissionTimeoutSeconds, 1, 30)),
+        };
         _workers = new Thread[Math.Max(1, _options.FieldAdmissionWorkerCount)];
         for (var i = 0; i < _workers.Length; i++)
         {
@@ -138,6 +143,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
             || current.AdmissionId != request.AdmissionId || current.RouteEpoch != request.RouteEpoch || current.User.MapId != request.SourceMapId
             || !_routes.TryGet(request.SourceMapId, out var source) || !_routes.TryGet(request.TargetMapId, out var target)) return;
 
+        // prepare/commit/activate 3회 호출을 하나의 요청으로 묶는다.
+        using var activity = GatewayTracing.Source.StartActivity("field transfer", ActivityKind.Server);
         var transfer = new FieldTransferCommitRequest
         {
             TransferId = request.TransferId, GatewayInstanceId = _gatewayInstanceId, SessionId = request.SessionId, AdmissionId = request.AdmissionId,
@@ -164,6 +171,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
     {
         foreach (var command in _commands.GetConsumingEnumerable())
         {
+            // Gateway는 TCP로 들어오므로 여기가 추적의 시작점이다. Field·DBWorker의 span과 로그가 이 TraceId로 이어진다.
+            using var activity = GatewayTracing.Source.StartActivity("field admission", ActivityKind.Server);
             try
             {
                 if (command.IsLeave)
@@ -175,6 +184,9 @@ public sealed class FieldAdmissionProcessor : IDisposable
                     continue;
                 }
                 var response = Join(command);
+                // 이 줄이 상관 추적의 시작점이다. Field·DBWorker의 요청 로그가 같은 상관 ID로 뒤를 잇는다.
+                _logger.LogInformation("Field admission requested. AccountId={AccountId} CharacterId={CharacterId} AdmissionId={AdmissionId} Result={Result}",
+                    command.User.AccountId, command.User.CharacterId, command.AdmissionId, response.Result);
                 _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldAdmissionResult, command.SessionId,
                     new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, response, false)));
             }
@@ -221,6 +233,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
 
     private void RenewActive()
     {
+        // 5초 주기라 표본 비용이 문제되지 않는다. 갱신 실패를 로그에서 이어 읽으려면 상관 ID가 있어야 한다.
+        using var activity = GatewayTracing.Source.StartActivity("field renew", ActivityKind.Internal);
         try
         {
             var active = _active.ToArray();

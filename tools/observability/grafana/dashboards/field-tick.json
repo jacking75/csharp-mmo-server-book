@@ -1,0 +1,167 @@
+{
+  "uid": "mmorpg-field-tick",
+  "title": "MMORPG Field 틱",
+  "tags": ["mmorpg", "field"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Field 인스턴스",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+        "query": { "qryType": 1, "query": "label_values(field_characters, service)", "refId": "service" },
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" },
+        "refresh": 2,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "틱 지연 — 예정 대비 밀린 정도 (p50/p95/p99)",
+      "description": "50ms 주기의 틱이 예정보다 얼마나 늦게 시작했는가. 이 값이 커지면 그 맵의 모든 플레이어가 동시에 느려진다.",
+      "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 5, "showPoints": "never" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.05 },
+              { "color": "red", "value": 0.1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["max"] }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "histogram_quantile(0.50, sum by (le, service) (rate(field_tick_delay_seconds_bucket{service=~\"$service\"}[1m])))",
+          "legendFormat": "{{service}} p50"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le, service) (rate(field_tick_delay_seconds_bucket{service=~\"$service\"}[1m])))",
+          "legendFormat": "{{service}} p95"
+        },
+        {
+          "refId": "C",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "histogram_quantile(0.99, sum by (le, service) (rate(field_tick_delay_seconds_bucket{service=~\"$service\"}[1m])))",
+          "legendFormat": "{{service}} p99"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "틱 처리 시간 — 한 틱이 실제로 일한 시간 (p50/p95/p99)",
+      "description": "지연은 큰데 이 값이 작으면 원인은 루프 바깥(GC 일시정지·ThreadPool 기아)이다. 둘이 함께 커지면 루프가 감당하지 못하는 것이다.",
+      "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 9 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 5, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["max"] }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "histogram_quantile(0.50, sum by (le, service) (rate(field_tick_duration_seconds_bucket{service=~\"$service\"}[1m])))",
+          "legendFormat": "{{service}} p50"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le, service) (rate(field_tick_duration_seconds_bucket{service=~\"$service\"}[1m])))",
+          "legendFormat": "{{service}} p95"
+        },
+        {
+          "refId": "C",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "histogram_quantile(0.99, sum by (le, service) (rate(field_tick_duration_seconds_bucket{service=~\"$service\"}[1m])))",
+          "legendFormat": "{{service}} p99"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "접속 캐릭터 수",
+      "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 18 },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10, "showPoints": "never" } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "field_characters{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "큐 깊이 (틱 시작 시점)",
+      "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 18 },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10, "showPoints": "never" } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "field_queue_depth{service=~\"$service\"}",
+          "legendFormat": "{{service}} {{queue}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "스냅샷 대역폭",
+      "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 18 },
+      "fieldConfig": {
+        "defaults": { "unit": "Bps", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10, "showPoints": "never" } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "rate(field_snapshot_sent_bytes_total{service=~\"$service\"}[1m])",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    }
+  ]
+}

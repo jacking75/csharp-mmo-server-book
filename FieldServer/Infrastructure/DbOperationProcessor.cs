@@ -1,12 +1,14 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using SharedProtocol;
 
 namespace FieldServer.Infrastructure;
 
 // Field 루프와 DBWorker HTTP 왕복을 분리한다. 완료 결과만 호출자에게 돌려준다.
-public sealed class DbOperationProcessor(DbWorkerClient client) : BackgroundService
+public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? metrics = null) : BackgroundService
 {
     private readonly DbWorkerClient _client = client;
+    private readonly FieldMetrics _metrics = metrics ?? new FieldMetrics();
     private readonly Channel<Func<CancellationToken, Task>> _operations = Channel.CreateBounded<Func<CancellationToken, Task>>(64);
 
     public Task<CharacterServiceResponse<RuntimeData>> AcquireAsync(FieldJoinRequest request, string owner, CancellationToken token)
@@ -34,13 +36,20 @@ public sealed class DbOperationProcessor(DbWorkerClient client) : BackgroundServ
 
     private async Task<T> EnqueueAsync<T>(Func<CancellationToken, Task<T>> operation, T overloaded, CancellationToken token)
     {
+        // 큐를 건너면 호출자의 실행 흐름이 끊긴다. 추적 문맥을 여기서 캡처해 배경 루프에서 되살린다.
+        // 이것이 없으면 DBWorker 호출이 새 트레이스로 시작해 입장 요청이 Gateway부터 이어지지 않고, 로그의 상관 ID도 끊긴다.
+        var caller = Activity.Current;
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!_operations.Writer.TryWrite(async stop =>
         {
+            var previous = Activity.Current;
+            Activity.Current = caller;
             try { completion.TrySetResult(await operation(stop)); }
             catch (Exception exception) { completion.TrySetException(exception); }
+            finally { Activity.Current = previous; }
         }))
         {
+            _metrics.DbQueueRejected();
             return overloaded;
         }
         return await completion.Task.WaitAsync(token);

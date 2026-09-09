@@ -51,6 +51,56 @@ function Start-DisconnectClient([string]$Name) {
     return $process
 }
 
+function Start-DbWorkerWorldOne {
+    $stdout = Join-Path $testDirectory "db-worker-world-1-restart.stdout.log"
+    $stderr = Join-Path $testDirectory "db-worker-world-1-restart.stderr.log"
+    $assembly = Join-Path $repositoryRoot "DBWorkerServer\bin\Debug\net10.0\DBWorkerServer.dll"
+    $overrides = @{
+        "RelationalDatabase__DataDirectory" = $databaseDirectory
+        "DBWorker__InternalKey" = $env:MMORPG_INTERNAL_KEY
+    }
+    $previous = @{}
+    foreach ($environmentName in $overrides.Keys) {
+        $previous[$environmentName] = [Environment]::GetEnvironmentVariable($environmentName, "Process")
+        [Environment]::SetEnvironmentVariable($environmentName, $overrides[$environmentName], "Process")
+    }
+    try {
+        $process = Start-Process -FilePath $dotnetPath -ArgumentList @($assembly) `
+            -WorkingDirectory (Join-Path $repositoryRoot "DBWorkerServer") -WindowStyle Hidden `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    }
+    finally {
+        foreach ($environmentName in $overrides.Keys) {
+            [Environment]::SetEnvironmentVariable($environmentName, $previous[$environmentName], "Process")
+        }
+    }
+    $script:childProcesses += $process
+    return $process
+}
+
+# NPC 시뮬레이션 루프만이 이 큐를 비운다. 200이면 루프가 돌고 있다는 뜻이다.
+function Test-NpcSimulationRunning {
+    $body = ConvertTo-Json @{ worldId = 1; npcId = 999999; attackerCharacterId = 0; damage = 1 }
+    try {
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:25230/internal/npcs/damage" -Method Post -Body $body `
+            -ContentType "application/json" -Headers @{ "X-Npc-Key" = $env:MMORPG_INTERNAL_KEY } -UseBasicParsing -TimeoutSec 15
+        return $response.StatusCode -eq 200
+    }
+    catch {
+        return $false
+    }
+}
+
+function Wait-NpcSimulation([System.Diagnostics.Process]$Process, [int]$TimeoutSeconds) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if ($Process.HasExited) { throw "Restarted DBWorker exited before the NPC loop recovered. ExitCode=$($Process.ExitCode)" }
+        if (Test-NpcSimulationRunning) { return }
+        Start-Sleep -Seconds 1
+    }
+    throw "NPC simulation did not recover within $TimeoutSeconds seconds after the DBWorker restart."
+}
+
 function Start-AllServers {
     & (Join-Path $PSScriptRoot "Start-Servers.ps1") -SkipChecks -DataDirectory $databaseDirectory
     $script:started = $true
@@ -93,6 +143,15 @@ try {
     Start-AllServers
     dotnet $endToEndAssembly
     if ($LASTEXITCODE -ne 0) { throw "Restart recovery and NPC restore checks failed." }
+
+    # NPCServer는 DBWorker가 사라져도 조용히 멈추면 안 된다. 저장 주기(5초)보다 길게 내려 루프를 확실히 실패시킨다.
+    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "db-worker-world-1"
+    Start-Sleep -Seconds 12
+    if (Test-NpcSimulationRunning) { throw "NPC simulation did not fail while its DBWorker was down." }
+    $restartedDbWorker = Start-DbWorkerWorldOne
+    Wait-NpcSimulation $restartedDbWorker 90
+    dotnet $endToEndAssembly
+    if ($LASTEXITCODE -ne 0) { throw "NPC patrol recovery checks failed after the DBWorker restart." }
     Stop-AllServers
 
     $clientSavePath = Join-Path $databaseDirectory "client-only\SaveData.json"
@@ -111,7 +170,7 @@ try {
         $env:MMORPG_CLIENT_SAVE_PATH = $savedClientPath
     }
 
-    Write-Host "T26 failure, concurrency, restart, and ClientOnly checks passed."
+    Write-Host "T26 failure, concurrency, restart, NPC recovery, and ClientOnly checks passed."
 }
 finally {
     Stop-AllServers

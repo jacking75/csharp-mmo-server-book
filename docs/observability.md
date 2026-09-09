@@ -1,0 +1,416 @@
+# 관측(Observability)
+
+이 문서는 6종 13프로세스 서버가 **자기 상태를 밖으로 어떻게 말하는가**를 정리한다. 로그·메트릭·헬스체크·추적 네 가지 신호의 규약, 로컬에서 보는 법, 그리고 **장애가 났을 때 무엇을 어떤 순서로 보는가**가 담겨 있다.
+
+- 대상 태스크: `production-roadmap.md`의 M01(로그) · M02(메트릭) · M03(헬스체크) · M04(추적)
+- 서버 구성은 [서버 아키텍처](architecture.md), 실행법은 [프로젝트 사용 안내](usage.md), 측정 기준선은 [부하 측정 기준선](performance-baseline.md)을 참고한다.
+
+---
+
+## 0. 왜 이것을 가장 먼저 만들었는가
+
+로드맵은 AOI(N01~N03)나 전투 루프(G01~G06)보다 **측정 수단을 먼저** 만들도록 정했다. 이유는 하나다 — **개선폭을 숫자로 확인하지 못하면 학습이 되지 않는다.**
+
+이 판단이 옳았다는 것이 바로 증명됐다. 부하 측정(Q03)에서 "봇 32명이 5분을 못 버틴다"는 사실을 얻었지만, **왜 그런지는 클라이언트 쪽 수치만으로 알 수 없었다.** 메트릭(M02)을 넣고 나서야 "게임 루프는 틱당 114µs만 쓰고 큐도 GC도 결백하다 → 병목은 자원이 아니라 요청을 루프에 직렬로 태우는 **구조**다"라는 결론이 나왔다([기준선 4.5절](performance-baseline.md)). 메트릭이 없었다면 엉뚱한 곳을 최적화했을 것이다.
+
+---
+
+## 1. 공통 기반 — `SharedObservability`
+
+네 신호를 6개 서버에 똑같이 붙이기 위해 프로젝트 하나를 뒀다. 6개 서버는 Serilog·OpenTelemetry 패키지를 **직접 참조하지 않고** 이 프로젝트만 참조한다. 관측 스택을 바꿀 때 고칠 자리를 한 곳으로 모으기 위해서다.
+
+| 파일 | 공개 API | 담당 |
+| --- | --- | --- |
+| `GameServerLogging.cs` | `AddGameServerLogging(builder, serviceName)` | M01 |
+| `GameServerRequestLogging.cs` | `UseGameServerRequestLogging(params highFrequencyPaths)` | M01 |
+| `LogFields.cs` | 로그 속성 이름 상수 | M01 |
+| `GameServerMetrics.cs` | `AddGameServerMetrics(builder, serviceName, params meterNames)` · `MapGameServerMetrics()` · `ScrapePath` | M02 |
+| `AdminEndpointHost.cs` | `AddAdminEndpoints(port, configure, map)` | M02 |
+| `GameServerHealthChecks.cs` | `AddServiceCheck<T>(...)` · `MapGameServerHealthChecks()` · `LivePath`/`ReadyPath` | M03 |
+| `GameServerTracing.cs` | `AddGameServerTracing(builder, serviceName, ...)` | M04 |
+
+확장 메서드가 전부 `IHostApplicationBuilder`를 받는다. `WebApplication.CreateBuilder`(5개 서버)와 `Host.CreateApplicationBuilder`(Gateway)가 둘 다 이 인터페이스를 만족하므로 **한 벌로 6개 서버를 덮는다.**
+
+### `AdminEndpointHost` — Gateway만 필요한 것
+
+Gateway는 SuperSocketLite 기반 TCP 서버라 웹 호스트가 아니다. `/metrics`와 `/health`를 열 방법이 없어서, `IHostedService`로 **자기만의 작은 `WebApplication`을 `http://127.0.0.1:{port}`에 띄우는** 리스너를 만들었다.
+
+HTTP를 직접 파싱하지 않고 진짜 `WebApplication`을 쓴 이유는, `MapPrometheusScrapingEndpoint`·`MapHealthChecks` 같은 **기존 확장을 그대로 붙이기 위해서**다. 직접 만들면 그 둘을 손으로 재구현해야 한다.
+
+주의할 점이 하나 있다. 이 리스너는 **자기 DI 컨테이너를 갖는다.** Gateway 본체의 싱글턴(`RedisTokenStore`, `FieldGameConnectionManager`)으로 readiness를 판정해야 하므로 `configure` 콜백이 바깥 `IServiceProvider`를 함께 받는다.
+
+---
+
+## 2. 로그 규약 (M01)
+
+### 형식
+
+```
+{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [{ServiceName}] [{CorrelationId}] {Message:lj}{NewLine}{Exception}
+```
+
+실제 출력:
+
+```
+2026-09-09 13:12:04.318 +09:00 [INF] [gateway-world-1] [8f39d406ffb34135b32e1c97c3f0b35e] Field admission requested. AccountId=113 CharacterId=113 AdmissionId=2c371f07... Result=0
+2026-09-09 13:12:04.423 +09:00 [INF] [field-world-1-map-1] [8f39d406ffb34135b32e1c97c3f0b35e] HTTP POST /internal/field/join responded 200 in 104.6999 ms
+2026-09-09 13:12:04.447 +09:00 [INF] [db-worker-world-1] [8f39d406ffb34135b32e1c97c3f0b35e] HTTP POST /internal/runtime/acquire responded 200 in 23.7926 ms
+```
+
+**`outputTemplate`을 기본값 대신 명시한 이유**: Serilog 기본 템플릿은 enrich 속성을 렌더링하지 않는다. `ServiceName`과 `CorrelationId`가 로그에 실려는 있지만 파일에는 안 찍혀서 **grep이 불가능했다.**
+
+### 공통 필드
+
+`LogFields`에 상수로 둔다. `ServiceName`·`WorldId`·`CorrelationId`는 자동으로 채워지고, 나머지는 의미 있는 지점에서만 채운다.
+
+| 필드 | 출처 |
+| --- | --- |
+| `ServiceName` | `ServiceIdentity:ServiceId` — 프로세스마다 고유 |
+| `WorldId` | `ServiceIdentity:WorldId` |
+| `CorrelationId` | `Activity.Current.TraceId` (3절 참고) |
+| `AccountId` / `CharacterId` / `AdmissionId` | 입장·장비 등 해당 흐름에서 |
+
+> **토큰·비밀번호·해시는 절대 로그에 넣지 않는다.** 이 규약은 예외 없다. 헬스체크 응답 본문에서 예외 메시지와 설명을 뺀 것도 같은 이유다(접속 문자열이 새어 나온다).
+
+### 파일 위치 — 인스턴스마다 다른 파일
+
+```
+LoginServer/logs/login-20260909.log
+CharacterInfoServer/logs/character-info-20260909.log
+DBWorkerServer/logs/db-worker-world-1-20260909.log
+DBWorkerServer/logs/db-worker-world-2-20260909.log
+FieldServer/logs/field-world-1-map-1-20260909.log
+FieldServer/logs/field-world-1-map-2-20260909.log
+FieldServer/logs/field-world-2-map-1-20260909.log
+FieldServer/logs/field-world-2-map-2-20260909.log
+GatewayServer/logs/gateway-world-1-20260909.log
+GatewayServer/logs/gateway-world-1-b-20260909.log
+GatewayServer/logs/gateway-world-2-20260909.log
+NPCServer/logs/npc-world-1-20260909.log
+NPCServer/logs/npc-world-2-20260909.log
+```
+
+**이 프로젝트는 한 바이너리를 여러 프로세스로 띄운다**(Field 4개, Gateway 3개, DBWorker 2개, NPC 2개). 처음에는 서버 종류당 경로 하나(`logs/field-.log`)를 설정 파일에 뒀는데, 네 Field 프로세스가 같은 파일을 노리자 Serilog가 잠긴 파일을 피해 `_001`, `_002` 번호를 붙였다. **그 배정이 기동 순서와 재시작에 따라 달라져서** 한 파일에 서로 다른 인스턴스의 로그가 섞였다. "장애 난 인스턴스의 로그 파일을 연다"가 성립하지 않는 상태였다.
+
+그래서 **파일 경로만 코드에서 `ServiceId`로 만든다.**
+
+### 무엇이 설정이고 무엇이 코드인가 — 트레이드오프
+
+`appsettings.json`의 `Serilog` 섹션에는 **운영자가 실제로 만지는 것만** 남겼다. 6개 서버가 전부 동일하다.
+
+```json
+"Serilog": {
+  "MinimumLevel": {
+    "Default": "Information",
+    "Override": { "Microsoft": "Warning", "System.Net.Http.HttpClient": "Warning" }
+  }
+}
+```
+
+- **레벨은 설정** — 운영에서 로그 레벨을 바꾸려고 재배포하지 않기 위해서다. 이것이 M01의 원래 목적이다.
+- **싱크 구성·경로·템플릿은 코드** — 경로는 위 이유로 코드가 결정해야 하고, 템플릿이 설정에 있으면 콘솔과 파일 두 벌이 생겨 한쪽만 고쳤을 때 조용히 어긋난다.
+- **대가**: 롤링 주기와 보존 기간(일 단위, 14일)을 바꾸려면 재배포가 필요하다. 상용이라면 이것도 설정으로 뺐겠지만, 지금은 단순함을 택했다.
+
+`System.Net.Http.HttpClient: Warning`은 필수다. `IHttpClientFactory`의 기본 로그를 그대로 두면 **2분 만에 Field 로그가 748KB로 찬다.**
+
+### 요청 로그
+
+정상 경로에서 어떤 서버도 요청당 로그를 남기지 않았다(리포지토리는 예외 시에만 기록). 그래서 상관 ID를 넣어도 **이을 로그 줄 자체가 없었다.** 5개 웹 서버에 `UseGameServerRequestLogging()`을 넣어 요청당 한 줄(`HTTP {Method} {Path} responded {Status} in {Elapsed} ms`)을 남긴다.
+
+고빈도 경로는 인자로 넘겨 `Debug`로 낮춘다 — Field의 `/internal/npcs/snapshot`(200ms 주기), DBWorker의 `/internal/npcs/owner`가 그렇다. Gateway는 HTTP 서버가 아니므로 `FieldAdmissionProcessor`에 입장 결과 한 줄을 직접 남긴다.
+
+---
+
+## 3. 분산 추적과 상관 ID (M04)
+
+### 하나의 ID로 통일했다
+
+M01은 처음에 자체 헤더 `X-Request-Id`와 전용 `DelegatingHandler`를 썼다. M04에서 **W3C `traceparent`로 갈아타고 그 코드를 전부 지웠다**(`RequestIdContext`, `RequestIdMiddleware`, `RequestIdPropagationHandler` 삭제). 상관 ID를 두 벌 유지할 이유가 없다.
+
+- **전파**: `SocketsHttpHandler`의 진단 계층이 `traceparent`를 자동으로 실어 보낸다. 직접 만든 핸들러가 필요 없다.
+- **로그 연결**: `CorrelationIdEnricher`가 `Activity.Current.TraceId`를 `CorrelationId` 속성에 넣는다. 미들웨어가 아니라 enricher인 이유는 **HTTP 밖에서도 같은 규칙이 필요하기 때문**이다 — Gateway의 TCP 처리 스레드, 각종 배경 루프가 그렇다.
+
+> 로그 속성 이름이 `RequestId`가 아니라 `CorrelationId`인 데는 이유가 있다. `RequestId`는 이미 두 곳에서 쓰인다 — ASP.NET Core가 요청 스코프에 `HttpContext.TraceIdentifier`를 넣고, DBWorker 리포지토리가 **멱등 영수증 ID**를 그 이름으로 남긴다. Serilog의 `PushProperty`는 먼저 넣은 쪽이 이기므로 값이 아예 나타나지 않았고, 덮어쓰면 영수증 ID가 상관 ID로 바뀌어 **거짓 정보**가 된다.
+
+### 계측 범위 — 요청·응답 경로만
+
+**50ms 틱 루프와 200ms NPC 루프 안에서는 `Activity`를 만들지 않는다.** 샘플링 비용이 측정 대상을 왜곡한다. `/metrics`·`/health`·`/internal/npcs/snapshot`·`/internal/npcs/owner`도 필터로 제외했다.
+
+직접 만든 ActivitySource는 **`MMORPG.Gateway` 하나**뿐이고 세 개의 span만 연다 — `field admission`(입장), `field transfer`(맵 전이), `field renew`(5초 주기 갱신). 나머지는 `AddAspNetCoreInstrumentation` + `AddHttpClientInstrumentation` 기본 계측이 만든다. **직접 만들 이유가 없는 것은 만들지 않았다.**
+
+### 어디까지 이어지고 어디서 끊기는가
+
+| 흐름 | 상태 |
+| --- | --- |
+| **입장 · 맵 전이** | ✅ Gateway(TCP 진입, 루트 span) → Field → DBWorker → DB. 로드맵이 요구한 체인이 완성된다 |
+| **장비 변경 · 스킬 사용** | ❌ **끊긴다.** Gateway→Field 구간이 HTTP가 아니라 TCP(`ForwardPublicAsync`)이고, 상관 ID를 실으려면 `SharedProtocol` 패킷 봉투를 바꿔야 한다. 수신 처리도 틱 루프 안이라 서버 span이 없다. 이 경로는 "Field가 DBWorker를 부르는 client span"이 루트인 별도 트레이스로 시작한다 |
+| **DB 구간** | ⚠️ MySQL/PostgreSQL은 드라이버 계측(`MySqlConnector`/`Npgsql`)이 span을 만든다. **로컬 SQLite는 드라이버에 계측이 없어** DBWorker의 서버 span이 마지막 단계가 된다 |
+
+TCP 봉투에 상관 ID를 싣는 것은 **S04(프로토콜 버저닝·패킷 무결성)의 몫**이다. 억지로 잇지 않았다.
+
+### OTLP 내보내기
+
+표준 환경 변수 `OTEL_EXPORTER_OTLP_ENDPOINT`가 **있을 때만** 내보내기를 켠다(기본 프로토콜 gRPC, 로컬 값은 `http://127.0.0.1:4317`). 없으면 TraceId만 만들고 버린다 — Jaeger가 없는 환경에서 닿지 않는 곳으로 재시도가 쌓이지 않게 하기 위해서다.
+
+---
+
+## 4. 메트릭 (M02)
+
+### `/metrics`가 어디 있는가
+
+| 서버 | 주소 |
+| --- | --- |
+| Login | `127.0.0.1:25211/metrics` |
+| CharacterInfo | `25212` |
+| DBWorker 월드1 / 월드2 | `25213` / `25214` |
+| Field w1m1 / w1m2 / w2m1 / w2m2 | `25218` / `25220` / `25222` / `25224` |
+| NPC 월드1 / 월드2 | `25230` / `25231` |
+| **Gateway** w1 / w1-b / w2 | **`26215` / `26216` / `26217`** (admin 리스너) |
+
+**서비스 포트에 같이 실은 이유**: 프로세스마다 이미 포트가 고유하고 `Urls`로 갈라져 있어 충돌이 원천적으로 없다. 포트를 따로 두면 13프로세스가 13개를 더 잡는다.
+
+**Gateway만 다른 이유**: 웹 호스트가 아니라 별도 리스너가 필요하다. 그런데 한 바이너리를 3프로세스로 띄우므로 `appsettings.json`에 고정 포트를 두면 **셋이 같은 포트를 잡는다.** 로컬 기동 스크립트가 바꿔 주는 값은 `Gateway__Port` 하나뿐이라, 거기서 유도하는 것(`Gateway:Port + 1000`)이 유일하게 충돌 없는 방법이었다.
+
+### 계기 목록
+
+Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는 exporter가 붙인다).
+
+**Field** — meter `MMORPG.Field`
+
+| 이름 | 종류 | 라벨 |
+| --- | --- | --- |
+| `field_tick_delay_seconds` | histogram | — |
+| `field_tick_duration_seconds` | histogram | — |
+| `field_tick_commands` | histogram | — |
+| `field_characters` | gauge | — |
+| `field_queue_depth` | gauge | `queue` = command / public packet |
+| `field_snapshot_sent_bytes_total` | counter | — |
+| `field_queue_dropped_total` | counter | `queue` |
+| `field_queue_rejected_total` | counter | `queue` |
+| `field_db_queue_rejected_total` | counter | — |
+
+**Gateway** — meter `MMORPG.Gateway`
+`gateway_sessions`(gauge) · `gateway_queue_depth`(gauge, `shard`) · `gateway_packets_total` · `gateway_auth_total`(`result`) · `gateway_field_link`(gauge, `map`, 1=연결)
+
+**DBWorker** — meter `MMORPG.DBWorker`
+`dbworker_limiter_rejected_total` · `dbworker_transaction_retries_total`(`repository`) · `dbworker_database_errors_total`(`repository`, `kind`)
+
+`kind`는 F03이 넣은 `dialect.Classify()`의 분류 결과다 — **데드락 수 = `dbworker_database_errors_total{kind="Deadlock"}`**. 엔드포인트별 요청율·지연은 직접 만들지 않았다. ASP.NET Core 기본 계측의 `http_server_request_duration_seconds{http_route=...}`가 그대로 준다.
+
+**NPC** — meter `MMORPG.NPC`
+`npc_loop_delay_seconds` · `npc_count` · `npc_lease_status`(gauge, `status` = Starting/Running/Standby/Faulted, 현재 상태만 1) · `npc_snapshot_sends_total`(`result` = ok/rejected/failed/timeout)
+
+**공통** — 직접 만들지 않았다. `OpenTelemetry.Instrumentation.Runtime`이 준다:
+`dotnet_gc_collections_total{gc_heap_generation}` · `dotnet_gc_pause_time_seconds_total` · `dotnet_gc_heap_total_allocated_bytes_total`(할당률) · `dotnet_thread_pool_queue_length_total` · `dotnet_monitor_lock_contentions_total`
+
+### 틱 지연 — 이 로드맵에서 가장 중요한 단일 지표
+
+틱이 밀리면 **모든 플레이어의 체감이 동시에** 나빠진다. 그래서 두 가지를 나눠서 잰다.
+
+- **`field_tick_duration_seconds`** — 한 틱이 실제로 일한 시간(커맨드 드레인 + 월드 tick + 포털 검사 + 저장 시작)
+- **`field_tick_delay_seconds`** — 직전 틱 시작부터 이번 틱 시작까지의 간격에서 50ms를 뺀 값
+
+**왜 나누는가**: duration이 짧은데 delay만 크면 원인이 루프 **바깥**(GC 일시정지, ThreadPool 기아, 타이머 해상도)이고, 둘이 함께 커지면 루프가 감당 못 하는 것이다. **원인이 다르면 대응이 다르다.** 이 구분이 실제로 기준선의 결론을 갈랐다.
+
+**왜 절대 예정 시각을 안 쓰는가**: `PeriodicTimer`는 놓친 틱을 쌓아 두지 않는다. `nextScheduled += 50ms`로 유지하면 한 번 크게 밀린 뒤 **영원히 어긋난 값**을 뱉는다. 인접 틱 간격 기준이면 스스로 재동기화된다.
+
+**측정이 측정을 방해하지 않게**: 50ms 루프 안에서는 `TagList`(구조체)와 미리 만든 상수 문자열만 쓴다. 게이지 값은 루프가 밀어 넣고 스크레이프 스레드가 `Volatile.Read`로 읽는다 — 다른 스레드가 월드 자료구조를 들여다보지 않게 하려는 목적도 겸한다. 히스토그램 버킷 경계는 `InstrumentAdvice<T>`로 계기 정의에 박았다(기본 버킷은 ms 기준 0~1000이라 50ms 루프에 전혀 맞지 않는다).
+
+시계는 Q02가 주입한 `TimeProvider`를 쓴다. 새 `Stopwatch`를 만들지 않는다.
+
+---
+
+## 5. 헬스체크 (M03)
+
+### liveness와 readiness는 목적이 다르다
+
+- **`/health/live`** — 프로세스와 게임 루프가 살아 있는가**만** 본다. **의존성을 보지 않는다.** liveness가 의존성 때문에 실패하면 오케스트레이터가 멀쩡한 프로세스를 죽인다.
+- **`/health/ready`** — 트래픽을 받을 준비가 됐는가. 의존성을 본다.
+
+| 서버 | `/health/live` | `/health/ready` |
+| --- | --- | --- |
+| Field | `field-tick` — 마지막 틱이 5초 이내 | `field-tick` + `db-worker` |
+| Gateway | 프로세스 응답 | `redis` + `field-links`(모든 맵 TCP 링크 연결) |
+| NPC | 프로세스 응답 | `npc-lease` — `NpcLoop.Status == Running` |
+| DBWorker | 프로세스 응답 | `database` — Game 커넥션 열기 |
+| Login | 프로세스 응답 | `redis` + `database`(Account) |
+| CharacterInfo | 프로세스 응답 | `redis` |
+
+게임 루프 신호가 있는 서버는 Field뿐이라 나머지는 "프로세스가 응답하는가"가 그대로 liveness다.
+
+**NPC의 readiness가 F02와 이어진다.** F02 전에는 NPCServer가 lease 획득에 실패하면 `BackgroundService`가 조용히 끝나고 **프로세스는 정상으로 보였다** — 실전에서 가장 위험한 종류의 장애다. 지금은 `Standby`(다른 인스턴스가 lease 보유)나 `Faulted`가 readiness에 그대로 드러난다.
+
+응답 본문은 상태만 싣는다. 설명과 예외 메시지는 넣지 않는다(접속 문자열 유출 방지).
+
+```
+GET /health/live  → 200 {"status":"Healthy","checks":{"field-tick":"Healthy"}}
+GET /health/ready → 503 {"status":"Unhealthy","checks":{"field-tick":"Healthy","db-worker":"Unhealthy"}}
+```
+
+위 두 줄은 **DBWorker를 내린 채 Field만 띄워 실제로 받은 응답**이다. 의존성 실패가 liveness를 죽이지 않는다는 것이 여기서 확인된다.
+
+### 기동 순서에 쓴다
+
+`tools/local/Start-Servers.ps1`은 전에는 프로세스를 띄운 뒤 준비 상태를 확인하지 않고 바로 PID만 기록했다. 지금은 `/health/ready`를 **500ms 간격으로 폴링**하고 준비된 뒤 다음 서버를 띄운다.
+
+빠져나오는 길이 셋이다 — ① 200 응답, ② 프로세스가 이미 죽음(즉시 실패, stderr 로그 경로 안내), ③ **기본 60초 타임아웃**. Redis가 없어 readiness가 영영 안 되는 상황에서도 무한 대기하지 않는다. 실패하면 기존 정리 경로가 띄운 프로세스를 전부 종료한다.
+
+O02(컨테이너화)의 헬스체크가 이 엔드포인트를 그대로 쓴다.
+
+---
+
+## 6. 로컬에서 보는 법
+
+```powershell
+docker compose -f tools/observability/docker-compose.yml up -d
+```
+
+| 도구 | 주소 | 용도 |
+| --- | --- | --- |
+| Prometheus | http://localhost:9090 | 메트릭 저장·질의 |
+| Grafana | http://localhost:3000 | 대시보드(익명 접근 허용) |
+| Jaeger | http://localhost:16686 | 트레이스 |
+
+- `prometheus.yml`이 13프로세스를 전부 scrape한다(`service`·`world`·`map` 라벨). **`scrape_interval: 5s`** — 50ms 틱을 보는데 기본 15초는 너무 성기다.
+- Grafana 대시보드는 하나다(`field-tick.json`): 틱 지연 p50/p95/p99, 틱 처리 시간 p50/p95/p99, 접속 캐릭터 수, 큐 깊이, 스냅샷 대역폭. `$service` 변수로 Field 인스턴스를 고른다.
+- 추적을 보려면 서버 기동 전에 `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`을 설정해야 한다.
+
+> ⚠️ **이 구성은 실행 검증되지 않았다.** 작업 환경에 Docker가 없어 구성 파일의 포트·엔드포인트·지표 이름이 코드와 일치하는지 **대조로만** 확인했다. 9절 참고.
+
+---
+
+## 7. 장애가 났을 때 확인하는 순서
+
+증상에서 시작해 좁혀 간다. **위에서 아래로** 본다.
+
+### 0단계 — 무엇이 죽었는가
+
+```powershell
+# 13프로세스의 readiness를 한 번에
+25211,25212,25213,25214,25218,25220,25222,25224,25230,25231,26215,26216,26217 | ForEach-Object {
+    $r = try { (Invoke-WebRequest "http://127.0.0.1:$_/health/ready" -UseBasicParsing -TimeoutSec 2).StatusCode } catch { "DOWN" }
+    "$_ : $r"
+}
+```
+
+`/health/ready`가 503이면 **응답 본문의 `checks`가 어느 의존성인지 바로 알려 준다.** 여기서 대부분 끝난다.
+
+### 1단계 — 전체가 느린가, 한 맵만 느린가
+
+**틱 지연**을 먼저 본다. 틱이 밀리면 그 맵 전원이 동시에 나빠지므로, "여러 명이 동시에 렉을 호소한다"는 신고는 거의 항상 여기다.
+
+```promql
+histogram_quantile(0.99, sum by (le, service) (rate(field_tick_delay_seconds_bucket[1m])))
+```
+
+- **delay만 크고 duration은 작다** → 원인이 루프 바깥이다. 2단계로.
+- **둘 다 크다** → 루프가 감당 못 한다. `field_tick_commands`와 `field_queue_depth`를 본다.
+- **둘 다 작은데 체감이 나쁘다** → 루프는 결백하다. 3단계로. **기준선에서 실제로 이 경우였다.**
+
+### 2단계 — 루프 바깥: GC · ThreadPool
+
+```promql
+rate(dotnet_gc_pause_time_seconds_total[1m])      # 초당 GC 정지 시간
+dotnet_thread_pool_queue_length_total             # 스레드 기아
+rate(dotnet_gc_heap_total_allocated_bytes_total[1m])
+```
+
+참고값: 기준선의 32봇 부하에서 **GC 정지는 100초 동안 32ms**, ThreadPool 큐 길이는 **0**이었다. 이보다 크게 벗어나면 그때는 진짜 용의자다.
+
+### 3단계 — 어느 서버가 시간을 쓰는가
+
+Jaeger에서 느린 요청 하나를 열어 단계별 소요 시간을 본다. **입장·맵 전이는 Gateway→Field→DBWorker 전 구간이 보인다.** 장비 변경·스킬은 3절대로 Field부터만 보인다.
+
+트레이스가 없으면 `CorrelationId`로 로그를 잇는다:
+
+```bash
+grep -rh "8f39d406ffb34135b32e1c97c3f0b35e" */logs/*.log | sort
+```
+
+### 4단계 — DB인가
+
+```promql
+dbworker_database_errors_total{kind="Deadlock"}
+dbworker_transaction_retries_total
+dbworker_limiter_rejected_total          # 동시성 리미터가 거절 중이면 과부하
+histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{service=~"db-worker.*"}[1m])))
+```
+
+`kind` 라벨이 데드락·중복키·타임아웃을 갈라 준다(F03).
+
+### 5단계 — 큐가 새는가
+
+```promql
+field_queue_depth
+increase(field_queue_dropped_total[5m])    # 주인 없는 항목이 버려지는 중
+increase(field_queue_rejected_total[5m])   # 큐가 꽉 차 새 항목을 거절 중
+```
+
+`dropped`가 계속 오른다면 **Gateway 하나가 사라졌는데 그 소유 항목이 남아 있다는 뜻**이다(F06).
+
+### 6단계 — NPC가 멈췄는가
+
+```promql
+npc_lease_status{status="Standby"}   # 다른 인스턴스가 lease 보유
+npc_lease_status{status="Faulted"}   # 실패 후 백오프 중
+rate(npc_snapshot_sends_total{result!="ok"}[1m])
+```
+
+`Faulted`가 지속되면 NPC 로그에서 `Result=` 코드를 본다. F02 이후 **NPCServer는 조용히 멈추지 않고 백오프하며 lease 재획득을 반복한다**(1s→2s→4s, 최대 30s).
+
+---
+
+## 8. 확장 방법
+
+**서버에 지표를 하나 더 붙이려면**: 그 서버의 `*Metrics.cs`에 계기를 추가하고, 이미 등록된 meter 이름 아래 두면 된다. `Program.cs`는 손댈 필요 없다.
+
+**서버를 새로 만들면**: `SharedObservability`를 참조하고 `Program.cs`에 네 줄을 넣는다.
+
+```csharp
+builder.AddGameServerLogging(identity.ServiceId);
+builder.AddGameServerMetrics(identity.ServiceId, MyMetrics.MeterName);
+builder.AddGameServerTracing(identity.ServiceId);
+builder.Services.AddHealthChecks().AddServiceCheck<MyService>("my-dep", ...);
+// ...
+app.UseGameServerRequestLogging();
+app.MapGameServerMetrics();
+app.MapGameServerHealthChecks();
+```
+
+그리고 `tools/observability/prometheus.yml`에 scrape 대상을, `tools/local/Start-Servers.ps1`에 `ReadyUrl`을 추가한다.
+
+**추적을 새 경로로 넓히려면**: 요청-응답 경로인지 먼저 확인한다. **틱 루프 안이면 넣지 마라.**
+
+---
+
+## 9. 알려진 한계와 미검증 항목
+
+정직하게 구분한다.
+
+### 실측으로 확인한 것
+- 13프로세스가 각자의 로그 파일에 쓰고 섞임 0건. 하나의 `CorrelationId`가 3서버 로그에 나타나는 사례 25건.
+- 13프로세스 전부 `/metrics` 200 응답. 32봇 부하 2회 동안 틱 지연 히스토그램 정상 수집.
+- `/health/live`·`/health/ready`의 판정 분리(DBWorker를 내린 채 Field만 띄워 확인).
+- `traceparent`를 실어 보낸 요청이 Field와 DBWorker 로그에 같은 TraceId로 남는 것. **Field의 DB 큐(`DbOperationProcessor`)를 건너서도 유지된다** — 큐가 실행 흐름을 끊으므로 enqueue 시점에 `Activity.Current`를 캡처해 배경 루프에서 복원한다.
+- DBWorker의 리미터 거절·DB 오류 분류·재시도 카운터를 의도적으로 유발해 수치 일치 확인.
+
+### 확인하지 못한 것
+- **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 작업 환경에 Docker가 없다. 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증**이다. PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다.
+- **Redis가 필요한 서버 3종**(Gateway·Login·CharacterInfo)의 엔드포인트 실측. 작업 환경의 로컬 Redis가 사용 불능이었다.
+- `Start-Servers.ps1`의 13프로세스 폴링 기동 전체 실행(파서 검증까지만 했다).
+- 드라이버 DB span(MySQL/PostgreSQL 인스턴스를 띄우지 않았다).
+- 일부 카운터의 실제 값(`field_queue_dropped_total` 등) — 부하 중 해당 상황이 발생하지 않아 시계열이 나타나지 않았다. 카운터는 첫 증가 전까지 노출되지 않는다.
+
+### 상용 서버라면 다르게 했을 것
+- **`/metrics`를 서비스 포트에 같이 싣지 않는다.** 지금은 LoginServer만 `0.0.0.0:25211`에 바인딩된 공개 서버라 `/metrics`가 외부에서도 읽힌다(요청 수·GC 수치 수준). 나머지 12개는 127.0.0.1 전용이라 무관하다. **S03(rate limit·시크릿 관리)에서 닫을 자리**다.
+- **로그를 파일이 아니라 수집기로 보낸다**(Loki·Elasticsearch 등). 13프로세스의 파일을 사람이 grep하는 것은 학습용 규모에서만 성립한다.
+- **샘플링을 건다.** 지금은 계측한 경로를 100% 추적한다. 요청량이 커지면 비용이 문제가 된다.
+- **대시보드를 역할별로 나눈다.** 지금은 Field 틱 하나뿐이다.
+
+---
+
+## 10. 관련 문서
+
+- [부하 측정 기준선](performance-baseline.md) — 이 관측 수단으로 얻은 첫 수치와 병목 분석
+- [실전형 게임 서버 로드맵](production-roadmap.md) — M01~M04의 원래 명세와 다음 단계
+- [서버 아키텍처](architecture.md) — 13프로세스 구성과 포트
