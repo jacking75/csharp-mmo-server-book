@@ -21,15 +21,11 @@ try
     var internalKey = builder.Configuration["Field:InternalKey"];
     if (string.IsNullOrWhiteSpace(internalKey))
         throw new InvalidOperationException("Field:InternalKey must be supplied by an environment variable.");
-    var npcInternalKey = builder.Configuration["Field:NpcInternalKey"];
-    if (string.IsNullOrWhiteSpace(npcInternalKey))
-        throw new InvalidOperationException("Field:NpcInternalKey must be supplied by an environment variable.");
-
     builder.AddGameServerLogging(identity.ServiceId);
     // /metrics는 서비스 포트(Urls)에 함께 연다. 프로세스마다 이미 고유한 포트라 충돌이 없다.
     builder.AddGameServerMetrics(identity.ServiceId, FieldMetrics.MeterName);
-    // 추적은 입장·전이 같은 요청-응답 경로만 본다. 200ms 주기로 오가는 NPC 스냅샷과 그때마다 하는 소유권 확인은 제외한다.
-    builder.AddGameServerTracing(identity.ServiceId, [], "/internal/npcs/snapshot", "/internal/npcs/owner");
+    // 추적은 입장·전이 같은 요청-응답 경로만 본다.
+    builder.AddGameServerTracing(identity.ServiceId, []);
     // 50ms 루프가 이만큼 한 번도 돌지 않았다면 프로세스는 살아 있어도 게임은 멈춘 것이다.
     var tickTolerance = TimeSpan.FromSeconds(5);
     // liveness는 게임 루프만, readiness는 거기에 DBWorker까지 본다.
@@ -46,6 +42,8 @@ try
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<FieldWorld>();
     builder.Services.AddSingleton<SkillCatalog>();
+    builder.Services.AddSingleton<StatCatalog>();
+    builder.Services.AddSingleton<NpcTypeCatalog>();
     builder.Services.AddSingleton<AdmissionRegistry>();
     builder.Services.AddHttpClient<DbWorkerClient>((services, client) =>
     {
@@ -53,14 +51,6 @@ try
         if (!Uri.TryCreate(field.DbWorkerUrl, UriKind.Absolute, out var uri)) throw new InvalidOperationException("Field:DbWorkerUrl is invalid.");
         client.BaseAddress = uri;
         client.Timeout = TimeSpan.FromSeconds(3);
-    });
-    builder.Services.AddHttpClient<NpcClient>((services, client) =>
-    {
-        var field = services.GetRequiredService<FieldOptions>();
-        if (!Uri.TryCreate(field.NpcServerUrl, UriKind.Absolute, out var uri)) throw new InvalidOperationException("Field:NpcServerUrl is invalid.");
-        client.BaseAddress = uri;
-        client.Timeout = TimeSpan.FromSeconds(3);
-        client.DefaultRequestHeaders.Add("X-Npc-Key", npcInternalKey);
     });
     builder.Services.AddSingleton<FieldRuntime>();
     builder.Services.AddSingleton<DbOperationProcessor>();
@@ -70,7 +60,7 @@ try
     builder.Services.AddHostedService<FieldGameServer>();
 
     var app = builder.Build();
-    app.UseGameServerRequestLogging("/internal/npcs/snapshot");
+    app.UseGameServerRequestLogging();
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
     bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
@@ -96,15 +86,6 @@ try
             || renew.AdmissionIds.Distinct().Count() != renew.AdmissionIds.Count || renew.AdmissionIds.Any(id => !IsGuid(id)))
             return Results.BadRequest();
         return Results.Ok(registry.Renew(renew.GatewayInstanceId, renew.AdmissionIds));
-    });
-    app.MapPost("/internal/npcs/snapshot", async (HttpRequest request, NpcFieldSnapshot snapshot, FieldRuntime runtime, DbWorkerClient dbWorker, CancellationToken token) =>
-    {
-        if (!request.Headers.TryGetValue("X-Npc-Key", out var key) || !string.Equals(key, npcInternalKey, StringComparison.Ordinal)) return Results.Unauthorized();
-        if (snapshot.WorldId != options.WorldId || !options.ServedMapIds.Contains(snapshot.MapId) || snapshot.OwnerEpoch <= 0 || snapshot.Sequence < 0 || snapshot.Npcs.Length > 16 || snapshot.Npcs.Select(npc => npc.NpcId).Distinct().Count() != snapshot.Npcs.Length || snapshot.Npcs.Any(npc => npc.NpcId <= 0 || !float.IsFinite(npc.X) || !float.IsFinite(npc.Y)) || !snapshot.NpcInstanceId.StartsWith("npc:") || !Guid.TryParseExact(snapshot.NpcInstanceId[4..], "N", out _)) return Results.BadRequest();
-        var owner = await dbWorker.NpcOwnerAsync(snapshot.WorldId, token);
-        if (owner.Result != 0 || owner.Data is null || owner.Data.OwnerEpoch != snapshot.OwnerEpoch || owner.Data.OwnerId != snapshot.NpcInstanceId) return Results.Unauthorized();
-        await runtime.QueueNpcSnapshotAsync(snapshot, token);
-        return Results.Ok(new { result = 0 });
     });
     app.MapPost("/internal/field/transfer/prepare", async (HttpRequest request, FieldTransferPrepareRequest transfer, FieldRuntime runtime, CancellationToken token) =>
     {

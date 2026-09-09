@@ -1,0 +1,6 @@
+ALTER TABLE CharacterItem ADD COLUMN Quantity INT NOT NULL DEFAULT 1;
+ALTER TABLE CharacterRuntime ADD COLUMN Hp INT NOT NULL DEFAULT 0;
+ALTER TABLE CharacterRuntime ADD COLUMN DeadAtUnixMs BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE NpcSpawn ADD COLUMN NpcTypeId INT NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS CharacterSkill (CharacterId BIGINT NOT NULL, SkillId INT NOT NULL, SkillLevel INT NOT NULL DEFAULT 1 CHECK (SkillLevel >= 1), LearnedAtUnixMs BIGINT NOT NULL, PRIMARY KEY (CharacterId, SkillId), CONSTRAINT FK_CharacterSkill_Character FOREIGN KEY (CharacterId) REFERENCES `Character`(CharacterId)) ENGINE=InnoDB;
+INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (4, @appliedAt);

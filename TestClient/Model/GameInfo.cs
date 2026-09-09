@@ -9,7 +9,7 @@ public static class GameInfo
     public static readonly Gender[] Genders = { Gender.Male, Gender.Female };
     public static readonly CharacterClass[] Classes = { CharacterClass.Warrior, CharacterClass.Mage, CharacterClass.Archer };
     public static readonly EquipSlot[] Slots = { EquipSlot.Hat, EquipSlot.Top, EquipSlot.Bottom, EquipSlot.Shield, EquipSlot.Weapon, EquipSlot.Accessory, EquipSlot.Gem };
-    public static readonly ItemCategory[] Categories = { ItemCategory.All, ItemCategory.Weapon, ItemCategory.Armor, ItemCategory.Accessory, ItemCategory.Gem };
+    public static readonly ItemCategory[] Categories = { ItemCategory.All, ItemCategory.Weapon, ItemCategory.Armor, ItemCategory.Accessory, ItemCategory.Gem, ItemCategory.Material };
 
     /// <summary>한 슬롯당 장비 종류 수 (1~3, 0은 미착용).</summary>
     public const int ItemsPerSlot = 3;
@@ -48,6 +48,7 @@ public static class GameInfo
         ItemCategory.Armor => "방어구",
         ItemCategory.Accessory => "장신구",
         ItemCategory.Gem => "보석류",
+        ItemCategory.Material => "재료",
         _ => c.ToString(),
     };
 

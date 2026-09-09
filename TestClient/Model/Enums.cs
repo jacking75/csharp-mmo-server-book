@@ -33,4 +33,5 @@ public enum ItemCategory
     Armor,
     Accessory,
     Gem,
+    Material,  // 장착할 수 없는 드롭 재료
 }

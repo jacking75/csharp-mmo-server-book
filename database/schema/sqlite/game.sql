@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS CharacterItem (
     Code INTEGER NOT NULL,
     Status INTEGER NOT NULL DEFAULT 0,
     EnhanceLevel INTEGER NOT NULL DEFAULT 0,
+    Quantity INTEGER NOT NULL DEFAULT 1 CHECK (Quantity >= 1),
     FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
 );
 
@@ -63,6 +64,8 @@ CREATE TABLE IF NOT EXISTS CharacterRuntime (
     OwnerEpoch INTEGER NOT NULL DEFAULT 0,
     OwnerId TEXT NULL CHECK (OwnerId IS NULL OR length(OwnerId) <= 96),
     LeaseExpiresAtUnixMs INTEGER NULL,
+    Hp INTEGER NOT NULL DEFAULT 0,
+    DeadAtUnixMs INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
 );
 
@@ -82,6 +85,7 @@ CREATE TABLE IF NOT EXISTS NpcSpawn (
     PatrolX REAL NOT NULL,
     PatrolY REAL NOT NULL,
     MoveSpeed REAL NOT NULL,
+    NpcTypeId INTEGER NOT NULL DEFAULT 1,
     Enabled INTEGER NOT NULL CHECK (Enabled IN (0, 1))
 );
 
@@ -99,4 +103,13 @@ CREATE TABLE IF NOT EXISTS NpcWorldLease (
     OwnerId TEXT NULL CHECK (OwnerId IS NULL OR length(OwnerId) <= 96),
     OwnerEpoch INTEGER NOT NULL DEFAULT 0,
     LeaseExpiresAtUnixMs INTEGER NULL
+);
+
+CREATE TABLE IF NOT EXISTS CharacterSkill (
+    CharacterId INTEGER NOT NULL,
+    SkillId INTEGER NOT NULL,
+    SkillLevel INTEGER NOT NULL DEFAULT 1 CHECK (SkillLevel >= 1),
+    LearnedAtUnixMs INTEGER NOT NULL,
+    PRIMARY KEY (CharacterId, SkillId),
+    FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
 );

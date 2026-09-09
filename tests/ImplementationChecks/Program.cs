@@ -420,11 +420,11 @@ static void VerifyMapScopedSnapshot()
     {
         WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896, MaxCharacters = 32,
         LeaseSeconds = 15, CleanupIntervalSeconds = 1, ServedMapIds = [1, 2], DbWorkerUrl = "http://127.0.0.1:11801/",
-        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601, NpcServerUrl = "http://127.0.0.1:11802/"
+        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601
     };
     options.Validate();
 
-    var world = new FieldWorld(new FakeTimeProvider());
+    var world = NewWorld(new FakeTimeProvider());
     foreach (var mapId in options.ServedMapIds)
     {
         if (!MapCatalog.TryGet(mapId, out var map)) throw new InvalidOperationException("맵 자료 조회에 실패했다.");
@@ -569,14 +569,67 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     if (npcSaved.Result != 0 || npcLoaded.Result != 0 || npcLoaded.Data?.Npcs.Single(npc => npc.NpcId == 101).PositionX != 336)
         throw new InvalidOperationException("NPC state restore verification failed.");
 
-    var snapshotClock = new FakeTimeProvider();
-    var snapshots = new FieldWorld(snapshotClock);
-    var newest = new NpcFieldSnapshot { WorldId = 1, MapId = 1, OwnerEpoch = 2, Sequence = 2, Npcs = [new NpcSnapshot { NpcId = 101, X = 336, Y = 640 }] };
-    var older = new NpcFieldSnapshot { WorldId = newest.WorldId, MapId = newest.MapId, OwnerEpoch = newest.OwnerEpoch, Sequence = 1, Npcs = newest.Npcs };
-    if (!snapshots.ApplyNpcSnapshot(newest) || snapshots.ApplyNpcSnapshot(older) || snapshots.NpcsFor(1).Length != 1)
-        throw new InvalidOperationException("NPC snapshot ordering verification failed.");
-    snapshotClock.Advance(TimeSpan.FromMilliseconds(2001));
-    if (snapshots.NpcsFor(1).Length != 0) throw new InvalidOperationException("NPC snapshot expiry verification failed.");
+    // 활성 맵의 NPC는 Field가 스폰 자료로 직접 만들어 소유한다(G05). 배치 조회에 lease는 필요 없다.
+    var spawns = await npcs.SpawnsAsync(new NpcSpawnCatalogRequest { WorldId = 1, MapIds = [1] }, CancellationToken.None);
+    if (spawns.Result != 0 || spawns.Data is null || spawns.Data.Npcs.Count == 0 || spawns.Data.Npcs.Any(npc => npc.MapId != 1 || npc.NpcTypeId <= 0))
+        throw new InvalidOperationException("NPC spawn catalog verification failed.");
+
+    var combat = new CombatRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", InventoryCapacity = 64 });
+    var catalog = await combat.CatalogAsync(CancellationToken.None);
+    if (catalog.Result != 0 || catalog.Data is null || catalog.Data.ClassStats.Count == 0 || catalog.Data.NpcTypes.Count == 0 || catalog.Data.LevelExps.Count == 0)
+        throw new InvalidOperationException("Combat catalog verification failed.");
+
+    // 같은 처치(같은 RequestId)를 두 번 보내도 경험치·골드가 한 번만 들어가야 한다(G04).
+    var killRequestId = FieldRuntime.KillRequestId(1, 101, 1);
+    var reward = new CombatRewardRequest
+    {
+        WorldId = 1, RequestId = killRequestId, CharacterId = created.Data, OwnerId = secondOwner,
+        OwnerEpoch = replacement.Data.OwnerEpoch, ClassCode = 0, Exp = 25, Gold = 3, ItemCodes = [3001],
+    };
+    var firstReward = await combat.RewardAsync(reward, CancellationToken.None);
+    var replayedReward = await combat.RewardAsync(reward, CancellationToken.None);
+    if (firstReward.Result != 0 || firstReward.Data is null || firstReward.Data.Exp != 25 || firstReward.Data.Gold != 3
+        || replayedReward.Result != 0 || replayedReward.Data is null || replayedReward.Data.Exp != firstReward.Data.Exp || replayedReward.Data.Gold != firstReward.Data.Gold)
+        throw new InvalidOperationException("Kill reward idempotency verification failed.");
+    if (killRequestId != FieldRuntime.KillRequestId(1, 101, 1) || killRequestId == FieldRuntime.KillRequestId(1, 101, 2) || !Guid.TryParseExact(killRequestId, "N", out _))
+        throw new InvalidOperationException("Kill request id verification failed.");
+
+    // 레벨업: 이 직업의 1레벨 필요 경험치를 한 번에 넘기면 레벨이 오르고 새 스킬을 배운다(G04, G06).
+    var levelUp = await combat.RewardAsync(new CombatRewardRequest
+    {
+        WorldId = 1, RequestId = FieldRuntime.KillRequestId(1, 102, 1), CharacterId = created.Data, OwnerId = secondOwner,
+        OwnerEpoch = replacement.Data.OwnerEpoch, ClassCode = 0, Exp = (int)catalog.Data.LevelExps.Single(level => level.Level == 1).NeedExp, Gold = 0,
+    }, CancellationToken.None);
+    if (levelUp.Result != 0 || levelUp.Data is null || !levelUp.Data.LeveledUp || levelUp.Data.Level != 2)
+        throw new InvalidOperationException("Level up verification failed.");
+
+    var fieldClock = new FakeTimeProvider();
+    var owned = NewWorld(fieldClock, catalog.Data);
+    owned.LoadNpcs(spawns.Data.Npcs);
+    if (owned.NpcCount == 0 || owned.NpcsFor(1).Length != owned.NpcCount)
+        throw new InvalidOperationException("Field NPC ownership verification failed.");
+    var target = owned.LiveNpcsOn(1).First();
+    if (target.TakeDamage(target.Type.MaxHp, fieldClock.GetTimestamp()) != target.Type.MaxHp || target.Alive || target.DeathSequence != 1)
+        throw new InvalidOperationException("Field NPC death verification failed.");
+    if (owned.NpcsFor(1).Any(npc => npc.NpcId == target.NpcId))
+        throw new InvalidOperationException("Dead NPC must disappear from the snapshot.");
+    fieldClock.Advance(TimeSpan.FromMilliseconds(target.Type.RespawnMs));
+    target.Tick(fieldClock.GetTimestamp());
+    if (!target.Alive || target.Hp != target.Type.MaxHp)
+        throw new InvalidOperationException("Field NPC respawn verification failed.");
+}
+
+// FieldWorld는 능력치·NPC 종류 표를 함께 받는다. 표를 주지 않으면 내장 기본값으로 동작한다.
+static FieldWorld NewWorld(TimeProvider time, CombatCatalogData? catalog = null)
+{
+    var stats = new StatCatalog();
+    var npcTypes = new NpcTypeCatalog();
+    if (catalog is not null)
+    {
+        stats.Load(catalog.ClassStats, catalog.LevelExps);
+        npcTypes.Load(catalog.NpcTypes, catalog.Drops);
+    }
+    return new FieldWorld(stats, npcTypes, time);
 }
 
 static async Task VerifyCharacterCacheFailureAndRaceAsync()
@@ -674,7 +727,7 @@ static void VerifyServerConfigurationContracts()
     {
         WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896, MaxCharacters = 32,
         LeaseSeconds = 15, CleanupIntervalSeconds = 1, ServedMapIds = [1], DbWorkerUrl = "http://127.0.0.1:11801/",
-        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601, NpcServerUrl = "http://127.0.0.1:11802/"
+        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601
     };
     field.Validate();
 
@@ -689,7 +742,7 @@ static void VerifyServerConfigurationContracts()
         WorldId = 1,
         DbWorkerUrl = "http://127.0.0.1:11801/",
         InternalKey = "test-key",
-        FieldRoutes = [new FieldRoute { MapId = 1, Url = "http://127.0.0.1:11600/" }]
+        ActiveMapIds = [1, 2]
     }.Validate();
 }
 
@@ -749,7 +802,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
     // 큐 항목 수명은 실전 기본값(5초) 그대로 두고, 기다리는 대신 시계를 민다.
     var time = new FakeTimeProvider();
     var registry = new AdmissionRegistry(options, time);
-    var world = new FieldWorld(time);
+    var world = NewWorld(time);
     var admission = new FieldJoinRequest
     {
         GatewayInstanceId = Guid.NewGuid().ToString("N"),
@@ -770,7 +823,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         throw new InvalidOperationException("Transfer cancellation setup failed.");
     }
 
-    var runtime = new FieldRuntime(registry, world, new SkillCatalog(), processor, new FieldServer.Infrastructure.NpcClient(new HttpClient()), options, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
+    var runtime = new FieldRuntime(registry, world, new SkillCatalog(), new StatCatalog(), new NpcTypeCatalog(), processor, options, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
     await runtime.StartAsync(CancellationToken.None);
     try
     {

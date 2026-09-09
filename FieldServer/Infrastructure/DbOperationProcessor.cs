@@ -29,6 +29,18 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? me
     public Task<CharacterServiceResponse<SkillCatalogData>> SkillsAsync(int worldId, CancellationToken token)
         => EnqueueAsync(stop => _client.SkillsAsync(worldId, stop), Overloaded<SkillCatalogData>(), token);
 
+    public Task<CharacterServiceResponse<CombatCatalogData>> CombatCatalogAsync(int worldId, CancellationToken token)
+        => EnqueueAsync(stop => _client.CombatCatalogAsync(worldId, stop), Overloaded<CombatCatalogData>(), token);
+
+    public Task<CharacterServiceResponse<NpcSpawnCatalogData>> NpcSpawnsAsync(int worldId, IEnumerable<int> mapIds, CancellationToken token)
+        => EnqueueAsync(stop => _client.NpcSpawnsAsync(worldId, mapIds, stop), Overloaded<NpcSpawnCatalogData>(), token);
+
+    public Task<CharacterServiceResponse<CombatRewardData>> RewardAsync(CombatRewardRequest request, CancellationToken token)
+        => EnqueueAsync(stop => _client.RewardAsync(request, stop), Overloaded<CombatRewardData>(), token);
+
+    public Task<CharacterServiceResponse<object>> DiscardItemAsync(ItemDiscardRequest request, CancellationToken token)
+        => EnqueueAsync(stop => _client.DiscardItemAsync(request, stop), Overloaded<object>(), token);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var operation in _operations.Reader.ReadAllAsync(stoppingToken)) await operation(stoppingToken);

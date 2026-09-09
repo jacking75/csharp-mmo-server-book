@@ -9,12 +9,14 @@ FieldServer는 맵 단위 서버 권위 시뮬레이션을 담당한다. Gateway
 - 입장 시 서버 장비 상태를 함께 로드하고, 현재 세션의 장비 변경만 DBWorker 성공 후 적용해 같은 맵 사용자에게 외형을 전파한다.
 - Map1↔Map2 이동은 prepare·commit·cancel·activate 단계와 route epoch를 사용한다.
 - 저장·writer 갱신 실패가 지속되면 이동을 중단하며 성공 저장을 거짓 보고하지 않는다.
-- NPC snapshot은 DBWorker의 현재 owner/epoch와 sequence를 확인하고 1초 뒤 만료한다.
+- 맡은 맵(`ServedMapIds`)의 NPC는 이 서버가 소유한다. 시작할 때 배치와 밸런스 표를 DBWorker에서 한 번 읽고, 이동·피해·사망·리스폰·반격을 50ms 틱 안에서 처리한다.
+- 처치 보상(경험치·레벨·골드·드롭)은 처치마다 하나로 정해지는 멱등 키로 DBWorker에 한 트랜잭션으로 요청한다.
+- 사망은 저장되는 상태다. HP가 0이 되면 입력을 막고 즉시 저장하며, 부활은 클라이언트 요청과 대기 시간으로 처리한다.
 - DB 작업 채널은 64개로 제한하며 초과 작업은 `Overloaded`로 즉시 실패한다.
 
 ## 설정
 
-`Field`에 WorldId, ChannelId, MapId, ServedMapIds, DBWorker URL, HTTP·게임 TCP 포트, 입장·저장 시간을 설정한다. `Field:InternalKey`, `DbWorkerInternalKey`, `NpcInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world와 인스턴스 이름은 route 설정과 일치해야 한다.
+`Field`에 WorldId, ChannelId, MapId, ServedMapIds, DBWorker URL, HTTP·게임 TCP 포트, 입장·저장 시간, 부활 대기 시간(`ReviveWaitSeconds`)을 설정한다. `Field:InternalKey`와 `DbWorkerInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world와 인스턴스 이름은 route 설정과 일치해야 한다.
 
 ## 단독 빌드·실행
 
@@ -23,4 +25,4 @@ dotnet build FieldServer/FieldServer.csproj
 dotnet run --project FieldServer/FieldServer.csproj
 ```
 
-같은 월드 DBWorker가 먼저 실행되어야 한다. 다중 맵 구성은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.
+같은 월드 DBWorker가 먼저 실행되어야 한다. 다중 맵 구성은 [프로젝트 사용 안내](../docs/usage.md)를, 전투·성장 규칙은 [전투와 성장 시스템](../docs/combat-system.md)을 따른다.

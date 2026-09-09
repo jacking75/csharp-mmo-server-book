@@ -49,6 +49,11 @@ public sealed class FieldScene : SceneBase
     private readonly Dictionary<int, TimeSpan> _skillReadyAt = [];  // 서버가 알려 준 재사용 대기 시각
     private readonly bool[] _skillKeyDown = new bool[MaxSkillSlots];
     private long _targetNpcId;
+    private bool _dead;                   // 서버가 알려 준 사망 상태. 살아날 때까지 입력이 막힌다.
+    private TimeSpan _elapsed;            // DrawStatus가 gameTime을 받지 않아 Update에서 눈금만 남겨 둔다.
+    private TimeSpan _reviveAllowedAt;
+    private bool _prevReviveKey;
+    private CharacterProgress _progress;  // 서버가 계산한 레벨·경험치·골드·최종 능력치
     private string _skillMessage = string.Empty;
     private TimeSpan _skillMessageUntil;
     private TimeSpan _nextSkillListRequest;
@@ -106,6 +111,7 @@ public sealed class FieldScene : SceneBase
     public override void Update(GameTime gameTime)
     {
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        _elapsed = gameTime.TotalGameTime;
         var kb = Keyboard.GetState();
 
         float dx = 0f, dy = 0f;
@@ -116,13 +122,18 @@ public sealed class FieldScene : SceneBase
 
         if (_isOnline)
         {
-            if (!_showOnlineEquipment)
+            if (!_showOnlineEquipment && !_dead)
             {
                 if (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A)) dx -= 1f;
                 if (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D)) dx += 1f;
                 if (kb.IsKeyDown(Keys.Up) || kb.IsKeyDown(Keys.W)) dy -= 1f;
                 if (kb.IsKeyDown(Keys.Down) || kb.IsKeyDown(Keys.S)) dy += 1f;
             }
+
+            // 부활은 자동이 아니라 요청이다. 대기 시간은 서버가 다시 판정하므로 여기서는 키 입력만 보낸다.
+            var reviveKey = kb.IsKeyDown(Keys.R);
+            if (_dead && reviveKey && !_prevReviveKey && _leaveTask is null) _ = RequestReviveAsync();
+            _prevReviveKey = reviveKey;
             ReceiveOnlineEvents(gameTime);
             foreach (var player in _onlinePlayers.Values) player.Interpolate(dt);
             if (_firstSnapshotDeadline == TimeSpan.Zero) _firstSnapshotDeadline = gameTime.TotalGameTime + TimeSpan.FromSeconds(2);
@@ -213,7 +224,7 @@ public sealed class FieldScene : SceneBase
                 }
                 else Ctx.Scenes.Change(new CharacterSelectScene(Ctx));
             }
-            else if (_isOnline && gameTime.TotalGameTime >= _nextAttackAllowed)
+            else if (_isOnline && !_dead && gameTime.TotalGameTime >= _nextAttackAllowed)
             {
                 TryAttackNpcAt(Ctx.Input.MousePosition, CameraFor(_worldPos), gameTime);
             }
@@ -386,16 +397,30 @@ public sealed class FieldScene : SceneBase
 
     private void DrawStatus()
     {
-        Ui.FillRect(Ctx, new Rectangle(12, 8, 660, _isOnline ? 126 : 96), Color.Black * 0.4f);
+        Ui.FillRect(Ctx, new Rectangle(12, 8, 700, _isOnline ? 156 : 96), Color.Black * 0.4f);
         Ui.Text(Ctx, $"필드 - {_character.Name} ({GameInfo.Name(_character.Gender)} {GameInfo.Name(_character.Class)})",
             new Vector2(20, 16), Color.White);
         Ui.Text(Ctx, $"{_map.Name}  {_map.Width}x{_map.Height} 타일   내 위치 ({(int)_worldPos.X}, {(int)_worldPos.Y})",
             new Vector2(20, 46), new Color(190, 220, 205));
         Ui.Text(Ctx, $"방향키/WASD 이동   F1 콜리전 표시: {(_showCollision ? "ON" : "OFF")}",
             new Vector2(20, 76), Color.White);
-        if (_isOnline && _onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var self))
-            Ui.Text(Ctx, $"Lv.{self.Snapshot.Level}  HP {self.Snapshot.Hp}/{self.Snapshot.MaxHp}   NPC 클릭 공격·대상 지정   1~9 스킬   같은 맵 캐릭터 {_onlinePlayers.Count}  NPC {_onlineNpcs.Count}",
-                new Vector2(20, 106), Color.White);
+        if (!_isOnline || !_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var self)) return;
+
+        Ui.Text(Ctx, $"Lv.{self.Snapshot.Level}  HP {self.Snapshot.Hp}/{self.Snapshot.MaxHp}   NPC 클릭 공격·대상 지정   1~9 스킬   같은 맵 캐릭터 {_onlinePlayers.Count}  NPC {_onlineNpcs.Count}",
+            new Vector2(20, 106), Color.White);
+        // 레벨·경험치·골드와 최종 능력치는 모두 서버가 계산해 보내 준 값이다. 클라이언트는 표시만 한다.
+        Ui.Text(Ctx, _progress is null
+                ? "성장 정보를 기다리는 중..."
+                : $"EXP {_progress.Exp}/{(_progress.NeedExp == 0 ? "MAX" : _progress.NeedExp.ToString())}   골드 {_progress.Gold}   공격 {_progress.Attack}  방어 {_progress.Defence}",
+            new Vector2(20, 136), new Color(230, 210, 140));
+
+        if (!_dead) return;
+        var remain = _reviveAllowedAt > _elapsed ? _reviveAllowedAt - _elapsed : TimeSpan.Zero;
+        var box = new Rectangle(Ctx.ScreenWidth / 2 - 200, Ctx.ScreenHeight / 2 - 40, 400, 80);
+        Ui.FillRect(Ctx, box, Color.Black * 0.72f);
+        Ui.Text(Ctx, "사망했습니다", new Vector2(box.X + 24, box.Y + 14), new Color(255, 120, 120));
+        Ui.Text(Ctx, remain > TimeSpan.Zero ? $"{remain.TotalSeconds:F1}초 후 R 키로 부활" : "R 키를 눌러 부활",
+            new Vector2(box.X + 24, box.Y + 44), Color.White);
     }
 
     /// <summary>(wx, wy) 픽셀 위치가 선 채로 있을 수 있는 칸인지.</summary>
@@ -440,6 +465,11 @@ public sealed class FieldScene : SceneBase
 
     private void UseSkill(SkillData skill, GameTime gameTime)
     {
+        if (_dead)
+        {
+            ShowSkillMessage("죽어 있는 동안에는 스킬을 쓸 수 없습니다.", gameTime);
+            return;
+        }
         if (Remaining(skill, gameTime) > TimeSpan.Zero)
         {
             ShowSkillMessage($"{skill.Name}은(는) 아직 준비되지 않았습니다.", gameTime);
@@ -523,6 +553,12 @@ public sealed class FieldScene : SceneBase
         catch (Exception) { }
     }
 
+    private async Task RequestReviveAsync()
+    {
+        try { await Ctx.Gateway.RequestReviveAsync(CancellationToken.None); }
+        catch (Exception) { }
+    }
+
     private async Task SendUseSkillAsync(int skillId, long targetNpcId)
     {
         try { await Ctx.Gateway.UseSkillAsync(skillId, targetNpcId, CancellationToken.None); }
@@ -575,6 +611,8 @@ public sealed class FieldScene : SceneBase
         {
             if (!Ui.Clicked(Ctx, ItemCellRect(index))) continue;
             var item = items[index];
+            // 재료는 장착할 수 없다. 클릭하면 버린다 — 인벤토리 칸을 비우는 유일한 수단이다(G05).
+            if (item.Slot == EquipmentItemData.NoSlot) { StartDiscard(item.CharacterItemId); return; }
             var equipped = _equipmentState.Equipped.Single(value => value.Slot == item.Slot);
             var nextItemId = equipped.CharacterItemId == item.CharacterItemId ? 0 : item.CharacterItemId;
             StartEquipmentChange(item.Slot, nextItemId, equipped.Version);
@@ -584,8 +622,23 @@ public sealed class FieldScene : SceneBase
 
     private EquipmentItemData[] ItemsInSelectedCategory()
         => _equipmentState is null ? []
-            : _equipmentState.Items.Where(item => _selectedCategory == ItemCategory.All || GameInfo.CategoryOf((EquipSlot)item.Slot) == _selectedCategory)
-                .OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ToArray();
+            : _equipmentState.Items.Where(item => _selectedCategory == ItemCategory.All || CategoryOf(item) == _selectedCategory)
+                .OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ThenBy(item => item.Code).ToArray();
+
+    private static ItemCategory CategoryOf(EquipmentItemData item)
+        => item.Slot == EquipmentItemData.NoSlot ? ItemCategory.Material : GameInfo.CategoryOf((EquipSlot)item.Slot);
+
+    private void StartDiscard(long characterItemId)
+    {
+        _equipmentMessage = "아이템을 버리는 중입니다.";
+        _ = DiscardItemAsync(Guid.NewGuid().ToString("N"), characterItemId);
+    }
+
+    private async Task DiscardItemAsync(string commandId, long characterItemId)
+    {
+        try { await Ctx.Gateway.DiscardItemAsync(commandId, characterItemId, CancellationToken.None); }
+        catch (Exception exception) { _equipmentMessage = exception.Message; }
+    }
 
     private void StartEquipmentChange(byte slot, long characterItemId, long expectedVersion)
     {
@@ -630,7 +683,7 @@ public sealed class FieldScene : SceneBase
         for (var index = 0; index < items.Length; index++)
         {
             var item = items[index];
-            var equipped = _equipmentState.Equipped.Single(value => value.Slot == item.Slot).CharacterItemId == item.CharacterItemId;
+            var equipped = _equipmentState.Equipped.Any(value => value.Slot == item.Slot && value.CharacterItemId == item.CharacterItemId);
             DrawItemCell(ItemCellRect(index), item, equipped);
         }
         if (items.Length == 0)
@@ -643,11 +696,23 @@ public sealed class FieldScene : SceneBase
     {
         Ui.FillRect(Ctx, cell, equipped ? new Color(55, 75, 60) : new Color(40, 40, 54));
         Ui.Border(Ctx, cell, equipped ? 4 : 3, GameInfo.RarityColor(item.Rarity));
-        var icon = new Rectangle(cell.X + 8, cell.Y + 8, cell.Width - 16, cell.Height - 32);
-        Ctx.SpriteBatch.Draw(Ctx.Assets.Get(GameInfo.TexturePrefix((EquipSlot)item.Slot) + "_" + item.ResourceVariant), icon, Color.White);
-        Ui.TextCentered(Ctx, GameInfo.Name((EquipSlot)item.Slot), new Rectangle(cell.X, cell.Bottom - 22, cell.Width, 20), new Color(210, 210, 220));
+        var material = item.Slot == EquipmentItemData.NoSlot;
+        if (material)
+        {
+            Ui.TextCentered(Ctx, item.Name, new Rectangle(cell.X, cell.Y + 24, cell.Width, 20), new Color(220, 210, 180));
+            Ui.TextCentered(Ctx, "클릭하면 버림", new Rectangle(cell.X, cell.Bottom - 22, cell.Width, 20), new Color(160, 160, 170));
+        }
+        else
+        {
+            var icon = new Rectangle(cell.X + 8, cell.Y + 8, cell.Width - 16, cell.Height - 32);
+            Ctx.SpriteBatch.Draw(Ctx.Assets.Get(GameInfo.TexturePrefix((EquipSlot)item.Slot) + "_" + item.ResourceVariant), icon, Color.White);
+            Ui.TextCentered(Ctx, GameInfo.Name((EquipSlot)item.Slot), new Rectangle(cell.X, cell.Bottom - 22, cell.Width, 20), new Color(210, 210, 220));
+        }
         if (item.EnhanceLevel > 0)
             Ui.Text(Ctx, $"+{item.EnhanceLevel}", new Vector2(cell.X + 4, cell.Y + 4), new Color(255, 220, 120));
+        // 스택 가능한 아이템만 수량을 보여 준다. 나머지는 항상 1이라 표시가 의미 없다.
+        if (item.MaxStack > 1)
+            Ui.Text(Ctx, $"x{item.Quantity}", new Vector2(cell.X + cell.Width - 44, cell.Y + 4), new Color(255, 255, 200));
     }
 
     private void ReceiveOnlineEvents(GameTime gameTime)
@@ -722,6 +787,44 @@ public sealed class FieldScene : SceneBase
                 var changed = networkEvent.AppearanceChanged;
                 if (changed.CharacterId == _onlineEntry.CharacterId) _character.ApplyAppearance(changed.Appearance);
                 if (_onlinePlayers.TryGetValue(changed.CharacterId, out var display)) display.ApplyAppearance(changed.Appearance);
+            }
+            else if (networkEvent.Type == GatewayEventType.CharacterProgress && networkEvent.Progress is not null)
+            {
+                _progress = networkEvent.Progress;
+            }
+            else if (networkEvent.Type == GatewayEventType.PlayerDied && networkEvent.PlayerDied is not null
+                     && networkEvent.PlayerDied.CharacterId == _onlineEntry.CharacterId)
+            {
+                _dead = true;
+                _reviveAllowedAt = _elapsed + TimeSpan.FromMilliseconds(networkEvent.PlayerDied.ReviveWaitMs);
+                ShowSkillMessage("사망했습니다. R 키로 부활합니다.", gameTime);
+            }
+            else if (networkEvent.Type == GatewayEventType.PlayerRevived && networkEvent.PlayerRevived is not null
+                     && networkEvent.PlayerRevived.CharacterId == _onlineEntry.CharacterId)
+            {
+                var revived = networkEvent.PlayerRevived;
+                if (revived.Result == (short)ReviveResult.None)
+                {
+                    _dead = false;
+                    _worldPos = new Vector2(revived.X, revived.Y);
+                    ShowSkillMessage("부활했습니다.", gameTime);
+                }
+                else if (revived.Result == (short)ReviveResult.TooEarly) ShowSkillMessage("아직 부활할 수 없습니다.", gameTime);
+            }
+            else if (networkEvent.Type == GatewayEventType.NpcKilled && networkEvent.NpcKilled is not null)
+            {
+                var killed = networkEvent.NpcKilled;
+                _onlineNpcs.Remove(killed.NpcId);
+                if (killed.KillerCharacterId != _onlineEntry.CharacterId) continue;
+                if (_targetNpcId == killed.NpcId) _targetNpcId = 0;
+                ShowSkillMessage(killed.InventoryFull
+                    ? $"처치! EXP +{killed.Exp}, 골드 +{killed.Gold} (인벤토리가 가득 차 아이템을 놓쳤습니다)"
+                    : $"처치! EXP +{killed.Exp}, 골드 +{killed.Gold}{(killed.ItemCodes.Length == 0 ? string.Empty : $", 아이템 {killed.ItemCodes.Length}개")}", gameTime);
+            }
+            else if (networkEvent.Type == GatewayEventType.ItemDiscarded && networkEvent.ItemDiscarded is not null)
+            {
+                _equipmentState = networkEvent.ItemDiscarded.State;
+                _equipmentMessage = networkEvent.ItemDiscarded.Result == 0 ? "아이템을 버렸습니다." : $"아이템을 버리지 못했습니다. ({networkEvent.ItemDiscarded.Result})";
             }
         }
     }

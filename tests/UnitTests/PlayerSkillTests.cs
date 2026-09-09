@@ -84,9 +84,10 @@ public class PlayerSkillTests
         var player = FieldFixtures.Player(time);
         player.ApplyBuff(FieldFixtures.Buff(4, SkillBuffKind.Defense, value: 50, durationMs: 8000), time.GetTimestamp());
 
-        player.ApplyDamage(40, 1312, 896);
+        player.ApplyDamage(40, nowUnixMs: 1000, out var died);
 
-        Assert.Equal(80, player.Hp);
+        Assert.False(died);
+        Assert.Equal(player.MaxHp - 20, player.Hp);
     }
 
     [Fact]
@@ -96,9 +97,9 @@ public class PlayerSkillTests
         var player = FieldFixtures.Player(time);
         player.ApplyBuff(FieldFixtures.Buff(4, SkillBuffKind.Defense, value: 100, durationMs: 8000), time.GetTimestamp());
 
-        player.ApplyDamage(40, 1312, 896);
+        player.ApplyDamage(40, nowUnixMs: 1000, out _);
 
-        Assert.Equal(99, player.Hp);
+        Assert.Equal(player.MaxHp - 1, player.Hp);
     }
 
     [Fact]
@@ -106,10 +107,10 @@ public class PlayerSkillTests
     {
         var time = new FakeTimeProvider();
         var player = FieldFixtures.Player(time);
-        player.ApplyDamage(40, 1312, 896);
+        player.ApplyDamage(40, nowUnixMs: 1000, out _);
 
         Assert.Equal(40, player.Heal(1000));
-        Assert.Equal(PlayerState.MaxHitPoints, player.Hp);
+        Assert.Equal(player.MaxHp, player.Hp);
         Assert.Equal(0, player.Heal(1000));
     }
 }

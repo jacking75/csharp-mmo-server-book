@@ -1,0 +1,110 @@
+using System.Collections.Generic;
+
+namespace SharedProtocol;
+
+/// <summary>
+/// 전투·성장 수치의 원본은 Master DB의 표다. 서버는 이 DTO로 표를 그대로 읽어 온다.
+/// 값을 바꾸거나 행을 추가하면 서버를 다시 시작할 때 밸런스가 바뀐다.
+/// </summary>
+public sealed class ClassStatData
+{
+    public byte ClassCode { get; set; }
+    public int Level { get; set; }
+    public int MaxHp { get; set; }
+    public int Attack { get; set; }
+    public int Defence { get; set; }
+    /// <summary>초당 이동 거리(픽셀).</summary>
+    public float MoveSpeed { get; set; }
+    /// <summary>기본 공격이 닿는 거리(픽셀).</summary>
+    public float AttackRange { get; set; }
+    public int AttackCooldownMs { get; set; }
+}
+
+/// <summary>이 레벨에서 다음 레벨로 가는 데 필요한 경험치.</summary>
+public sealed class LevelExpData
+{
+    public int Level { get; set; }
+    public long NeedExp { get; set; }
+}
+
+public sealed class NpcTypeData
+{
+    public int NpcTypeId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public int MaxHp { get; set; }
+    public int Attack { get; set; }
+    public int Defence { get; set; }
+    public int ExpReward { get; set; }
+    public int GoldReward { get; set; }
+    public int RespawnMs { get; set; }
+    public int AttackCooldownMs { get; set; }
+}
+
+/// <summary>NpcTypeId를 처치했을 때 ItemCode가 나올 확률(천분율).</summary>
+public sealed class DropEntryData
+{
+    public int NpcTypeId { get; set; }
+    public int ItemCode { get; set; }
+    public int Permille { get; set; }
+}
+
+public sealed class CombatCatalogRequest { public int WorldId { get; set; } }
+
+public sealed class CombatCatalogData
+{
+    public List<ClassStatData> ClassStats { get; set; } = [];
+    public List<LevelExpData> LevelExps { get; set; } = [];
+    public List<NpcTypeData> NpcTypes { get; set; } = [];
+    public List<DropEntryData> Drops { get; set; } = [];
+}
+
+/// <summary>Field가 자기가 맡은 맵의 NPC 배치를 읽어 올 때 쓴다. lease가 필요 없는 읽기 전용 조회다.</summary>
+public sealed class NpcSpawnCatalogRequest
+{
+    public int WorldId { get; set; }
+    public List<int> MapIds { get; set; } = [];
+}
+
+public sealed class NpcSpawnCatalogData { public List<NpcSpawnData> Npcs { get; set; } = []; }
+
+/// <summary>
+/// NPC 한 마리 처치에 대한 보상 요청이다. RequestId가 곧 멱등 키이며 처치마다 하나로 정해진다.
+/// 경험치·레벨업·골드·아이템 지급을 한 트랜잭션에서 처리한다.
+/// </summary>
+public sealed class CombatRewardRequest
+{
+    public int WorldId { get; set; }
+    public string RequestId { get; set; } = string.Empty;
+    public long CharacterId { get; set; }
+    public string OwnerId { get; set; } = string.Empty;
+    public long OwnerEpoch { get; set; }
+    public byte ClassCode { get; set; }
+    public int Exp { get; set; }
+    public int Gold { get; set; }
+    public List<int> ItemCodes { get; set; } = [];
+}
+
+public sealed class CombatRewardData
+{
+    public int Level { get; set; }
+    public long Exp { get; set; }
+    /// <summary>다음 레벨까지 필요한 경험치. 최고 레벨이면 0이다.</summary>
+    public long NeedExp { get; set; }
+    public long Gold { get; set; }
+    public bool LeveledUp { get; set; }
+    public List<int> GrantedItemCodes { get; set; } = [];
+    /// <summary>인벤토리가 가득 차 버려진 아이템이 있으면 true다.</summary>
+    public bool InventoryFull { get; set; }
+    /// <summary>레벨업으로 새로 습득한 스킬.</summary>
+    public List<int> LearnedSkillIds { get; set; } = [];
+}
+
+public sealed class ItemDiscardRequest
+{
+    public int WorldId { get; set; }
+    public string CommandId { get; set; } = string.Empty;
+    public long CharacterId { get; set; }
+    public string OwnerId { get; set; } = string.Empty;
+    public long OwnerEpoch { get; set; }
+    public long CharacterItemId { get; set; }
+}

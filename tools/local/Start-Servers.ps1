@@ -47,7 +47,6 @@ try {
         "DBWorker__InternalKey" = $InternalKey
         "Field__InternalKey" = $InternalKey
         "Field__DbWorkerInternalKey" = $InternalKey
-        "Field__NpcInternalKey" = $InternalKey
         "Gateway__FieldInternalKey" = $InternalKey
         "NPC__InternalKey" = $InternalKey
     }
@@ -157,7 +156,6 @@ try {
         "Field__WorldId" = "2"
         "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Field__GameTcpPort" = "25223"
-        "Field__NpcServerUrl" = "http://127.0.0.1:25231/"
     }
     Start-ServerProcess "field-world-2-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25224/health/ready" @{
         "Urls" = "http://127.0.0.1:25224"
@@ -169,7 +167,6 @@ try {
         "Field__ServedMapIds__0" = "2"
         "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Field__GameTcpPort" = "25225"
-        "Field__NpcServerUrl" = "http://127.0.0.1:25231/"
     }
     Start-ServerProcess "gateway-world-2" "GatewayServer/GatewayServer.csproj" "BinDebug/Gateway/GatewayServer.dll" "http://127.0.0.1:26217/health/ready" @{
         "ServiceIdentity__ServiceId" = "gateway-world-2"
@@ -191,8 +188,8 @@ try {
         "ServiceIdentity__InstanceName" = "npc-world-2"
         "NPC__WorldId" = "2"
         "NPC__DbWorkerUrl" = "http://127.0.0.1:25214/"
-        "NPC__FieldRoutes__0__Url" = "http://127.0.0.1:25222/"
-        "NPC__FieldRoutes__1__Url" = "http://127.0.0.1:25224/"
+        "NPC__ActiveMapIds__0" = "1"
+        "NPC__ActiveMapIds__1" = "2"
     }
 
     New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null

@@ -11,12 +11,12 @@ namespace UnitTests;
 /// </summary>
 public class FieldWorldTickTests
 {
-    private const float Diagonal = 8.485281f;  // 12 * 0.70710678
+    private const float Diagonal = 8.485281f;  // 12 * 0.70710678 (240px/s x 50ms = 12)
 
     private static (FieldWorld World, FakeTimeProvider Time, PlayerState Player) Spawn(float x = 1312f, float y = 896f)
     {
         var time = new FakeTimeProvider();
-        var world = new FieldWorld(time);
+        var world = new FieldWorld(FieldFixtures.Stats(), FieldFixtures.NpcTypes(), time);
         Assert.True(world.TryAdd(FieldFixtures.Admission(), FieldFixtures.Runtime(x, y)));
         Assert.True(world.TryGet(FieldFixtures.AdmissionId, out var player));
         return (world, time, player);

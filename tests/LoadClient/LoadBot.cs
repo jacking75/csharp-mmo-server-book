@@ -34,6 +34,9 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private float _spawnY;
     private uint _sequence;
     private bool _leaving;
+    // 죽으면 서버가 이동·스킬을 모두 막는다. 봇이 시체로 남아 표본을 왜곡하지 않게 부활할 수 있는 시각을 들고 있는다(G03).
+    private long _reviveAt;
+    private volatile bool _dead;
     private volatile SkillData[] _skills = [];
     private volatile Vision _vision = new(0f, 0f, []);
 
@@ -44,6 +47,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     public int MapId { get; private set; }
     public long MovesSent { get; private set; }
     public long SkillsUsed { get; private set; }
+    public long Deaths { get; private set; }
     public long ReceivedBytes { get; private set; }
     public long SnapshotCount { get; private set; }
     public long SnapshotBytes { get; private set; }
@@ -201,7 +205,8 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
             // 측정 구간에서 보낸 것만 센다. 왕복 지연 표본 수와 나란히 놓으면 응답받지 못한 입력이 드러난다.
             if (now >= measureFrom) MovesSent++;
 
-            await TryUseSkillAsync(now, token);
+            if (_dead && now >= _reviveAt) await SendAsync(new ReviveRequest(), PacketId.ReviveRequest, token);
+            else if (!_dead) await TryUseSkillAsync(now, token);
             await Task.Delay(random.Next(MoveIntervalMinMs, MoveIntervalMaxMs + 1), token);
         }
     }
@@ -288,6 +293,19 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
                         break;
                     case PacketId.SkillUsed:
                         HandleSkillUsed(packet, now, measuring);
+                        break;
+                    case PacketId.PlayerDied:
+                        var died = MemoryPackSerializer.Deserialize<PlayerDied>(packet);
+                        if (died is not null && died.CharacterId == _characterId)
+                        {
+                            _dead = true;
+                            _reviveAt = now + Ticks(died.ReviveWaitMs);
+                            Deaths++;
+                        }
+                        break;
+                    case PacketId.PlayerRevived:
+                        var revived = MemoryPackSerializer.Deserialize<PlayerRevived>(packet);
+                        if (revived is not null && revived.CharacterId == _characterId && revived.Result == (short)ReviveResult.None) _dead = false;
                         break;
                     case PacketId.LeaveFieldResponse:
                         return;

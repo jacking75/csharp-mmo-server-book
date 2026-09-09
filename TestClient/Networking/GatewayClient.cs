@@ -135,6 +135,22 @@ public sealed class GatewayClient : IDisposable
         await SendAsync(packet, cancellationToken);
     }
 
+    public async Task RequestReviveAsync(CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var packet = MemoryPackSerializer.Serialize(new ReviveRequest());
+        PacketHeader.Write(packet, PacketId.ReviveRequest);
+        await SendAsync(packet, cancellationToken);
+    }
+
+    public async Task DiscardItemAsync(string commandId, long characterItemId, CancellationToken cancellationToken)
+    {
+        if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
+        var packet = MemoryPackSerializer.Serialize(new DiscardItemRequest { CommandId = commandId, CharacterItemId = characterItemId });
+        PacketHeader.Write(packet, PacketId.DiscardItemRequest);
+        await SendAsync(packet, cancellationToken);
+    }
+
     public async Task RequestEquipmentInventoryAsync(CancellationToken cancellationToken)
     {
         if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
@@ -319,6 +335,31 @@ public sealed class GatewayClient : IDisposable
                     ?? throw new InvalidDataException("Skill use notification is invalid.");
                 _events.Enqueue(new GatewayEvent(GatewayEventType.SkillUsed, string.Empty, SkillUsed: skillUsed));
                 break;
+            case PacketId.PlayerDied:
+                var died = MemoryPackSerializer.Deserialize<PlayerDied>(packet)
+                    ?? throw new InvalidDataException("Player death notification is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.PlayerDied, string.Empty, PlayerDied: died));
+                break;
+            case PacketId.PlayerRevived:
+                var revived = MemoryPackSerializer.Deserialize<PlayerRevived>(packet)
+                    ?? throw new InvalidDataException("Player revive notification is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.PlayerRevived, string.Empty, PlayerRevived: revived));
+                break;
+            case PacketId.CharacterProgress:
+                var progress = MemoryPackSerializer.Deserialize<CharacterProgress>(packet)
+                    ?? throw new InvalidDataException("Character progress is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.CharacterProgress, string.Empty, Progress: progress));
+                break;
+            case PacketId.NpcKilled:
+                var killed = MemoryPackSerializer.Deserialize<NpcKilled>(packet)
+                    ?? throw new InvalidDataException("Npc kill notification is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.NpcKilled, string.Empty, NpcKilled: killed));
+                break;
+            case PacketId.DiscardItemResponse:
+                var discarded = MemoryPackSerializer.Deserialize<DiscardItemResponse>(packet)
+                    ?? throw new InvalidDataException("Discard item response is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.ItemDiscarded, string.Empty, ItemDiscarded: discarded));
+                break;
             default:
                 throw new InvalidDataException("Gateway packet ID is invalid.");
         }
@@ -332,8 +373,10 @@ public sealed class GatewayClient : IDisposable
     }
 }
 
-public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed }
+public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed, PlayerDied, PlayerRevived, CharacterProgress, NpcKilled, ItemDiscarded }
 public readonly record struct GatewayEvent(GatewayEventType Type, string Message, WorldSnapshot Snapshot = null,
     MapChanged MapChanged = null, EquipmentInventoryResponse EquipmentInventory = null,
     ChangeEquipmentResponse EquipmentChanged = null, AppearanceChanged AppearanceChanged = null,
-    SkillListResponse SkillList = null, SkillUsed SkillUsed = null);
+    SkillListResponse SkillList = null, SkillUsed SkillUsed = null, PlayerDied PlayerDied = null,
+    PlayerRevived PlayerRevived = null, CharacterProgress Progress = null, NpcKilled NpcKilled = null,
+    DiscardItemResponse ItemDiscarded = null);

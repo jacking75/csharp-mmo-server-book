@@ -20,6 +20,7 @@ var defaults = await ReadFixtureAsync<CharacterDefaultsFixture>(Path.Combine(fix
 var worlds = await ReadFixtureAsync<List<WorldFixture>>(Path.Combine(fixtureDirectory, "worlds.json"));
 var npcs = await ReadFixtureAsync<List<NpcFixture>>(Path.Combine(fixtureDirectory, "npcs.json"));
 var skills = await ReadFixtureAsync<List<SkillFixture>>(Path.Combine(fixtureDirectory, "skills.json"));
+var combat = await ReadFixtureAsync<CombatFixture>(Path.Combine(fixtureDirectory, "combat.json"));
 
 await InitializeAsync("Account", "account.sql", connections, schemaDirectory, migrationDirectory);
 await InitializeAsync("Master", "master.sql", connections, schemaDirectory, migrationDirectory);
@@ -28,6 +29,7 @@ await InitializeAsync("GameWorld2", "game.sql", connections, schemaDirectory, mi
 
 await SeedMasterAsync(connections, worlds, defaults);
 await SeedSkillsAsync(connections, skills);
+await SeedCombatAsync(connections, combat);
 await SeedGameAsync(connections, "GameWorld1", 1, npcs);
 await SeedGameAsync(connections, "GameWorld2", 2, npcs);
 
@@ -113,12 +115,12 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
             ("$version", 1L), ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         if (schemaName == "game.sql")
         {
-            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt);",
+            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt), (4, $appliedAt);",
                 ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         }
         else if (schemaName == "master.sql")
         {
-            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt), (4, $appliedAt);",
+            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt), (4, $appliedAt), (5, $appliedAt);",
                 ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         }
         return;
@@ -163,8 +165,20 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
             ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         currentVersion = 4;
     }
+    if (schemaName == "master.sql" && currentVersion == 4)
+    {
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "007-combat-master.sql")),
+            ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        currentVersion = 5;
+    }
+    if (schemaName == "game.sql" && currentVersion == 3)
+    {
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "008-combat-game.sql")),
+            ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        currentVersion = 4;
+    }
 
-    var expectedVersion = schemaName switch { "game.sql" => 3, "master.sql" => 4, _ => 1 };
+    var expectedVersion = schemaName switch { "game.sql" => 4, "master.sql" => 5, _ => 1 };
     if (currentVersion != expectedVersion)
     {
         throw new InvalidOperationException($"지원하지 않는 스키마 버전이다: {connectionName}");
@@ -180,6 +194,18 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'Skill';")) != 1)
     {
         throw new InvalidOperationException($"SQLite 스킬 스키마가 없다: {connectionName}");
+    }
+
+    if (schemaName == "master.sql" && Convert.ToInt32(await ScalarAsync(connection,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('ClassStat', 'LevelExp', 'NpcType', 'NpcDrop');")) != 4)
+    {
+        throw new InvalidOperationException($"SQLite 전투 수치 스키마가 없다: {connectionName}");
+    }
+
+    if (schemaName == "game.sql" && Convert.ToInt32(await ScalarAsync(connection,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'CharacterSkill';")) != 1)
+    {
+        throw new InvalidOperationException($"SQLite 캐릭터 스킬 스키마가 없다: {connectionName}");
     }
 }
 
@@ -249,6 +275,52 @@ static async Task SeedSkillsAsync(IRelationalConnectionFactory connections, IRea
     }
 }
 
+// 전투·성장 수치도 스킬과 같은 규칙으로 시딩한다. 이미 있는 행은 운영자가 조정한 값으로 보고 건드리지 않는다.
+static async Task SeedCombatAsync(IRelationalConnectionFactory connections, CombatFixture combat)
+{
+    await using var connection = await connections.OpenAsync("Master");
+    foreach (var stat in combat.ClassStats)
+    {
+        if (await ScalarAsync(connection, "SELECT MaxHp FROM ClassStat WHERE ClassCode = $class AND Level = $level;", ("$class", stat.ClassCode), ("$level", stat.Level)) is not null) continue;
+        await ExecuteAsync(connection,
+            "INSERT INTO ClassStat (ClassCode, Level, MaxHp, Attack, Defence, MoveSpeed, AttackRange, AttackCooldownMs) VALUES ($class, $level, $hp, $attack, $defence, $speed, $range, $cooldown);",
+            ("$class", stat.ClassCode), ("$level", stat.Level), ("$hp", stat.MaxHp), ("$attack", stat.Attack),
+            ("$defence", stat.Defence), ("$speed", stat.MoveSpeed), ("$range", stat.AttackRange), ("$cooldown", stat.AttackCooldownMs));
+    }
+
+    foreach (var level in combat.LevelExps)
+    {
+        if (await ScalarAsync(connection, "SELECT Level FROM LevelExp WHERE Level = $level;", ("$level", level.Level)) is not null) continue;
+        await ExecuteAsync(connection, "INSERT INTO LevelExp (Level, NeedExp) VALUES ($level, $need);",
+            ("$level", level.Level), ("$need", level.NeedExp));
+    }
+
+    foreach (var item in combat.MaterialItems)
+    {
+        if (await ScalarAsync(connection, "SELECT Code FROM Item WHERE Code = $code;", ("$code", item.Code)) is not null) continue;
+        await ExecuteAsync(connection,
+            "INSERT INTO Item (Code, Type, Name, Hp, Mp, Tradable, Price, LimitLevel, Attack, Defence, ImageNumber, Rarity, MaxStack) VALUES ($code, $type, $name, 0, 0, 1, $price, 1, 0, 0, 0, 1, $stack);",
+            ("$code", item.Code), ("$type", item.Type), ("$name", item.Name), ("$price", item.Price), ("$stack", item.MaxStack));
+    }
+
+    foreach (var npcType in combat.NpcTypes)
+    {
+        if (await ScalarAsync(connection, "SELECT NpcTypeId FROM NpcType WHERE NpcTypeId = $id;", ("$id", npcType.NpcTypeId)) is not null) continue;
+        await ExecuteAsync(connection,
+            "INSERT INTO NpcType (NpcTypeId, Name, MaxHp, Attack, Defence, ExpReward, GoldReward, RespawnMs, AttackCooldownMs) VALUES ($id, $name, $hp, $attack, $defence, $exp, $gold, $respawn, $cooldown);",
+            ("$id", npcType.NpcTypeId), ("$name", npcType.Name), ("$hp", npcType.MaxHp), ("$attack", npcType.Attack),
+            ("$defence", npcType.Defence), ("$exp", npcType.ExpReward), ("$gold", npcType.GoldReward),
+            ("$respawn", npcType.RespawnMs), ("$cooldown", npcType.AttackCooldownMs));
+    }
+
+    foreach (var drop in combat.Drops)
+    {
+        if (await ScalarAsync(connection, "SELECT Permille FROM NpcDrop WHERE NpcTypeId = $id AND ItemCode = $code;", ("$id", drop.NpcTypeId), ("$code", drop.ItemCode)) is not null) continue;
+        await ExecuteAsync(connection, "INSERT INTO NpcDrop (NpcTypeId, ItemCode, Permille) VALUES ($id, $code, $permille);",
+            ("$id", drop.NpcTypeId), ("$code", drop.ItemCode), ("$permille", drop.Permille));
+    }
+}
+
 static async Task SeedGameAsync(IRelationalConnectionFactory connections, string connectionName, int worldId,
     IReadOnlyList<NpcFixture> npcs)
 {
@@ -256,9 +328,13 @@ static async Task SeedGameAsync(IRelationalConnectionFactory connections, string
     foreach (var npc in npcs.Where(npc => npc.WorldId == worldId))
     {
         await EnsureAsync(connection, "SELECT MapId FROM NpcSpawn WHERE NpcId = $id;", npc.MapId,
-            "INSERT INTO NpcSpawn (NpcId, MapId, SpawnX, SpawnY, PatrolX, PatrolY, MoveSpeed, Enabled) VALUES ($id, $mapId, $spawnX, $spawnY, $patrolX, $patrolY, $moveSpeed, 1);",
-            ("$id", npc.NpcId), ("$mapId", npc.MapId), ("$spawnX", npc.SpawnX), ("$spawnY", npc.SpawnY),
+            "INSERT INTO NpcSpawn (NpcId, MapId, NpcTypeId, SpawnX, SpawnY, PatrolX, PatrolY, MoveSpeed, Enabled) VALUES ($id, $mapId, $typeId, $spawnX, $spawnY, $patrolX, $patrolY, $moveSpeed, 1);",
+            ("$id", npc.NpcId), ("$mapId", npc.MapId), ("$typeId", npc.NpcTypeId), ("$spawnX", npc.SpawnX), ("$spawnY", npc.SpawnY),
             ("$patrolX", npc.PatrolX), ("$patrolY", npc.PatrolY), ("$moveSpeed", npc.MoveSpeed));
+        // NpcSpawn은 플레이어 자료가 아니라 fixture가 주인인 배치 자료다.
+        // migration 008이 새로 만든 NpcTypeId 컬럼은 기본값 1로 채워지므로 fixture 값으로 맞춰 준다.
+        await ExecuteAsync(connection, "UPDATE NpcSpawn SET NpcTypeId = $typeId WHERE NpcId = $id AND NpcTypeId <> $typeId;",
+            ("$id", npc.NpcId), ("$typeId", npc.NpcTypeId));
         await EnsureAsync(connection, "SELECT NpcId FROM NpcState WHERE NpcId = $id;", npc.NpcId,
             "INSERT INTO NpcState (NpcId, PositionX, PositionY, PatrolTarget, StateVersion) VALUES ($id, $x, $y, 0, 0);",
             ("$id", npc.NpcId), ("$x", npc.SpawnX), ("$y", npc.SpawnY));
@@ -345,4 +421,11 @@ sealed record ItemTypeFixture(int Code, int Type, string Name);
 sealed record EquipmentItemFixture(int Code, string Type, string Name, int ImageNumber, int LimitLevel, int Attack, int Defence, int Rarity);
 sealed record CharacterDefaultsFixture(CharacterInfoFixture CharacterInfo, List<BasicLookFixture> BasicLooks,
     LevelFixture Level, List<ItemTypeFixture> ItemTypes, List<EquipmentItemFixture> EquipmentItems);
-sealed record NpcFixture(int WorldId, long NpcId, int MapId, float SpawnX, float SpawnY, float PatrolX, float PatrolY, float MoveSpeed);
+sealed record NpcFixture(int WorldId, long NpcId, int MapId, int NpcTypeId, float SpawnX, float SpawnY, float PatrolX, float PatrolY, float MoveSpeed);
+sealed record ClassStatFixture(int ClassCode, int Level, int MaxHp, int Attack, int Defence, double MoveSpeed, double AttackRange, int AttackCooldownMs);
+sealed record LevelExpFixture(int Level, long NeedExp);
+sealed record NpcTypeFixture(int NpcTypeId, string Name, int MaxHp, int Attack, int Defence, int ExpReward, int GoldReward, int RespawnMs, int AttackCooldownMs);
+sealed record MaterialItemFixture(int Code, string Type, string Name, int Price, int MaxStack);
+sealed record NpcDropFixture(int NpcTypeId, int ItemCode, int Permille);
+sealed record CombatFixture(List<ClassStatFixture> ClassStats, List<LevelExpFixture> LevelExps, List<NpcTypeFixture> NpcTypes,
+    List<MaterialItemFixture> MaterialItems, List<NpcDropFixture> Drops);

@@ -60,6 +60,7 @@ var summary = new
         .ToDictionary(group => group.Key.ToString(), group => group.Count()),
     movesSent = bots.Sum(bot => bot.MovesSent),
     skillUses = bots.Sum(bot => bot.SkillsUsed),
+    deaths = bots.Sum(bot => bot.Deaths),
     moveRttMs = new
     {
         samples = moveRtt.Length,

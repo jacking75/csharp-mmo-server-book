@@ -117,7 +117,7 @@ NPCServer/logs/npc-world-2-20260909.log
 
 정상 경로에서 어떤 서버도 요청당 로그를 남기지 않았다(리포지토리는 예외 시에만 기록). 그래서 상관 ID를 넣어도 **이을 로그 줄 자체가 없었다.** 5개 웹 서버에 `UseGameServerRequestLogging()`을 넣어 요청당 한 줄(`HTTP {Method} {Path} responded {Status} in {Elapsed} ms`)을 남긴다.
 
-고빈도 경로는 인자로 넘겨 `Debug`로 낮춘다 — Field의 `/internal/npcs/snapshot`(200ms 주기), DBWorker의 `/internal/npcs/owner`가 그렇다. Gateway는 HTTP 서버가 아니므로 `FieldAdmissionProcessor`에 입장 결과 한 줄을 직접 남긴다.
+고빈도 경로는 인자로 넘겨 `Debug`로 낮춘다 — DBWorker의 `/internal/npcs/owner`가 그렇다. Field의 `/internal/npcs/snapshot`은 2단계 G05에서 NPC 권위가 Field로 옮겨지며 사라졌다. Gateway는 HTTP 서버가 아니므로 `FieldAdmissionProcessor`에 입장 결과 한 줄을 직접 남긴다.
 
 ---
 
@@ -134,7 +134,7 @@ M01은 처음에 자체 헤더 `X-Request-Id`와 전용 `DelegatingHandler`를 �
 
 ### 계측 범위 — 요청·응답 경로만
 
-**50ms 틱 루프와 200ms NPC 루프 안에서는 `Activity`를 만들지 않는다.** 샘플링 비용이 측정 대상을 왜곡한다. `/metrics`·`/health`·`/internal/npcs/snapshot`·`/internal/npcs/owner`도 필터로 제외했다.
+**50ms 틱 루프와 100ms NPC 루프 안에서는 `Activity`를 만들지 않는다.** 샘플링 비용이 측정 대상을 왜곡한다. `/metrics`·`/health`·`/internal/npcs/owner`도 필터로 제외했다.
 
 직접 만든 ActivitySource는 **`MMORPG.Gateway` 하나**뿐이고 세 개의 span만 연다 — `field admission`(입장), `field transfer`(맵 전이), `field renew`(5초 주기 갱신). 나머지는 `AddAspNetCoreInstrumentation` + `AddHttpClientInstrumentation` 기본 계측이 만든다. **직접 만들 이유가 없는 것은 만들지 않았다.**
 
@@ -198,7 +198,9 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 `kind`는 F03이 넣은 `dialect.Classify()`의 분류 결과다 — **데드락 수 = `dbworker_database_errors_total{kind="Deadlock"}`**. 엔드포인트별 요청율·지연은 직접 만들지 않았다. ASP.NET Core 기본 계측의 `http_server_request_duration_seconds{http_route=...}`가 그대로 준다.
 
 **NPC** — meter `MMORPG.NPC`
-`npc_loop_delay_seconds` · `npc_count` · `npc_lease_status`(gauge, `status` = Starting/Running/Standby/Faulted, 현재 상태만 1) · `npc_snapshot_sends_total`(`result` = ok/rejected/failed/timeout)
+`npc_loop_delay_seconds` · `npc_count` · `npc_lease_status`(gauge, `status` = Starting/Running/Standby/Faulted, 현재 상태만 1)
+
+`npc_count`는 **이 서버가 도는 NPC 수**이고, 2단계 G05 이후 Field가 맡은 맵(`NPC:ActiveMapIds`)은 여기서 빠진다. 모든 맵에 Field가 있는 개발 구성에서는 `npc_count = 0`이 정상이다 — NPC가 없다는 뜻이 아니라 전부 Field가 소유한다는 뜻이다. `npc_snapshot_sends_total`은 스냅샷 전송이 사라지며 함께 없어졌다.
 
 **공통** — 직접 만들지 않았다. `OpenTelemetry.Instrumentation.Runtime`이 준다:
 `dotnet_gc_collections_total{gc_heap_generation}` · `dotnet_gc_pause_time_seconds_total` · `dotnet_gc_heap_total_allocated_bytes_total`(할당률) · `dotnet_thread_pool_queue_length_total` · `dotnet_monitor_lock_contentions_total`
@@ -353,7 +355,6 @@ increase(field_queue_rejected_total[5m])   # 큐가 꽉 차 새 항목을 거절
 ```promql
 npc_lease_status{status="Standby"}   # 다른 인스턴스가 lease 보유
 npc_lease_status{status="Faulted"}   # 실패 후 백오프 중
-rate(npc_snapshot_sends_total{result!="ok"}[1m])
 ```
 
 `Faulted`가 지속되면 NPC 로그에서 `Result=` 코드를 본다. F02 이후 **NPCServer는 조용히 멈추지 않고 백오프하며 lease 재획득을 반복한다**(1s→2s→4s, 최대 30s).

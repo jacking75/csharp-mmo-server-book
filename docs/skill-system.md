@@ -1,6 +1,6 @@
 # 스킬 시스템
 
-이 문서는 데이터 드리븐(data-driven)으로 구현된 스킬 시스템의 데이터 모델, 로딩·실행 흐름과 다른 시스템과의 연동을 설명한다. 서버 전체 구성은 [서버 아키텍처](architecture.md)를, 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다.
+이 문서는 데이터 드리븐(data-driven)으로 구현된 스킬 시스템의 데이터 모델, 로딩·실행 흐름과 다른 시스템과의 연동을 설명한다. 전투 수치·성장·사망은 [전투와 성장 시스템](combat-system.md)에, 서버 전체 구성은 [서버 아키텍처](architecture.md)에, 실행법은 [프로젝트 사용 안내](usage.md)에 있다.
 
 ## 설계 원칙
 
@@ -162,7 +162,7 @@ sequenceDiagram
 
 1. 캐릭터가 유효하고 맵 전이 중이 아닌지 (`Transferring`) → 아니면 `Failed`
 2. `SkillCatalog.TryGet`으로 존재하는 스킬인지 → 아니면 `UnknownSkill`
-3. `skill.Allows(classCode, level)` → 아니면 `NotLearned`
+3. `skill.Allows(classCode, level)`와 `player.HasLearned(skillId)` → 아니면 `NotLearned` (습득 검증은 G06에서 추가되었다)
 4. `player.SkillReady(skillId, now)` → 쿨다운 중이면 `Cooling`
 5. `Target == Enemy`면 같은 맵 NPC 목록에서 대상을 찾고(`NoTarget`), 거리 제곱을 `Range²`와 비교(`OutOfRange`)
 
@@ -170,14 +170,15 @@ sequenceDiagram
 
 ```csharp
 player.StartCooldown(skill.SkillId, skill.CooldownMs, now);
-return (SkillUseResult.None, skill, skill.Power + skill.Power * player.BuffValue(SkillBuffKind.AttackPower) / 100);
+// 공격력 버프는 이미 player.Attack에 반영되어 있다. 스킬 위력은 그 위에 얹힌다.
+return (SkillUseResult.None, skill, player.Attack + skill.Power);
 ```
 
 ### 효과 적용 — `FieldRuntime.UseSkillAsync`
 
 검증을 통과하면 `SkillKind`로 분기한다(`FieldRuntime.cs:163-186`):
 
-- **Damage**: `NpcClient.DamageAsync`로 NPCServer에 피해를 요청하고, NPC가 살아 있으면 반격 피해(`RetaliationDamage`, 고정 5)를 돌려받아 `player.ApplyDamage`로 적용한다.
+- **Damage**: Field가 소유한 `FieldNpc`에 그 자리에서 피해를 넣는다(`max(1, 캐릭터 공격력 + skill.Power - NPC 방어력)`). NPC가 살아 있으면 자기 공격 쿨다운이 찼을 때 반격한다(`max(1, NPC 공격력 - 캐릭터 방어력)`). 2단계 이전에는 이 지점에서 NPCServer로 HTTP 왕복이 있었다.
 - **Heal**: `player.Heal(skill.Power)` — 최대 HP를 넘는 만큼은 잘라내고(clamp) 실제 회복량만 돌려준다.
 - **Buff(그 외)**: `player.ApplyBuff(skill, now)` — 버프값(`BuffValue`) 자체가 결과에 담기는 `Amount`가 된다.
 
@@ -208,9 +209,9 @@ private readonly record struct ActiveBuff(int SkillId, int Value, long ExpiresAt
 
 | 연동 대상 | 내용 |
 | --- | --- |
-| 전투(NPC 근접 공격) | `AttackNpcRequest`(고정 데미지 10)와 `Damage` 스킬이 동일한 `NpcClient.DamageAsync`를 공유한다(`FieldRuntime.cs`). |
-| NPC 반격 | `NPCServer/Simulation/NpcState.cs`의 `TakeDamage`가 HP를 차감하고 생존 시 고정 반격 피해 5를 돌려준다. HP가 0이 되면 5초 뒤 리스폰한다. |
-| 캐릭터 스탯 | `PlayerState.Hp`(최대 100 고정), `Level`은 `RuntimeData.Level`에서 생성 시 주입되며 스킬 사용 중에는 불변이다. |
+| 전투(NPC 근접 공격) | `AttackNpcRequest`와 `Damage` 스킬이 같은 `FieldRuntime.Strike`를 공유한다. 기본 공격은 캐릭터 공격력만, 스킬은 거기에 `skill.Power`를 더한다. |
+| NPC 반격 | `FieldServer/World/FieldNpc.cs`가 HP를 소유한다. 반격 피해와 리스폰 시간은 Master DB `NpcType` 표에서 온다. |
+| 캐릭터 스탯 | 최대 HP·공격·방어는 `ClassStat` 표 + 장착 장비 합계다. 레벨업으로 바뀌면 `PlayerState`의 능력치 캐시가 무효화된다. |
 | 장비/외형 | 스킬 사용 가능 여부 판정에 쓰는 `ClassCode`는 장비 시스템의 `PlayerAppearance.ClassCode`를 그대로 재사용한다. 스킬 시스템이 별도의 "직업" 필드를 새로 두지 않는다. |
 | 맵/사거리 | `Target == Enemy`인 스킬의 대상 탐색은 같은 `MapId`의 NPC 목록(`FieldWorld.NpcsFor`)에서만 이뤄진다. 맵 간 스킬 사용은 불가능하다. |
 | WorldSnapshot | 남은 버프는 매 tick `PlayerSnapshot.Buffs`로 함께 브로드캐스트되어 같은 맵의 모든 클라이언트가 서로의 버프 상태를 볼 수 있다. |
@@ -322,4 +323,6 @@ database/{schema,migrations,fixtures}           — Skill 표 정의와 시드 �
 
 ## 알려진 한계
 
-- 캐릭터별 스킬 습득/성장은 구현되어 있지 않다. 현재는 "직업 + 레벨 조건을 만족하면 자동으로 사용 가능"한 방식이며, 개별 캐릭터가 어떤 스킬을 배웠는지는 저장하지 않는다(`README.md`에 향후 확장 지점으로 명시).
+- 스킬 레벨(`CharacterSkill.SkillLevel`)은 표에 컬럼만 있고 항상 1이다. 같은 스킬을 성장시키는 규칙은 없다.
+- 스킬은 레벨업으로만 습득한다. 스킬북·퀘스트 보상 같은 다른 습득 경로는 없다([전투와 성장 시스템](combat-system.md) 8절에 이유를 남겼다).
+- 캐릭터별 습득 여부는 2단계 G06에서 `CharacterSkill` 표로 구현되었다. 이전 판의 "직업·레벨만 맞으면 자동 사용 가능" 한계는 해소되었다.

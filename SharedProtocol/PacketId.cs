@@ -21,4 +21,11 @@ public enum PacketId : ushort
     SkillListResponse = 1403,
     UseSkillRequest = 1404,
     SkillUsed = 1405,
+    PlayerDied = 1406,
+    ReviveRequest = 1407,
+    PlayerRevived = 1408,
+    CharacterProgress = 1409,
+    NpcKilled = 1410,
+    DiscardItemRequest = 1411,
+    DiscardItemResponse = 1412,
 }

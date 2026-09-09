@@ -4,20 +4,20 @@ using FieldServer.Infrastructure;
 namespace FieldServer.World;
 
 // 버프·쿨다운·입력 제한은 모두 "얼마나 지났나"를 재므로 벽시계가 아니라 단조 증가 눈금(GetTimestamp)을 쓴다.
-public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime, TimeProvider time)
+// 사망 시각만 예외로 벽시계(Unix ms)를 함께 들고 있다 — 그 값이 DB에 저장되어 재접속을 건너 살아남아야 하기 때문이다(G03).
+public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime, StatCatalog stats, TimeProvider time)
 {
-    public const int MaxHitPoints = 100;
-
     private static readonly TimeSpan InputWindow = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SaveFailureLimit = TimeSpan.FromSeconds(10);
 
     public FieldJoinRequest Admission { get; } = admission;
-    public int Hp { get; private set; } = MaxHitPoints;
     public long RouteEpoch { get; } = admission.RouteEpoch;
     public long StateVersion { get; private set; } = runtime.StateVersion;
     public long OwnerEpoch { get; } = runtime.OwnerEpoch;
     public int MapId { get; private set; } = runtime.MapId;
-    public int Level { get; } = Math.Max(1, runtime.Level);
+    public int Level { get; private set; } = Math.Max(1, runtime.Level);
+    public long Exp { get; private set; } = runtime.Exp;
+    public long Gold { get; private set; } = runtime.Gold;
     public float X { get; private set; } = runtime.PositionX;
     public float Y { get; private set; } = runtime.PositionY;
     public uint LastInputSequence { get; private set; }
@@ -30,20 +30,75 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public bool Saving { get; private set; }
     public EquipmentStateData Equipment { get; private set; } = runtime.Equipment ?? new EquipmentStateData { CharacterId = admission.CharacterId };
     public PlayerAppearance Appearance => Equipment.Appearance;
+
+    /// <summary>사망 시각(Unix ms). 0이면 살아 있다. 이 값이 그대로 저장된다.</summary>
+    public long DeadAtUnixMs { get; private set; } = runtime.DeadAtUnixMs;
+    public bool Dead => DeadAtUnixMs > 0;
+
+    /// <summary>이 캐릭터가 습득한 스킬. 습득하지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다(G06).</summary>
+    private readonly HashSet<int> _learnedSkills = [.. runtime.LearnedSkillIds];
+
+    private readonly StatCatalog _stats = stats;
     private readonly TimeProvider _time = time;
     private long _lastSuccessfulSaveTimestamp = time.GetTimestamp();
     private long _inputWindowStart = time.GetTimestamp();
+    private long _lastAttackTimestamp;
     private int _inputCount;
     private int _inputViolations;
     private readonly Dictionary<int, Cooldown> _cooldowns = [];     // SkillId -> 언제 시작한 얼마짜리 쿨다운인가
     private readonly Dictionary<byte, ActiveBuff> _buffs = [];      // 버프 종류마다 최대 한 개다
 
+    // 능력치는 직업·레벨 기본값 + 장착 장비 합계다. 매번 다시 더하지 않고 바뀐 순간에만 다시 계산한다(G02).
+    private bool _statsDirty = true;
+    private bool _hpRestored;
+    private ClassStatData _base = StatCatalog.Fallback;
+    private int _maxHp;
+    private int _attack;
+    private int _defence;
+    private int _hp = runtime.Hp;
+
     private readonly record struct Cooldown(long StartedAt, TimeSpan Duration);
     private readonly record struct ActiveBuff(int SkillId, int Value, long StartedAt, TimeSpan Duration);
 
+    public int MaxHp { get { EnsureStats(); return _maxHp; } }
+
+    /// <summary>공격력 버프까지 반영한 최종 공격력.</summary>
+    public int Attack { get { EnsureStats(); return _attack + _attack * BuffValue(SkillBuffKind.AttackPower) / 100; } }
+    public int Defence { get { EnsureStats(); return _defence; } }
+    public float MoveSpeed { get { EnsureStats(); return _base.MoveSpeed; } }
+    public float AttackRange { get { EnsureStats(); return _base.AttackRange; } }
+
+    public int Hp
+    {
+        get
+        {
+            EnsureStats();
+            return Math.Clamp(_hp, 0, _maxHp);
+        }
+    }
+
+    public long NeedExp => _stats.NeedExp(Level);
+
+    private void EnsureStats()
+    {
+        if (!_statsDirty) return;
+        _statsDirty = false;
+        _base = _stats.For(Appearance.ClassCode, Level);
+        var equipped = Equipment.Equipped.Where(slot => slot.CharacterItemId != 0).Select(slot => slot.CharacterItemId).ToHashSet();
+        var items = Equipment.Items.Where(item => equipped.Contains(item.CharacterItemId)).ToArray();
+        _maxHp = Math.Max(1, _base.MaxHp);
+        _attack = _base.Attack + items.Sum(item => item.Attack);
+        _defence = _base.Defence + items.Sum(item => item.Defence);
+        if (_hpRestored) return;
+        _hpRestored = true;
+        // 저장된 HP가 0 이하인데 살아 있다면 아직 한 번도 저장한 적이 없는 캐릭터다. 최대치로 채운다.
+        // 최대 HP는 능력치 표에서 오므로 표를 읽은 지금이 이 판단을 할 수 있는 첫 시점이다.
+        if (_hp <= 0 && !Dead) _hp = _maxHp;
+    }
+
     public bool SetInput(MoveInput input, long timestamp)
     {
-        if (MovementBlocked || Transferring || input.DirectionX is < -1 or > 1 || input.DirectionY is < -1 or > 1 || input.Sequence <= LastInputSequence) return false;
+        if (Dead || MovementBlocked || Transferring || input.DirectionX is < -1 or > 1 || input.DirectionY is < -1 or > 1 || input.Sequence <= LastInputSequence) return false;
         if (_time.GetElapsedTime(_inputWindowStart, timestamp) >= InputWindow) { _inputWindowStart = timestamp; _inputCount = 0; }
         if (++_inputCount > 30)
         {
@@ -55,26 +110,79 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     }
 
     public void MoveTo(float x, float y) { X = x; Y = y; Dirty = true; }
-    public void ApplyDamage(int damage, float respawnX, float respawnY)
+
+    /// <summary>실제로 깎인 HP를 돌려준다. 이 피해로 죽었으면 <paramref name="died"/>가 true다.</summary>
+    public int ApplyDamage(int damage, long nowUnixMs, out bool died)
     {
-        // 방어 버프는 받는 피해를 줄이지만 최소 1은 들어간다.
-        Hp = Math.Max(0, Hp - Math.Max(1, damage - damage * BuffValue(SkillBuffKind.Defense) / 100));
-        if (Hp == 0) { Hp = MaxHitPoints; MoveTo(respawnX, respawnY); }
+        died = false;
+        if (Dead) return 0;
+        // 방어 버프는 받는 피해를 백분율로 줄이지만 최소 1은 들어간다.
+        var reduced = CombatFormula.Reduce(damage, BuffValue(SkillBuffKind.Defense));
+        var dealt = Math.Min(Hp, reduced);
+        _hp = Hp - dealt;
+        if (_hp > 0) return dealt;
+        DeadAtUnixMs = nowUnixMs;
+        DirectionX = 0;
+        DirectionY = 0;
+        Dirty = true;
+        died = true;
+        return dealt;
     }
 
-    /// <summary>회복한 양을 돌려준다. 이미 가득 찼으면 0이다.</summary>
+    /// <summary>회복한 양을 돌려준다. 이미 가득 찼거나 죽어 있으면 0이다.</summary>
     public int Heal(int amount)
     {
-        var healed = Math.Clamp(amount, 0, MaxHitPoints - Hp);
-        Hp += healed;
+        if (Dead) return 0;
+        var healed = Math.Clamp(amount, 0, MaxHp - Hp);
+        _hp = Hp + healed;
         return healed;
     }
+
+    /// <summary>부활을 받아 줄 수 있는 시각인지. 죽은 뒤 <paramref name="wait"/>가 지나야 한다.</summary>
+    public bool ReviveReady(TimeSpan wait, long nowUnixMs) => Dead && nowUnixMs - DeadAtUnixMs >= (long)wait.TotalMilliseconds;
+
+    public int ReviveRemainMs(TimeSpan wait, long nowUnixMs) => Dead ? (int)Math.Max(0, (long)wait.TotalMilliseconds - (nowUnixMs - DeadAtUnixMs)) : 0;
+
+    public void Revive(float x, float y)
+    {
+        DeadAtUnixMs = 0;
+        _statsDirty = true;
+        _hp = MaxHp;
+        _buffs.Clear();
+        MoveTo(x, y);
+    }
+
+    /// <summary>보상 결과를 그대로 반영한다. 레벨업이면 최대 HP가 오르고 가득 채운다.</summary>
+    public void ApplyReward(CombatRewardData reward)
+    {
+        var leveled = reward.Level != Level;
+        Level = reward.Level;
+        Exp = reward.Exp;
+        Gold = reward.Gold;
+        foreach (var skillId in reward.LearnedSkillIds) _learnedSkills.Add(skillId);
+        if (!leveled) return;
+        _statsDirty = true;
+        if (!Dead) _hp = MaxHp;
+    }
+
+    public bool HasLearned(int skillId) => _learnedSkills.Contains(skillId);
+    public IReadOnlyCollection<int> LearnedSkills => _learnedSkills;
 
     public bool SkillReady(int skillId, long timestamp)
         => !_cooldowns.TryGetValue(skillId, out var cooldown) || _time.GetElapsedTime(cooldown.StartedAt, timestamp) >= cooldown.Duration;
 
     public void StartCooldown(int skillId, int cooldownMs, long timestamp)
         => _cooldowns[skillId] = new Cooldown(timestamp, TimeSpan.FromMilliseconds(cooldownMs));
+
+    /// <summary>기본 공격에도 쿨다운이 있다. 없으면 클라이언트가 무제한으로 연타할 수 있다(G05).</summary>
+    public bool AttackReady(long timestamp)
+    {
+        EnsureStats();
+        return _lastAttackTimestamp == 0 || _time.GetElapsedTime(_lastAttackTimestamp, timestamp) >= TimeSpan.FromMilliseconds(_base.AttackCooldownMs);
+    }
+
+    public void StartAttackCooldown(long timestamp) => _lastAttackTimestamp = timestamp;
+    public int AttackCooldownMs { get { EnsureStats(); return _base.AttackCooldownMs; } }
 
     /// <summary>같은 종류의 버프는 덮어써서 지속 시간을 새로 시작한다.</summary>
     public void ApplyBuff(SkillData skill, long timestamp)
@@ -90,6 +198,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
 
     /// <summary>버프가 올려 주는 값(%). 걸려 있지 않으면 0이다.</summary>
     public int BuffValue(SkillBuffKind kind) => _buffs.TryGetValue((byte)kind, out var buff) ? buff.Value : 0;
+
     public bool TryBeginSave(out PlayerSave save)
     {
         save = default!;
@@ -98,19 +207,30 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         save = CreateSave();
         return true;
     }
-    public void Saved(RuntimeData runtime, PlayerSave saved)
+
+    public void Saved(RuntimeData runtimeData, PlayerSave saved)
     {
-        StateVersion = runtime.StateVersion;
-        if (X == saved.X && Y == saved.Y && MapId == saved.MapId) Dirty = false;
+        StateVersion = runtimeData.StateVersion;
+        if (X == saved.X && Y == saved.Y && MapId == saved.MapId && Hp == saved.Hp && DeadAtUnixMs == saved.DeadAtUnixMs) Dirty = false;
         Saving = false;
         _lastSuccessfulSaveTimestamp = _time.GetTimestamp();
     }
+
     public void SaveFailed() { Saving = false; if (_time.GetElapsedTime(_lastSuccessfulSaveTimestamp) >= SaveFailureLimit) MovementBlocked = true; }
-    public void ChangeEquipment(EquipmentStateData equipment) => Equipment = equipment;
+
+    public void ChangeEquipment(EquipmentStateData equipment)
+    {
+        Equipment = equipment;
+        Gold = equipment.Gold;
+        _statsDirty = true;
+    }
+
     public bool BeginTransfer() { if (Transferring) return false; Transferring = true; return true; }
     public void CancelTransfer() => Transferring = false;
-    public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, mapId, x, y);
-    public PlayerSave CreateSave() => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, MapId, X, Y);
+
+    public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs);
+    public PlayerSave CreateSave() => CreateSave(MapId, X, Y);
+
     public EquipmentSaveRequest CreateEquipmentSave(ChangeEquipmentRequest request) => new()
     {
         WorldId = Admission.WorldId,
@@ -122,7 +242,35 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         CharacterItemId = request.CharacterItemId,
         ExpectedVersion = request.ExpectedVersion,
     };
-    public PlayerSnapshot Snapshot(long timestamp) => new() { CharacterId = Admission.CharacterId, NickName = Admission.NickName, X = X, Y = Y, LastProcessedInputSequence = LastInputSequence, Appearance = Appearance, Hp = Hp, MaxHp = MaxHitPoints, Level = Level, Buffs = BuffSnapshot(timestamp) };
+
+    public string OwnerId => $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}";
+
+    public PlayerSnapshot Snapshot(long timestamp) => new()
+    {
+        CharacterId = Admission.CharacterId,
+        NickName = Admission.NickName,
+        X = X,
+        Y = Y,
+        LastProcessedInputSequence = LastInputSequence,
+        Appearance = Appearance,
+        Hp = Hp,
+        MaxHp = MaxHp,
+        Level = Level,
+        Dead = Dead,
+        Buffs = BuffSnapshot(timestamp),
+    };
+
+    public CharacterProgress Progress() => new()
+    {
+        CharacterId = Admission.CharacterId,
+        Level = Level,
+        Exp = Exp,
+        NeedExp = NeedExp,
+        Gold = Gold,
+        MaxHp = MaxHp,
+        Attack = Attack,
+        Defence = Defence,
+    };
 
     private PlayerBuffData[] BuffSnapshot(long timestamp) => _buffs
         .Select(buff => new PlayerBuffData { SkillId = buff.Value.SkillId, BuffKind = buff.Key, Value = buff.Value.Value, RemainMs = (int)Math.Max(0, Remaining(buff.Value, timestamp).TotalMilliseconds) })

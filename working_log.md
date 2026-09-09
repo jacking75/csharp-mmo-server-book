@@ -1,3 +1,11 @@
+## 2026-09-09 19:43 KST 로드맵 2단계 완료 — 전투와 성장 루프
+
+- `docs/production-roadmap.md`의 2단계 G01~G06과 학습 문서 W03을 완료해 **"싸운다 → 보상 → 강해진다"** 고리를 닫았다. 전투 수치를 Master DB `ClassStat`·`LevelExp`·`NpcType`·`NpcDrop` 네 표로 옮기고(migration 007/008, master v5·game v4), 최대 HP·공격·방어·이동 속도·사거리·공격 쿨다운을 전부 데이터로 만들었다. DB 값만 바꾸고 서버를 다시 시작하면 밸런스가 바뀐다.
+- **권위 경계를 옮긴 것이 가장 큰 변경이다(G05).** 예전에는 공격 한 번마다 Field→NPCServer HTTP 왕복이 50ms 게임 루프 안에 있었다. 이제 활성 맵의 NPC는 FieldServer가 `FieldNpc`로 통째 소유해 이동·HP·사망·리스폰·반격이 자기 틱에서 끝나고, NPCServer는 Field가 맡지 않은 맵만 담당한다. `/internal/npcs/snapshot`, `/internal/npcs/damage`, `NpcClient`, `NpcCombatQueue`와 `Field:NpcServerUrl`·`NpcInternalKey` 설정을 제거했다.
+- 사망을 저장되는 상태로 만들고(`CharacterRuntime.Hp`·`DeadAtUnixMs`), 부활은 대기 시간 뒤 클라이언트 요청으로 처리한다. **사망 여부를 `Hp = 0`이 아니라 별도 컬럼으로 표현한 이유**는 마이그레이션으로 생긴 기본값 0이 기존 캐릭터를 전부 죽은 상태로 만들기 때문이다. 처치 보상은 `kill:{world}:{npc}:{순번}` 해시를 멱등 키로 써서 경험치·레벨·골드·드롭·스킬 습득을 한 트랜잭션으로 반영한다.
+- 검증: 단위 테스트 **31개 → 67개**(전부 통과, 실제 대기 0). 실 SQLite DB에 대해 같은 처치를 두 번 요청해도 보상이 한 번만 들어가는 것, lease 없는 요청이 거절되는 것, 사망 저장 후 재획득 시 사망이 유지되는 것, 스택 아이템이 한 칸에 쌓이는 것, 인벤토리 상한에서 드롭이 폐기되며 그 사실이 보고되는 것, 장착 아이템 버리기가 거절되는 것을 실측했다. DBWorker·NPC·Field 3프로세스를 실제로 띄워 Field가 NPC 7마리와 밸런스 표를 읽고 ready 200이 되는 것과, DB 값을 바꾸면 카탈로그 응답이 즉시 바뀌는 것도 확인했다.
+- Redis가 없는 작업 환경이라 Gateway·Login이 필요한 `Invoke-EndToEndChecks`·`ImplementationChecks` 전체 실행은 **미검증**으로 남겼다(1단계와 같은 제약). 대신 `ImplementationChecks`에 전투 카탈로그·NPC 배치·보상 멱등성·레벨업 검증을 추가해 Redis가 있는 환경에서 함께 돌도록 했고, 같은 검증을 임시 하네스로 실제 DB에 대해 통과시켜 결과를 확인했다. 최종 상태: `dotnet build MMORPG.slnx` 15개 프로젝트 경고 0개, 오류 0개.
+
 ## 2026-09-09 16:09 KST 로드맵 0단계·1단계 완료 — 잠복 결함 정리와 측정 기반 구축
 
 - `docs/production-roadmap.md`의 0단계 F01~F07과 1단계 Q01~Q04·M01~M04, 학습 문서 W01·W02까지 **15개 태스크를 전부 완료**했다. 서브에이전트를 파일 소유권이 겹치지 않는 웨이브로 나눠 병렬 실행하고, 웨이브마다 통합 빌드·검증으로 합쳤다.

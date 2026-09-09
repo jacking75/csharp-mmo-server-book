@@ -64,6 +64,8 @@ public partial class PlayerSnapshot
     public int Hp { get; set; }
     public int MaxHp { get; set; }
     public int Level { get; set; }
+    /// <summary>죽어 있으면 true다. 죽은 동안에는 입력이 무시된다.</summary>
+    public bool Dead { get; set; }
     /// <summary>걸려 있는 버프. 종류마다 최대 한 개다.</summary>
     public PlayerBuffData[] Buffs { get; set; } = [];
 }

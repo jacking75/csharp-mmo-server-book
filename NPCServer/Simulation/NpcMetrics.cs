@@ -20,7 +20,6 @@ public sealed class NpcMetrics
 
     private readonly Meter _meter = new(MeterName);
     private readonly Histogram<double> _loopDelay;
-    private readonly Counter<long> _snapshotSends;
 
     private int _npcCount;
     private int _status = (int)NpcLoopStatus.Starting;
@@ -29,18 +28,13 @@ public sealed class NpcMetrics
     {
         _loopDelay = _meter.CreateHistogram<double>("npc.loop.delay", "s",
             "순찰 루프가 예정보다 늦게 시작한 정도.", advice: LoopSecondsAdvice);
-        _snapshotSends = _meter.CreateCounter<long>("npc.snapshot.sends", "{send}",
-            "Field로 보낸 스냅샷 수. 전송 실패율은 result 라벨로 나눠 본다.");
-
         _meter.CreateObservableGauge("npc.count", () => Volatile.Read(ref _npcCount), "{npc}",
-            "이 서버가 지금 돌리고 있는 NPC 수.");
+            "이 서버가 지금 돌리고 있는 NPC 수. Field가 맡은 맵은 여기서 빠진다.");
         _meter.CreateObservableGauge("npc.lease.status", LeaseStates, "{state}",
             "월드 owner lease 상태(1=현재 상태). Standby는 다른 인스턴스가 lease를 쥐고 있다는 뜻이다.");
     }
 
     public void LoopDelay(TimeSpan delay) => _loopDelay.Record(delay.TotalSeconds);
-
-    public void SnapshotSent(string result) => _snapshotSends.Add(1, new TagList { { "result", result } });
 
     public void NpcCount(int count) => Volatile.Write(ref _npcCount, count);
 

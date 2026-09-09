@@ -2,16 +2,15 @@ using FieldServer.Infrastructure;
 using SharedProtocol;
 using SharedWorld;
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using MemoryPack;
 
 namespace FieldServer.World;
 
-public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, SkillCatalog skills, DbOperationProcessor dbWorker, NpcClient npcClient, FieldOptions options, TimeProvider time, ILogger<FieldRuntime> logger, FieldMetrics? metrics = null) : BackgroundService
+public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, SkillCatalog skills, StatCatalog stats, NpcTypeCatalog npcTypes, DbOperationProcessor dbWorker, FieldOptions options, TimeProvider time, ILogger<FieldRuntime> logger, FieldMetrics? metrics = null) : BackgroundService
 {
-    private const int AttackDamage = 10;
-    private const float AttackRangeSquared = 80f * 80f;
-
-    private static readonly TimeSpan TickPeriod = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan TickPeriod = FieldWorld.TickPeriod;
 
     // 루프가 50ms마다 큐를 비우므로 이보다 쌓였다면 이미 감당하지 못하는 상태다. 더 받지 않고 거절한다.
     private const int MaxPendingCommands = 4096;
@@ -21,8 +20,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
     private readonly AdmissionRegistry _registry = registry;
     private readonly FieldWorld _world = world;
     private readonly SkillCatalog _skills = skills;
+    private readonly StatCatalog _stats = stats;
+    private readonly NpcTypeCatalog _npcTypes = npcTypes;
     private readonly DbOperationProcessor _dbWorker = dbWorker;
-    private readonly NpcClient _npcClient = npcClient;
     private readonly FieldOptions _options = options;
     private readonly TimeProvider _time = time;
     private readonly ILogger<FieldRuntime> _logger = logger;
@@ -37,6 +37,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
     private long _rejectedQueueItems;
 
     private TimeSpan DeferredItemLifetime => TimeSpan.FromMilliseconds(_options.DeferredItemLifetimeMs);
+    private TimeSpan ReviveWait => TimeSpan.FromSeconds(_options.ReviveWaitSeconds);
 
     /// <summary>주인 Gateway가 가져가지 않아 수명이 지나 버린 큐 항목 수.</summary>
     public long DroppedQueueItems => Interlocked.Read(ref _droppedQueueItems);
@@ -66,7 +67,17 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
         if (acquired.Result != 0 || acquired.Data is null) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId };
         var response = await OnLoopAsync(() => _registry.Join(request, acquired.Data), token);
         if (response.Result != 0)
-            await _dbWorker.ReleaseAsync(new PlayerSave(request.WorldId, request.CharacterId, owner, acquired.Data.OwnerEpoch, acquired.Data.StateVersion, acquired.Data.MapId, acquired.Data.PositionX, acquired.Data.PositionY), token);
+        {
+            await _dbWorker.ReleaseAsync(new PlayerSave(request.WorldId, request.CharacterId, owner, acquired.Data.OwnerEpoch, acquired.Data.StateVersion, acquired.Data.MapId, acquired.Data.PositionX, acquired.Data.PositionY, acquired.Data.Hp, acquired.Data.DeadAtUnixMs), token);
+            return response;
+        }
+
+        // 입장 직후 레벨·경험치·골드와 합산된 능력치를 한 번 알려 준다. 클라이언트는 이 값으로 상태창을 채운다.
+        await OnLoopAsync(() =>
+        {
+            if (_world.TryGet(request.AdmissionId, out var player)) QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+            return 0;
+        }, token);
         return response;
     }
 
@@ -82,73 +93,242 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             && value.RouteEpoch == routeEpoch ? value : null, token);
         if (player is null) return;
 
-        var packetId = (PacketId)PacketHeader.ReadId(publicPacket);
-        if (packetId == PacketId.EquipmentInventoryRequest)
+        switch ((PacketId)PacketHeader.ReadId(publicPacket))
         {
-            await OnLoopAsync(() =>
-            {
-                QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
-                return 0;
-            }, token);
-            return;
-        }
-
-        if (packetId == PacketId.SkillListRequest)
-        {
-            await OnLoopAsync(() =>
-            {
-                QueuePublic(player, new SkillListResponse
+            case PacketId.EquipmentInventoryRequest:
+                await OnLoopAsync(() =>
                 {
-                    Result = (short)(_skills.Loaded ? 0 : (int)CharacterServiceResult.DatabaseFailure),
-                    Skills = _skills.For(player.Appearance.ClassCode, player.Level),
-                }, PacketId.SkillListResponse);
-                return 0;
-            }, token);
+                    QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
+                    return 0;
+                }, token);
+                return;
+
+            case PacketId.SkillListRequest:
+                await OnLoopAsync(() => { QueueSkillList(player); return 0; }, token);
+                return;
+
+            case PacketId.UseSkillRequest:
+                var useSkill = MemoryPackSerializer.Deserialize<UseSkillRequest>(publicPacket);
+                if (useSkill is not null) await UseSkillAsync(admissionId, player, useSkill, token);
+                return;
+
+            case PacketId.AttackNpcRequest:
+                var attack = MemoryPackSerializer.Deserialize<AttackNpcRequest>(publicPacket);
+                if (attack is not null) await AttackNpcAsync(admissionId, player, attack.NpcId, token);
+                return;
+
+            case PacketId.ReviveRequest:
+                await ReviveAsync(admissionId, player, token);
+                return;
+
+            case PacketId.DiscardItemRequest:
+                var discard = MemoryPackSerializer.Deserialize<DiscardItemRequest>(publicPacket);
+                if (discard is not null) await DiscardItemAsync(admissionId, player, discard, routeEpoch, token);
+                return;
+
+            case PacketId.ChangeEquipmentRequest:
+                var change = MemoryPackSerializer.Deserialize<ChangeEquipmentRequest>(publicPacket);
+                if (change is not null) await ChangeEquipmentAsync(admissionId, player, change, routeEpoch, token);
+                return;
+
+            default:
+                return;
+        }
+    }
+
+    // ---- 전투 (G02, G05) --------------------------------------------------------------------
+    // 피해 계산과 NPC HP는 모두 이 프로세스 안에 있다. 공격 한 번에 서버 간 왕복이 없다.
+
+    private async Task AttackNpcAsync(string admissionId, PlayerState player, long npcId, CancellationToken token)
+    {
+        var kill = await OnLoopAsync(() =>
+        {
+            if (!_world.TryGet(admissionId, out var current) || current != player || player.Dead || player.Transferring) return null;
+            var now = _time.GetTimestamp();
+            if (!player.AttackReady(now)) return null;
+            if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) return null;
+            var dx = npc.X - player.X;
+            var dy = npc.Y - player.Y;
+            if (dx * dx + dy * dy > player.AttackRange * player.AttackRange) return null;
+
+            player.StartAttackCooldown(now);
+            return Strike(player, npc, player.Attack, now);
+        }, token);
+
+        if (kill is not null) await GrantKillRewardAsync(admissionId, player, kill, token);
+    }
+
+    /// <summary>Field 루프에서만 호출한다. NPC에 피해를 넣고, 살아 있으면 반격을 받는다. 처치했으면 처치 정보를 돌려준다.</summary>
+    private Kill? Strike(PlayerState player, FieldNpc npc, int attackPower, long timestamp)
+    {
+        var dealt = npc.TakeDamage(CombatFormula.Damage(attackPower, npc.Type.Defence), timestamp);
+        if (dealt == 0) return null;
+        if (npc.Alive) { Retaliate(player, npc, timestamp); return null; }
+        return new Kill(npc.NpcId, npc.Type, npc.DeathSequence);
+    }
+
+    /// <summary>NPC는 맞았을 때만 반격한다. 추적·선공 AI는 넣지 않는다.</summary>
+    private void Retaliate(PlayerState player, FieldNpc npc, long timestamp)
+    {
+        if (!npc.TryBeginAttack(timestamp)) return;
+        player.ApplyDamage(CombatFormula.Damage(npc.Type.Attack, player.Defence), _time.GetUtcNow().ToUnixTimeMilliseconds(), out var died);
+        if (died) OnPlayerDied(player, npc.NpcId);
+    }
+
+    // 사망은 같은 맵 전체에 알리고 즉시 저장한다. 저장이 늦으면 "죽자마자 재접속"으로 사망을 지울 수 있다(G03).
+    private void OnPlayerDied(PlayerState player, long killerNpcId)
+    {
+        foreach (var viewer in _world.Players.Where(value => value.MapId == player.MapId))
+            QueuePublic(viewer, new PlayerDied { CharacterId = player.Admission.CharacterId, KillerNpcId = killerNpcId, ReviveWaitMs = (int)ReviveWait.TotalMilliseconds }, PacketId.PlayerDied);
+        _logger.LogInformation("Player died. Character={CharacterId} Npc={NpcId}", player.Admission.CharacterId, killerNpcId);
+        if (player.TryBeginSave(out var save)) _ = PersistAsync(player, save, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// 처치 보상은 DBWorker에 한 트랜잭션으로 요청한다. RequestId는 처치마다 하나로 정해지므로
+    /// 같은 시체에 대한 두 번째 요청은 영수증이 그대로 재생되어 보상이 두 번 들어가지 않는다(G04).
+    /// </summary>
+    private async Task GrantKillRewardAsync(string admissionId, PlayerState player, Kill kill, CancellationToken token)
+    {
+        var drops = _npcTypes.RollDrops(kill.Type.NpcTypeId, Random.Shared);
+        var reward = await _dbWorker.RewardAsync(new CombatRewardRequest
+        {
+            WorldId = _options.WorldId,
+            RequestId = KillRequestId(_options.WorldId, kill.NpcId, kill.DeathSequence),
+            CharacterId = player.Admission.CharacterId,
+            OwnerId = player.OwnerId,
+            OwnerEpoch = player.OwnerEpoch,
+            ClassCode = player.Appearance.ClassCode,
+            Exp = kill.Type.ExpReward,
+            Gold = kill.Type.GoldReward,
+            ItemCodes = [.. drops],
+        }, token);
+
+        if (reward.Result != 0 || reward.Data is null)
+        {
+            _logger.LogWarning("Kill reward failed. Character={CharacterId} Npc={NpcId} Result={Result}", player.Admission.CharacterId, kill.NpcId, reward.Result);
             return;
         }
 
-        if (packetId == PacketId.UseSkillRequest)
-        {
-            var useSkill = MemoryPackSerializer.Deserialize<UseSkillRequest>(publicPacket);
-            if (useSkill is not null) await UseSkillAsync(admissionId, player, useSkill, token);
-            return;
-        }
+        var granted = reward.Data.GrantedItemCodes.Count > 0;
+        // 아이템이 실제로 들어갔을 때만 인벤토리를 다시 읽는다. 경험치·골드만 얻은 처치는 DB 왕복이 한 번뿐이다.
+        var equipment = granted ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
 
-        if (packetId == PacketId.AttackNpcRequest)
+        await OnLoopAsync(() =>
         {
-            var attack = MemoryPackSerializer.Deserialize<AttackNpcRequest>(publicPacket);
-            if (attack is null) return;
-            var inRange = await OnLoopAsync(() =>
+            if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
+            var leveledUp = reward.Data.LeveledUp;
+            current.ApplyReward(reward.Data);
+            if (equipment is { Result: 0, Data: not null })
             {
-                if (!_world.TryGet(admissionId, out var current) || current != player) return false;
-                var npc = _world.NpcsFor(current.MapId).FirstOrDefault(value => value.NpcId == attack.NpcId);
-                if (npc is null) return false;
-                var dx = npc.X - current.X; var dy = npc.Y - current.Y;
-                return dx * dx + dy * dy <= AttackRangeSquared;
-            }, token);
-            if (!inRange) return;
-            var damageResult = await _npcClient.DamageAsync(attack.NpcId, player.Admission.CharacterId, AttackDamage, _options.WorldId, token);
-            if (damageResult is null || !damageResult.Found || damageResult.RetaliationDamage <= 0) return;
+                current.ChangeEquipment(equipment.Data);
+                QueuePublic(current, new EquipmentInventoryResponse { Result = 0, State = current.Equipment }, PacketId.EquipmentInventoryResponse);
+            }
+
+            foreach (var viewer in _world.Players.Where(value => value.MapId == current.MapId))
+            {
+                QueuePublic(viewer, new NpcKilled
+                {
+                    NpcId = kill.NpcId,
+                    KillerCharacterId = current.Admission.CharacterId,
+                    Exp = kill.Type.ExpReward,
+                    Gold = kill.Type.GoldReward,
+                    ItemCodes = [.. reward.Data.GrantedItemCodes],
+                    InventoryFull = reward.Data.InventoryFull,
+                    RespawnMs = kill.Type.RespawnMs,
+                }, PacketId.NpcKilled);
+            }
+
+            QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
+            // 레벨업으로 스킬을 배웠으면 새 목록을 그 자리에서 보낸다. 클라이언트가 다시 물어볼 필요가 없다(G06).
+            if (leveledUp) QueueSkillList(current);
+            return 0;
+        }, token);
+    }
+
+    /// <summary>처치 하나를 가리키는 32자리 멱등 키. 같은 NPC의 같은 죽음이면 언제 다시 보내도 같은 값이다.</summary>
+    public static string KillRequestId(int worldId, long npcId, long deathSequence)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"kill:{worldId}:{npcId}:{deathSequence}")).AsSpan(0, 16)).ToLowerInvariant();
+
+    // ---- 사망과 부활 (G03) ------------------------------------------------------------------
+
+    private async Task ReviveAsync(string admissionId, PlayerState player, CancellationToken token)
+    {
+        var revived = await OnLoopAsync<(ReviveResult Result, bool Accepted)>(() =>
+        {
+            if (!_world.TryGet(admissionId, out var current) || current != player || !player.Dead) return (ReviveResult.NotDead, false);
+            var now = _time.GetUtcNow().ToUnixTimeMilliseconds();
+            if (!player.ReviveReady(ReviveWait, now)) return (ReviveResult.TooEarly, false);
+
+            var (x, y) = SpawnOf(player.MapId);
+            player.Revive(x, y);
+            foreach (var viewer in _world.Players.Where(value => value.MapId == player.MapId))
+                QueuePublic(viewer, new PlayerRevived { Result = (short)ReviveResult.None, CharacterId = player.Admission.CharacterId, Hp = player.Hp, X = player.X, Y = player.Y }, PacketId.PlayerRevived);
+            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+            return (ReviveResult.None, true);
+        }, token);
+
+        if (revived.Accepted)
+        {
+            // 부활도 사망과 같이 즉시 저장한다. 그러지 않으면 부활 직후 프로세스가 죽었을 때 다시 시체가 된다.
+            if (await OnLoopAsync(() => player.TryBeginSave(out var save) ? save : null, token) is { } save) await PersistAsync(player, save, token);
+            return;
+        }
+
+        await OnLoopAsync(() =>
+        {
+            QueuePublic(player, new PlayerRevived { Result = (short)revived.Result, CharacterId = player.Admission.CharacterId, Hp = player.Hp, X = player.X, Y = player.Y }, PacketId.PlayerRevived);
+            return 0;
+        }, token);
+    }
+
+    private (float X, float Y) SpawnOf(int mapId)
+        => mapId == _options.MapId || !MapCatalog.TryGet(mapId, out var map) ? (_options.SpawnX, _options.SpawnY) : (map.SpawnX, map.SpawnY);
+
+    // ---- 인벤토리 (G05) ---------------------------------------------------------------------
+
+    private async Task DiscardItemAsync(string admissionId, PlayerState player, DiscardItemRequest request, long routeEpoch, CancellationToken token)
+    {
+        if (!Guid.TryParseExact(request.CommandId, "N", out _) || request.CharacterItemId <= 0)
+        {
             await OnLoopAsync(() =>
             {
-                if (_world.TryGet(admissionId, out var current) && current == player)
-                    current.ApplyDamage(damageResult.RetaliationDamage, _options.SpawnX, _options.SpawnY);
+                QueuePublic(player, new DiscardItemResponse { Result = (short)CharacterServiceResult.InvalidRequest, CommandId = request.CommandId, State = player.Equipment }, PacketId.DiscardItemResponse);
                 return 0;
             }, token);
             return;
         }
 
-        if (packetId != PacketId.ChangeEquipmentRequest) return;
-        var request = MemoryPackSerializer.Deserialize<ChangeEquipmentRequest>(publicPacket);
-        if (request is null || !Guid.TryParseExact(request.CommandId, "N", out _)
-            || !Enum.IsDefined((EquipmentSlotCode)request.Slot))
+        var result = await _dbWorker.DiscardItemAsync(new ItemDiscardRequest
+        {
+            WorldId = _options.WorldId,
+            CommandId = request.CommandId,
+            CharacterId = player.Admission.CharacterId,
+            OwnerId = player.OwnerId,
+            OwnerEpoch = player.OwnerEpoch,
+            CharacterItemId = request.CharacterItemId,
+        }, token);
+
+        var equipment = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
+        await OnLoopAsync(() =>
+        {
+            if (!_world.TryGet(admissionId, out var current) || current != player || current.RouteEpoch != routeEpoch) return 0;
+            if (equipment is { Result: 0, Data: not null }) current.ChangeEquipment(equipment.Data);
+            QueuePublic(current, new DiscardItemResponse { Result = (short)result.Result, CommandId = request.CommandId, State = current.Equipment }, PacketId.DiscardItemResponse);
+            return 0;
+        }, token);
+    }
+
+    private async Task ChangeEquipmentAsync(string admissionId, PlayerState player, ChangeEquipmentRequest request, long routeEpoch, CancellationToken token)
+    {
+        if (!Guid.TryParseExact(request.CommandId, "N", out _) || !Enum.IsDefined((EquipmentSlotCode)request.Slot))
         {
             await OnLoopAsync(() =>
             {
                 QueuePublic(player, new ChangeEquipmentResponse
                 {
                     Result = (short)CharacterServiceResult.InvalidRequest,
-                    CommandId = request?.CommandId ?? string.Empty,
+                    CommandId = request.CommandId,
                     State = player.Equipment,
                 }, PacketId.ChangeEquipmentResponse);
                 return 0;
@@ -167,11 +347,11 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
                 CommandId = request.CommandId,
                 State = current.Equipment,
             }, PacketId.ChangeEquipmentResponse);
-            if (result.Result == 0)
-            {
-                foreach (var viewer in _world.Players.Where(value => value.MapId == current.MapId))
-                    QueuePublic(viewer, new AppearanceChanged { CharacterId = current.Admission.CharacterId, Appearance = current.Appearance }, PacketId.AppearanceChanged);
-            }
+            if (result.Result != 0) return 0;
+            // 장비가 바뀌면 능력치 합계도 바뀐다. 시전자에게 새 능력치를, 같은 맵에는 외형을 알린다(G02).
+            QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
+            foreach (var viewer in _world.Players.Where(value => value.MapId == current.MapId))
+                QueuePublic(viewer, new AppearanceChanged { CharacterId = current.Admission.CharacterId, Appearance = current.Appearance }, PacketId.AppearanceChanged);
             return 0;
         }, token);
     }
@@ -182,75 +362,81 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
     /// </summary>
     private async Task UseSkillAsync(string admissionId, PlayerState player, UseSkillRequest request, CancellationToken token)
     {
-        var accepted = await OnLoopAsync(() => AcceptSkill(admissionId, player, request), token);
+        var kill = await OnLoopAsync(() => ApplySkill(admissionId, player, request), token);
+        if (kill is not null) await GrantKillRewardAsync(admissionId, player, kill, token);
+    }
+
+    // Field 루프에서만 호출한다. 검증·쿨다운·효과 적용·브로드캐스트가 한 틱 안에서 끝난다. 처치했으면 그 정보를 돌려준다.
+    private Kill? ApplySkill(string admissionId, PlayerState player, UseSkillRequest request)
+    {
+        var accepted = AcceptSkill(admissionId, player, request);
         if (accepted.Skill is null)
         {
-            await OnLoopAsync(() => { QueueSkillUsed(player, player, request.SkillId, request.TargetNpcId, accepted.Result, 0, 0); return 0; }, token);
-            return;
+            QueueSkillUsed(player, player, request.SkillId, request.TargetNpcId, accepted.Result, 0, 0);
+            return null;
         }
 
         var skill = accepted.Skill;
+        var now = _time.GetTimestamp();
         var result = SkillUseResult.None;
         var amount = 0;
+        Kill? kill = null;
 
         switch ((SkillKind)skill.Kind)
         {
             case SkillKind.Damage:
-                var damage = await _npcClient.DamageAsync(request.TargetNpcId, player.Admission.CharacterId, accepted.Power, _options.WorldId, token);
-                if (damage is null || !damage.Found) { result = SkillUseResult.Failed; break; }
-                amount = accepted.Power;
-                if (damage.RetaliationDamage > 0)
-                {
-                    await OnLoopAsync(() =>
-                    {
-                        if (_world.TryGet(admissionId, out var current) && current == player)
-                            current.ApplyDamage(damage.RetaliationDamage, _options.SpawnX, _options.SpawnY);
-                        return 0;
-                    }, token);
-                }
+                if (!_world.TryGetNpc(request.TargetNpcId, out var npc) || !npc.Alive) { result = SkillUseResult.Failed; break; }
+                // 스킬 위력은 기본 공격력에 더해진다. 방어를 빼는 공식은 기본 공격과 같은 것을 쓴다.
+                var hpBefore = npc.Hp;
+                kill = Strike(player, npc, accepted.Power, now);
+                amount = hpBefore - npc.Hp;
                 break;
             case SkillKind.Heal:
-                amount = await OnLoopAsync(() => player.Heal(skill.Power), token);
+                amount = player.Heal(skill.Power);
                 break;
             default:
-                await OnLoopAsync(() => { player.ApplyBuff(skill, _time.GetTimestamp()); return 0; }, token);
+                player.ApplyBuff(skill, now);
                 amount = skill.BuffValue;
                 break;
         }
 
-        await OnLoopAsync(() =>
-        {
-            IEnumerable<PlayerState> viewers = result == SkillUseResult.None
-                ? _world.Players.Where(value => value.MapId == player.MapId)
-                : [player];
-            foreach (var viewer in viewers)
-                QueueSkillUsed(viewer, player, skill.SkillId, request.TargetNpcId, result, amount, skill.CooldownMs);
-            return 0;
-        }, token);
+        IEnumerable<PlayerState> viewers = result == SkillUseResult.None
+            ? _world.Players.Where(value => value.MapId == player.MapId)
+            : [player];
+        foreach (var viewer in viewers)
+            QueueSkillUsed(viewer, player, skill.SkillId, request.TargetNpcId, result, amount, skill.CooldownMs);
+        return kill;
     }
 
     // Field 루프에서만 호출한다. 통과하면 쿨다운이 시작되고 적용할 스킬과 최종 위력을 돌려준다.
     private (SkillUseResult Result, SkillData? Skill, int Power) AcceptSkill(string admissionId, PlayerState player, UseSkillRequest request)
     {
-        if (!_world.TryGet(admissionId, out var current) || current != player || player.Transferring) return (SkillUseResult.Failed, null, 0);
+        if (!_world.TryGet(admissionId, out var current) || current != player || player.Transferring || player.Dead) return (SkillUseResult.Failed, null, 0);
         if (!_skills.TryGet(request.SkillId, out var skill)) return (SkillUseResult.UnknownSkill, null, 0);
-        if (!skill.Allows(player.Appearance.ClassCode, player.Level)) return (SkillUseResult.NotLearned, null, 0);
+        // 직업·레벨 조건에 더해 이 캐릭터가 실제로 배운 스킬인지 본다(G06).
+        if (!skill.Allows(player.Appearance.ClassCode, player.Level) || !player.HasLearned(skill.SkillId)) return (SkillUseResult.NotLearned, null, 0);
 
         var now = _time.GetTimestamp();
         if (!player.SkillReady(skill.SkillId, now)) return (SkillUseResult.Cooling, null, 0);
 
         if ((SkillTarget)skill.Target == SkillTarget.Enemy)
         {
-            var npc = _world.NpcsFor(player.MapId).FirstOrDefault(value => value.NpcId == request.TargetNpcId);
-            if (npc is null) return (SkillUseResult.NoTarget, null, 0);
+            if (!_world.TryGetNpc(request.TargetNpcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) return (SkillUseResult.NoTarget, null, 0);
             var dx = npc.X - player.X; var dy = npc.Y - player.Y;
             if (dx * dx + dy * dy > skill.Range * skill.Range) return (SkillUseResult.OutOfRange, null, 0);
         }
 
         player.StartCooldown(skill.SkillId, skill.CooldownMs, now);
-        // 공격력 버프는 스킬 위력을 백분율만큼 올린다.
-        return (SkillUseResult.None, skill, skill.Power + skill.Power * player.BuffValue(SkillBuffKind.AttackPower) / 100);
+        // 스킬 위력은 캐릭터의 공격력 위에 얹힌다. 공격력 버프는 이미 Attack에 반영되어 있다.
+        return (SkillUseResult.None, skill, player.Attack + skill.Power);
     }
+
+    private void QueueSkillList(PlayerState player)
+        => QueuePublic(player, new SkillListResponse
+        {
+            Result = (short)(_skills.Loaded ? 0 : (int)CharacterServiceResult.DatabaseFailure),
+            Skills = _skills.Learned(player.LearnedSkills),
+        }, PacketId.SkillListResponse);
 
     private void QueueSkillUsed(PlayerState viewer, PlayerState caster, int skillId, long targetNpcId, SkillUseResult result, int amount, int cooldownMs)
         => QueuePublic(viewer, new SkillUsed
@@ -263,8 +449,11 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             CooldownMs = cooldownMs,
         }, PacketId.SkillUsed);
 
-    // 스킬 정의는 Master DB가 원본이다. 시작할 때 한 번 읽고 실패하면 이 Field에서는 스킬을 쓸 수 없다.
-    private async Task LoadSkillsAsync(CancellationToken token)
+    /// <summary>
+    /// 스킬·전투 수치와 NPC 배치는 모두 DB가 원본이다. 시작할 때 한 번 읽는다.
+    /// 실패해도 루프는 그대로 돌고, 기본값으로 최소한의 전투는 가능하다.
+    /// </summary>
+    private async Task LoadCatalogsAsync(CancellationToken token)
     {
         try
         {
@@ -275,11 +464,40 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
                 {
                     _skills.Load(loaded.Data.Skills);
                     _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Data.Skills.Count);
+                    break;
+                }
+                if (attempt == 3) _logger.LogWarning("Skill catalog load failed. Skills are unavailable on this field.");
+                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
+            }
+
+            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            {
+                var loaded = await _dbWorker.CombatCatalogAsync(_options.WorldId, token);
+                if (loaded.Result == 0 && loaded.Data is not null)
+                {
+                    _stats.Load(loaded.Data.ClassStats, loaded.Data.LevelExps);
+                    _npcTypes.Load(loaded.Data.NpcTypes, loaded.Data.Drops);
+                    _logger.LogInformation("Combat catalog loaded. ClassStats={ClassStats} NpcTypes={NpcTypes} Drops={Drops}",
+                        loaded.Data.ClassStats.Count, loaded.Data.NpcTypes.Count, loaded.Data.Drops.Count);
+                    break;
+                }
+                if (attempt == 3) _logger.LogWarning("Combat catalog load failed. Field falls back to built-in stats.");
+                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
+            }
+
+            // NPC 배치는 전투 수치보다 뒤에 읽어야 한다. NPC의 최대 HP가 NpcType 표에서 오기 때문이다.
+            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            {
+                var loaded = await _dbWorker.NpcSpawnsAsync(_options.WorldId, _options.ServedMapIds, token);
+                if (loaded.Result == 0 && loaded.Data is not null)
+                {
+                    await OnLoopAsync(() => { _world.LoadNpcs(loaded.Data.Npcs); return 0; }, token);
+                    _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}", _world.NpcCount, string.Join(",", _options.ServedMapIds));
                     return;
                 }
-                await Task.Delay(TimeSpan.FromSeconds(attempt), token);
+                if (attempt == 3) _logger.LogWarning("NPC spawn load failed. This field has no NPCs.");
+                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
             }
-            _logger.LogWarning("Skill catalog load failed. Skills are unavailable on this field.");
         }
         catch (OperationCanceledException) { }
     }
@@ -292,9 +510,6 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             _world.ApplyMove(admissionId, input, _time.GetTimestamp());
             return true;
         }, token);
-
-    public Task<bool> QueueNpcSnapshotAsync(NpcFieldSnapshot snapshot, CancellationToken token)
-        => OnLoopAsync(() => _world.ApplyNpcSnapshot(snapshot), token);
 
     public Task<FieldTransferRequest[]> TakeTransfersAsync(string gatewayInstanceId, CancellationToken token)
         => OnLoopAsync(() =>
@@ -420,8 +635,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
 
     protected override async Task ExecuteAsync(CancellationToken token)
     {
-        // 스킬 정의는 배경에서 읽는다. 아직 못 읽었어도 이동·전투 tick은 그대로 돈다.
-        _ = LoadSkillsAsync(token);
+        // 카탈로그는 배경에서 읽는다. 아직 못 읽었어도 이동·전투 tick은 그대로 돈다.
+        _ = LoadCatalogsAsync(token);
         using var timer = new PeriodicTimer(TickPeriod);
         // 저장 주기는 "몇 시에 저장했는가"라 벽시계로 잡고, 게임 tick은 경과 시간이라 단조 증가 눈금으로 잡는다.
         var nextSave = _time.GetUtcNow().AddSeconds(_options.SaveIntervalSeconds);
@@ -443,7 +658,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             _world.Tick(_time.GetTimestamp());
             foreach (var player in _world.Players)
             {
-                if (player.Transferring || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal)) continue;
+                if (player.Transferring || player.Dead || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal)) continue;
                 // 상한을 넘겼으면 전이를 시작하지 않는다. 시작해 두고 요청을 버리면 플레이어가 전이 상태에 갇힌다.
                 if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); continue; }
                 if (!player.BeginTransfer()) continue;
@@ -514,6 +729,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
         _publicPackets.Enqueue(new RoutedPublicPacket(player.Admission.GatewayInstanceId, player.Admission.SessionId,
             player.Admission.AdmissionId, player.RouteEpoch, packet, _time.GetTimestamp()));
     }
+
+    /// <summary>처치한 NPC 한 마리. 보상 요청에 필요한 정보만 담는다.</summary>
+    private sealed record Kill(long NpcId, NpcTypeData Type, long DeathSequence);
 }
 
 public sealed record RoutedSnapshot(string SessionId, string AdmissionId, long RouteEpoch, WorldSnapshot Snapshot);

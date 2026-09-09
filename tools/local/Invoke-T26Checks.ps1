@@ -78,12 +78,11 @@ function Start-DbWorkerWorldOne {
     return $process
 }
 
-# NPC 시뮬레이션 루프만이 이 큐를 비운다. 200이면 루프가 돌고 있다는 뜻이다.
+# NPC readiness는 lease 상태가 Running일 때만 200이다. DBWorker가 없으면 lease 갱신이 실패해 Faulted로 떨어진다.
+# G05로 전투가 Field로 넘어가면서 예전의 /internal/npcs/damage 프로브가 사라졌고, readiness가 그 자리를 대신한다.
 function Test-NpcSimulationRunning {
-    $body = ConvertTo-Json @{ worldId = 1; npcId = 999999; attackerCharacterId = 0; damage = 1 }
     try {
-        $response = Invoke-WebRequest -Uri "http://127.0.0.1:25230/internal/npcs/damage" -Method Post -Body $body `
-            -ContentType "application/json" -Headers @{ "X-Npc-Key" = $env:MMORPG_INTERNAL_KEY } -UseBasicParsing -TimeoutSec 15
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:25230/health/ready" -UseBasicParsing -TimeoutSec 15
         return $response.StatusCode -eq 200
     }
     catch {

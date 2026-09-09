@@ -23,7 +23,9 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         "IsStatus", "IsDelete", "PositionX", "PositionY", "MapId", "HairStyle", "Mustache", "Dress",
         "Pants", "Cloak", "Helmet", "Armor", "Exp", "Level", "Hp", "Mp", "LocationX", "LocationY",
         "Gold", "Code", "Type", "Status", "Eye", "BodyType", "ClassCode", "Slot", "Version",
-        "Name", "LimitLevel", "ImageNumber", "Rarity", "EnhanceLevel"
+        "Name", "LimitLevel", "ImageNumber", "Rarity", "EnhanceLevel", "Defence", "Attack",
+        "Quantity", "MaxStack", "DeadAtUnixMs", "CharacterSkill", "SkillId", "SkillLevel",
+        "LearnedAtUnixMs", "RequiredLevel", "Enabled", "Skill"
     ];
 
     public async Task<CharacterServiceResponse<CharacterListData>> ListAsync(long accountId, CancellationToken token)
@@ -85,7 +87,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             foreach (var code in new[] { fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor })
                 await ExecuteAsync(connection, transaction, "INSERT INTO CharacterItem (CharacterId, Code) VALUES (@id, @code)", token, ("@id", id), ("@code", code));
             var equipmentItems = new List<(EquipmentMaster Master, long CharacterItemId)>();
-            foreach (var item in catalog.OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber))
+            foreach (var item in Equippable(catalog).OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber))
                 equipmentItems.Add((item, await InsertCharacterItemAsync(connection, transaction, id, item.Code, token)));
             foreach (var slot in Enum.GetValues<EquipmentSlotCode>())
             {
@@ -100,6 +102,10 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterLook (CharacterId, Dress, Pants, Eye, HairStyle, Mustache, Cloak, Helmet, Armor) VALUES (@id,@dress,@pants,@eye,@hair,@mustache,@cloak,@helmet,@armor)", token,
                 ("@id", id), ("@dress", fields.Dress), ("@pants", fields.Pants), ("@eye", fields.Eye), ("@hair", fields.HairStyle), ("@mustache", fields.Mustache), ("@cloak", fields.Cloak), ("@helmet", fields.Helmet), ("@armor", fields.Armor));
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterRuntime (CharacterId, MapId, PositionX, PositionY) VALUES (@id,1,1312,896)", token, ("@id", id));
+            // 시작 레벨에서 이미 조건을 만족하는 스킬은 생성과 동시에 습득 상태로 만든다(G06).
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            foreach (var skillId in await StartingSkillsAsync(fields.ClassCode, basic.Level, token))
+                await ExecuteAsync(connection, transaction, "INSERT INTO CharacterSkill (CharacterId, SkillId, SkillLevel, LearnedAtUnixMs) VALUES (@id,@skill,1,@now)", token, ("@id", id), ("@skill", skillId), ("@now", now));
             var response = Ok(id, request.RequestId);
             await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token);
             await transaction.CommitAsync(token);
@@ -175,7 +181,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
 
     private async Task<CharacterServiceResponse<RuntimeData>> SaveAttemptAsync(RuntimeSaveRequest request, CancellationToken token)
     {
-        if (!ValidRequestId(request.RequestId) || !ValidOwner(request.OwnerId) || request.MapId <= 0 || !float.IsFinite(request.PositionX) || !float.IsFinite(request.PositionY)) return Fail<RuntimeData>(CharacterServiceResult.InvalidRequest);
+        if (!ValidRequestId(request.RequestId) || !ValidOwner(request.OwnerId) || request.MapId <= 0 || !float.IsFinite(request.PositionX) || !float.IsFinite(request.PositionY) || request.Hp < 0 || request.DeadAtUnixMs < 0) return Fail<RuntimeData>(CharacterServiceResult.InvalidRequest);
         try
         {
             using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
@@ -186,7 +192,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             if (!await ReserveReceiptAsync(connection, transaction, request.RequestId, "runtime-save", payloadHash, token))
             { await transaction.RollbackAsync(token); return Fail<RuntimeData>(CharacterServiceResult.DatabaseFailure, id: request.RequestId); }
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token); var expiry = now + options.WriterLeaseSeconds * 1000L;
-            var rows = await ExecuteAsync(connection, transaction, "UPDATE CharacterRuntime SET MapId=@map,PositionX=@x,PositionY=@y,StateVersion=StateVersion+1,LeaseExpiresAtUnixMs=@expiry WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch AND StateVersion=@version AND LeaseExpiresAtUnixMs>=@now", token, ("@map", request.MapId), ("@x", request.PositionX), ("@y", request.PositionY), ("@expiry", expiry), ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@version", request.ExpectedVersion), ("@now", now));
+            var rows = await ExecuteAsync(connection, transaction, "UPDATE CharacterRuntime SET MapId=@map,PositionX=@x,PositionY=@y,Hp=@hp,DeadAtUnixMs=@dead,StateVersion=StateVersion+1,LeaseExpiresAtUnixMs=@expiry WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch AND StateVersion=@version AND LeaseExpiresAtUnixMs>=@now", token, ("@map", request.MapId), ("@x", request.PositionX), ("@y", request.PositionY), ("@hp", request.Hp), ("@dead", request.DeadAtUnixMs), ("@expiry", expiry), ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@version", request.ExpectedVersion), ("@now", now));
             if (rows != 1) { await transaction.RollbackAsync(token); return Fail<RuntimeData>(CharacterServiceResult.VersionConflict); }
             var data = await RuntimeAsync(connection, transaction, request.CharacterId, token);
             var response = Ok(data, request.RequestId);
@@ -308,7 +314,38 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     }
     private async Task CompleteReceiptAsync<T>(DbConnection c, DbTransaction t, string id, CharacterServiceResponse<T> response, CancellationToken token)
     { await ExecuteAsync(c, t, "UPDATE OperationReceipt SET ResponseJson=@json,CompletedAtUnixMs=@time WHERE RequestId=@id", token, ("@id", id), ("@json", JsonSerializer.Serialize(response)), ("@time", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); }
-    private async Task<RuntimeData> RuntimeAsync(DbConnection c, DbTransaction t, long id, CancellationToken token) { await using var cmd = Command(c, t, "SELECT CharacterRuntime.MapId,CharacterRuntime.PositionX,CharacterRuntime.PositionY,CharacterRuntime.StateVersion,CharacterRuntime.OwnerEpoch,Character.Level FROM CharacterRuntime JOIN Character ON Character.CharacterId=CharacterRuntime.CharacterId WHERE CharacterRuntime.CharacterId=@id"); Add(cmd,"@id",id); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new RuntimeData { MapId=r.GetInt32(0), PositionX=Convert.ToSingle(r.GetValue(1)), PositionY=Convert.ToSingle(r.GetValue(2)), StateVersion=r.GetInt64(3), OwnerEpoch=r.GetInt64(4), Level=Convert.ToInt32(r.GetValue(5))}; }
+    private async Task<RuntimeData> RuntimeAsync(DbConnection c, DbTransaction? t, long id, CancellationToken token)
+    {
+        RuntimeData data;
+        await using (var cmd = Command(c, t, "SELECT CharacterRuntime.MapId,CharacterRuntime.PositionX,CharacterRuntime.PositionY,CharacterRuntime.StateVersion,CharacterRuntime.OwnerEpoch,CharacterRuntime.Hp,CharacterRuntime.DeadAtUnixMs,Character.Level,Character.Exp,Character.Gold FROM CharacterRuntime JOIN Character ON Character.CharacterId=CharacterRuntime.CharacterId WHERE CharacterRuntime.CharacterId=@id"))
+        {
+            Add(cmd, "@id", id);
+            await using var r = await cmd.ExecuteReaderAsync(token);
+            if (!await r.ReadAsync(token)) throw new InvalidOperationException();
+            data = new RuntimeData
+            {
+                MapId = r.GetInt32(0),
+                PositionX = Convert.ToSingle(r.GetValue(1)),
+                PositionY = Convert.ToSingle(r.GetValue(2)),
+                StateVersion = r.GetInt64(3),
+                OwnerEpoch = r.GetInt64(4),
+                Hp = Convert.ToInt32(r.GetValue(5)),
+                DeadAtUnixMs = Convert.ToInt64(r.GetValue(6)),
+                Level = Convert.ToInt32(r.GetValue(7)),
+                Exp = Convert.ToInt64(r.GetValue(8)),
+                Gold = Convert.ToInt64(r.GetValue(9)),
+            };
+        }
+
+        await using (var cmd = Command(c, t, "SELECT SkillId FROM CharacterSkill WHERE CharacterId=@id ORDER BY SkillId"))
+        {
+            Add(cmd, "@id", id);
+            await using var r = await cmd.ExecuteReaderAsync(token);
+            while (await r.ReadAsync(token)) data.LearnedSkillIds.Add(Convert.ToInt32(r.GetValue(0)));
+        }
+
+        return data;
+    }
     private async Task<Basic> BasicAsync(CancellationToken token) { await using var c=await connections.OpenAsync("Master",token); await using var cmd=Command(c,null,"SELECT Exp,Level,Hp,Mp,LocationX,LocationY,Gold FROM CharacterInfo WHERE Code=0"); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new Basic(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2),r.GetInt32(3),r.GetInt32(4),r.GetInt32(5),r.GetInt64(6)); }
     private async Task<long> InsertCharacterAsync(DbConnection c, DbTransaction t, long account, CharacterCreateData character, Basic b, CancellationToken token) { var sql="INSERT INTO Character (AccountId,Nickname,BodyType,ClassCode,Exp,Level,Hp,Mp,LocationX,LocationY,Gold) VALUES (@account,@name,@body,@class,@exp,@level,@hp,@mp,@x,@y,@gold)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterId":""); await using var cmd=Command(c,t,sql); Add(cmd,"@account",account);Add(cmd,"@name",character.Nickname.Trim());Add(cmd,"@body",character.BodyType);Add(cmd,"@class",character.ClassCode);Add(cmd,"@exp",b.Exp);Add(cmd,"@level",b.Level);Add(cmd,"@hp",b.Hp);Add(cmd,"@mp",b.Mp);Add(cmd,"@x",b.X);Add(cmd,"@y",b.Y);Add(cmd,"@gold",b.Gold); if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token)); await cmd.ExecuteNonQueryAsync(token); await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
     private async Task<long> InsertCharacterItemAsync(DbConnection c, DbTransaction t, long characterId, int code, CancellationToken token) { var sql="INSERT INTO CharacterItem (CharacterId,Code) VALUES (@id,@code)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterItemId":""); await using var cmd=Command(c,t,sql);Add(cmd,"@id",characterId);Add(cmd,"@code",code);if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token));await cmd.ExecuteNonQueryAsync(token);await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
@@ -317,14 +354,31 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string,object)[] ps) { await using var cmd=Command(c,t,sql);foreach(var p in ps)Add(cmd,p.Item1,p.Item2);return await cmd.ExecuteScalarAsync(token); }
     private static void Add(DbCommand c,string name,object value){var p=c.CreateParameter();p.ParameterName=name;p.Value=value;c.Parameters.Add(p);}
 
+    /// <summary>
+    /// 인벤토리에 보일 수 있는 아이템 정의 전체다. 장비 7종과 드롭으로 얻는 재료가 들어간다.
+    /// 캐릭터 생성 시 넣는 외형 아이템(Type="BasicLook")은 인벤토리 아이템이 아니라 여기서 빠진다.
+    /// </summary>
+    /// <summary>이 직업이 시작 레벨에서 바로 쓸 수 있는 스킬. 스킬 정의의 원본은 Master DB다.</summary>
+    private async Task<List<int>> StartingSkillsAsync(byte classCode, int level, CancellationToken token)
+    {
+        await using var connection = await connections.OpenAsync("Master", token);
+        await using var command = Command(connection, null, "SELECT SkillId FROM Skill WHERE Enabled=1 AND RequiredLevel<=@level AND (ClassCode=@class OR ClassCode=255) ORDER BY SkillId");
+        Add(command, "@level", level);
+        Add(command, "@class", (int)classCode);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        var skills = new List<int>();
+        while (await reader.ReadAsync(token)) skills.Add(Convert.ToInt32(reader.GetValue(0)));
+        return skills;
+    }
+
     private async Task<List<EquipmentMaster>> EquipmentCatalogAsync(CancellationToken token)
     {
         await using var connection = await connections.OpenAsync("Master", token);
         using var db = connections.CreateQueryFactory(connection);
-        var items = (await db.Query("Item").WhereIn("Type", EquipmentTypes)
-            .Select("Code", "Type", "Name", "LimitLevel", "ImageNumber", "Rarity").GetAsync<EquipmentMaster>()).ToList();
-        foreach (var item in items) item.Slot = SlotOf(item.Type) ?? byte.MaxValue;
-        return items.Where(item => item.Slot != byte.MaxValue).ToList();
+        var items = (await db.Query("Item").WhereIn("Type", InventoryTypes)
+            .Select("Code", "Type", "Name", "LimitLevel", "ImageNumber", "Rarity", "Attack", "Defence", "MaxStack").GetAsync<EquipmentMaster>()).ToList();
+        foreach (var item in items) item.Slot = SlotOf(item.Type) ?? EquipmentItemData.NoSlot;
+        return items;
     }
 
     private async Task<EquipmentStateData> EquipmentAsync(DbConnection connection, DbTransaction? transaction,
@@ -342,11 +396,11 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
 
         var owned = new List<OwnedItem>();
         await using (var command = Command(connection, transaction,
-                         "SELECT CharacterItemId,Code,EnhanceLevel FROM CharacterItem WHERE CharacterId=@id AND Status=0"))
+                         "SELECT CharacterItemId,Code,EnhanceLevel,Quantity FROM CharacterItem WHERE CharacterId=@id AND Status=0"))
         {
             Add(command, "@id", characterId);
             await using var reader = await command.ExecuteReaderAsync(token);
-            while (await reader.ReadAsync(token)) owned.Add(new OwnedItem(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt32(2)));
+            while (await reader.ReadAsync(token)) owned.Add(new OwnedItem(reader.GetInt64(0), Convert.ToInt32(reader.GetValue(1)), Convert.ToInt32(reader.GetValue(2)), Convert.ToInt32(reader.GetValue(3))));
         }
 
         var equipped = new List<EquipmentSlotData>();
@@ -379,8 +433,12 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
                 LimitLevel = master.LimitLevel,
                 Rarity = master.Rarity,
                 EnhanceLevel = item.EnhanceLevel,
+                Attack = master.Attack,
+                Defence = master.Defence,
+                Quantity = item.Quantity,
+                MaxStack = master.MaxStack,
             };
-        }).OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ToArray();
+        }).OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ThenBy(item => item.Code).ToArray();
 
         int Variant(EquipmentSlotCode slot)
         {
@@ -412,6 +470,10 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         => Enum.GetValues<EquipmentSlotCode>().All(slot => Enumerable.Range(1, 3)
             .All(variant => catalog.Count(item => item.Slot == (byte)slot && item.ImageNumber == variant) == 1));
 
+    /// <summary>장착 가능한 장비만 고른다. 캐릭터 생성 시 기본 장비를 채울 때 쓴다.</summary>
+    private static List<EquipmentMaster> Equippable(IEnumerable<EquipmentMaster> catalog)
+        => catalog.Where(item => item.Slot != EquipmentItemData.NoSlot).ToList();
+
     private static byte? SlotOf(string type) => type switch
     {
         "Hat" => (byte)EquipmentSlotCode.Hat,
@@ -425,7 +487,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     };
 
     private const string RepositoryName = "character";
-    private static readonly string[] EquipmentTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem"];
+    private static readonly string[] InventoryTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem", "Material"];
     private async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token)
     {
         CharacterServiceResponse<T>? last = null;
@@ -458,8 +520,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     }
     private static CharacterServiceResponse<T> Ok<T>(T data,string requestId="")=>new(){Result=0,Data=data,RequestId=requestId}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result,int error=0,string id="")=>new(){Result=(int)result,CharacterErrorCode=error,RequestId=id}; private static bool ValidRequestId(string id)=>Guid.TryParseExact(id,"N",out _); private static bool ValidOwner(string id)=>!string.IsNullOrWhiteSpace(id)&&id.Length<=96; private static string Hash<T>(T value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant(); private static bool SameLook(CharacterDefaultsData d,CharacterCreateData c)=>d.Eye==c.Eye&&d.Armor==c.Armor&&d.Helmet==c.Helmet&&d.HairStyle==c.HairStyle&&d.Cloak==c.Cloak&&d.Dress==c.Dress&&d.Pants==c.Pants&&d.Mustache==c.Mustache;
     private sealed class BasicLook { public int Code {get;set;} public int Type {get;set;} }
-    private sealed class EquipmentMaster { public int Code { get; set; } public string Type { get; set; } = string.Empty; public string Name { get; set; } = string.Empty; public int LimitLevel { get; set; } public int ImageNumber { get; set; } public int Rarity { get; set; } public byte Slot { get; set; } }
-    private sealed record OwnedItem(long CharacterItemId, int Code, int EnhanceLevel);
+    private sealed class EquipmentMaster { public int Code { get; set; } public string Type { get; set; } = string.Empty; public string Name { get; set; } = string.Empty; public int LimitLevel { get; set; } public int ImageNumber { get; set; } public int Rarity { get; set; } public int Attack { get; set; } public int Defence { get; set; } public int MaxStack { get; set; } public byte Slot { get; set; } }
+    private sealed record OwnedItem(long CharacterItemId, int Code, int EnhanceLevel, int Quantity);
     private sealed record CharacterIdentity(byte BodyType, byte ClassCode, long Gold);
     private sealed record Basic(int Exp,int Level,int Hp,int Mp,int X,int Y,long Gold);
 }

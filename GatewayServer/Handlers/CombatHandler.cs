@@ -15,6 +15,8 @@ public sealed class CombatHandler(FieldAdmissionProcessor admissions, FieldGameC
         dispatcher.Map(PacketId.AttackNpcRequest, Handle);
         dispatcher.Map(PacketId.SkillListRequest, Handle);
         dispatcher.Map(PacketId.UseSkillRequest, Handle);
+        dispatcher.Map(PacketId.ReviveRequest, Handle);
+        dispatcher.Map(PacketId.DiscardItemRequest, Handle);
     }
 
     private void Handle(NetworkPacket packet)

@@ -22,11 +22,24 @@ dotnet run --project TestClient/TestClient.csproj
 
 `Initialize-Development.ps1`은 `.local-data/sqlite` 아래에 `account.db`, `master.db`, `game-world-1.db`, `game-world-2.db`를 만든다. 다시 실행하면 `SchemaVersion`과 기준 자료를 확인하면서 사용자 계정과 캐릭터는 보존한다. 다른 작업과 데이터를 격리하려면 `.local-data` 아래의 별도 경로를 `-DataDirectory`로 전달한다.
 
-이미 만들어 둔 개발 DB가 있다면 스킬 표와 새 NPC를 넣기 위해 이 도구를 한 번 더 실행해야 한다. Master DB에는 `Skill` 표가 추가되고 Game DB에는 없는 NPC만 새로 들어간다. 이미 있는 스킬 행과 NPC 행의 값은 덮어쓰지 않으므로 DB에서 직접 조정한 스킬 값은 그대로 유지된다.
+이미 만들어 둔 개발 DB가 있다면 이 도구를 한 번 더 실행해야 한다. Master DB에는 `Skill`과 전투 밸런스 표(`ClassStat`, `LevelExp`, `NpcType`, `NpcDrop`)가 추가되고, Game DB에는 `CharacterSkill` 표와 `CharacterRuntime.Hp`·`DeadAtUnixMs`, `CharacterItem.Quantity`, `NpcSpawn.NpcTypeId` 컬럼이 추가된다. 이미 있는 스킬·밸런스·NPC 행의 값은 덮어쓰지 않으므로 DB에서 직접 조정한 값은 그대로 유지된다(예외: `NpcSpawn.NpcTypeId`는 새로 생긴 컬럼이라 fixture 값으로 맞춘다).
+
+### 전투 수치 조정
+
+전투 수치의 원본은 Master DB의 네 표다. FieldServer는 시작할 때 이 표를 한 번 읽으므로 값을 바꾼 뒤에는 **FieldServer를 다시 시작**하면 밸런스가 바뀐다 — 재컴파일은 필요 없다.
+
+| 표 | 바꾸면 달라지는 것 |
+| --- | --- |
+| `ClassStat` | 직업·레벨별 최대 HP, 공격, 방어, 이동 속도, 기본 공격 사거리와 쿨다운 |
+| `LevelExp` | 레벨별 필요 경험치. `NeedExp = 0`인 레벨이 상한이다. |
+| `NpcType` | NPC 종류별 HP, 공격, 방어, 경험치·골드 보상, 리스폰 시간, 반격 쿨다운 |
+| `NpcDrop` | NPC 종류별 드롭 아이템과 확률(천분율) |
+
+`NpcSpawn.NpcTypeId`가 배치된 NPC와 `NpcType`을 잇는다. 자세한 내용은 [전투와 성장 시스템](combat-system.md)에 있다.
 
 ### 스킬 값 조정
 
-스킬은 Master DB의 `Skill` 표가 원본이다. 행의 값을 바꾸면 다른 스킬이 되고 행을 추가하면 새 스킬이 생긴다. `Kind`는 `0=피해, 1=회복, 2=버프`, `Target`은 `0=대상 지정, 1=자신`, `BuffKind`는 `1=공격력, 2=이동 속도, 3=방어`이며 `ClassCode`는 `0=전사, 1=마법사, 2=궁수, 255=모든 직업`이다. FieldServer는 시작할 때 표를 한 번 읽으므로 값을 바꾼 뒤에는 FieldServer를 다시 시작한다.
+스킬은 Master DB의 `Skill` 표가 원본이다. 행의 값을 바꾸면 다른 스킬이 되고 행을 추가하면 새 스킬이 생긴다. `Kind`는 `0=피해, 1=회복, 2=버프`, `Target`은 `0=대상 지정, 1=자신`, `BuffKind`는 `1=공격력, 2=이동 속도, 3=방어`이며 `ClassCode`는 `0=전사, 1=마법사, 2=궁수, 255=모든 직업`이다. FieldServer는 시작할 때 표를 한 번 읽으므로 값을 바꾼 뒤에는 FieldServer를 다시 시작한다. 캐릭터는 조건을 만족하는 스킬을 생성 시점과 레벨업 시점에 습득하며, 배우지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다.
 
 ```powershell
 ./tools/local/Initialize-Development.ps1 -DataDirectory ./.local-data/my-run
@@ -66,6 +79,8 @@ WorldList에는 World 2도 표시되지만 해당 월드용 서버는 시작하�
 온라인 모드에서는 계정 생성 또는 로그인, 월드 선택, 캐릭터 선택·생성, Gateway 입장, Field 이동 순서로 진행한다. 캐릭터 생성 시 체형과 직업을 선택할 수 있고, 온라인 필드의 `장비` 버튼에서 서버 인벤토리를 조회하고 장비를 변경할 수 있다. 변경된 외형은 같은 맵의 다른 클라이언트에도 전파된다.
 
 필드에서는 방향키나 WASD로 이동하고 NPC를 클릭해 대상을 지정·공격하며 `1`~`9` 키로 직업 스킬을 사용한다. `F1`은 오브젝트 콜리전 표시를 켜고 끈다. 오른쪽 아래 미니맵으로 맵 전체와 현재 화면 범위를 확인할 수 있다.
+
+상단 상태 표시줄에 서버가 계산한 레벨·경험치·골드와 합산된 공격·방어가 나온다. NPC를 처치하면 경험치·골드와 드롭이 들어오고 레벨업하면 능력치가 오르며 새 스킬을 배운다. HP가 0이 되면 사망 상태가 되어 이동·공격·스킬이 모두 막히고, 화면 가운데 안내가 뜬 뒤 대기 시간이 지나면 `R` 키로 부활한다. 사망 상태는 저장되므로 죽은 직후 재접속해도 그대로다. `장비` 창의 `재료` 탭에서 드롭 아이템을 확인하고 클릭해 버릴 수 있다.
 
 개발 시작 화면은 `login`, `select`, `create`, `field`, `equip` 인자로 선택한다. 서버 없이 장비 그래픽과 로컬 저장만 확인하려면 ClientOnly 설정을 사용하고 다음 명령으로 장비 화면을 연다.
 

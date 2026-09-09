@@ -44,12 +44,21 @@ public partial class EquipmentItemData
 {
     public long CharacterItemId { get; set; }
     public int Code { get; set; }
+    /// <summary>장착할 수 있는 칸. <see cref="NoSlot"/>이면 장착 불가능한 재료 아이템이다.</summary>
     public byte Slot { get; set; }
     public string Name { get; set; } = string.Empty;
     public int ResourceVariant { get; set; }
     public int LimitLevel { get; set; }
     public int Rarity { get; set; }
     public int EnhanceLevel { get; set; }
+    public int Attack { get; set; }
+    public int Defence { get; set; }
+    /// <summary>보유 수량. 스택 불가능한 아이템은 항상 1이다.</summary>
+    public int Quantity { get; set; }
+    /// <summary>한 칸에 쌓을 수 있는 최대 수량. 1이면 스택할 수 없다.</summary>
+    public int MaxStack { get; set; }
+
+    public const byte NoSlot = 255;
 }
 
 [MemoryPackable]

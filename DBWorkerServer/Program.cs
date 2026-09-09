@@ -41,6 +41,7 @@ try
     builder.Services.AddScoped<CharacterRepository>();
     builder.Services.AddScoped<NpcRepository>();
     builder.Services.AddScoped<SkillRepository>();
+    builder.Services.AddScoped<CombatRepository>();
     var app = builder.Build();
 
     app.UseGameServerRequestLogging("/internal/npcs/owner");
@@ -104,6 +105,10 @@ try
     app.MapPost("/internal/npcs/release", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ReleaseAsync(request, token)));
     app.MapPost("/internal/npcs/owner", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.OwnerAsync(token)));
     app.MapPost("/internal/skills/list", async (HttpRequest http, SkillCatalogRequest request, SkillRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ListAsync(token)));
+    app.MapPost("/internal/npcs/spawns", async (HttpRequest http, NpcSpawnCatalogRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.SpawnsAsync(request, token)));
+    app.MapPost("/internal/combat/catalog", async (HttpRequest http, CombatCatalogRequest request, CombatRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.CatalogAsync(token)));
+    app.MapPost("/internal/combat/reward", async (HttpRequest http, CombatRewardRequest request, CombatRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.RewardAsync(request, token)));
+    app.MapPost("/internal/items/discard", async (HttpRequest http, ItemDiscardRequest request, CombatRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.DiscardAsync(request, token)));
     app.Run();
 }
 catch (Exception exception)

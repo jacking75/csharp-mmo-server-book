@@ -59,9 +59,9 @@ flowchart LR
 | LoginServer | 공개 HTTP | 계정 인증, 월드 목록, 캐릭터 API 중계, 입장 ticket 발급 | Account·Master DB와 Token Redis에 접근한다. |
 | CharacterInfoServer | 내부 HTTP | 월드별 캐릭터 목록 캐시와 생성·삭제 뒤 캐시 무효화 | Character Redis를 사용하고 원본은 DBWorker에 요청한다. |
 | GatewayServer | 공개 게임 TCP, 내부 Field HTTP·TCP | 일회용 ticket 소비, 계정 임대, 세션 순서 보장, 현재 맵 Field로 패킷 중계 | Token Redis만 직접 사용하고 Game DB에는 접근하지 않는다. |
-| FieldServer | 내부 HTTP·게임 TCP | 맵 입장, 50ms 권위 틱, 이동 검증, 장비 적용, snapshot, 맵 전이 | DBWorker를 통해 캐릭터 runtime과 장비를 읽고 저장한다. |
-| NPCServer | 내부 Field HTTP | 월드 NPC owner 획득, 100ms 순찰, 저장, 맵별 snapshot 전송 | DBWorker를 통해서만 NPC 상태를 읽고 저장한다. |
-| DBWorkerServer | 내부 HTTP | 캐릭터 원본 CRUD, runtime writer, 장비 변경, NPC owner와 batch 저장 | Master DB와 해당 월드 Game DB를 사용하며, Game DB에 직접 접근하는 유일한 게임 업무 서버다. |
+| FieldServer | 내부 HTTP·게임 TCP | 맵 입장, 50ms 권위 틱, 이동 검증, **맡은 맵의 NPC 전투·HP·사망·리스폰**, 장비 적용, snapshot, 맵 전이 | DBWorker를 통해 캐릭터 runtime·장비·밸런스 표·NPC 배치를 읽고 저장한다. |
+| NPCServer | (외부 노출 없음) | 월드 NPC owner 획득, **Field가 맡지 않은 맵**의 100ms 순찰과 저장 | DBWorker를 통해서만 NPC 상태를 읽고 저장한다. |
+| DBWorkerServer | 내부 HTTP | 캐릭터 원본 CRUD, runtime writer, 장비 변경, 전투 밸런스 표 조회, 처치 보상 트랜잭션, NPC owner와 batch 저장 | Master DB와 해당 월드 Game DB를 사용하며, Game DB에 직접 접근하는 유일한 게임 업무 서버다. |
 
 ## 데이터 소유권
 
@@ -71,7 +71,7 @@ flowchart LR
 - Token Redis는 로그인 인증 세션, 일회용 입장 ticket과 중복 접속 방지용 계정 임대를 보관한다.
 - Character Redis는 캐릭터 목록의 파생 캐시다. CharacterInfoServer는 cache miss에 DBWorker에서 원본을 읽고, 변경 성공 뒤 generation을 올려 오래된 조회 결과가 되살아나는 것을 막는다.
 - FieldServer가 접속 중 캐릭터 상태의 권위자다. `owner`, `epoch`, `lease`로 writer를 하나만 허용하고 저장 `version`으로 오래된 쓰기를 거절한다.
-- NPCServer도 월드별 owner 임대를 얻은 단일 프로세스만 시뮬레이션하고 저장한다.
+- 활성 맵(FieldServer가 맡은 맵)의 NPC는 그 Field가 메모리에서 소유한다. NPCServer는 월드별 owner 임대를 얻은 단일 프로세스만, 그리고 Field가 맡지 않은 맵만 시뮬레이션하고 저장한다. 자세한 경계는 [전투와 성장 시스템](combat-system.md)에서 다룬다.
 
 ## 로그인과 필드 입장 흐름
 
@@ -111,13 +111,17 @@ Gateway는 Redis 검증만 성공했다고 클라이언트 입장을 확정하�
 
 FieldServer는 이동 입력의 순번과 빈도, 속도, 대각선 정규화, 맵 경계와 충돌을 확인한다. 확정된 위치와 같은 Field의 플레이어·NPC 상태를 snapshot으로 보낸다. 장비 변경은 세션과 아이템 소유권·슬롯·레벨·version을 확인하고 DBWorker 저장에 성공한 뒤 적용한다. 성공한 외형은 같은 맵의 클라이언트에 전파된다.
 
-NPCServer는 100ms 틱으로 순찰을 계산하고 5초마다 DBWorker에 상태를 저장하며 200ms마다 담당 Field에 snapshot을 보낸다. Field는 NPC owner·epoch와 증가하는 sequence를 검증하고, 1초 동안 갱신되지 않은 snapshot을 만료시킨다.
+NPC 전투는 Field 틱 안에서 끝난다. Field는 시작할 때 자기가 맡은 맵의 `NpcSpawn`과 밸런스 표를 DBWorker에서 한 번 읽고, 이후 이동·피해·사망·리스폰·반격을 자기 50ms 틱에서 처리한다. 공격 한 번에 서버 간 왕복이 없다. NPCServer는 Field가 맡지 않은 맵만 100ms 틱으로 순찰하고 5초마다 저장한다.
 
 ## 맵 자료
 
 맵 지형과 오브젝트 배치는 `SharedWorld`에서 한 번 만들고 클라이언트·FieldServer·NPCServer가 같은 인스턴스를 참조한다. `MapBuilder`가 지형을 칠하고 오브젝트를 놓은 뒤 지형과 오브젝트 콜리전을 격자 하나로 구워 두므로 통행 판정은 O(1)이다. 세 프로세스가 같은 자료를 쓰기 때문에 클라이언트가 보는 나무 밑동과 서버가 막는 칸이 어긋나지 않는다.
 
 자료가 바뀌면 `MapDataVersion`을 올린다. Gateway와 Field는 handshake에서, 클라이언트는 첫 snapshot에서 이 값을 비교해 버전이 다른 프로세스끼리는 입장을 거절한다. 저장된 캐릭터 위치가 새 맵에서 막힌 칸이 되면 Field가 그 맵의 기본 Spawn으로 보정해 입장시킨다.
+
+## 전투와 성장
+
+능력치 표, 피해 공식, 사망·부활, 처치 보상의 멱등성, 인벤토리·드롭, 캐릭터별 스킬 습득은 [전투와 성장 시스템](combat-system.md)에서 자세히 다룬다. 전투 수치는 코드 상수가 아니라 Master DB의 `ClassStat`·`NpcType`·`LevelExp`·`NpcDrop` 표에서 오며, 클라이언트가 보낸 피해량은 어떤 경로로도 쓰지 않는다.
 
 ## 스킬과 버프
 
@@ -131,7 +135,7 @@ FieldServer는 시작할 때 DBWorker의 `internal/skills/list`로 정의를 한
 2. 남은 쿨다운을 확인한다. 여기까지 통과해야 쿨다운을 시작하므로 실패한 요청은 쿨다운을 소모하지 않는다.
 3. 대상이 필요한 스킬은 같은 맵의 NPC 목록에서 대상을 찾고 자료의 사거리 안인지 확인한다.
 
-검증을 통과하면 종류에 따라 NPC 피해, 자기 회복, 자기 버프를 적용한다. 피해는 NPCServer에 요청하고 반격 피해를 다시 받는다. 버프는 종류마다 하나만 유지하며 같은 종류를 다시 걸면 지속 시간을 새로 시작하고, 만료는 Field tick에서 처리한다. 공격력 버프는 스킬 위력을, 이동 속도 버프는 한 tick 이동 거리를, 방어 버프는 받는 피해를 백분율로 조정한다. 결과는 시전자에게 `SkillUsed`로 보내고 성공한 시전은 같은 맵의 클라이언트에도 전파하며, 남은 버프는 `WorldSnapshot`의 캐릭터마다 함께 전달한다.
+검증을 통과하면 종류에 따라 NPC 피해, 자기 회복, 자기 버프를 적용한다. 피해는 Field가 소유한 NPC에 그 자리에서 적용하고 반격 피해를 다시 받는다. 버프는 종류마다 하나만 유지하며 같은 종류를 다시 걸면 지속 시간을 새로 시작하고, 만료는 Field tick에서 처리한다. 공격력 버프는 스킬 위력을, 이동 속도 버프는 한 tick 이동 거리를, 방어 버프는 받는 피해를 백분율로 조정한다. 결과는 시전자에게 `SkillUsed`로 보내고 성공한 시전은 같은 맵의 클라이언트에도 전파하며, 남은 버프는 `WorldSnapshot`의 캐릭터마다 함께 전달한다.
 
 ## AOI 동작
 

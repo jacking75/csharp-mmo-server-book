@@ -1,0 +1,13 @@
+ALTER TABLE CharacterItem ADD COLUMN Quantity INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE CharacterRuntime ADD COLUMN Hp INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE CharacterRuntime ADD COLUMN DeadAtUnixMs INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE NpcSpawn ADD COLUMN NpcTypeId INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS CharacterSkill (
+    CharacterId INTEGER NOT NULL,
+    SkillId INTEGER NOT NULL,
+    SkillLevel INTEGER NOT NULL DEFAULT 1 CHECK (SkillLevel >= 1),
+    LearnedAtUnixMs INTEGER NOT NULL,
+    PRIMARY KEY (CharacterId, SkillId),
+    FOREIGN KEY (CharacterId) REFERENCES Character(CharacterId)
+);
+INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (4, $appliedAt);

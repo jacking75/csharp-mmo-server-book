@@ -44,7 +44,6 @@ try {
         "DBWorker__InternalKey" = $InternalKey
         "Field__InternalKey" = $InternalKey
         "Field__DbWorkerInternalKey" = $InternalKey
-        "Field__NpcInternalKey" = $InternalKey
         "Gateway__FieldInternalKey" = $InternalKey
         "NPC__InternalKey" = $InternalKey
     }

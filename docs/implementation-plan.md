@@ -1965,6 +1965,8 @@ T23 완료는 실제 NPC 프로세스가 DBWorker에서 상태를 읽고 순찰�
 
 ### 25.3 Field 동기화와 클라이언트 표시
 
+> **이 절은 과거 설계다.** 로드맵 G05(2026-09-09 완료)에서 활성 맵의 NPC 권위가 FieldServer로 옮겨지면서 여기 적힌 snapshot 전송 경로는 제거되었다. 현재 구조는 [전투와 성장 시스템](combat-system.md) 3절을 본다.
+
 Field에 `POST /internal/npcs/snapshot`을 추가한다. NPC 역할의 키만 허용한다. 요청은 `WorldId, MapId, NpcInstanceId, OwnerEpoch, Sequence, NpcSnapshot[]`다. 요청당 해당 맵 전체 NPC 최대 16개를 담는다.
 
 1. NPCServer가 해당 MapId 담당 Field로만 snapshot을 보낸다. 월드가 다른 라우트는 시작 시 거절한다.

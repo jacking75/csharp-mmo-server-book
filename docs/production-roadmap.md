@@ -42,12 +42,12 @@
 
 ### 2단계 — 전투와 성장 루프 (G)
 
-- [ ] **G01** — 전투 수치를 데이터로 옮긴다.
-- [ ] **G02** — 능력치 합산과 피해 공식을 서버에서 계산한다.
-- [ ] **G03** — HP·사망·부활을 서버 상태로 완성하고 영속화한다.
-- [ ] **G04** — 경험치·레벨·골드를 구현한다.
-- [ ] **G05** — NPC 전투 권위를 정리하고 드롭·인벤토리를 구현한다.
-- [ ] **G06** — 캐릭터별 스킬 습득을 구현한다.
+- [x] **G01** — 전투 수치를 데이터로 옮긴다.  완료: 2026-09-09 19:39 KST, 검증: migration 007/008 기존 DB·신규 DB 양쪽 적용, DB 값만 바꿔 /internal/combat/catalog 응답이 바뀌는 것 실측, tests/UnitTests `CombatStatTests`
+- [x] **G02** — 능력치 합산과 피해 공식을 서버에서 계산한다.  완료: 2026-09-09 19:39 KST, 검증: tests/UnitTests `CombatStatTests`(dirty 플래그 재계산·버프 순서·최소 1 피해), 실 DB 장비로 합산 대조
+- [x] **G03** — HP·사망·부활을 서버 상태로 완성하고 영속화한다.  완료: 2026-09-09 19:39 KST, 검증: tests/UnitTests `PlayerDeathTests`, DBWorker 실 SQLite로 사망 저장 후 재획득 시 사망 유지 확인
+- [x] **G04** — 경험치·레벨·골드를 구현한다.  완료: 2026-09-09 19:39 KST, 검증: 같은 처치 키로 두 번 요청해도 경험치·골드·아이템이 한 번만 반영, lease 없는 요청은 OwnershipMismatch, 레벨업 반복 처리 실측
+- [x] **G05** — NPC 전투 권위를 정리하고 드롭·인벤토리를 구현한다.  완료: 2026-09-09 19:39 KST, 검증: Field가 NPC 배치 7마리를 소유해 기동(로그 실측), NPCServer는 활성 맵 제외로 NpcCount=0, 인벤토리 상한 도달 시 InventoryFull·드롭 폐기, 장착 아이템 버리기 거절, tests/UnitTests `FieldNpcTests`
+- [x] **G06** — 캐릭터별 스킬 습득을 구현한다.  완료: 2026-09-09 19:39 KST, 검증: 캐릭터 생성 시 시작 스킬 5개 지급 실측, 레벨업 트랜잭션에서 신규 스킬 습득, tests/UnitTests `ProgressionTests`
 
 ### 3단계 — 동기화 확장 (N)
 
@@ -98,7 +98,7 @@
 
 - [x] **W01** — `docs/performance-baseline.md` 부하 측정 기준선과 병목 분석  완료: 2026-09-09 12:50 KST, 검증: 32봇 실측치와 재현 명령 기록
 - [x] **W02** — `docs/observability.md` 로그·메트릭·추적 규약  완료: 2026-09-09 16:05 KST, 검증: 계기 이름·엔드포인트를 코드와 대조
-- [ ] **W03** — `docs/combat-system.md` 전투·성장 데이터 모델
+- [x] **W03** — `docs/combat-system.md` 전투·성장 데이터 모델  완료: 2026-09-09 19:39 KST, 검증: 표 정의·권위 경계·멱등 키·트레이드오프를 코드와 대조
 - [ ] **W04** — `docs/aoi-implementation.md` AOI 구현 결과와 개선폭
 - [ ] **W05** — `docs/network-protocol.md` 패킷 규약과 호환성 규칙
 - [ ] **W06** — `docs/security.md` 인증 흐름과 위협 모델
@@ -603,16 +603,12 @@ Redis Sorted Set으로 레벨·처치 수 랭킹. **주기적 스냅샷과 실�
 
 ## 12. 다음 세션 시작점
 
-다음 세션에서는 다음과 같이 시작하면 된다.
+0~2단계(F, Q, M, G)와 학습 문서 W01~W03이 끝났다. 다음은 3단계다.
 
 ```
-docs/production-roadmap.md의 F01부터 F07까지 진행해줘
+docs/production-roadmap.md의 N01~N03(AOI와 delta 스냅샷)을 구현해줘
 ```
 
-또는 측정 기반을 먼저 세우려면:
-
-```
-docs/production-roadmap.md의 Q03(봇 부하 클라이언트)을 구현해줘
-```
+3단계는 `docs/performance-baseline.md`(W01)가 남긴 기준선 — 봇 32명이 T+18초에 붕괴하고 스냅샷 대역폭이 `317 + 88x(N-1)` 바이트로 O(N^2)인 것 — 을 실제로 돌파하는 단계다. 구현 후 같은 조건으로 다시 재고 W04에 개선폭을 기록한다.
 
 각 태스크를 완료하면 상단 태스크 목록의 체크박스, `working_log.md`, 관련 학습 문서(W)를 같은 변경에서 갱신한다.

@@ -13,7 +13,7 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
         => await PostAsync<RuntimeData>("acquire", new RuntimeAcquireRequest { WorldId = join.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = join.CharacterId, OwnerId = owner }, token);
 
     public async Task<CharacterServiceResponse<RuntimeData>> SaveAsync(PlayerSave state, CancellationToken token)
-        => await PostAsync<RuntimeData>("save", new RuntimeSaveRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch, ExpectedVersion = state.Version, MapId = state.MapId, PositionX = state.X, PositionY = state.Y }, token);
+        => await PostAsync<RuntimeData>("save", new RuntimeSaveRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch, ExpectedVersion = state.Version, MapId = state.MapId, PositionX = state.X, PositionY = state.Y, Hp = state.Hp, DeadAtUnixMs = state.DeadAtUnixMs }, token);
 
     public Task<CharacterServiceResponse<object>> ReleaseAsync(PlayerSave state, CancellationToken token)
         => PostAsync<object>("release", new RuntimeLeaseRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch }, token);
@@ -27,8 +27,17 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<SkillCatalogData>> SkillsAsync(int worldId, CancellationToken token)
         => PostRequestAsync<SkillCatalogData>("internal/skills/list", new SkillCatalogRequest { WorldId = worldId }, token);
 
-    public Task<CharacterServiceResponse<NpcOwnerData>> NpcOwnerAsync(int worldId, CancellationToken token)
-        => PostNpcAsync<NpcOwnerData>("owner", new NpcLeaseRequest { WorldId = worldId, RequestId = Guid.NewGuid().ToString("N"), OwnerId = "field-owner-check" }, token);
+    public Task<CharacterServiceResponse<CombatCatalogData>> CombatCatalogAsync(int worldId, CancellationToken token)
+        => PostRequestAsync<CombatCatalogData>("internal/combat/catalog", new CombatCatalogRequest { WorldId = worldId }, token);
+
+    public Task<CharacterServiceResponse<NpcSpawnCatalogData>> NpcSpawnsAsync(int worldId, IEnumerable<int> mapIds, CancellationToken token)
+        => PostRequestAsync<NpcSpawnCatalogData>("internal/npcs/spawns", new NpcSpawnCatalogRequest { WorldId = worldId, MapIds = [.. mapIds] }, token);
+
+    public Task<CharacterServiceResponse<CombatRewardData>> RewardAsync(CombatRewardRequest request, CancellationToken token)
+        => PostRequestAsync<CombatRewardData>("internal/combat/reward", request, token);
+
+    public Task<CharacterServiceResponse<object>> DiscardItemAsync(ItemDiscardRequest request, CancellationToken token)
+        => PostRequestAsync<object>("internal/items/discard", request, token);
 
     /// <summary>DBWorker 프로세스가 응답하는지만 본다. Field의 readiness(M03)가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.</summary>
     public async Task<bool> IsReachableAsync(CancellationToken token)
@@ -39,9 +48,6 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
 
     private async Task<CharacterServiceResponse<T>> PostAsync<T>(string action, object payload, CancellationToken token)
         => await PostRequestAsync<T>($"internal/runtime/{action}", payload, token);
-
-    private async Task<CharacterServiceResponse<T>> PostNpcAsync<T>(string action, object payload, CancellationToken token)
-        => await PostRequestAsync<T>($"internal/npcs/{action}", payload, token);
 
     private async Task<CharacterServiceResponse<T>> PostRequestAsync<T>(string path, object payload, CancellationToken token)
     {
@@ -57,4 +63,4 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     }
 }
 
-public sealed record PlayerSave(int WorldId, long CharacterId, string OwnerId, long OwnerEpoch, long Version, int MapId, float X, float Y);
+public sealed record PlayerSave(int WorldId, long CharacterId, string OwnerId, long OwnerEpoch, long Version, int MapId, float X, float Y, int Hp, long DeadAtUnixMs);

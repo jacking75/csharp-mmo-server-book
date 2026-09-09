@@ -121,7 +121,9 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
             if (id is not ((ushort)PacketId.WorldSnapshot) and not ((ushort)PacketId.MapChanged)
                 and not ((ushort)PacketId.EquipmentInventoryResponse) and not ((ushort)PacketId.ChangeEquipmentResponse)
                 and not ((ushort)PacketId.AppearanceChanged) and not ((ushort)PacketId.SkillListResponse)
-                and not ((ushort)PacketId.SkillUsed)) continue;
+                and not ((ushort)PacketId.SkillUsed) and not ((ushort)PacketId.PlayerDied)
+                and not ((ushort)PacketId.PlayerRevived) and not ((ushort)PacketId.CharacterProgress)
+                and not ((ushort)PacketId.NpcKilled) and not ((ushort)PacketId.DiscardItemResponse)) continue;
             _connections.Send(forwarded.SessionId, forwarded.PublicPacket);
         }
     }
