@@ -1,0 +1,201 @@
+# 패킷 규약과 호환성 규칙
+
+클라이언트는 서버와 **같은 순간에 바뀌지 않는다.** 앱 스토어 심사, 사용자의 갱신 거부, 단계적 배포 — 어느 쪽이든 옛 클라이언트와 새 서버가 한동안 같이 산다. 이 문서는 그 상태에서 무엇이 안전하고 무엇이 파손인지를 정한다.
+
+- 관련 코드: `SharedProtocol/PacketHeader.cs`, `PacketId.cs`, `Messages.cs`, `AoiPackets.cs`
+- 관련 단계: S04(프로토콜 버저닝과 패킷 무결성)
+
+---
+
+## 1. 프레임
+
+한 패킷은 **6바이트 헤더 + 본문**이다. 헤더는 별도 구조체가 아니라 **MemoryPack이 만든 바이트의 앞부분을 덮어써서** 만든다. 그래서 모든 패킷 DTO는 `PacketBase`를 상속하고, 그 세 필드가 헤더 자리에 온다.
+
+```
+바이트  0        1   2        3   4        5
+      ┌────────┬────────────┬────────────┬──────┐
+      │ 멤버 수 │ TotalSize  │ PacketId   │ 버전 │
+      │(MemoryPack)│ (ushort) │ (ushort)  │(byte)│
+      └────────┴────────────┴────────────┴──────┘
+                └──────────── 본문이 이어진다 ────────────
+```
+
+| 자리 | 이름 | 쓰임 |
+| --- | --- | --- |
+| 0 | MemoryPack 객체 헤더 | 이 객체에 실린 멤버 수. 우리가 쓰지 않는다 |
+| 1~2 | `TotalSize` | 헤더를 포함한 전체 길이. 수신 필터가 본문 길이를 여기서 얻는다 |
+| 3~4 | `Id` | `PacketId` |
+| 5 | `Type` → **프로토콜 버전** | S04에서 용도를 정했다. 아래 참고 |
+
+- `PacketHeader.MaxFrameSize` = 8,192바이트. 이보다 큰 프레임은 수신 즉시 연결을 끊는다.
+- `TotalSize`가 헤더보다 작거나 상한을 넘으면 손상된 헤더로 보고 세션을 끊는다(`PacketReceiveFilter`).
+
+### 1.1 6번째 바이트 — 죽어 있던 필드를 살렸다
+
+이 자리는 원래 `Type`이라는 이름으로 있었고 **항상 0이었으며 읽는 코드가 어디에도 없었다.** S04에서 프로토콜 버전으로 쓰기로 했다.
+
+```csharp
+public const byte ProtocolVersion = 1;   // SharedProtocol/PacketHeader.cs
+```
+
+**버전 협상은 로그인 한 번으로 끝낸다.** `LoginRequest`와 `ResumeRequest`의 헤더 버전이 서버와 다르면 Gateway가 `ProtocolVersionMismatch`(1008)로 응답하고 `ForceClose`를 보낸 뒤 연결을 끊는다. 이후 패킷은 같은 클라이언트가 보내므로 매번 볼 이유가 없다.
+
+버전을 올리는 기준은 **"옛 클라이언트가 새 서버의 바이트를 잘못 읽는가"** 다. 아래 3절의 안전한 변경만 했다면 올리지 않는다.
+
+---
+
+## 2. 배치는 번호로 정한다
+
+MemoryPack은 `[MemoryPackOrder]`가 없으면 **선언 순서**로 배치를 정한다. 그러면 필드를 중간에 하나만 끼워 넣어도 그 뒤 전부가 밀리고, 옛 클라이언트는 쓰레기 값을 **오류 없이** 읽는다. 무성 파손(silent corruption)이다.
+
+S04 이전에는 이 프로젝트의 `MemoryPackOrder` 지정이 **0건**이었다. 지금은 모든 `[MemoryPackable]` DTO의 모든 멤버에 번호가 붙어 있다.
+
+```csharp
+[MemoryPackable]
+public partial class MoveInput : PacketBase
+{
+    [MemoryPackOrder(3)] public uint Sequence { get; set; }
+    [MemoryPackOrder(4)] public sbyte DirectionX { get; set; }
+    [MemoryPackOrder(5)] public sbyte DirectionY { get; set; }
+}
+```
+
+**상속 타입은 3부터 센다.** `PacketBase`가 0~2(TotalSize, Id, Type)를 쓰기 때문이다.
+
+---
+
+## 3. 무엇이 안전하고 무엇이 파손인가
+
+| 변경 | 안전한가 | 이유 |
+| --- | --- | --- |
+| 필드를 **끝 번호로** 추가 | ✅ | 옛 수신자는 자기가 아는 멤버 수까지만 읽고 나머지를 무시한다 |
+| 새 `PacketId` 추가 | ✅ | 클라이언트가 모르는 ID를 무시한다(4절) |
+| 필드 이름 변경 | ✅ | 배치는 번호로 정해진다 |
+| 필드 **번호** 변경 | ❌ | 그 자리부터 전부 어긋난다 |
+| 필드 삭제 후 번호 재사용 | ❌ | 위와 같다. 번호는 영구히 죽인다 |
+| 필드 타입 변경 (`int` → `long` 등) | ❌ | 길이가 달라져 그 뒤가 어긋난다 |
+| 중간 번호에 필드 삽입 | ❌ | 그 뒤 전부가 밀린다 |
+| `PacketId` 값 재사용 | ❌ | 옛 클라이언트가 다른 패킷으로 읽는다 |
+
+`tests/UnitTests/ProtocolCompatibilityTests.cs`가 이 규약 중 확인 가능한 것들(헤더 버전, 끝 필드 추가, 좌표·방향 표현, delta 크기 상한)을 붙잡고 있다.
+
+---
+
+## 4. 모르는 패킷은 무시한다
+
+예전 클라이언트는 모르는 패킷 ID를 받으면 `InvalidDataException`을 던져 **연결을 끊었다**(`GatewayClient.Dispatch`의 `default`). 전진 호환성이 0이라는 뜻이다 — 서버가 새 패킷을 하나 보내기 시작하는 순간 옛 클라이언트가 전부 튕긴다.
+
+지금은 무시한다. 그래야 서버를 먼저 배포하고 클라이언트를 뒤따라 배포할 수 있다.
+
+**서버 방향은 반대다.** Gateway는 모르는 ID를 받으면 그 세션을 끊는다(`PacketDispatcher`). 클라이언트가 보낼 수 있는 패킷은 서버가 전부 알고 있어야 하고, 모르는 것이 온다면 위조이거나 손상이다. 내부 전용 ID(8000 이상)를 네트워크로 보낸 경우도 마찬가지다.
+
+---
+
+## 5. 패킷 ID 할당표
+
+번호는 한 번 쓰면 다시 쓰지 않는다. 폐기한 번호는 표에 남긴다.
+
+### 5.1 클라이언트 ↔ Gateway (공개 패킷)
+
+| ID | 이름 | 방향 | 내용 |
+| --- | --- | --- | --- |
+| 1002 | `LoginRequest` | C → G | 계정 ID + EnterFieldToken |
+| 1003 | `LoginResponse` | G → C | 인증 결과 |
+| 1005 | `ForceClose` | G → C | 강제 종료 사유 |
+| 1006 | `ResumeRequest` | C → G | 끊긴 세션 재개(N05) |
+| 1007 | `ResumeResponse` | G → C | 재개 결과 |
+| 1101 | `FieldEnterResponse` | G → C | 입장 확정. 맵·스폰·맵 자료 버전·재개 토큰 |
+| 1102 | `LeaveFieldRequest` | C → G | 정상 퇴장 |
+| 1103 | `LeaveFieldResponse` | G → C | 퇴장 결과 |
+| 1201 | `MoveInput` | C → G → F | 이동 입력(번호 + 방향) |
+| ~~1202~~ | ~~`WorldSnapshot`~~ | — | **폐기.** 맵 전체 상태를 100ms마다 보내던 패킷. 1210~로 대체(N02) |
+| 1203 | `MapChanged` | F → G → C | 맵 전이 완료 |
+| 1210 | `EntityEnter` | F → G → C | 시야에 새로 들어온 엔티티(전체 상태 + 외형) |
+| 1211 | `EntityDelta` | F → G → C | 바뀐 것 + 내 입력 반영 번호. 매 주기 온다 |
+| 1212 | `EntityLeave` | F → G → C | 시야에서 사라진 엔티티(ID만) |
+| 1301 | `EquipmentInventoryRequest` | C → G → F | 인벤토리 조회 |
+| 1302 | `EquipmentInventoryResponse` | F → G → C | 인벤토리 + 장착 상태 |
+| 1303 | `ChangeEquipmentRequest` | C → G → F | 장비 교체 |
+| 1304 | `ChangeEquipmentResponse` | F → G → C | 교체 결과 |
+| 1305 | `AppearanceChanged` | F → G → C | 남의 외형 변경 |
+| 1401 | `AttackNpcRequest` | C → G → F | 기본 공격 |
+| 1402 | `SkillListRequest` | C → G → F | 습득 스킬 목록 조회 |
+| 1403 | `SkillListResponse` | F → G → C | 스킬 목록 |
+| 1404 | `UseSkillRequest` | C → G → F | 스킬 사용 |
+| 1405 | `SkillUsed` | F → G → C | 시전 결과 |
+| 1406 | `PlayerDied` | F → G → C | 사망 |
+| 1407 | `ReviveRequest` | C → G → F | 부활 요청 |
+| 1408 | `PlayerRevived` | F → G → C | 부활 결과 |
+| 1409 | `CharacterProgress` | F → G → C | 레벨·경험치·골드·합산 능력치 |
+| 1410 | `NpcKilled` | F → G → C | NPC 처치와 보상 |
+| 1411 | `DiscardItemRequest` | C → G → F | 아이템 버리기 |
+| 1412 | `DiscardItemResponse` | F → G → C | 결과 |
+
+### 5.2 내부 전용
+
+8000 이상은 Gateway 안에서만 쓰는 번호다(`InternalPacketId`). 네트워크로 이 번호가 들어오면 위조로 보고 세션을 끊는다.
+
+Gateway ↔ Field 링크는 별도 번호 공간을 쓴다(`InternalFieldPacketId`): `GatewayHello`, `FieldHello`, `LinkPing`/`LinkPong`, `ForwardMoveInput`, `ForwardClientPacket`, `ForwardPublicPacket`, `FieldTransferRequest`.
+
+---
+
+## 6. 시야 패킷의 배치 (N02·N04)
+
+`EntityDelta` 한 항목이 어떻게 15바이트가 되는지가 이 절의 핵심이다.
+
+```csharp
+[MemoryPackable]
+public partial class PlayerDeltaData
+{
+    [MemoryPackOrder(0)] public long CharacterId { get; set; }   // 8B
+    [MemoryPackOrder(1)] public ushort X { get; set; }           // 2B  (1픽셀 눈금)
+    [MemoryPackOrder(2)] public ushort Y { get; set; }           // 2B
+    [MemoryPackOrder(3)] public byte Facing { get; set; }        // 1B  (256등분 각도)
+    [MemoryPackOrder(4)] public PlayerStateDelta? State { get; set; }  // null이면 1B
+}
+```
+
+멤버 수 1B + 8 + 2 + 2 + 1 + 1 = **15바이트**. 예전 `PlayerSnapshot` 한 명분은 88바이트였다.
+
+**`State`를 중첩 객체로 뺀 이유**는 [AOI 구현 문서 1.4절](aoi-implementation.md#14-표현-줄이기-n04)에 있다. 요약하면 MemoryPack은 `Nullable<T>`를 구조체 통째로 적어서(`int?`가 비어도 8바이트) 필드별 nullable로는 바이트가 줄지 않는다. **참조가 null일 때만 1바이트로 끝난다.**
+
+좌표 규칙은 `SharedProtocol/WorldCoordinate.cs` 한 곳에 모여 있다.
+
+| 값 | 규칙 | 오차 |
+| --- | --- | --- |
+| 좌표 | `ushort`, 1픽셀 눈금, 0~65,535 | 최대 0.5픽셀 = 이동 속도 240px/s 기준 2ms분 |
+| 방향 | `byte`, 256등분 각도 | 1.4도 |
+| 내 위치 | **float 그대로** | 없음. 예측 보정의 기준이라 오차가 그대로 떨림이 된다 |
+
+맵이 65,535픽셀을 넘으면 이 규칙을 다시 정해야 한다. 지금 가장 큰 맵은 6,400 × 4,096이다.
+
+---
+
+## 7. 유입 제한 (S03)
+
+프로토콜의 일부는 아니지만 클라이언트가 알아야 할 제약이다. Gateway가 세션마다 종류별 토큰 버킷으로 유입을 제한한다.
+
+| 종류 | 기본 한도 | 해당 패킷 |
+| --- | --- | --- |
+| 이동 | 초당 40 | `MoveInput` |
+| 행동 | 초당 20 | `AttackNpcRequest`, `UseSkillRequest`, `ReviveRequest`, `ChangeEquipmentRequest`, `DiscardItemRequest` |
+| 조회 | 초당 5 | 나머지(로그인·재개·퇴장·목록 조회) |
+
+넘긴 패킷은 **조용히 버린다.** 화면 전환처럼 잠깐 몰리는 정상 동작까지 끊으면 그것대로 장애이기 때문이다. 다만 누적 위반이 `RateLimitViolationsBeforeClose`(기본 200)를 넘긴 세션은 끊는다.
+
+---
+
+## 8. 알려진 한계
+
+- **패킷 체크섬과 시퀀스 번호가 없다.** TCP가 전송 오류를 잡고 링크는 TLS로 감쌌으므로(S02) 지금 구조에서 추가 이득이 적다고 판단했다. UDP를 쓰게 되면 반드시 다시 봐야 한다.
+- **버전 협상이 "같으면 통과, 다르면 거절"뿐이다.** 하위 호환 범위(예: 2~3 모두 허용)를 표현할 수 없다. 실제로 여러 버전을 동시에 지원해야 할 때 이 규칙부터 늘려야 한다.
+- **강제 업데이트 안내에 버전 정보가 실리지 않는다.** 클라이언트는 `ProtocolVersionMismatch`만 받는다. 최소 요구 버전이나 스토어 링크를 실으려면 `ForceCloseNotification`에 필드를 (끝 번호로) 추가한다.
+- **패킷 ID가 하나의 평평한 공간이다.** 기능이 늘면 대역별 규칙(1000=인증, 1200=월드, …)이 흐려진다. C 단계에서 채팅·파티·길드가 들어오면 정리가 필요하다.
+
+---
+
+## 9. 관련 문서
+
+- [AOI 구현](aoi-implementation.md) — Enter/Delta/Leave가 왜 이 모양인지
+- [보안](security.md) — 버전 검사와 유입 제한이 막는 것
+- [서버 아키텍처](architecture.md) — 패킷이 지나는 경로

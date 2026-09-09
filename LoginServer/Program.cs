@@ -1,4 +1,6 @@
 using System;
+using System.Threading.RateLimiting;
+using LoginServer.Api;
 using LoginServer.Api.Middleware;
 using LoginServer.Application.Ports;
 using LoginServer.Application.Services;
@@ -7,6 +9,8 @@ using LoginServer.Infrastructure.CharacterInfo;
 using LoginServer.Infrastructure.MasterData;
 using LoginServer.Infrastructure.Redis;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -73,9 +77,30 @@ try
 
     builder.Services.AddControllers();
 
+    // 유입 제한(S03). 계정 생성과 로그인은 인증 전 경로라 아무나 두드릴 수 있고,
+    // 로그인 한 번에 PBKDF2 21만 회(S01)가 돌기 때문에 그대로 두면 그 자체가 부하 통로가 된다.
+    // 나머지 경로는 인증 토큰이 필요하고 이미 계정 단위 잠금이 있어 더 느슨하게 잡는다.
+    //
+    // 한도를 설정으로 뺀 이유: 부하 클라이언트(tests/LoadClient)는 봇마다 계정을 새로 만들면서
+    // 전부 같은 IP에서 들어온다. 실제 클라이언트에는 없는 성질이라 기본값을 부하 시험에 맞추면
+    // 상용에서 의미 없는 값이 되고, 반대로 두면 부하 시험이 돌지 않는다. 그래서 로컬 실행 스크립트가
+    // 이 값을 올린다(tools/local/Start-Servers.ps1).
+    var authPermitPerMinute = configuration.GetValue("RateLimit:AuthPermitPerMinute", 30);
+    var globalPermitPerMinute = configuration.GetValue("RateLimit:GlobalPermitPerMinute", 600);
+    builder.Services.AddRateLimiter(limiter =>
+    {
+        limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        limiter.AddPolicy(RateLimitPolicies.Auth, context => RateLimitPartition.GetFixedWindowLimiter(
+            ClientKey(context), _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
+        limiter.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            RateLimitPartition.GetFixedWindowLimiter(ClientKey(context),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = globalPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    });
+
     var app = builder.Build();
 
     app.UseGameServerRequestLogging();
+    app.UseRateLimiter();
     app.UseMiddleware<CheckAuthenticatedUser>();
     app.UseRouting();
     app.MapControllers();
@@ -95,3 +120,6 @@ finally
 {
     Log.CloseAndFlush();
 }
+
+// 제한의 단위는 호출한 곳이다. 프록시 뒤에 두면 X-Forwarded-For를 신뢰하도록 바꿔야 한다.
+static string ClientKey(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";

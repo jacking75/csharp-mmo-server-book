@@ -49,15 +49,15 @@ public class PlayerSkillTests
 
         time.Advance(TimeSpan.FromMilliseconds(9999));
         player.ExpireBuffs(time.GetTimestamp());
-        var snapshot = player.Snapshot(time.GetTimestamp());
+        var enter = Enter(player, time);
         Assert.Equal(40, player.BuffValue(SkillBuffKind.AttackPower));
-        Assert.Equal(3, snapshot.Level);
-        Assert.Equal(1, Assert.Single(snapshot.Buffs).RemainMs);
+        Assert.Equal(3, enter.Level);
+        Assert.Equal(1, Assert.Single(enter.Buffs).RemainMs);
 
         time.Advance(TimeSpan.FromMilliseconds(1));
         player.ExpireBuffs(time.GetTimestamp());
         Assert.Equal(0, player.BuffValue(SkillBuffKind.AttackPower));
-        Assert.Empty(player.Snapshot(time.GetTimestamp()).Buffs);
+        Assert.Empty(Enter(player, time).Buffs);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class PlayerSkillTests
         time.Advance(TimeSpan.FromMilliseconds(5000));
         player.ExpireBuffs(time.GetTimestamp());
         Assert.Equal(60, player.BuffValue(SkillBuffKind.AttackPower));
-        Assert.Single(player.Snapshot(time.GetTimestamp()).Buffs);
+        Assert.Single(Enter(player, time).Buffs);
     }
 
     [Fact]
@@ -112,5 +112,13 @@ public class PlayerSkillTests
         Assert.Equal(40, player.Heal(1000));
         Assert.Equal(player.MaxHp, player.Hp);
         Assert.Equal(0, player.Heal(1000));
+    }
+
+    /// <summary>시야에 처음 들어온 캐릭터에게 보내는 전체 상태. 버프 표시는 이 경로로 나간다(N02).</summary>
+    private static PlayerEnterData Enter(PlayerState player, FakeTimeProvider time)
+    {
+        var data = new PlayerEnterData();
+        player.FillEnter(data, time.GetTimestamp());
+        return data;
     }
 }

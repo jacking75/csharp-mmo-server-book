@@ -97,6 +97,9 @@ public sealed class OnlineCharacterSelectScene : SceneBase
             var issued = await Ctx.LoginApi.EnterFieldAsync(Ctx.Online.AccountId, Ctx.Online.AuthToken, Ctx.Online.SelectedWorldId!.Value, selected.NickName, token);
             if (!issued.IsSuccess || !int.TryParse(issued.Value.WorldAddressPort, out var port)) throw new InvalidOperationException(issued.IsSuccess ? "Gateway 주소가 올바르지 않습니다." : issued.Message);
             await Ctx.Gateway.ConnectAsync(issued.Value.WorldAddressIp, port, token);
+            // 끊겼을 때 같은 곳으로 다시 붙어야 하므로 주소를 남긴다(N05).
+            Ctx.Online.GatewayHost = issued.Value.WorldAddressIp;
+            Ctx.Online.GatewayPort = port;
             var login = await Ctx.Gateway.AuthenticateAsync(Ctx.Online.AccountId, issued.Value.EnterFieldToken, token);
             if (login.Result != 0) throw new InvalidOperationException($"Gateway 인증에 실패했습니다. ({login.Result})");
             var entry = await Ctx.Gateway.WaitForFieldEntryAsync(token);

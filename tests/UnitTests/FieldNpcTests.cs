@@ -79,21 +79,22 @@ public class FieldNpcTests
     }
 
     [Fact]
-    public void 죽은_NPC는_스냅샷에서_빠지고_리스폰하면_다시_들어온다()
+    public void 죽은_NPC는_시야에서_빠지고_리스폰하면_다시_들어온다()
     {
         var time = new FakeTimeProvider();
         var world = new FieldWorld(FieldFixtures.Stats(), FieldFixtures.NpcTypes(), time);
         world.LoadNpcs([Spawn()]);
 
-        Assert.Single(world.NpcsFor(1));
+        Assert.Single(world.LiveNpcsOn(1));
         Assert.True(world.TryGetNpc(101, out var npc));
 
         npc.TakeDamage(1000, time.GetTimestamp());
-        Assert.Empty(world.NpcsFor(1));
+        world.Tick(time.GetTimestamp());
+        Assert.Empty(world.LiveNpcsOn(1));
 
         time.Advance(TimeSpan.FromMilliseconds(5000));
         world.Tick(time.GetTimestamp());
-        Assert.Single(world.NpcsFor(1));
+        Assert.Single(world.LiveNpcsOn(1));
     }
 
     [Fact]

@@ -33,23 +33,23 @@ public enum SkillBuffKind : byte
 [MemoryPackable]
 public partial class SkillData
 {
-    public int SkillId { get; set; }
-    public string Name { get; set; } = string.Empty;
+    [MemoryPackOrder(0)] public int SkillId { get; set; }
+    [MemoryPackOrder(1)] public string Name { get; set; } = string.Empty;
     /// <summary>이 스킬을 쓸 수 있는 직업. <see cref="AllClasses"/>면 모든 직업이 쓴다.</summary>
-    public byte ClassCode { get; set; }
-    public byte Kind { get; set; }
-    public byte Target { get; set; }
+    [MemoryPackOrder(2)] public byte ClassCode { get; set; }
+    [MemoryPackOrder(3)] public byte Kind { get; set; }
+    [MemoryPackOrder(4)] public byte Target { get; set; }
     /// <summary>피해량 또는 회복량.</summary>
-    public int Power { get; set; }
+    [MemoryPackOrder(5)] public int Power { get; set; }
     /// <summary>대상까지 허용하는 거리(픽셀).</summary>
-    public float Range { get; set; }
-    public int CooldownMs { get; set; }
+    [MemoryPackOrder(6)] public float Range { get; set; }
+    [MemoryPackOrder(7)] public int CooldownMs { get; set; }
     /// <summary>버프 지속 시간(밀리초). 버프가 아니면 0이다.</summary>
-    public int DurationMs { get; set; }
-    public byte BuffKind { get; set; }
+    [MemoryPackOrder(8)] public int DurationMs { get; set; }
+    [MemoryPackOrder(9)] public byte BuffKind { get; set; }
     /// <summary>버프 증가량(%).</summary>
-    public int BuffValue { get; set; }
-    public int RequiredLevel { get; set; }
+    [MemoryPackOrder(10)] public int BuffValue { get; set; }
+    [MemoryPackOrder(11)] public int RequiredLevel { get; set; }
 
     public const byte AllClasses = 255;
 
@@ -62,10 +62,10 @@ public partial class SkillData
 [MemoryPackable]
 public partial class PlayerBuffData
 {
-    public int SkillId { get; set; }
-    public byte BuffKind { get; set; }
-    public int Value { get; set; }
-    public int RemainMs { get; set; }
+    [MemoryPackOrder(0)] public int SkillId { get; set; }
+    [MemoryPackOrder(1)] public byte BuffKind { get; set; }
+    [MemoryPackOrder(2)] public int Value { get; set; }
+    [MemoryPackOrder(3)] public int RemainMs { get; set; }
 }
 
 [MemoryPackable]
@@ -74,28 +74,28 @@ public partial class SkillListRequest : PacketBase { }
 [MemoryPackable]
 public partial class SkillListResponse : PacketBase
 {
-    public short Result { get; set; }
-    public SkillData[] Skills { get; set; } = [];
+    [MemoryPackOrder(3)] public short Result { get; set; }
+    [MemoryPackOrder(4)] public SkillData[] Skills { get; set; } = [];
 }
 
 [MemoryPackable]
 public partial class UseSkillRequest : PacketBase
 {
-    public int SkillId { get; set; }
+    [MemoryPackOrder(3)] public int SkillId { get; set; }
     /// <summary>대상 NPC. 자신에게 거는 스킬이면 0이다.</summary>
-    public long TargetNpcId { get; set; }
+    [MemoryPackOrder(4)] public long TargetNpcId { get; set; }
 }
 
 [MemoryPackable]
 public partial class SkillUsed : PacketBase
 {
-    public long CharacterId { get; set; }
-    public int SkillId { get; set; }
-    public long TargetNpcId { get; set; }
-    public short Result { get; set; }
+    [MemoryPackOrder(3)] public long CharacterId { get; set; }
+    [MemoryPackOrder(4)] public int SkillId { get; set; }
+    [MemoryPackOrder(5)] public long TargetNpcId { get; set; }
+    [MemoryPackOrder(6)] public short Result { get; set; }
     /// <summary>준 피해 또는 회복한 양.</summary>
-    public int Amount { get; set; }
-    public int CooldownMs { get; set; }
+    [MemoryPackOrder(7)] public int Amount { get; set; }
+    [MemoryPackOrder(8)] public int CooldownMs { get; set; }
 }
 
 public enum SkillUseResult : short
@@ -112,10 +112,10 @@ public enum SkillUseResult : short
 /// <summary>DBWorker에서 스킬 정의를 읽어올 때 쓰는 요청·응답이다.</summary>
 public sealed class SkillCatalogRequest
 {
-    public int WorldId { get; set; }
+    [MemoryPackOrder(9)] public int WorldId { get; set; }
 }
 
 public sealed class SkillCatalogData
 {
-    public List<SkillData> Skills { get; set; } = [];
+    [MemoryPackOrder(10)] public List<SkillData> Skills { get; set; } = [];
 }

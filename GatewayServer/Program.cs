@@ -51,6 +51,12 @@ try
             admin.MapGameServerMetrics();
             admin.MapGameServerHealthChecks();
         });
+    // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다(S02).
+    var internalTls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
+    internalTls.Validate();
+    if (internalTls.Enabled && string.IsNullOrWhiteSpace(internalTls.Thumbprint))
+        throw new InvalidOperationException("InternalTls:Thumbprint is required when the Gateway connects over TLS.");
+    builder.Services.AddSingleton(internalTls);
     builder.Services.AddSingleton<GatewayMetrics>();
 
     builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));
@@ -63,6 +69,7 @@ try
     builder.Services.AddSingleton<UserManager>();
     builder.Services.AddSingleton<RedisTokenStore>();
     builder.Services.AddSingleton<RedisProcessor>();
+    builder.Services.AddSingleton<SessionRateLimiter>();
     builder.Services.AddSingleton<PacketDispatcher>();
     builder.Services.AddSingleton<FieldAdmissionProcessor>();
     builder.Services.AddSingleton<FieldRouteTable>();

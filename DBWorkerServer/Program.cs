@@ -73,8 +73,9 @@ try
         }
     });
 
+    // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02).
     bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
-        && string.Equals(value, options.InternalKey, StringComparison.Ordinal);
+        && InternalSecurity.KeyMatches(value, options.InternalKey);
     bool Valid(HttpRequest request, int world) => Authorized(request) && world == options.WorldId;
     IResult UnauthorizedOrWorld(HttpRequest request, int world) => !Authorized(request) ? Results.Unauthorized() : Results.Ok(new { result = (int)CharacterServiceResult.WorldMismatch });
 

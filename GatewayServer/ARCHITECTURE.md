@@ -269,11 +269,13 @@ StopAsync :  authTimeout.Stop → 네트워크 Stop → redis.Stop → dispatche
 | `LoginRequest` | 1002 | C → G | `long AccountId`, `string EnterFieldToken` |
 | `LoginResponse` | 1003 | G → C | `short Result` (ErrorCode) |
 | `ForceClose` | 1005 | G → C | `short Result` |
-| `FieldEnterResponse` | 1101 | G → C | 입장 결과·월드·맵·스폰 위치 |
+| `ResumeRequest/Response` | 1006/1007 | C ↔ G | 끊긴 세션 재개(N05) |
+| `FieldEnterResponse` | 1101 | G → C | 입장 결과·월드·맵·스폰 위치·맵 자료 버전·재개 토큰 |
 | `LeaveFieldRequest/Response` | 1102/1103 | C ↔ G | 정상 퇴장 요청·결과 |
 | `MoveInput` | 1201 | C → G → F | 입력 순번과 이동 방향 |
-| `WorldSnapshot` | 1202 | F → G → C | 맵 플레이어·NPC 상태와 캐릭터 외형 |
+| ~~`WorldSnapshot`~~ | ~~1202~~ | — | **폐기.** 1210~로 대체(N02) |
 | `MapChanged` | 1203 | F → G → C | 맵 전이 결과 |
+| `EntityEnter/Delta/Leave` | 1210/1211/1212 | F → G → C | 시야에 들어옴·바뀜·사라짐(N02) |
 | `EquipmentInventoryRequest/Response` | 1301/1302 | C ↔ F | 서버 보유 장비와 슬롯별 장착 상태 |
 | `ChangeEquipmentRequest/Response` | 1303/1304 | C ↔ F | `CommandId`·슬롯 version 기반 장비 변경 |
 | `AppearanceChanged` | 1305 | F → G → C | 같은 맵 캐릭터의 변경 외형 |
@@ -281,7 +283,9 @@ StopAsync :  authTimeout.Stop → 네트워크 Stop → redis.Stop → dispatche
 | `TokenLookupResult` | 8021 | 내부 | `TokenLookupResult` 페이로드 |
 
 `ErrorCode`: `None=0`, `InvalidEnterFieldToken=1001`, `AlreadyLoggedIn=1002`, `ServerFull=1003`,
-`DuplicateSession=1004`, `TokenLookupFailed=1005`.
+`DuplicateSession=1004`, `TokenLookupFailed=1005`, `ProtocolVersionMismatch=1008`, `ResumeRejected=1009`.
+
+패킷 번호 할당표와 호환성 규칙 전체는 [패킷 규약](../docs/network-protocol.md)에 있다.
 
 **Redis 계약(로그인 서버와 일치 필수)**: 키 `login:{accountId}`(`RedisKeys.Login` ↔ 로그인 서버
 `RedisKeyDefs.LoginKey`), 값은 `UserInfo`(CloudStructures 기본 System.Text.Json 컨버터). 로그인

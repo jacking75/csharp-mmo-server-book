@@ -113,7 +113,12 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
         await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(schemaDirectory, schemaName)));
         await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "001-initial.sql")),
             ("$version", 1L), ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
-        if (schemaName == "game.sql")
+        if (schemaName == "account.sql")
+        {
+            await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt);",
+                ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        }
+        else if (schemaName == "game.sql")
         {
             await ExecuteAsync(connection, "INSERT INTO SchemaVersion (Version, AppliedAtUnixMs) VALUES (2, $appliedAt), (3, $appliedAt), (4, $appliedAt);",
                 ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
@@ -177,8 +182,14 @@ static async Task InitializeAsync(string connectionName, string schemaName, IRel
             ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         currentVersion = 4;
     }
+    if (schemaName == "account.sql" && currentVersion == 1)
+    {
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(Path.Combine(migrationDirectory, "009-account-password-hash.sql")),
+            ("$appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        currentVersion = 2;
+    }
 
-    var expectedVersion = schemaName switch { "game.sql" => 4, "master.sql" => 5, _ => 1 };
+    var expectedVersion = schemaName switch { "game.sql" => 4, "master.sql" => 5, _ => 2 };
     if (currentVersion != expectedVersion)
     {
         throw new InvalidOperationException($"지원하지 않는 스키마 버전이다: {connectionName}");

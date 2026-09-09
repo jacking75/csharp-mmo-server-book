@@ -19,8 +19,11 @@ if ([string]::IsNullOrWhiteSpace($env:MMORPG_INTERNAL_KEY)) {
 }
 $InternalKey = $env:MMORPG_INTERNAL_KEY
 
-if (-not (Test-NetConnection -ComputerName "127.0.0.1" -Port 6379 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
-    throw "Redis is not listening on 127.0.0.1:6379. Start Redis first."
+# Redis 주소는 MMORPG_REDIS로 바꿀 수 있다. 6379가 이미 다른 Redis에 잡힌 개발 머신을 위한 것이다.
+$redisEndpoint = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS)) { "127.0.0.1:6379" } else { $env:MMORPG_REDIS }
+$redisHost, $redisPort = $redisEndpoint.Split(":")
+if (-not (Test-NetConnection -ComputerName $redisHost -Port ([int]$redisPort) -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+    throw "Redis is not listening on $redisEndpoint. Start Redis first."
 }
 
 if (Test-Path -LiteralPath $pidFile) {

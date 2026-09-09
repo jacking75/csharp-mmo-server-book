@@ -24,6 +24,7 @@ public sealed class PacketDispatcher
     private readonly Thread[] _threads;
     private readonly Dictionary<ushort, Action<NetworkPacket>> _handlers = new();
     private readonly ClientConnectionRegistry _connections;
+    private readonly SessionRateLimiter _rateLimiter;
     private readonly int _queueSoftLimit;
     private readonly ILogger<PacketDispatcher> _logger;
     private readonly GatewayMetrics _metrics;
@@ -31,10 +32,12 @@ public sealed class PacketDispatcher
     public PacketDispatcher(
         IOptions<GatewayOptions> options,
         ClientConnectionRegistry connections,
+        SessionRateLimiter rateLimiter,
         ILogger<PacketDispatcher> logger,
         GatewayMetrics metrics)
     {
         _connections = connections;
+        _rateLimiter = rateLimiter;
         _logger = logger;
         _metrics = metrics;
 
@@ -140,10 +143,19 @@ public sealed class PacketDispatcher
                     continue;
                 }
 
+                // 유입 제한은 처리기 앞에서 본다(S03). 여기서 버리면 Field 게임 루프와 DB까지 가는 비용이 아예 없다.
+                if (!packet.IsInternal && !_rateLimiter.Allow(packet.SessionId, id))
+                {
+                    if (_rateLimiter.ShouldClose(packet.SessionId)) _connections.Close(packet.SessionId);
+                    continue;
+                }
+
                 if (_handlers.TryGetValue(id, out var handler))
                 {
                     handler(packet);
                     _metrics.PacketProcessed();
+                    // 접속이 끊긴 세션의 버킷은 여기서 버린다. 처리기가 먼저 정리를 끝낸 뒤라야 안전하다.
+                    if (id == (ushort)InternalPacketId.ClientDisconnected) _rateLimiter.Forget(packet.SessionId);
                 }
                 else
                 {

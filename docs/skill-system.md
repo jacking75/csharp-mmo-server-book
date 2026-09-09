@@ -203,7 +203,7 @@ private readonly record struct ActiveBuff(int SkillId, int Value, long ExpiresAt
   - `AttackPower` → `FieldRuntime.AcceptSkill`에서 스킬 위력에 백분율 가산.
   - `MoveSpeed` → `FieldWorld.Tick`에서 한 tick 이동 거리에 백분율 가산.
   - `Defense` → `PlayerState.ApplyDamage`에서 받는 피해를 백분율만큼 감소(최소 1 피해는 보장).
-- **스냅샷 전달**: `PlayerState.Snapshot()`이 `BuffSnapshot()`으로 남은 시간(`RemainMs`)을 포함한 `PlayerBuffData[]`를 만들어 `WorldSnapshot`에 실어 매 tick 브로드캐스트한다. 클라이언트는 이를 그대로 버프 아이콘 잔여 시간 표시에 사용한다.
+- **시야 전달**: `PlayerState.FillEnter`/`FillDelta`가 남은 시간(`RemainMs`)을 포함한 `PlayerBuffData[]`를 만든다. 시야에 처음 들어올 때는 `EntityEnter`에, 이후에는 버프가 바뀐 주기의 `EntityDelta`에만 실린다(N02·N04). 클라이언트는 이를 그대로 버프 아이콘 잔여 시간 표시에 사용한다.
 
 ## 다른 시스템과의 연동
 
@@ -213,8 +213,8 @@ private readonly record struct ActiveBuff(int SkillId, int Value, long ExpiresAt
 | NPC 반격 | `FieldServer/World/FieldNpc.cs`가 HP를 소유한다. 반격 피해와 리스폰 시간은 Master DB `NpcType` 표에서 온다. |
 | 캐릭터 스탯 | 최대 HP·공격·방어는 `ClassStat` 표 + 장착 장비 합계다. 레벨업으로 바뀌면 `PlayerState`의 능력치 캐시가 무효화된다. |
 | 장비/외형 | 스킬 사용 가능 여부 판정에 쓰는 `ClassCode`는 장비 시스템의 `PlayerAppearance.ClassCode`를 그대로 재사용한다. 스킬 시스템이 별도의 "직업" 필드를 새로 두지 않는다. |
-| 맵/사거리 | `Target == Enemy`인 스킬의 대상 탐색은 같은 `MapId`의 NPC 목록(`FieldWorld.NpcsFor`)에서만 이뤄진다. 맵 간 스킬 사용은 불가능하다. |
-| WorldSnapshot | 남은 버프는 매 tick `PlayerSnapshot.Buffs`로 함께 브로드캐스트되어 같은 맵의 모든 클라이언트가 서로의 버프 상태를 볼 수 있다. |
+| 맵/사거리 | `Target == Enemy`인 스킬의 대상 탐색은 같은 `MapId`의 NPC(`FieldWorld.TryGetNpc` + 사거리 판정)에서만 이뤄진다. 섹터 키에 `MapId`가 들어 있어 맵 간 스킬 사용은 불가능하다. |
+| 시야(AOI) | 남은 버프는 `EntityEnter`와 버프가 바뀐 `EntityDelta`에 실려, **시야 안의** 클라이언트가 서로의 버프 상태를 본다. 예전에는 같은 맵 전원에게 매 tick 보냈다. |
 
 ## 클래스 구조
 
@@ -256,7 +256,7 @@ classDiagram
     class FieldWorld {
         -_players : Dictionary
         +Tick(timestamp)
-        +NpcsFor(mapId) NpcSnapshot[]
+        +CollectVisible(viewer, radius, players, npcs)
     }
     class FieldRuntime {
         -_skills : SkillCatalog

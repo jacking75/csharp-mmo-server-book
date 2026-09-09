@@ -339,7 +339,7 @@ while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need) { exp
 | `DiscardItemRequest` | 1411 | C → F | `CommandId`, `CharacterItemId` |
 | `DiscardItemResponse` | 1412 | F → C(본인) | `Result`, `CommandId`, `State` |
 
-`PlayerSnapshot`에 `Dead`가 추가되어 같은 맵의 다른 캐릭터의 사망도 매 틱 보인다.
+생사는 `EntityEnter`와 `EntityDelta`의 상태 묶음에 실려, 시야 안의 다른 캐릭터가 죽은 것도 보인다(N02).
 
 `CharacterProgress`는 입장 직후, 처치 보상 후, 레벨업 후, 장비 변경 후에 시전자에게만 간다. 브로드캐스트하지 않는 이유는 남의 경험치·골드가 다른 플레이어에게 필요한 정보가 아니기 때문이다.
 
@@ -391,7 +391,7 @@ classDiagram
         +LoadNpcs(spawns)
         +TryGetNpc(npcId) bool
         +Tick(timestamp)
-        +NpcsFor(mapId) NpcSnapshot[]
+        +CollectVisible(viewer, radius, players, npcs)
     }
     class FieldRuntime {
         -AttackNpcAsync(...)

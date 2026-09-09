@@ -51,21 +51,21 @@
 
 ### 3단계 — 동기화 확장 (N)
 
-- [ ] **N01** — spatial grid와 관심 영역(AOI)을 구현한다. ★
-- [ ] **N02** — 전체 스냅샷을 enter/delta/leave로 바꾼다. ★
-- [ ] **N03** — 스냅샷 직렬화의 O(N²)를 없앤다. ★
-- [ ] **N04** — 대역폭을 줄인다.
-- [ ] **N05** — 재접속(세션 재개)을 구현한다.
-- [ ] **N06** — 클라이언트 예측과 서버 보정을 구현한다.
-- [ ] **N07** — 목표 동접을 정하고 부하 검사를 통과한다.
+- [x] **N01** — spatial grid와 관심 영역(AOI)을 구현한다. ★  완료: 2026-09-09 22:21 KST, 검증: tests/UnitTests `AoiTests` + 32봇 흩어짐 실측(시야 안 캐릭터 31 → 7명)
+- [x] **N02** — 전체 스냅샷을 enter/delta/leave로 바꾼다. ★  완료: 2026-09-09 22:21 KST, 검증: `AoiTests` Enter/Delta/Leave 순서·내용 + EndToEndChecks 다중 Gateway 시야
+- [x] **N03** — 스냅샷 직렬화의 O(N²)를 없앤다. ★  완료: 2026-09-09 22:21 KST, 검증: docs/aoi-implementation.md 2.4(200명에서 할당률 2.35 MB/s, 틱 평균 393µs)
+- [x] **N04** — 대역폭을 줄인다.  완료: 2026-09-09 22:21 KST, 검증: `ProtocolCompatibilityTests` delta 24바이트 상한 + 엔티티당 88 → 15바이트 실측
+- [x] **N05** — 재접속(세션 재개)을 구현한다.  완료: 2026-09-09 22:21 KST, 검증: EndToEndChecks `VerifySessionResumeAsync`(연결 강제 절단 후 재개, 토큰 재사용 거절)
+- [x] **N06** — 클라이언트 예측과 서버 보정을 구현한다.  완료: 2026-09-09 22:21 KST, 검증: TestClient FieldScene 예측·보정·보간 3종 + EntityDelta의 자기 위치/입력 번호
+- [x] **N07** — 목표 동접을 정하고 부하 검사를 통과한다.  완료: 2026-09-09 22:21 KST, 검증: 200봇 무붕괴(p50 111ms), docs/aoi-implementation.md 3절
 
 ### 4단계 — 보안 (S)
 
-- [ ] **S01** — 비밀번호 해시를 전환한다(F05 포함).
-- [ ] **S02** — 전송 구간을 암호화한다.
-- [ ] **S03** — rate limit과 시크릿 관리를 적용한다.
-- [ ] **S04** — 프로토콜 버저닝과 패킷 무결성을 넣는다.
-- [ ] **S05** — 치팅 탐지의 기초를 넣는다.
+- [x] **S01** — 비밀번호 해시를 전환한다(F05 포함).  완료: 2026-09-09 22:21 KST, 검증: tests/UnitTests `PasswordHashTests` + migration 009를 기존 DB에 적용해 점진 이전 동작 확인
+- [x] **S02** — 전송 구간을 암호화한다. (클라이언트 구간은 미적용 — docs/security.md 3.3)  완료: 2026-09-09 22:21 KST, 검증: `Field game link listening. Tls=True` 실기동 + `InternalSecurityTests`
+- [x] **S03** — rate limit과 시크릿 관리를 적용한다. (시크릿 분리·회전은 O 단계로 — docs/security.md 4.5)  완료: 2026-09-09 22:21 KST, 검증: Gateway 세션 버킷 + Login 유입 제한 실기동, Redis 기반 계정 잠금
+- [x] **S04** — 프로토콜 버저닝과 패킷 무결성을 넣는다.  완료: 2026-09-09 22:21 KST, 검증: `ProtocolCompatibilityTests` + docs/network-protocol.md 할당표
+- [x] **S05** — 치팅 탐지의 기초를 넣는다.  완료: 2026-09-09 22:21 KST, 검증: tests/UnitTests `AnomalyWatchTests`(매크로 판정/사람 판정/중복 억제)
 
 ### 5단계 — 운영 (O)
 
@@ -99,9 +99,9 @@
 - [x] **W01** — `docs/performance-baseline.md` 부하 측정 기준선과 병목 분석  완료: 2026-09-09 12:50 KST, 검증: 32봇 실측치와 재현 명령 기록
 - [x] **W02** — `docs/observability.md` 로그·메트릭·추적 규약  완료: 2026-09-09 16:05 KST, 검증: 계기 이름·엔드포인트를 코드와 대조
 - [x] **W03** — `docs/combat-system.md` 전투·성장 데이터 모델  완료: 2026-09-09 19:39 KST, 검증: 표 정의·권위 경계·멱등 키·트레이드오프를 코드와 대조
-- [ ] **W04** — `docs/aoi-implementation.md` AOI 구현 결과와 개선폭
-- [ ] **W05** — `docs/network-protocol.md` 패킷 규약과 호환성 규칙
-- [ ] **W06** — `docs/security.md` 인증 흐름과 위협 모델
+- [x] **W04** — `docs/aoi-implementation.md` AOI 구현 결과와 개선폭  완료: 2026-09-09 22:21 KST, 검증: 기준선 수치와 나란히 비교, 재현 명령 기록
+- [x] **W05** — `docs/network-protocol.md` 패킷 규약과 호환성 규칙  완료: 2026-09-09 22:21 KST, 검증: 할당표를 PacketId.cs와 대조
+- [x] **W06** — `docs/security.md` 인증 흐름과 위협 모델  완료: 2026-09-09 22:21 KST, 검증: 남은 위험을 우선순위와 함께 명시
 - [ ] **W07** — `docs/operations-runbook.md` 배포·장애 대응·복구 절차
 - [ ] **W08** — `docs/data-pipeline.md` 기획 데이터 반영 절차
 - [ ] **W09** — `docs/lessons-learned.md` 겪은 실패와 원인
@@ -603,12 +603,15 @@ Redis Sorted Set으로 레벨·처치 수 랭킹. **주기적 스냅샷과 실�
 
 ## 12. 다음 세션 시작점
 
-0~2단계(F, Q, M, G)와 학습 문서 W01~W03이 끝났다. 다음은 3단계다.
+0~4단계(F, Q, M, G, N, S)와 학습 문서 W01~W06이 끝났다. 다음은 5단계다.
 
 ```
-docs/production-roadmap.md의 N01~N03(AOI와 delta 스냅샷)을 구현해줘
+docs/production-roadmap.md의 O01~O06(운영·배포·로그)을 구현해줘
 ```
 
-3단계는 `docs/performance-baseline.md`(W01)가 남긴 기준선 — 봇 32명이 T+18초에 붕괴하고 스냅샷 대역폭이 `317 + 88x(N-1)` 바이트로 O(N^2)인 것 — 을 실제로 돌파하는 단계다. 구현 후 같은 조건으로 다시 재고 W04에 개선폭을 기록한다.
+5단계로 넘어가기 전에 알아 둘 것 두 가지가 있다. 둘 다 4단계에서 **의도적으로 미룬 것**이고, 5단계의 첫 작업으로 삼기 좋다.
+
+1. **클라이언트 구간이 아직 평문이다**(`docs/security.md` 3.3). SuperSocketLite에 TLS 지원이 없어 전송 계층을 바꾸거나 앞단에 TLS 종단 프록시를 두어야 한다. 남은 위험 목록에서 1순위다.
+2. **내부 키가 하나이고 회전 절차가 없다**(`docs/security.md` 4.5). 키를 어디에 두고 어떻게 돌릴지는 배포 절차(O02)와 함께 정해야 의미가 있어 미뤘다.
 
 각 태스크를 완료하면 상단 태스크 목록의 체크박스, `working_log.md`, 관련 학습 문서(W)를 같은 변경에서 갱신한다.

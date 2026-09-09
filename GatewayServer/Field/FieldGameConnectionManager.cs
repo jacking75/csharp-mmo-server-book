@@ -18,9 +18,11 @@ using SharedWorld;
 
 namespace GatewayServer.Field;
 
-public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRouteTable routes, FieldAdmissionProcessor admissions, ClientConnectionRegistry connections, TimeProvider time, GatewayMetrics metrics, ILogger<FieldGameConnectionManager> logger) : BackgroundService
+public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRouteTable routes, FieldAdmissionProcessor admissions, ClientConnectionRegistry connections, TimeProvider time, GatewayMetrics metrics, InternalTlsOptions tls, ILogger<FieldGameConnectionManager> logger) : BackgroundService
 {
     private readonly GatewayOptions _options = options;
+    private readonly InternalTlsOptions _tls = tls;
+    private readonly GatewayMetrics _metrics = metrics;
     private readonly FieldRouteTable _routes = routes;
     private readonly FieldAdmissionProcessor _admissions = admissions;
     private readonly ClientConnectionRegistry _connections = connections;
@@ -51,7 +53,7 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
 
     protected override Task ExecuteAsync(CancellationToken token)
     {
-        metrics.ObserveFieldLinks(LinkStates);
+        _metrics.ObserveFieldLinks(LinkStates);
         return Task.WhenAll(_routes.Routes.Select(route => RunLinkAsync(route, token)));
     }
 
@@ -68,7 +70,12 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
             {
                 using var client = new TcpClient();
                 await client.ConnectAsync(route.TcpHost, route.TcpPort, token);
-                var link = new Link(client.GetStream(), _time);
+                // TLS를 켰으면 지문이 맞는 Field 하나만 통과한다. 내부망이라도 평문으로 두면
+                // 그 안에 들어온 누구든 이동·전투 패킷을 읽고 끼워 넣을 수 있다(S02).
+                var stream = _tls.Enabled
+                    ? await InternalTls.AuthenticateClientAsync(client.GetStream(), route.TcpHost, _tls.Thumbprint, token)
+                    : client.GetStream();
+                var link = new Link(stream, _time);
                 var hello = new GatewayHello { ProtocolVersion = 1, MapDataVersion = MapCatalog.MapDataVersion, GatewayInstanceId = _admissions.GatewayInstanceId, WorldId = _options.WorldId, InternalKey = _options.FieldInternalKey };
                 if (!await link.SendAsync(hello, InternalFieldPacketId.GatewayHello, token) || !await ReceiveHelloAsync(link, route.MapId, token)) throw new IOException("Field hello was rejected.");
                 _links[route.MapId] = link;
@@ -114,11 +121,22 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
             }
             if (packetId != (ushort)InternalFieldPacketId.ForwardPublicPacket) continue;
             var forwarded = MemoryPackSerializer.Deserialize<ForwardPublicPacket>(packet);
-            if (forwarded is null || forwarded.PublicPacket.Length < PacketHeader.Size || forwarded.PublicPacket.Length > PacketHeader.MaxFrameSize
-                || !_admissions.TryGetRoute(forwarded.SessionId, forwarded.AdmissionId, out var route)
-                || route.RouteEpoch != forwarded.RouteEpoch || !_connections.IsConnected(forwarded.SessionId)) continue;
+            if (forwarded is null || forwarded.PublicPacket.Length < PacketHeader.Size || forwarded.PublicPacket.Length > PacketHeader.MaxFrameSize) continue;
+            // 입장 절차가 아직 끝나지 않은(pending) 세션의 패킷도 내보낸다.
+            //
+            // Field는 입장을 받아들인 순간부터 그 세션의 시야를 만들기 시작하는데, Gateway가 자기 쪽
+            // 등록을 마치는 것은 그보다 조금 뒤다. 그 짧은 사이의 패킷을 버리면 첫 EntityEnter가 사라지고,
+            // Field는 "이미 보냈다"고 기억하므로 그 엔티티는 두 번 다시 오지 않는다 — 화면에 영영 안 보인다.
+            // 오류도 로그도 남지 않는 종류의 결함이라 여기서 막는다.
+            if (!_admissions.TryGetDeliveryRoute(forwarded.SessionId, forwarded.AdmissionId, out var route)
+                || route.RouteEpoch != forwarded.RouteEpoch || !_connections.IsConnected(forwarded.SessionId))
+            {
+                _metrics.ForwardDropped();
+                continue;
+            }
             var id = PacketHeader.ReadId(forwarded.PublicPacket);
-            if (id is not ((ushort)PacketId.WorldSnapshot) and not ((ushort)PacketId.MapChanged)
+            if (id is not ((ushort)PacketId.EntityEnter) and not ((ushort)PacketId.EntityDelta)
+                and not ((ushort)PacketId.EntityLeave) and not ((ushort)PacketId.MapChanged)
                 and not ((ushort)PacketId.EquipmentInventoryResponse) and not ((ushort)PacketId.ChangeEquipmentResponse)
                 and not ((ushort)PacketId.AppearanceChanged) and not ((ushort)PacketId.SkillListResponse)
                 and not ((ushort)PacketId.SkillUsed) and not ((ushort)PacketId.PlayerDied)
@@ -140,23 +158,23 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         }
     }
 
-    private static async Task<byte[]> ReadPacketAsync(NetworkStream stream, CancellationToken token)
+    private static async Task<byte[]> ReadPacketAsync(Stream stream, CancellationToken token)
     {
         var header = new byte[PacketHeader.Size]; await ReadExactAsync(stream, header, token);
         var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
         if (size < PacketHeader.Size || size > PacketHeader.MaxFrameSize) throw new InvalidDataException("Field frame size is invalid.");
         var packet = new byte[size]; Buffer.BlockCopy(header, 0, packet, 0, header.Length); await ReadExactAsync(stream, packet.AsMemory(PacketHeader.Size), token); return packet;
     }
-    private static async Task ReadExactAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken token) { var offset = 0; while (offset < buffer.Length) { var read = await stream.ReadAsync(buffer[offset..], token); if (read == 0) throw new IOException("Field link closed."); offset += read; } }
+    private static async Task ReadExactAsync(Stream stream, Memory<byte> buffer, CancellationToken token) { var offset = 0; while (offset < buffer.Length) { var read = await stream.ReadAsync(buffer[offset..], token); if (read == 0) throw new IOException("Field link closed."); offset += read; } }
 
     // pong이 얼마나 오래 안 왔는지를 재므로 단조 증가 눈금을 쓴다.
-    private sealed class Link(NetworkStream stream, TimeProvider time)
+    private sealed class Link(Stream stream, TimeProvider time)
     {
         private readonly SemaphoreSlim _sendLock = new(1, 1);
         private readonly TimeProvider _time = time;
         private long _pingSequence;
         private long _lastPongTimestamp = time.GetTimestamp();
-        public NetworkStream Stream { get; } = stream;
+        public Stream Stream { get; } = stream;
         public TimeSpan PongAge => _time.GetElapsedTime(Interlocked.Read(ref _lastPongTimestamp));
         public long NextPing() => Interlocked.Increment(ref _pingSequence);
         public void ConfirmPong(long sequence)

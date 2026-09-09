@@ -35,7 +35,10 @@ public class AccountRepository : IAccountRepository
             {
                 Email = email,
                 SaltValue = saltValue,
-                HashedPassword = hashingPassword
+                HashedPassword = hashingPassword,
+                HashAlgorithm = Security.Algorithm,
+                HashParams = Security.HashParams,
+                HashVersion = Security.HashVersion
             });
 
             return (ErrorCode.None, accountId);
@@ -55,7 +58,7 @@ public class AccountRepository : IAccountRepository
             using var db = _connections.CreateQueryFactory(connection);
             var account = await db.Query("Account")
                 .Where("Email", email)
-                .Select("AccountId", "HashedPassword", "SaltValue")
+                .Select("AccountId", "HashedPassword", "SaltValue", "HashAlgorithm", "HashParams", "HashVersion")
                 .FirstOrDefaultAsync<Account>();
 
             if (account is null)
@@ -64,13 +67,20 @@ public class AccountRepository : IAccountRepository
                 return (ErrorCode.LoginFailUserNotExist, 0);
             }
 
-            var hashingPassword = Security.MakeHashingPassWord(account.SaltValue, pw);
-            if (account.HashedPassword != hashingPassword)
+            // 저장된 행이 말하는 방식으로 확인한다. 예전 계정은 예전 방식으로 맞춰 보고,
+            // 맞으면 그 자리에서 새 방식으로 다시 저장한다 — 사용자에게 재가입을 요구하지 않는다(S01).
+            var legacy = account.HashVersion <= Security.LegacyHashVersion;
+            var candidate = legacy
+                ? Security.MakeLegacyHashingPassWord(account.SaltValue, pw)
+                : Security.MakeHashingPassWord(account.SaltValue, pw);
+
+            if (!Security.HashesEqual(account.HashedPassword, candidate))
             {
                 _logger.LogError("[AccountRepository.VerifyAccount] pw not match. Email: {Email}", email);
                 return (ErrorCode.LoginFailPwNotMatch, 0);
             }
 
+            if (legacy) await UpgradeHashAsync(email, pw);
             return (ErrorCode.None, account.AccountId);
         }
         catch (Exception e)
@@ -80,4 +90,31 @@ public class AccountRepository : IAccountRepository
         }
     }
 
+    /// <summary>
+    /// 로그인에 성공한 순간에만 평문 비밀번호를 알 수 있다. 그때가 옛 해시를 새 해시로 바꿔 둘 유일한 기회다.
+    /// 실패해도 로그인 자체는 성공으로 둔다 — 다음 로그인에서 다시 시도된다.
+    /// </summary>
+    private async Task UpgradeHashAsync(String email, String pw)
+    {
+        try
+        {
+            using var writeLease = await DatabaseWriteGate.EnterAsync(_dialect.Provider);
+            var saltValue = Security.SaltString();
+            await using var connection = await _connections.OpenAsync("Account");
+            using var db = _connections.CreateQueryFactory(connection);
+            await db.Query("Account").Where("Email", email).UpdateAsync(new
+            {
+                SaltValue = saltValue,
+                HashedPassword = Security.MakeHashingPassWord(saltValue, pw),
+                HashAlgorithm = Security.Algorithm,
+                HashParams = Security.HashParams,
+                HashVersion = Security.HashVersion
+            });
+            _logger.LogInformation("[AccountRepository.UpgradeHash] Email: {Email}", email);
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "[AccountRepository.UpgradeHash] Email: {Email}", email);
+        }
+    }
 }

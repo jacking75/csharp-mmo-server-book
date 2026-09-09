@@ -21,7 +21,7 @@ public sealed class CharacterServiceResponse<T>
     public int Result { get; set; }
     public int CharacterErrorCode { get; set; }
     public string RequestId { get; set; } = string.Empty;
-    public T Data { get; set; }
+    public T? Data { get; set; }
 }
 
 public sealed class CharacterListRequest { public int WorldId { get; set; } public long AccountId { get; set; } public bool Refresh { get; set; } }

@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
@@ -20,13 +19,8 @@ public class CreateAccountService
 
     public async Task<ErrorCode> CreateAsync(String email, String password)
     {
-        // Security.MakeHashingPassWord가 ASCII 인코딩을 쓰기 때문에 비ASCII 문자는 전부 '?'로 뭉개진다.
-        // S01에서 알고리즘을 교체할 때까지 비ASCII를 가입 단계에서 막는다.
-        if (!Ascii.IsValid(password))
-        {
-            return ErrorCode.CreateAccountFailNonAsciiPassword;
-        }
-
+        // 비ASCII 금지는 예전 해시가 ASCII 인코딩을 쓰던 시절의 임시 방어였다(F05).
+        // S01에서 UTF-8 PBKDF2로 바꿨으므로 이제 어떤 문자든 그대로 해싱된다.
         var (errorCode, accountId) = await _accounts.CreateAccountAsync(email, password);
         if (errorCode != ErrorCode.None)
         {

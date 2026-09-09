@@ -19,8 +19,11 @@ if ([string]::IsNullOrWhiteSpace($InternalKey)) {
     throw "Set MMORPG_INTERNAL_KEY before starting local servers."
 }
 
-if (-not (Test-NetConnection -ComputerName "127.0.0.1" -Port 6379 -InformationLevel Quiet)) {
-    throw "Redis is not listening on 127.0.0.1:6379."
+# Redis 주소는 MMORPG_REDIS로 바꿀 수 있다. 6379가 이미 다른 Redis에 잡힌 개발 머신을 위한 것이다.
+$redisEndpoint = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS)) { "127.0.0.1:6379" } else { $env:MMORPG_REDIS }
+$redisHost, $redisPort = $redisEndpoint.Split(":")
+if (-not (Test-NetConnection -ComputerName $redisHost -Port ([int]$redisPort) -InformationLevel Quiet)) {
+    throw "Redis is not listening on $redisEndpoint."
 }
 
 if (Test-Path -LiteralPath $pidFile) {
@@ -36,8 +39,25 @@ try {
     & (Join-Path $PSScriptRoot "Initialize-Development.ps1") -DataDirectory $databaseDirectory
     if ($LASTEXITCODE -ne 0) { throw "Development database initialization failed." }
 
+    # 서버 간 링크 TLS(S02). 지문을 고정해 서로를 알아보므로 인증서 파일 하나면 된다.
+    $certificatePath = Join-Path $repositoryRoot ".local-data\certs\internal-dev.pfx"
+    $certificatePassword = "mmorpg-dev"
+    $certificateThumbprint = & (Join-Path $PSScriptRoot "New-DevCertificate.ps1") -Path $certificatePath -Password $certificatePassword
+    if ([string]::IsNullOrWhiteSpace($certificateThumbprint)) { throw "Failed to prepare the internal TLS certificate." }
+    Write-Host "Internal TLS certificate: $certificatePath ($certificateThumbprint)"
+
     $commonEnvironment = @{
         "RelationalDatabase__DataDirectory" = $databaseDirectory
+        "DbConfig__Redis" = $redisEndpoint
+        "Gateway__Redis" = $redisEndpoint
+        "CharacterInfo__Redis" = $redisEndpoint
+        "InternalTls__CertificatePath" = $certificatePath
+        "InternalTls__CertificatePassword" = $certificatePassword
+        "InternalTls__Thumbprint" = $certificateThumbprint
+        # 부하 클라이언트는 봇마다 계정을 새로 만들면서 전부 같은 IP에서 들어온다. 상용 기본값(분당 30회)으로는
+        # 부하 시험 자체가 돌지 않으므로 개발 실행에서만 올린다(S03).
+        "RateLimit__AuthPermitPerMinute" = "20000"
+        "RateLimit__GlobalPermitPerMinute" = "60000"
         "CharacterInfo__InternalKey" = $InternalKey
         "CharacterInfo__LoginInternalKey" = $InternalKey
         "CharacterInfo__Worlds__0__InternalKey" = $InternalKey

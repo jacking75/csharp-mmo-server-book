@@ -10,7 +10,8 @@ using SharedProtocol;
 /// 봇 한 개의 수명이다. 계정 생성 → 로그인 → 캐릭터 생성 → 입장 → 랜덤 워크 + 주기적 스킬 → 퇴장.
 /// 실제 클라이언트와 같은 순서로 HTTP와 TCP를 쓰고, 측정값은 공개 속성으로 남긴다.
 /// </summary>
-sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost, int gatewayPort, int worldId, long measureFrom, long deadline)
+sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost, int gatewayPort, int worldId,
+    long measureFrom, long deadline, float spread, float wanderRadius)
 {
     // 서버는 초당 30회를 넘는 이동 입력을 3회까지만 봐준 뒤 이동을 막는다(PlayerState.SetInput).
     // 최소 주기 50ms는 초당 20회라 그 한도 아래다.
@@ -19,8 +20,17 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private const int TurnIntervalMs = 500;
     private const int SkillRetryMs = 1000;
 
-    // 스폰에서 이만큼 멀어지면 되돌아온다. 맵 1의 포털은 스폰에서 940픽셀 떨어져 있어 이 반경 밖이다.
-    private const float WanderRadius = 400f;
+    // 맵 1의 포털은 스폰에서 약 945픽셀 떨어져 있다. 봇이 포털을 밟아 맵 2로 넘어가면 "맵 1에 N명"이라는
+    // 측정 조건이 흐트러지므로, 흩어질 자리를 고를 때도 이 근처는 피한다.
+    private const float PortalX = 2176f;
+    private const float PortalY = 1280f;
+    private const float PortalKeepOut = 400f;
+
+    // 맵 1(6400×4096)의 안쪽. 바깥 두 타일은 넘어갈 수 없는 산맥이라 그보다 넉넉히 잡는다.
+    private const float MapMinX = 320f;
+    private const float MapMaxX = 6080f;
+    private const float MapMinY = 320f;
+    private const float MapMaxY = 3776f;
 
     private readonly ConcurrentQueue<(uint Sequence, long SentAt)> _pendingMoves = new();
     private readonly Dictionary<int, long> _skillReadyAt = [];
@@ -32,13 +42,19 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private long _lastSnapshotAt;
     private float _spawnX;
     private float _spawnY;
+    // 이 봇이 맴돌 자리. spread가 0이면 스폰과 같다(기준선 재현용).
+    private float _homeX;
+    private float _homeY;
     private uint _sequence;
     private bool _leaving;
     // 죽으면 서버가 이동·스킬을 모두 막는다. 봇이 시체로 남아 표본을 왜곡하지 않게 부활할 수 있는 시각을 들고 있는다(G03).
     private long _reviveAt;
     private volatile bool _dead;
     private volatile SkillData[] _skills = [];
-    private volatile Vision _vision = new(0f, 0f, []);
+    private volatile Vision _vision = new(0f, 0f);
+    // 서버가 보내 준 시야. 수신 루프만 고치고, 보내는 쪽은 _vision 스냅샷으로 읽는다(N02).
+    private readonly Dictionary<long, (float X, float Y)> _visibleNpcs = [];
+    private readonly HashSet<long> _visiblePlayers = [];
 
     public int Index => index;
     public bool Entered { get; private set; }
@@ -53,6 +69,10 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     public long SnapshotBytes { get; private set; }
     public List<double> MoveRttMs { get; } = [];
     public List<double> SnapshotIntervalMs { get; } = [];
+
+    /// <summary>시야에 들어와 있던 다른 캐릭터 수의 표본. AOI가 실제로 좁히고 있는지를 이 값으로 본다(N01).</summary>
+    public List<double> VisiblePlayerSamples { get; } = [];
+    public List<double> VisibleNpcSamples { get; } = [];
 
     /// <summary>이 봇이 측정 구간에 실제로 접속해 있던 시간(초). 도중에 끊겼으면 끊긴 시각까지만 센다.</summary>
     public double MeasuredSeconds => Entered
@@ -132,7 +152,8 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         _spawnX = field.SpawnX;
         _spawnY = field.SpawnY;
         MapId = field.MapId;
-        _vision = new Vision(field.SpawnX, field.SpawnY, []);
+        _vision = new Vision(field.SpawnX, field.SpawnY);
+        ChooseHome();
         _enteredAt = Stopwatch.GetTimestamp();
         Entered = true;
     }
@@ -211,13 +232,36 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         }
     }
 
-    /// <summary>스폰 반경 밖으로 나가면 스폰 쪽으로 돌아온다. 포털을 밟으면 맵이 바뀌어 측정 조건이 흐트러진다.</summary>
+    /// <summary>
+    /// 맴돌 자리를 정한다. spread가 0이면 전부 스폰에 몰려 기준선(AOI 이전) 조건을 그대로 재현하고,
+    /// 값을 주면 봇들이 그만큼 흩어진다 — AOI는 위치에 따라 보내는 양이 달라지므로 이 값이 곧 측정 조건이다.
+    /// </summary>
+    private void ChooseHome()
+    {
+        if (spread <= 0f) { _homeX = _spawnX; _homeY = _spawnY; return; }
+        var random = new Random(index * 31 + 7);
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            var x = Math.Clamp(_spawnX + (float)(random.NextDouble() * 2 - 1) * spread, MapMinX, MapMaxX);
+            var y = Math.Clamp(_spawnY + (float)(random.NextDouble() * 2 - 1) * spread, MapMinY, MapMaxY);
+            var dx = x - PortalX;
+            var dy = y - PortalY;
+            if (dx * dx + dy * dy < PortalKeepOut * PortalKeepOut) continue;
+            _homeX = x;
+            _homeY = y;
+            return;
+        }
+        _homeX = _spawnX;
+        _homeY = _spawnY;
+    }
+
+    /// <summary>맴돌 자리에서 멀어지면 그쪽으로 돌아온다. 포털을 밟으면 맵이 바뀌어 측정 조건이 흐트러진다.</summary>
     private (sbyte X, sbyte Y) ChooseDirection(Random random)
     {
         var vision = _vision;
-        var dx = vision.X - _spawnX;
-        var dy = vision.Y - _spawnY;
-        if (dx * dx + dy * dy > WanderRadius * WanderRadius)
+        var dx = vision.X - _homeX;
+        var dy = vision.Y - _homeY;
+        if (dx * dx + dy * dy > wanderRadius * wanderRadius)
             return ((sbyte)Math.Sign(-dx), (sbyte)Math.Sign(-dy));
         return ((sbyte)random.Next(-1, 2), (sbyte)random.Next(-1, 2));
     }
@@ -258,14 +302,14 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         var vision = _vision;
         var best = 0L;
         var bestDistance = range * range;
-        foreach (var npc in vision.Npcs)
+        foreach (var (npcId, position) in vision.Npcs)
         {
-            var dx = npc.X - vision.X;
-            var dy = npc.Y - vision.Y;
+            var dx = position.X - vision.X;
+            var dy = position.Y - vision.Y;
             var distance = dx * dx + dy * dy;
             if (distance > bestDistance) continue;
             bestDistance = distance;
-            best = npc.NpcId;
+            best = npcId;
         }
         return best;
     }
@@ -280,11 +324,21 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
                 var now = Stopwatch.GetTimestamp();
                 var measuring = now >= measureFrom && now < deadline;
                 if (measuring) ReceivedBytes += packet.Length;
+                // 시야 패킷 세 종류의 바이트를 함께 센다. 예전 스냅샷 한 통에 해당하는 양이다.
+                var id = (PacketId)PacketHeader.ReadId(packet);
+                if (measuring && id is PacketId.EntityEnter or PacketId.EntityDelta or PacketId.EntityLeave)
+                    SnapshotBytes += packet.Length;
 
                 switch ((PacketId)PacketHeader.ReadId(packet))
                 {
-                    case PacketId.WorldSnapshot:
-                        HandleSnapshot(packet, now, measuring);
+                    case PacketId.EntityEnter:
+                        HandleEnter(packet);
+                        break;
+                    case PacketId.EntityDelta:
+                        HandleDelta(packet, now, measuring);
+                        break;
+                    case PacketId.EntityLeave:
+                        HandleLeave(packet);
                         break;
                     case PacketId.SkillListResponse:
                         // 쿨다운이 짧은 스킬부터 시도한다.
@@ -333,19 +387,39 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         _droppedAt = Stopwatch.GetTimestamp();
     }
 
-    private void HandleSnapshot(byte[] packet, long now, bool measuring)
+    private void HandleEnter(byte[] packet)
     {
-        var snapshot = MemoryPackSerializer.Deserialize<WorldSnapshot>(packet);
-        if (snapshot is null) return;
-        MapId = snapshot.MapId;
+        var enter = MemoryPackSerializer.Deserialize<EntityEnter>(packet);
+        if (enter is null) return;
+        MapId = enter.MapId;
+        foreach (var player in enter.Players)
+            if (player.CharacterId != _characterId) _visiblePlayers.Add(player.CharacterId);
+        foreach (var npc in enter.Npcs)
+            _visibleNpcs[npc.NpcId] = (WorldCoordinate.Decode(npc.X), WorldCoordinate.Decode(npc.Y));
+    }
 
-        foreach (var player in snapshot.Players)
-        {
-            if (player.CharacterId != _characterId) continue;
-            _vision = new Vision(player.X, player.Y, snapshot.Npcs);
-            AckMoves(player.LastProcessedInputSequence, now);
-            break;
-        }
+    private void HandleLeave(byte[] packet)
+    {
+        var leave = MemoryPackSerializer.Deserialize<EntityLeave>(packet);
+        if (leave is null) return;
+        foreach (var characterId in leave.Players) _visiblePlayers.Remove(characterId);
+        foreach (var npcId in leave.Npcs) _visibleNpcs.Remove(npcId);
+    }
+
+    /// <summary>
+    /// delta는 바뀐 것이 없어도 매 주기 온다. 그래서 왕복 지연과 수신 주기를 여기서 잰다 —
+    /// 예전 WorldSnapshot이 하던 역할과 같은 자리다.
+    /// </summary>
+    private void HandleDelta(byte[] packet, long now, bool measuring)
+    {
+        var delta = MemoryPackSerializer.Deserialize<EntityDelta>(packet);
+        if (delta is null) return;
+        MapId = delta.MapId;
+        foreach (var npc in delta.Npcs)
+            if (_visibleNpcs.ContainsKey(npc.NpcId)) _visibleNpcs[npc.NpcId] = (WorldCoordinate.Decode(npc.X), WorldCoordinate.Decode(npc.Y));
+
+        _vision = new Vision(delta.SelfX, delta.SelfY, _visibleNpcs.ToArray());
+        AckMoves(delta.LastProcessedInputSequence, now);
 
         if (!measuring)
         {
@@ -354,9 +428,10 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         }
 
         SnapshotCount++;
-        SnapshotBytes += packet.Length;
         if (_lastSnapshotAt > 0) SnapshotIntervalMs.Add(ElapsedMs(_lastSnapshotAt, now));
         _lastSnapshotAt = now;
+        VisiblePlayerSamples.Add(_visiblePlayers.Count);
+        VisibleNpcSamples.Add(_visibleNpcs.Count);
     }
 
     private void HandleSkillUsed(byte[] packet, long now, bool measuring)
@@ -438,5 +513,8 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private static long Ticks(int milliseconds) => milliseconds * Stopwatch.Frequency / 1000;
 
     /// <summary>수신 루프가 보내는 쪽에 알려 주는 최신 시야. 통째로 바꿔 끼워 찢어진 값을 읽지 않는다.</summary>
-    private sealed record Vision(float X, float Y, NpcSnapshot[] Npcs);
+    private sealed record Vision(float X, float Y, KeyValuePair<long, (float X, float Y)>[] Npcs)
+    {
+        public Vision(float x, float y) : this(x, y, []) { }
+    }
 }

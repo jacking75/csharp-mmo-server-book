@@ -23,6 +23,21 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public uint LastInputSequence { get; private set; }
     public sbyte DirectionX { get; private set; }
     public sbyte DirectionY { get; private set; }
+
+    /// <summary>바라보는 방향을 1바이트 각도로 담는다. 멈추면 마지막 방향을 유지한다(N04).</summary>
+    public byte Facing { get; private set; }
+
+    /// <summary>
+    /// 위치를 뺀 나머지 상태(HP·레벨·생사·버프)가 바뀔 때마다 오른다. 세션이 마지막으로 받아 간 값과
+    /// 비교해 delta에 그 묶음을 실을지 정한다(N02). DB 행 버전인 <see cref="StateVersion"/>과는 다른 것이다.
+    /// </summary>
+    public long SnapshotVersion { get; private set; }
+
+    /// <summary>이 캐릭터가 자기 화면에 대해 알고 있는 것. 시야 비교의 기준이다(N01·N02).</summary>
+    public SessionVision Vision { get; } = new();
+
+    /// <summary>사람답지 않은 조작 흔적을 세어 둔다. 제재는 하지 않고 기록만 남긴다(S05).</summary>
+    public AnomalyWatch Anomalies { get; } = new(time);
     public long LastInputTimestamp { get; private set; }
     public bool Dirty { get; private set; }
     public bool MovementBlocked { get; private set; }
@@ -106,10 +121,15 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
             return false;
         }
         LastInputSequence = input.Sequence; DirectionX = input.DirectionX; DirectionY = input.DirectionY; LastInputTimestamp = timestamp;
+        Facing = WorldCoordinate.EncodeFacing(input.DirectionX, input.DirectionY, Facing);
+        Anomalies.RecordInput(timestamp);
         return true;
     }
 
     public void MoveTo(float x, float y) { X = x; Y = y; Dirty = true; }
+
+    /// <summary>위치를 뺀 상태가 바뀌었다고 알린다. 이 값이 오른 세션에만 delta에 상태 묶음이 실린다.</summary>
+    private void Touch() => SnapshotVersion++;
 
     /// <summary>실제로 깎인 HP를 돌려준다. 이 피해로 죽었으면 <paramref name="died"/>가 true다.</summary>
     public int ApplyDamage(int damage, long nowUnixMs, out bool died)
@@ -120,6 +140,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         var reduced = CombatFormula.Reduce(damage, BuffValue(SkillBuffKind.Defense));
         var dealt = Math.Min(Hp, reduced);
         _hp = Hp - dealt;
+        Touch();
         if (_hp > 0) return dealt;
         DeadAtUnixMs = nowUnixMs;
         DirectionX = 0;
@@ -135,6 +156,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         if (Dead) return 0;
         var healed = Math.Clamp(amount, 0, MaxHp - Hp);
         _hp = Hp + healed;
+        if (healed > 0) Touch();
         return healed;
     }
 
@@ -149,6 +171,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         _statsDirty = true;
         _hp = MaxHp;
         _buffs.Clear();
+        Touch();
         MoveTo(x, y);
     }
 
@@ -160,6 +183,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         Exp = reward.Exp;
         Gold = reward.Gold;
         foreach (var skillId in reward.LearnedSkillIds) _learnedSkills.Add(skillId);
+        Touch();
         if (!leveled) return;
         _statsDirty = true;
         if (!Dead) _hp = MaxHp;
@@ -186,12 +210,18 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
 
     /// <summary>같은 종류의 버프는 덮어써서 지속 시간을 새로 시작한다.</summary>
     public void ApplyBuff(SkillData skill, long timestamp)
-        => _buffs[skill.BuffKind] = new ActiveBuff(skill.SkillId, skill.BuffValue, timestamp, TimeSpan.FromMilliseconds(skill.DurationMs));
+    {
+        _buffs[skill.BuffKind] = new ActiveBuff(skill.SkillId, skill.BuffValue, timestamp, TimeSpan.FromMilliseconds(skill.DurationMs));
+        Touch();
+    }
 
     public void ExpireBuffs(long timestamp)
     {
         foreach (var kind in _buffs.Where(buff => Remaining(buff.Value, timestamp) <= TimeSpan.Zero).Select(buff => buff.Key).ToArray())
+        {
             _buffs.Remove(kind);
+            Touch();
+        }
     }
 
     private TimeSpan Remaining(ActiveBuff buff, long timestamp) => buff.Duration - _time.GetElapsedTime(buff.StartedAt, timestamp);
@@ -223,6 +253,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         Equipment = equipment;
         Gold = equipment.Gold;
         _statsDirty = true;
+        Touch();
     }
 
     public bool BeginTransfer() { if (Transferring) return false; Transferring = true; return true; }
@@ -245,20 +276,33 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
 
     public string OwnerId => $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}";
 
-    public PlayerSnapshot Snapshot(long timestamp) => new()
+    /// <summary>시야에 처음 들어온 상대에게 보낼 전체 상태를 채운다. 담을 그릇은 호출자가 재사용한다(N03).</summary>
+    public void FillEnter(PlayerEnterData data, long timestamp)
     {
-        CharacterId = Admission.CharacterId,
-        NickName = Admission.NickName,
-        X = X,
-        Y = Y,
-        LastProcessedInputSequence = LastInputSequence,
-        Appearance = Appearance,
-        Hp = Hp,
-        MaxHp = MaxHp,
-        Level = Level,
-        Dead = Dead,
-        Buffs = BuffSnapshot(timestamp),
-    };
+        data.CharacterId = Admission.CharacterId;
+        data.NickName = Admission.NickName;
+        data.X = WorldCoordinate.Encode(X);
+        data.Y = WorldCoordinate.Encode(Y);
+        data.Facing = Facing;
+        data.Appearance = Appearance;
+        data.Hp = Hp;
+        data.MaxHp = MaxHp;
+        data.Level = Level;
+        data.Dead = Dead;
+        data.Buffs = BuffSnapshot(timestamp);
+    }
+
+    /// <summary>이미 보이는 상대에게 보낼 변화를 채운다. 위치는 늘 싣고 나머지는 바뀌었을 때만 싣는다(N02·N04).</summary>
+    public void FillDelta(PlayerDeltaData data, bool includeState, long timestamp)
+    {
+        data.CharacterId = Admission.CharacterId;
+        data.X = WorldCoordinate.Encode(X);
+        data.Y = WorldCoordinate.Encode(Y);
+        data.Facing = Facing;
+        data.State = includeState
+            ? new PlayerStateDelta { Hp = Hp, Level = Level, Dead = Dead, Buffs = BuffSnapshot(timestamp) }
+            : null;
+    }
 
     public CharacterProgress Progress() => new()
     {

@@ -29,6 +29,10 @@ public sealed class OnlineSession
     public OnlineConnectionState State { get; set; } = OnlineConnectionState.LoggedOut;
     public FieldEnterResponse FieldEntry { get; set; }
 
+    // 재접속하려면 어디로 다시 붙어야 하는지를 기억해야 한다(N05).
+    public string GatewayHost { get; set; } = string.Empty;
+    public int GatewayPort { get; set; }
+
     public void Reset()
     {
         Generation++;
@@ -40,6 +44,8 @@ public sealed class OnlineSession
         SelectedCharacterId = null;
         CreationDefaults = null;
         FieldEntry = null;
+        GatewayHost = string.Empty;
+        GatewayPort = 0;
         State = OnlineConnectionState.LoggedOut;
     }
 }

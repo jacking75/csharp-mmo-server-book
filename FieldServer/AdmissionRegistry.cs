@@ -23,7 +23,7 @@ public sealed class AdmissionRegistry
         _world = world;
     }
 
-    public AdmissionRegistry(FieldOptions options, TimeProvider timeProvider) : this(options, timeProvider, new FieldWorld(new StatCatalog(), new NpcTypeCatalog(), timeProvider)) { }
+    public AdmissionRegistry(FieldOptions options, TimeProvider timeProvider) : this(options, timeProvider, new FieldWorld(new StatCatalog(), new NpcTypeCatalog(), timeProvider, options)) { }
 
     public FieldJoinResponse Join(FieldJoinRequest request)
     {
@@ -93,6 +93,25 @@ public sealed class AdmissionRegistry
                 return entry.Player;
             }
             return null;
+        }
+    }
+
+    /// <summary>
+    /// 재접속한 클라이언트에게 이 입장을 다시 묶는다(N05). 캐릭터는 월드에 그대로 있으므로 세션 ID만 바뀐다.
+    /// route epoch는 그대로 둔다 — 맵이 바뀐 것이 아니고, 옛 연결은 이미 닫혀 늦은 패킷이 올 곳이 없다.
+    /// </summary>
+    public bool Rebind(string gatewayInstanceId, string admissionId, string sessionId, out PlayerState player)
+    {
+        lock (_gate)
+        {
+            player = null!;
+            if (string.IsNullOrEmpty(sessionId) || !_entries.TryGetValue(admissionId, out var entry)
+                || entry.Request.GatewayInstanceId != gatewayInstanceId) return false;
+            // Entry.Request는 PlayerState.Admission과 같은 객체다. 여기만 고치면 양쪽이 함께 바뀐다.
+            entry.Request.SessionId = sessionId;
+            _entries[admissionId] = entry with { LastRenewedTimestamp = _timeProvider.GetTimestamp() };
+            player = entry.Player;
+            return true;
         }
     }
 

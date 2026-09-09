@@ -24,6 +24,12 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
     public int Hp { get; private set; } = type.MaxHp;
     public bool Alive => Hp > 0;
 
+    /// <summary>바라보는 방향을 1바이트 각도로 담는다(N04).</summary>
+    public byte Facing { get; private set; }
+
+    /// <summary>위치를 뺀 상태(HP)가 바뀔 때마다 오른다. 세션별 delta가 이 값으로 실을지 정한다(N02).</summary>
+    public long SnapshotVersion { get; private set; }
+
     /// <summary>몇 번째 죽음인가. 보상 멱등 키의 일부라 같은 시체로 두 번 보상받을 수 없다(G04).</summary>
     public long DeathSequence { get; private set; }
 
@@ -46,6 +52,7 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
         var x = X + dx / distance * step;
         var y = Y + dy / distance * step;
         if (!MapCatalog.IsWalkable(MapId, x, y)) { _patrolTarget = (byte)(1 - _patrolTarget); return; }
+        Facing = WorldCoordinate.EncodeFacing(x - X, y - Y, Facing);
         X = x;
         Y = y;
     }
@@ -56,6 +63,7 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
         if (!Alive) return 0;
         var dealt = Math.Min(Hp, Math.Max(1, damage));
         Hp -= dealt;
+        SnapshotVersion++;
         if (Hp == 0) { _diedAtTimestamp = timestamp; DeathSequence++; }
         return dealt;
     }
@@ -75,7 +83,26 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
         X = _spawn.SpawnX;
         Y = _spawn.SpawnY;
         _patrolTarget = 0;
+        SnapshotVersion++;
     }
 
-    public NpcSnapshot Snapshot() => new() { NpcId = NpcId, X = X, Y = Y, Hp = Hp, MaxHp = Type.MaxHp };
+    /// <summary>시야에 처음 들어온 상대에게 보낼 전체 상태. 담을 그릇은 호출자가 재사용한다(N03).</summary>
+    public void FillEnter(NpcEnterData data)
+    {
+        data.NpcId = NpcId;
+        data.X = WorldCoordinate.Encode(X);
+        data.Y = WorldCoordinate.Encode(Y);
+        data.Facing = Facing;
+        data.Hp = Hp;
+        data.MaxHp = Type.MaxHp;
+    }
+
+    public void FillDelta(NpcDeltaData data, bool includeState)
+    {
+        data.NpcId = NpcId;
+        data.X = WorldCoordinate.Encode(X);
+        data.Y = WorldCoordinate.Encode(Y);
+        data.Facing = Facing;
+        data.State = includeState ? new NpcStateDelta { Hp = Hp } : null;
+    }
 }

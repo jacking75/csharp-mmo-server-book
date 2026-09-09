@@ -27,5 +27,5 @@ public sealed class RuntimeData
     public long DeadAtUnixMs { get; set; }
     /// <summary>이 캐릭터가 습득한 스킬(G06).</summary>
     public List<int> LearnedSkillIds { get; set; } = [];
-    public EquipmentStateData Equipment { get; set; }
+    public EquipmentStateData? Equipment { get; set; }
 }

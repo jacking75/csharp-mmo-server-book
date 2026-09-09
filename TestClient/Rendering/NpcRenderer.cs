@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using SharedProtocol;
 using TestClient.Core;
+using TestClient.Networking;
 
 namespace TestClient.Rendering;
 
@@ -16,7 +17,7 @@ public static class NpcRenderer
     private static readonly Color BodyLight = new(244, 176, 108);
 
     /// <param name="feet">NPC 발 위치(화면 좌표).</param>
-    public static void Draw(GameContext ctx, NpcSnapshot npc, Vector2 feet, float time)
+    public static void Draw(GameContext ctx, OnlineNpcView npc, Vector2 feet, float time)
     {
         // 제자리에서 살짝 위아래로 흔들려 살아 있는 것처럼 보이게 한다.
         float bob = MathF.Sin(time * 3f + npc.NpcId) * 3f;

@@ -10,6 +10,12 @@ public enum GatewayErrorCode : short
     TokenLookupFailed = 1005,
     AccountAlreadyConnected = 1006,
     WorldMismatch = 1007,
+
+    /// <summary>클라이언트의 프로토콜 버전이 서버와 다르다. 클라이언트를 갱신해야 한다(S04).</summary>
+    ProtocolVersionMismatch = 1008,
+
+    /// <summary>재개 토큰이 없거나 만료됐다. 로그인부터 다시 해야 한다(N05).</summary>
+    ResumeRejected = 1009,
     FieldUnavailable = 1101,
     FieldEntryRejected = 1102,
     FieldEntryTimeout = 1103,

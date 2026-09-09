@@ -29,15 +29,20 @@ public sealed class FieldScene : SceneBase
     private bool _showCollision;          // F1로 콜리전 영역 표시 토글
     private bool _prevF1;
     private readonly bool _isOnline;
-    private readonly Dictionary<long, OnlinePlayerDisplay> _onlinePlayers = [];
-    private readonly Dictionary<long, NpcSnapshot> _onlineNpcs = [];
+    private readonly OnlineVision _vision = new();
+    // 서버가 아직 반영했다고 알려 주지 않은 내 입력. 보정할 때 이 목록을 다시 적용한다(N06).
+    private readonly List<(uint Sequence, sbyte X, sbyte Y)> _pendingInputs = [];
     private uint _moveSequence;
     private TimeSpan _nextMoveSend;
     private TimeSpan _nextAttackAllowed;
     private TimeSpan _firstSnapshotDeadline;
-    private long _routeEpoch;
-    private long _lastServerTick;
     private int _mapId;
+    // 재접속 상태(N05). 끊긴 뒤 재개 토큰으로 다시 붙는 동안 화면은 안내만 띄운다.
+    private bool _reconnecting;
+    private int _reconnectAttempt;
+    private TimeSpan _nextReconnectAt;
+    private TimeSpan _reconnectDeadline;
+    private Task<bool> _reconnectTask;
     private Task<LeaveFieldResponse> _leaveTask;
     private bool _showOnlineEquipment;
     private bool _equipmentSending;
@@ -62,6 +67,9 @@ public sealed class FieldScene : SceneBase
 
     private const int MaxSkillSlots = 9;  // 1~9 키에 하나씩 붙인다
     private const float MoveSpeed = 240f; // 픽셀/초
+    private const float ServerTickMs = 50f;          // 서버 게임 루프 주기. 예측이 서버와 같은 눈금으로 움직여야 한다(N06).
+    private const float ReconcileToleranceSquared = 4f; // 2픽셀. 이보다 작은 차이는 보정하지 않는다.
+    private const int ResumeGraceSeconds = 60;       // 서버가 캐릭터를 붙잡아 두는 시간(N05).
     private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
     private const float CharScale = 0.35f; // 기존 0.5에서 30% 축소
     private const float FootCanvasY = 308f; // 캔버스에서 발이 닿는 y
@@ -86,9 +94,12 @@ public sealed class FieldScene : SceneBase
             ? new Vector2(_onlineEntry.SpawnX, _onlineEntry.SpawnY)
             : new Vector2(_map.SpawnX, _map.SpawnY);
         _phase = 0f;
-        _routeEpoch = 0;
-        _lastServerTick = 0;
+        _vision.Reset(_mapId, 0);
+        _pendingInputs.Clear();
         _firstSnapshotDeadline = TimeSpan.Zero;
+        _reconnecting = false;
+        _reconnectAttempt = 0;
+        _reconnectTask = null;
         _showOnlineEquipment = false;
         _equipmentSending = false;
         _equipmentCommandId = string.Empty;
@@ -135,9 +146,14 @@ public sealed class FieldScene : SceneBase
             if (_dead && reviveKey && !_prevReviveKey && _leaveTask is null) _ = RequestReviveAsync();
             _prevReviveKey = reviveKey;
             ReceiveOnlineEvents(gameTime);
-            foreach (var player in _onlinePlayers.Values) player.Interpolate(dt);
+            // 남의 캐릭터는 두 갱신 사이를 메워 그린다. 내 캐릭터만 예측으로 즉시 움직인다(N06).
+            _vision.Interpolate(dt);
+            if (_reconnecting)
+            {
+                if (!UpdateReconnect(gameTime)) return;
+            }
             if (_firstSnapshotDeadline == TimeSpan.Zero) _firstSnapshotDeadline = gameTime.TotalGameTime + TimeSpan.FromSeconds(2);
-            if (_lastServerTick == 0 && gameTime.TotalGameTime >= _firstSnapshotDeadline)
+            if (!_vision.HasServerState && !_reconnecting && gameTime.TotalGameTime >= _firstSnapshotDeadline)
             {
                 Ctx.Gateway.Disconnect();
                 Ctx.Online.Reset();
@@ -159,13 +175,13 @@ public sealed class FieldScene : SceneBase
                 }
                 return;
             }
-            if (_leaveTask is null && gameTime.TotalGameTime >= _nextMoveSend)
+            if (_leaveTask is null && !_reconnecting && gameTime.TotalGameTime >= _nextMoveSend)
             {
-                _nextMoveSend = gameTime.TotalGameTime + TimeSpan.FromMilliseconds(50);
-                _ = SendMoveAsync((sbyte)Math.Sign(dx), (sbyte)Math.Sign(dy));
+                _nextMoveSend = gameTime.TotalGameTime + TimeSpan.FromMilliseconds(ServerTickMs);
+                SendAndPredictMove((sbyte)Math.Sign(dx), (sbyte)Math.Sign(dy));
             }
             // Field가 아직 스킬 정의를 못 읽었을 수 있으므로 목록이 빌 동안 다시 물어본다.
-            if (_leaveTask is null && _skills.Length == 0 && gameTime.TotalGameTime >= _nextSkillListRequest)
+            if (_leaveTask is null && !_reconnecting && _skills.Length == 0 && gameTime.TotalGameTime >= _nextSkillListRequest)
             {
                 _nextSkillListRequest = gameTime.TotalGameTime + TimeSpan.FromSeconds(3);
                 _ = RequestSkillListAsync();
@@ -252,8 +268,8 @@ public sealed class FieldScene : SceneBase
     // 지정한 대상 발밑에 표식을 그린다.
     private void DrawTargetMarker(Vector2 camera, float time)
     {
-        if (!_isOnline || !_onlineNpcs.TryGetValue(_targetNpcId, out var target)) return;
-        var position = new Vector2(target.X, target.Y) - camera;
+        if (!_isOnline || !_vision.Npcs.TryGetValue(_targetNpcId, out var target)) return;
+        var position = target.Position - camera;
         var pulse = 0.6f + 0.4f * MathF.Sin(time * 5f);
         Ui.FillEllipse(Ctx, new Rectangle((int)position.X - 30, (int)position.Y - 12, 60, 24), new Color(255, 90, 80) * (0.35f * pulse));
         Ui.FillEllipse(Ctx, new Rectangle((int)position.X - 20, (int)position.Y - 8, 40, 16), new Color(255, 150, 120) * (0.4f * pulse));
@@ -290,11 +306,11 @@ public sealed class FieldScene : SceneBase
     // 나에게 걸린 버프를 남은 시간과 함께 보여 준다.
     private void DrawBuffs()
     {
-        if (!_isOnline || !_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var self)) return;
+        if (!_isOnline || !_vision.Players.TryGetValue(_onlineEntry.CharacterId, out var self)) return;
 
-        for (var index = 0; index < self.Snapshot.Buffs.Length; index++)
+        for (var index = 0; index < self.Buffs.Length; index++)
         {
-            var buff = self.Snapshot.Buffs[index];
+            var buff = self.Buffs[index];
             var box = new Rectangle(20, 150 + index * 34, 250, 30);
             Ui.FillRect(Ctx, box, new Color(30, 46, 40) * 0.85f);
             Ui.Border(Ctx, box, 2, new Color(120, 210, 160));
@@ -335,10 +351,10 @@ public sealed class FieldScene : SceneBase
         _actors.Add((_worldPos.Y, () => DrawCharacter(_character, _worldPos - camera, CurrentPose(), _facing)));
         if (_isOnline)
         {
-            foreach (var player in _onlinePlayers.Values.Where(player => player.Snapshot.CharacterId != _onlineEntry.CharacterId))
+            foreach (var player in _vision.Players.Values.Where(player => player.CharacterId != _onlineEntry.CharacterId))
                 _actors.Add((player.Position.Y, () => DrawOnlinePlayer(player, camera)));
-            foreach (var npc in _onlineNpcs.Values)
-                _actors.Add((npc.Y, () => NpcRenderer.Draw(Ctx, npc, new Vector2(npc.X, npc.Y) - camera, time)));
+            foreach (var npc in _vision.Npcs.Values)
+                _actors.Add((npc.Position.Y, () => NpcRenderer.Draw(Ctx, npc, npc.Position - camera, time)));
         }
         _actors.Sort((left, right) => left.FeetY.CompareTo(right.FeetY));
 
@@ -361,12 +377,12 @@ public sealed class FieldScene : SceneBase
         CharacterRenderer.Draw(Ctx, character, topLeft, CharScale, pose, facing);
     }
 
-    private void DrawOnlinePlayer(OnlinePlayerDisplay player, Vector2 camera)
+    private void DrawOnlinePlayer(OnlinePlayerView player, Vector2 camera)
     {
         Vector2 feet = player.Position - camera;
         DrawCharacter(player.Character, feet, Pose.Idle, Facing.Down);
-        NameTagRenderer.Draw(Ctx, player.Snapshot.NickName, new Vector2(feet.X, feet.Y - FootCanvasY * CharScale - 6),
-            player.Snapshot.Hp, player.Snapshot.MaxHp, Color.White);
+        NameTagRenderer.Draw(Ctx, player.NickName, new Vector2(feet.X, feet.Y - FootCanvasY * CharScale - 6),
+            player.Hp, player.MaxHp, Color.White);
     }
 
     // 측면은 회전 스윙, 정면/뒷모습은 상하 bob만(손발이 좌우로 벌어지지 않게).
@@ -387,10 +403,10 @@ public sealed class FieldScene : SceneBase
         _minimap.Draw(Ctx, camera);
         if (_isOnline)
         {
-            foreach (var player in _onlinePlayers.Values.Where(player => player.Snapshot.CharacterId != _onlineEntry.CharacterId))
+            foreach (var player in _vision.Players.Values.Where(player => player.CharacterId != _onlineEntry.CharacterId))
                 _minimap.DrawEntity(Ctx, player.Position, new Color(120, 200, 255), 5);
-            foreach (var npc in _onlineNpcs.Values)
-                _minimap.DrawEntity(Ctx, new Vector2(npc.X, npc.Y), new Color(255, 170, 60), 5);
+            foreach (var npc in _vision.Npcs.Values)
+                _minimap.DrawEntity(Ctx, npc.Position, new Color(255, 170, 60), 5);
         }
         _minimap.DrawEntity(Ctx, _worldPos, Color.White, 7);
     }
@@ -404,9 +420,13 @@ public sealed class FieldScene : SceneBase
             new Vector2(20, 46), new Color(190, 220, 205));
         Ui.Text(Ctx, $"방향키/WASD 이동   F1 콜리전 표시: {(_showCollision ? "ON" : "OFF")}",
             new Vector2(20, 76), Color.White);
-        if (!_isOnline || !_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var self)) return;
+        if (_reconnecting)
+            Ui.TextCentered(Ctx, $"연결이 끊겼습니다. 다시 연결하는 중입니다... ({_reconnectAttempt}회)",
+                new Rectangle(0, Ctx.ScreenHeight / 2 - 120, Ctx.ScreenWidth, 30), new Color(255, 200, 140));
+        if (!_isOnline || !_vision.Players.TryGetValue(_onlineEntry.CharacterId, out var self)) return;
 
-        Ui.Text(Ctx, $"Lv.{self.Snapshot.Level}  HP {self.Snapshot.Hp}/{self.Snapshot.MaxHp}   NPC 클릭 공격·대상 지정   1~9 스킬   같은 맵 캐릭터 {_onlinePlayers.Count}  NPC {_onlineNpcs.Count}",
+        // "같은 맵 캐릭터"가 아니라 "시야 안 캐릭터"다. AOI가 들어오면서 클라이언트가 아는 범위가 좁아졌다(N01).
+        Ui.Text(Ctx, $"Lv.{self.Level}  HP {self.Hp}/{self.MaxHp}   NPC 클릭 공격·대상 지정   1~9 스킬   시야 안 캐릭터 {_vision.Players.Count}  NPC {_vision.Npcs.Count}",
             new Vector2(20, 106), Color.White);
         // 레벨·경험치·골드와 최종 능력치는 모두 서버가 계산해 보내 준 값이다. 클라이언트는 표시만 한다.
         Ui.Text(Ctx, _progress is null
@@ -434,16 +454,135 @@ public sealed class FieldScene : SceneBase
         return village;
     }
 
-    private async Task SendMoveAsync(sbyte x, sbyte y)
+    // ---- 클라이언트 예측과 서버 보정 (N06) --------------------------------------------------
+    //
+    // 서버가 권위를 갖는 것은 그대로 두고, 조작감만 되찾는 표준 기법 세 가지를 쓴다.
+    //
+    //   예측(prediction)   — 입력을 보내면서 그 결과를 화면에 즉시 적용한다. 왕복을 기다리지 않는다.
+    //   보정(reconciliation) — 서버가 "여기까지 반영했다"고 알려 주면 그 위치로 되돌린 뒤,
+    //                          아직 반영되지 않은 입력만 다시 적용한다.
+    //   보간(interpolation) — 남의 캐릭터는 갱신 사이를 메워 그린다(OnlineVision.Interpolate).
+    //
+    // 예측 계산은 서버의 이동 계산(FieldWorld.Tick)과 같은 식이어야 한다. 다르면 매번 보정이 일어나
+    // 캐릭터가 떨린다. 그래서 한 번 보낼 때 서버 한 틱만큼만 움직인다.
+
+    private void SendAndPredictMove(sbyte x, sbyte y)
     {
-        try { await Ctx.Gateway.SendMoveInputAsync(++_moveSequence, x, y, CancellationToken.None); }
+        var sequence = ++_moveSequence;
+        _pendingInputs.Add((sequence, x, y));
+        ApplyInput(x, y);
+        _ = SendMoveAsync(sequence, x, y);
+    }
+
+    private async Task SendMoveAsync(uint sequence, sbyte x, sbyte y)
+    {
+        try { await Ctx.Gateway.SendMoveInputAsync(sequence, x, y, CancellationToken.None); }
         catch (Exception) { }
+    }
+
+    /// <summary>서버의 한 틱과 같은 이동을 적용한다. 축을 나눠 판정하는 것까지 서버와 같다.</summary>
+    private void ApplyInput(sbyte x, sbyte y)
+    {
+        if (x == 0 && y == 0) return;
+        var scale = x != 0 && y != 0 ? 0.70710678f : 1f;
+        var distance = MoveSpeed * (ServerTickMs / 1000f) * scale;
+        var nextX = _worldPos.X + x * distance;
+        if (CanStand(nextX, _worldPos.Y)) _worldPos.X = nextX;
+        var nextY = _worldPos.Y + y * distance;
+        if (CanStand(_worldPos.X, nextY)) _worldPos.Y = nextY;
+    }
+
+    /// <summary>
+    /// 서버가 확정한 위치에서 다시 시작해, 아직 반영되지 않은 입력만 다시 적용한다.
+    /// 차이가 눈에 띄지 않을 만큼 작으면 그대로 둔다 — 매 갱신마다 몇 픽셀씩 끌어당기면 그것이 떨림으로 보인다.
+    /// </summary>
+    private void Reconcile()
+    {
+        if (!_vision.HasServerState) return;
+        _pendingInputs.RemoveAll(input => input.Sequence <= _vision.LastProcessedInputSequence);
+        if (Vector2.DistanceSquared(_worldPos, _vision.SelfPosition) <= ReconcileToleranceSquared) return;
+
+        _worldPos = _vision.SelfPosition;
+        foreach (var input in _pendingInputs) ApplyInput(input.X, input.Y);
+    }
+
+    // ---- 재접속 (N05) ----------------------------------------------------------------------
+
+    private void BeginReconnect(GameTime gameTime)
+    {
+        if (_reconnecting || _leaveTask is not null) return;
+        var resumeToken = _onlineEntry.ResumeToken;
+        if (string.IsNullOrEmpty(resumeToken) || Ctx.Online.GatewayPort == 0)
+        {
+            Ctx.Online.Reset();
+            Ctx.Scenes.Change(new LoginScene(Ctx));
+            return;
+        }
+
+        _reconnecting = true;
+        _reconnectAttempt = 0;
+        _nextReconnectAt = gameTime.TotalGameTime;
+        // 서버가 캐릭터를 붙잡아 두는 시간을 넘기면 돌아갈 자리가 없다. 그때는 로그인부터 다시 한다.
+        _reconnectDeadline = gameTime.TotalGameTime + TimeSpan.FromSeconds(ResumeGraceSeconds);
+        _pendingInputs.Clear();
+        _vision.Clear();
+    }
+
+    /// <summary>재접속을 계속할 수 있으면 false를 돌려 이번 프레임의 나머지 입력 처리를 건너뛴다.</summary>
+    private bool UpdateReconnect(GameTime gameTime)
+    {
+        if (_reconnectTask is { IsCompleted: true })
+        {
+            var resumed = _reconnectTask.Status == TaskStatus.RanToCompletion && _reconnectTask.Result;
+            _reconnectTask = null;
+            if (resumed)
+            {
+                _reconnecting = false;
+                _firstSnapshotDeadline = TimeSpan.Zero;
+                return true;
+            }
+        }
+
+        if (gameTime.TotalGameTime >= _reconnectDeadline)
+        {
+            Ctx.Gateway.Disconnect();
+            Ctx.Online.Reset();
+            Ctx.Scenes.Change(new LoginScene(Ctx));
+            return false;
+        }
+
+        if (_reconnectTask is null && gameTime.TotalGameTime >= _nextReconnectAt)
+        {
+            _reconnectAttempt++;
+            // 백오프. 서버가 아직 안 돌아왔는데 초당 몇 번씩 두드리면 복구를 방해한다.
+            var backoff = TimeSpan.FromSeconds(Math.Min(8, 1 << Math.Min(3, _reconnectAttempt - 1)));
+            _nextReconnectAt = gameTime.TotalGameTime + backoff;
+            _reconnectTask = TryResumeAsync();
+        }
+        return false;
+    }
+
+    private async Task<bool> TryResumeAsync()
+    {
+        try
+        {
+            await Ctx.Gateway.ConnectAsync(Ctx.Online.GatewayHost, Ctx.Online.GatewayPort, CancellationToken.None);
+            var resumed = await Ctx.Gateway.ResumeAsync(Ctx.Online.AccountId, _onlineEntry.ResumeToken, CancellationToken.None);
+            if (resumed.Result != 0) return false;
+            // 재개가 받아들여지면 Gateway가 이어서 입장 응답을 보낸다. 캐릭터는 그동안 월드에 남아 있었다.
+            var entry = await Ctx.Gateway.WaitForFieldEntryAsync(CancellationToken.None);
+            return entry.Result == 0 && entry.CharacterId == _onlineEntry.CharacterId;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     // NPC를 클릭하면 스킬 대상으로 지정하고 기본 공격도 함께 보낸다.
     private void TryAttackNpcAt(Point mouse, Vector2 camera, GameTime gameTime)
     {
-        foreach (var npc in _onlineNpcs.Values)
+        foreach (var npc in _vision.Npcs.Values)
         {
             if (!NpcScreenRect(npc, camera).Contains(mouse)) continue;
             _targetNpcId = npc.NpcId;
@@ -494,14 +633,14 @@ public sealed class FieldScene : SceneBase
     /// <summary>지정한 대상이 사거리 안이면 그대로 쓰고, 아니면 사거리 안에서 가장 가까운 NPC를 고른다.</summary>
     private long ResolveTargetNpcId(SkillData skill)
     {
-        if (_onlineNpcs.TryGetValue(_targetNpcId, out var current) && InRange(current, skill)) return current.NpcId;
-        return _onlineNpcs.Values.Where(npc => InRange(npc, skill))
-            .OrderBy(npc => Vector2.DistanceSquared(new Vector2(npc.X, npc.Y), _worldPos))
+        if (_vision.Npcs.TryGetValue(_targetNpcId, out var current) && InRange(current, skill)) return current.NpcId;
+        return _vision.Npcs.Values.Where(npc => InRange(npc, skill))
+            .OrderBy(npc => Vector2.DistanceSquared(npc.Position, _worldPos))
             .Select(npc => npc.NpcId).FirstOrDefault();
     }
 
-    private bool InRange(NpcSnapshot npc, SkillData skill)
-        => Vector2.DistanceSquared(new Vector2(npc.X, npc.Y), _worldPos) <= skill.Range * skill.Range;
+    private bool InRange(OnlineNpcView npc, SkillData skill)
+        => Vector2.DistanceSquared(npc.Position, _worldPos) <= skill.Range * skill.Range;
 
     private TimeSpan Remaining(SkillData skill, GameTime gameTime)
         => _skillReadyAt.TryGetValue(skill.SkillId, out var readyAt) && readyAt > gameTime.TotalGameTime
@@ -571,9 +710,9 @@ public sealed class FieldScene : SceneBase
         catch (Exception) { }
     }
 
-    private static Rectangle NpcScreenRect(NpcSnapshot npc, Vector2 camera)
+    private static Rectangle NpcScreenRect(OnlineNpcView npc, Vector2 camera)
     {
-        var position = new Vector2(npc.X, npc.Y) - camera;
+        var position = npc.Position - camera;
         return new Rectangle((int)position.X - 16, (int)position.Y - 32, 32, 32);
     }
 
@@ -719,36 +858,35 @@ public sealed class FieldScene : SceneBase
     {
         while (Ctx.Gateway.TryDequeueEvent(out var networkEvent))
         {
-            if (networkEvent.Type == GatewayEventType.WorldSnapshot && networkEvent.Snapshot is not null)
+            if (networkEvent.Type == GatewayEventType.EntityEnter && networkEvent.Enter is not null)
             {
-                var snapshot = networkEvent.Snapshot;
-                if (snapshot.MapId != _mapId || snapshot.MapDataVersion != MapCatalog.MapDataVersion
-                    || snapshot.RouteEpoch < _routeEpoch || (snapshot.RouteEpoch == _routeEpoch && snapshot.ServerTick <= _lastServerTick)) continue;
-                _routeEpoch = snapshot.RouteEpoch;
-                _lastServerTick = snapshot.ServerTick;
-                var playerIds = snapshot.Players.Select(player => player.CharacterId).ToHashSet();
-                foreach (var missing in _onlinePlayers.Keys.Where(id => !playerIds.Contains(id)).ToArray()) _onlinePlayers.Remove(missing);
-                foreach (var player in snapshot.Players)
-                {
-                    if (!_onlinePlayers.TryGetValue(player.CharacterId, out var display)) _onlinePlayers[player.CharacterId] = new OnlinePlayerDisplay(player);
-                    else display.SetSnapshot(player);
-                }
-                _onlineNpcs.Clear();
-                foreach (var npc in snapshot.Npcs) _onlineNpcs[npc.NpcId] = npc;
-                if (_onlinePlayers.TryGetValue(_onlineEntry.CharacterId, out var current))
-                {
-                    _worldPos = current.Position;
-                    _character.ApplyAppearance(current.Snapshot.Appearance);
-                }
+                if (networkEvent.Enter.MapId != _mapId || networkEvent.Enter.MapDataVersion != MapCatalog.MapDataVersion) continue;
+                _vision.Apply(networkEvent.Enter);
+                if (_vision.Players.TryGetValue(_onlineEntry.CharacterId, out var entered))
+                    _character.ApplyAppearance(entered.Appearance);
+            }
+            else if (networkEvent.Type == GatewayEventType.EntityLeave && networkEvent.Leave is not null)
+            {
+                if (networkEvent.Leave.MapId != _mapId) continue;
+                _vision.Apply(networkEvent.Leave);
+            }
+            else if (networkEvent.Type == GatewayEventType.EntityDelta && networkEvent.Delta is not null)
+            {
+                if (networkEvent.Delta.MapId != _mapId) continue;
+                _vision.Apply(networkEvent.Delta);
+                Reconcile();
+            }
+            else if (networkEvent.Type == GatewayEventType.Disconnected)
+            {
+                // 예전에는 이 이벤트를 받고도 버렸다. 이제는 재개 토큰으로 이어 붙이기를 시도한다(N05).
+                BeginReconnect(gameTime);
             }
             else if (networkEvent.Type == GatewayEventType.MapChanged && networkEvent.MapChanged is not null)
             {
-                _onlinePlayers.Clear();
-                _onlineNpcs.Clear();
                 _mapId = networkEvent.MapChanged.MapId;
                 _map = MapFor(_mapId);
-                _routeEpoch = networkEvent.MapChanged.RouteEpoch;
-                _lastServerTick = 0;
+                _vision.Reset(_mapId, networkEvent.MapChanged.RouteEpoch);
+                _pendingInputs.Clear();
                 _worldPos = new Vector2(networkEvent.MapChanged.SpawnX, networkEvent.MapChanged.SpawnY);
             }
             else if (networkEvent.Type == GatewayEventType.EquipmentInventory && networkEvent.EquipmentInventory is not null)
@@ -786,7 +924,7 @@ public sealed class FieldScene : SceneBase
             {
                 var changed = networkEvent.AppearanceChanged;
                 if (changed.CharacterId == _onlineEntry.CharacterId) _character.ApplyAppearance(changed.Appearance);
-                if (_onlinePlayers.TryGetValue(changed.CharacterId, out var display)) display.ApplyAppearance(changed.Appearance);
+                if (_vision.Players.TryGetValue(changed.CharacterId, out var display)) display.ApplyAppearance(changed.Appearance);
             }
             else if (networkEvent.Type == GatewayEventType.CharacterProgress && networkEvent.Progress is not null)
             {
@@ -814,7 +952,7 @@ public sealed class FieldScene : SceneBase
             else if (networkEvent.Type == GatewayEventType.NpcKilled && networkEvent.NpcKilled is not null)
             {
                 var killed = networkEvent.NpcKilled;
-                _onlineNpcs.Remove(killed.NpcId);
+                _vision.Npcs.Remove(killed.NpcId);
                 if (killed.KillerCharacterId != _onlineEntry.CharacterId) continue;
                 if (_targetNpcId == killed.NpcId) _targetNpcId = 0;
                 ShowSkillMessage(killed.InventoryFull
@@ -827,18 +965,6 @@ public sealed class FieldScene : SceneBase
                 _equipmentMessage = networkEvent.ItemDiscarded.Result == 0 ? "아이템을 버렸습니다." : $"아이템을 버리지 못했습니다. ({networkEvent.ItemDiscarded.Result})";
             }
         }
-    }
-
-    private sealed class OnlinePlayerDisplay
-    {
-        public PlayerSnapshot Snapshot { get; private set; }
-        public Character Character { get; }
-        public Vector2 Position { get; private set; }
-        private Vector2 Target { get; set; }
-        public OnlinePlayerDisplay(PlayerSnapshot snapshot) { Snapshot = snapshot; Position = Target = new Vector2(snapshot.X, snapshot.Y); Character = TestClient.Model.Character.FromOnline(snapshot.NickName, snapshot.Appearance.BodyType, snapshot.Appearance.ClassCode); Character.ApplyAppearance(snapshot.Appearance); }
-        public void SetSnapshot(PlayerSnapshot snapshot) { Snapshot = snapshot; Target = new Vector2(snapshot.X, snapshot.Y); Character.ApplyAppearance(snapshot.Appearance); }
-        public void ApplyAppearance(PlayerAppearance appearance) => Character.ApplyAppearance(appearance);
-        public void Interpolate(float elapsed) => Position = Vector2.Lerp(Position, Target, MathHelper.Clamp(elapsed / .1f, 0f, 1f));
     }
 
     /// <summary>캐릭터를 화면 중앙에 두는 카메라. 맵 가장자리에서는 맵 안으로 클램프한다.</summary>

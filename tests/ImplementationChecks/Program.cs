@@ -155,8 +155,9 @@ try
             command.CommandText = "SELECT COUNT(*) FROM CharacterEquipment WHERE CharacterId = (SELECT CharacterId FROM Character WHERE Nickname = 'Legacy') AND CharacterItemId IS NULL AND Version = 0;";
             if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 7)
                 throw new InvalidOperationException("기존 캐릭터의 장비 슬롯 migration에 실패했다.");
+            // game.sql의 현재 버전은 4다(008-combat-game.sql까지). 여기 숫자는 새 migration을 더할 때 함께 올린다.
             command.CommandText = "SELECT MAX(Version) FROM SchemaVersion;";
-            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 3)
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 4)
                 throw new InvalidOperationException("SQLite Game 스키마 버전 migration에 실패했다.");
 
             // npcs.json의 월드 1 NPC는 Map 1에 7마리, Map 2에 2마리다.
@@ -413,7 +414,8 @@ static void VerifyMapRoutes()
     }
 }
 
-// 한 FieldServer가 맵을 여러 개 담아도 스냅샷에는 자기 맵의 플레이어만 담겨야 한다.
+// 한 FieldServer가 맵을 여러 개 담아도 시야에는 자기 맵의 플레이어만 들어와야 한다.
+// AOI가 들어오면서 맵 필터는 별도 조건이 아니라 공간 격자의 성질이 됐다 — 섹터 키에 MapId가 들어 있다(N01).
 static void VerifyMapScopedSnapshot()
 {
     var options = new FieldOptions
@@ -437,11 +439,14 @@ static void VerifyMapScopedSnapshot()
             throw new InvalidOperationException("맵별 캐릭터 추가에 실패했다.");
     }
 
+    var visiblePlayers = new HashSet<long>();
+    var visibleNpcs = new HashSet<long>();
     foreach (var mapId in options.ServedMapIds)
     {
-        var snapshot = world.Snapshot(1, mapId);
-        if (snapshot.MapId != mapId || snapshot.Players.Length != 1 || snapshot.Players[0].CharacterId != mapId)
-            throw new InvalidOperationException("월드 스냅샷 맵 필터 검증에 실패했다.");
+        if (!world.TryGetByCharacter(mapId, out var viewer)) throw new InvalidOperationException("맵별 캐릭터 조회에 실패했다.");
+        world.CollectVisible(viewer, options.AoiRadius, visiblePlayers, visibleNpcs);
+        if (visiblePlayers.Count != 1 || !visiblePlayers.Contains(mapId))
+            throw new InvalidOperationException("시야 맵 필터 검증에 실패했다.");
     }
 }
 
@@ -606,13 +611,13 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     var fieldClock = new FakeTimeProvider();
     var owned = NewWorld(fieldClock, catalog.Data);
     owned.LoadNpcs(spawns.Data.Npcs);
-    if (owned.NpcCount == 0 || owned.NpcsFor(1).Length != owned.NpcCount)
+    if (owned.NpcCount == 0 || owned.LiveNpcsOn(1).Count() != owned.NpcCount)
         throw new InvalidOperationException("Field NPC ownership verification failed.");
     var target = owned.LiveNpcsOn(1).First();
     if (target.TakeDamage(target.Type.MaxHp, fieldClock.GetTimestamp()) != target.Type.MaxHp || target.Alive || target.DeathSequence != 1)
         throw new InvalidOperationException("Field NPC death verification failed.");
-    if (owned.NpcsFor(1).Any(npc => npc.NpcId == target.NpcId))
-        throw new InvalidOperationException("Dead NPC must disappear from the snapshot.");
+    if (owned.LiveNpcsOn(1).Any(npc => npc.NpcId == target.NpcId))
+        throw new InvalidOperationException("Dead NPC must disappear from the vision set.");
     fieldClock.Advance(TimeSpan.FromMilliseconds(target.Type.RespawnMs));
     target.Tick(fieldClock.GetTimestamp());
     if (!target.Alive || target.Hp != target.Type.MaxHp)
@@ -654,7 +659,7 @@ static async Task VerifyCharacterCacheFailureAndRaceAsync()
         if (fallback.Result != 0) throw new InvalidOperationException("Character Redis failure fallback verification failed.");
     }
 
-    using var redis = ConnectionMultiplexer.Connect("127.0.0.1:6379,abortConnect=false,connectTimeout=1000");
+    using var redis = ConnectionMultiplexer.Connect($"{LocalRedis.Endpoint},abortConnect=false,connectTimeout=1000");
     var handler = new CharacterInfoHandler(deferList: true);
     var raceService = new CharacterInfoService(new DbWorkerClient(new TestHttpClientFactory(handler), options), options, redis);
     const long accountId = 7011;
@@ -700,7 +705,7 @@ static void VerifyServerConfigurationContracts()
     var gateway = new GatewayOptions
     {
         Port = 32451,
-        Redis = "127.0.0.1:6379",
+        Redis = LocalRedis.Endpoint,
         WorldId = 1,
         FieldInternalKey = "test-key",
         FieldAdmissionQueueCapacity = 10,
@@ -823,7 +828,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         throw new InvalidOperationException("Transfer cancellation setup failed.");
     }
 
-    var runtime = new FieldRuntime(registry, world, new SkillCatalog(), new StatCatalog(), new NpcTypeCatalog(), processor, options, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
+    var runtime = new FieldRuntime(registry, world, new AoiPublisher(world, options), new SkillCatalog(), new StatCatalog(), new NpcTypeCatalog(), processor, options, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
     await runtime.StartAsync(CancellationToken.None);
     try
     {
@@ -841,20 +846,22 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         }
 
         // 주인 Gateway는 자기 패킷을 가져가고, 남의 Gateway 소유 항목은 수명이 지나면 버려져 큐가 0으로 수렴해야 한다.
+        // 게임 루프가 매 주기 시야 패킷도 함께 만들어 두므로(N02), 여기서는 응답 패킷만 골라 센다.
         var inventoryRequest = MemoryPackSerializer.Serialize(new EquipmentInventoryRequest());
         PacketHeader.Write(inventoryRequest, PacketId.EquipmentInventoryRequest);
         await runtime.QueueClientPacketAsync(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest, CancellationToken.None);
-        if ((await runtime.TakePublicPacketsAsync(admission.GatewayInstanceId, CancellationToken.None)).Length != 1)
+        if (CountResponses(await runtime.TakeOutboundAsync(admission.GatewayInstanceId, CancellationToken.None)) != 1)
             throw new InvalidOperationException("주인 Gateway가 자기 패킷을 가져가지 못했다.");
 
         var departedGateway = Guid.NewGuid().ToString("N");
         await runtime.QueueClientPacketAsync(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest, CancellationToken.None);
-        if ((await runtime.TakePublicPacketsAsync(departedGateway, CancellationToken.None)).Length != 0)
+        if (CountResponses(await runtime.TakeOutboundAsync(departedGateway, CancellationToken.None)) != 0)
             throw new InvalidOperationException("다른 Gateway가 남의 패킷을 가져갔다.");
+        var droppedBefore = runtime.DroppedQueueItems;
         time.Advance(TimeSpan.FromMilliseconds(options.DeferredItemLifetimeMs + 1));
-        if ((await runtime.TakePublicPacketsAsync(departedGateway, CancellationToken.None)).Length != 0
-            || runtime.DroppedQueueItems != 1
-            || (await runtime.TakePublicPacketsAsync(admission.GatewayInstanceId, CancellationToken.None)).Length != 0)
+        await runtime.TakeOutboundAsync(departedGateway, CancellationToken.None);
+        if (runtime.DroppedQueueItems <= droppedBefore
+            || CountResponses(await runtime.TakeOutboundAsync(admission.GatewayInstanceId, CancellationToken.None)) != 0)
             throw new InvalidOperationException("수명이 지난 큐 항목이 버려지지 않았다.");
     }
     finally
@@ -862,6 +869,10 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         await runtime.StopAsync(CancellationToken.None);
     }
 }
+
+// 시야 패킷은 게임 루프가 주기마다 만들어 넣는다. 큐 소유권 검증에서 세고 싶은 것은 요청에 대한 응답뿐이다.
+static int CountResponses(FieldOutbound outbound) => outbound.Packets.Count(packet =>
+    (PacketId)PacketHeader.ReadId(packet.Packet) is not (PacketId.EntityEnter or PacketId.EntityDelta or PacketId.EntityLeave));
 
 static async Task RunDatabaseSetupAsync(string dataDirectory)
 {
@@ -884,6 +895,22 @@ static async Task RunDatabaseSetupAsync(string dataDirectory)
     }
 }
 
+// migration이 나중에 더하는 것들이다. 현재 스키마에서 이것들을 빼야 "version 1 시절의 DB"가 되고,
+// 그래야 migration이 실제로 열과 표를 더하는지 확인할 수 있다. 같은 이름의 열이 다른 표에도 있으므로
+// (Character.Hp는 처음부터 있었고 CharacterRuntime.Hp는 008이 더했다) 반드시 표와 짝으로 적는다.
+// 열이나 표를 더하는 migration을 새로 만들 때는 여기에도 함께 넣어야 한다.
+// 최상위 문(top-level statements) 파일이라 필드를 둘 수 없다. 지역 변수로 두면 static 지역 함수가 볼 수 없으므로 메서드로 노출한다.
+static HashSet<(string Table, string Column)> ColumnsAddedByMigrations() =>
+[
+    ("Character", "BodyType"), ("Character", "ClassCode"),                  // 002
+    ("CharacterItem", "EnhanceLevel"),                                      // 004
+    ("CharacterItem", "Quantity"),                                          // 008
+    ("CharacterRuntime", "Hp"), ("CharacterRuntime", "DeadAtUnixMs"),       // 008
+    ("NpcSpawn", "NpcTypeId"),                                              // 008
+];
+
+static HashSet<string> TablesAddedByMigrations() => ["CharacterEquipment", "CharacterSkill"];
+
 static async Task CreateLegacyGameDatabaseAsync(string dataDirectory)
 {
     Directory.CreateDirectory(dataDirectory);
@@ -903,22 +930,24 @@ static async Task CreateLegacyGameDatabaseAsync(string dataDirectory)
     var schemaPath = Path.Combine(Environment.CurrentDirectory, "database", "schema", "sqlite", "game.sql");
     var currentSchema = await File.ReadAllLinesAsync(schemaPath);
     var legacySchema = new StringBuilder();
-    var skippingEquipment = false;
+    var currentTable = string.Empty;
+    var skippingTable = false;
+    var addedColumns = ColumnsAddedByMigrations();
+    var addedTables = TablesAddedByMigrations();
     foreach (var line in currentSchema)
     {
-        if (line.StartsWith("CREATE TABLE IF NOT EXISTS CharacterEquipment", StringComparison.Ordinal))
+        if (line.StartsWith("CREATE TABLE IF NOT EXISTS ", StringComparison.Ordinal))
         {
-            skippingEquipment = true;
+            currentTable = line["CREATE TABLE IF NOT EXISTS ".Length..].Split(' ', '(')[0];
+            skippingTable = addedTables.Contains(currentTable);
+            if (skippingTable) continue;
+        }
+        else if (skippingTable)
+        {
+            if (line.Trim() == ");") skippingTable = false;
             continue;
         }
-        if (skippingEquipment)
-        {
-            if (line.Trim() == ");") skippingEquipment = false;
-            continue;
-        }
-        if (line.TrimStart().StartsWith("BodyType ", StringComparison.Ordinal)
-            || line.TrimStart().StartsWith("ClassCode ", StringComparison.Ordinal)
-            || line.TrimStart().StartsWith("EnhanceLevel ", StringComparison.Ordinal)) continue;
+        else if (addedColumns.Contains((currentTable, line.TrimStart().Split(' ')[0]))) continue;
         legacySchema.AppendLine(line);
     }
 

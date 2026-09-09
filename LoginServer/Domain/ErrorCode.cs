@@ -42,5 +42,10 @@ public enum ErrorCode
     CharacterServiceUnavailable = 27,
     CharacterBusy = 28,
     InvalidRequestId = 29,
+    // 30은 폐기됐다. 비ASCII 비밀번호 거절은 예전 해시(ASCII 인코딩)의 임시 방어였고,
+    // S01에서 UTF-8 PBKDF2로 바꾸면서 필요가 없어졌다. 번호는 재사용하지 않는다.
     CreateAccountFailNonAsciiPassword = 30,
+
+    /// <summary>로그인 실패가 반복돼 잠긴 계정이다(S03).</summary>
+    LoginFailLocked = 31,
 }

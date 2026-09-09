@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Concurrent;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using SharedProtocol;
+
+namespace GatewayServer.Networking;
+
+/// <summary>
+/// 세션마다 패킷 종류별 토큰 버킷을 두고 유입을 제한한다(S03).
+///
+/// 예전에는 이동 입력에만 제한이 있었고, 그것도 Field 안쪽(PlayerState.SetInput)이었다.
+/// 그래서 공격·스킬·인벤토리 요청은 무제한으로 들어와 Field 게임 루프와 DB까지 그대로 흘러갔다.
+/// 여기서 막으면 그 비용이 애초에 발생하지 않는다.
+///
+/// 종류를 셋으로만 나눈다. 이동은 초당 수십 번이 정상이고, 전투 행동은 그보다 훨씬 드물며,
+/// 목록 조회는 화면을 열 때만 필요하다. 더 잘게 나누면 표만 늘고 판단은 나아지지 않는다.
+///
+/// 버킷 하나를 만지는 것은 항상 그 세션의 샤드 스레드다(PacketDispatcher가 세션 ID로 샤딩한다).
+/// 세션 등록·해제만 다른 스레드에서 오므로 바깥 사전만 동시 자료구조로 둔다.
+/// </summary>
+public sealed class SessionRateLimiter
+{
+    private readonly ConcurrentDictionary<string, Buckets> _sessions = new();
+    private readonly GatewayOptions _options;
+    private readonly TimeProvider _time;
+    private readonly GatewayMetrics _metrics;
+    private readonly ILogger<SessionRateLimiter> _logger;
+
+    public SessionRateLimiter(IOptions<GatewayOptions> options, TimeProvider time, GatewayMetrics metrics, ILogger<SessionRateLimiter> logger)
+    {
+        _options = options.Value;
+        _time = time;
+        _metrics = metrics;
+        _logger = logger;
+    }
+
+    /// <summary>제한에 걸리면 false다. 걸린 패킷은 버린다.</summary>
+    public bool Allow(string sessionId, ushort packetId)
+    {
+        var kind = KindOf(packetId);
+        var buckets = _sessions.GetOrAdd(sessionId, _ => new Buckets(_options, _time));
+        if (buckets.Take(kind, _time.GetTimestamp())) return true;
+
+        _metrics.RateLimited(kind.ToString());
+        // 한 번 넘친 것은 조용히 버리고, 계속 넘치는 세션만 끊는다.
+        // 화면 전환처럼 순간적으로 몰리는 정상 동작까지 끊으면 그것대로 장애다.
+        if (buckets.Violations < _options.RateLimitViolationsBeforeClose) return false;
+        _logger.LogWarning("세션 {SessionId} 유입 제한 초과 — 종료. Kind={Kind}", sessionId, kind);
+        buckets.RequestClose = true;
+        return false;
+    }
+
+    /// <summary>이 세션을 끊어야 하는가. <see cref="Allow"/>가 계속 거절한 뒤에만 true가 된다.</summary>
+    public bool ShouldClose(string sessionId) => _sessions.TryGetValue(sessionId, out var buckets) && buckets.RequestClose;
+
+    public void Forget(string sessionId) => _sessions.TryRemove(sessionId, out _);
+
+    private static RateKind KindOf(ushort packetId) => (PacketId)packetId switch
+    {
+        PacketId.MoveInput => RateKind.Move,
+        PacketId.AttackNpcRequest or PacketId.UseSkillRequest or PacketId.ReviveRequest
+            or PacketId.ChangeEquipmentRequest or PacketId.DiscardItemRequest => RateKind.Action,
+        _ => RateKind.Query,
+    };
+
+    private enum RateKind { Move, Action, Query }
+
+    private sealed class Buckets
+    {
+        private readonly Bucket _move;
+        private readonly Bucket _action;
+        private readonly Bucket _query;
+
+        public Buckets(GatewayOptions options, TimeProvider time)
+        {
+            var now = time.GetTimestamp();
+            _move = new Bucket(options.MoveInputRatePerSecond, now);
+            _action = new Bucket(options.ActionRatePerSecond, now);
+            _query = new Bucket(options.QueryRatePerSecond, now);
+        }
+
+        public int Violations { get; private set; }
+        public bool RequestClose { get; set; }
+
+        public bool Take(RateKind kind, long timestamp)
+        {
+            var bucket = kind switch { RateKind.Move => _move, RateKind.Action => _action, _ => _query };
+            if (bucket.Take(timestamp)) return true;
+            Violations++;
+            return false;
+        }
+    }
+
+    // 1초에 rate개를 채우고 최대 rate개까지 모아 두는 버킷. 잠깐 몰리는 것은 통과시키고 꾸준한 과부하만 막는다.
+    private sealed class Bucket(int ratePerSecond, long startedAt)
+    {
+        private readonly double _rate = Math.Max(1, ratePerSecond);
+        private double _tokens = Math.Max(1, ratePerSecond);
+        private long _lastRefill = startedAt;
+
+        public bool Take(long timestamp)
+        {
+            var elapsed = (timestamp - _lastRefill) / (double)TimeProvider.System.TimestampFrequency;
+            if (elapsed > 0)
+            {
+                _lastRefill = timestamp;
+                _tokens = Math.Min(_rate, _tokens + elapsed * _rate);
+            }
+            if (_tokens < 1d) return false;
+            _tokens -= 1d;
+            return true;
+        }
+    }
+}

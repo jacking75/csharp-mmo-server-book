@@ -12,9 +12,13 @@ var gatewayHost = GetArgument(args, "--gateway-host", "127.0.0.1");
 var gatewayPort = int.Parse(GetArgument(args, "--gateway-port", "25215"));
 var worldId = int.Parse(GetArgument(args, "--world", "1"));
 var outputPath = GetArgument(args, "--output", string.Empty);
+// AOI가 들어온 뒤로는 봇이 어디에 서 있는지가 곧 측정 조건이다(N01).
+// --spread 0이면 전부 스폰에 몰려 AOI 이전 기준선과 같은 상황이 되고, 값을 주면 그만큼 흩어진다.
+var spread = float.Parse(GetArgument(args, "--spread", "0"));
+var wanderRadius = float.Parse(GetArgument(args, "--wander", "400"));
 
-if (botCount < 1 || botCount > 999 || durationSeconds < 1 || rampSeconds < 0)
-    throw new InvalidOperationException("--bots must be 1-999, --duration at least 1 second, --ramp at least 0 seconds.");
+if (botCount < 1 || botCount > 999 || durationSeconds < 1 || rampSeconds < 0 || spread < 0f || wanderRadius <= 0f)
+    throw new InvalidOperationException("--bots must be 1-999, --duration at least 1 second, --ramp at least 0 seconds, --spread at least 0, --wander above 0.");
 
 // 램프업이 끝난 뒤부터를 측정 구간으로 삼는다. 그래야 "봇 N개가 동시에 붙어 있는 동안"의 수치가 된다.
 var startedAt = Stopwatch.GetTimestamp();
@@ -23,10 +27,10 @@ var deadline = measureFrom + (long)(durationSeconds * (double)Stopwatch.Frequenc
 var runSuffix = Guid.NewGuid().ToString("N")[..4];
 
 using var http = new HttpClient { BaseAddress = loginUrl, Timeout = TimeSpan.FromSeconds(30) };
-Console.WriteLine($"Load run {runSuffix}: bots={botCount}, ramp={rampSeconds}s, measured duration={durationSeconds}s, world={worldId}, gateway={gatewayHost}:{gatewayPort}, login={loginUrl}");
+Console.WriteLine($"Load run {runSuffix}: bots={botCount}, ramp={rampSeconds}s, measured duration={durationSeconds}s, world={worldId}, gateway={gatewayHost}:{gatewayPort}, login={loginUrl}, spread={spread}px, wander={wanderRadius}px");
 
 var bots = Enumerable.Range(0, botCount)
-    .Select(index => new LoadBot(index, $"{runSuffix}{index:D3}", http, gatewayHost, gatewayPort, worldId, measureFrom, deadline))
+    .Select(index => new LoadBot(index, $"{runSuffix}{index:D3}", http, gatewayHost, gatewayPort, worldId, measureFrom, deadline, spread, wanderRadius))
     .ToArray();
 
 await Task.WhenAll(bots.Select(async bot =>
@@ -42,6 +46,8 @@ var measuredSeconds = bots.Sum(bot => bot.MeasuredSeconds);
 var receivedBytes = bots.Sum(bot => bot.ReceivedBytes);
 var snapshotCount = bots.Sum(bot => bot.SnapshotCount);
 var snapshotBytes = bots.Sum(bot => bot.SnapshotBytes);
+var visiblePlayers = bots.SelectMany(bot => bot.VisiblePlayerSamples).Order().ToArray();
+var visibleNpcs = bots.SelectMany(bot => bot.VisibleNpcSamples).Order().ToArray();
 var failures = bots.Where(bot => bot.Failure is not null).Select(bot => bot.Failure!).ToArray();
 
 var summary = new
@@ -51,6 +57,8 @@ var summary = new
     bots = botCount,
     rampSeconds,
     durationSeconds,
+    spread,
+    wanderRadius,
     worldId,
     gateway = $"{gatewayHost}:{gatewayPort}",
     enteredBots = entered,
@@ -77,6 +85,15 @@ var summary = new
         intervalP50Ms = Round(Percentile(snapshotInterval, 50), 2),
         intervalP95Ms = Round(Percentile(snapshotInterval, 95), 2),
     },
+    // AOI가 실제로 좁히고 있는지는 "몇 명이 보였는가"로 확인한다. 맵 인원과 이 값의 차이가 곧 절약분이다(N01).
+    visible = new
+    {
+        playersP50 = Round(Percentile(visiblePlayers, 50), 2),
+        playersP95 = Round(Percentile(visiblePlayers, 95), 2),
+        playersMax = Round(visiblePlayers.Length == 0 ? 0d : visiblePlayers[^1], 0),
+        npcsP50 = Round(Percentile(visibleNpcs, 50), 2),
+        npcsMax = Round(visibleNpcs.Length == 0 ? 0d : visibleNpcs[^1], 0),
+    },
     // 봇마다 접속해 있던 시간이 다를 수 있으므로 접속 시간의 합으로 나눈다.
     // 합계는 거기에 입장한 봇 수를 곱해, 모두 붙어 있는 동안의 초당 바이트로 읽는다.
     receivedBytesPerSecondPerBot = Round(measuredSeconds == 0d ? 0d : receivedBytes / measuredSeconds, 1),
@@ -91,7 +108,8 @@ Console.WriteLine();
 Console.WriteLine($"Entry            : {entered}/{botCount} bots ({summary.entrySuccessRate}%), disconnects={summary.disconnects}");
 Console.WriteLine($"Map distribution : {string.Join(", ", summary.mapDistribution.Select(entry => $"map {entry.Key}={entry.Value}"))}");
 Console.WriteLine($"Move input RTT   : p50={summary.moveRttMs.p50}ms p95={summary.moveRttMs.p95}ms p99={summary.moveRttMs.p99}ms max={summary.moveRttMs.max}ms ({moveRtt.Length} samples)");
-Console.WriteLine($"Snapshot         : {summary.snapshot.averageBytes} bytes avg, {summary.snapshot.perSecondPerBot}/s per bot, interval p50={summary.snapshot.intervalP50Ms}ms p95={summary.snapshot.intervalP95Ms}ms");
+Console.WriteLine($"Vision packets   : {summary.snapshot.averageBytes} bytes per cycle avg, {summary.snapshot.perSecondPerBot} cycles/s per bot, interval p50={summary.snapshot.intervalP50Ms}ms p95={summary.snapshot.intervalP95Ms}ms");
+Console.WriteLine($"Visible entities : players p50={summary.visible.playersP50} p95={summary.visible.playersP95} max={summary.visible.playersMax}, npcs p50={summary.visible.npcsP50} max={summary.visible.npcsMax}");
 Console.WriteLine($"Received bytes   : {summary.receivedBytesPerSecondPerBot} B/s per bot, {summary.receivedBytesPerSecondTotal} B/s total, {receivedBytes} bytes over {summary.connectedSecondsTotal} connected bot-seconds");
 Console.WriteLine($"Client actions   : {summary.movesSent} move inputs, {summary.skillUses} successful skill uses");
 foreach (var failure in summary.failures)

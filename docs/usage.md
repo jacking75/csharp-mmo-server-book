@@ -5,7 +5,8 @@
 ## 준비 사항
 
 - .NET 10 SDK와 PowerShell이 필요하다.
-- 전체 온라인 구성을 실행하려면 Redis가 `127.0.0.1:6379`에서 실행 중이어야 한다.
+- 전체 온라인 구성을 실행하려면 Redis가 `127.0.0.1:6379`에서 실행 중이어야 한다. 그 포트가 이미 다른 Redis에 잡혀 있으면 `MMORPG_REDIS` 환경변수로 주소를 바꿔 준다(예: `127.0.0.1:6380`). 실행 스크립트와 검증 도구가 같은 값을 본다.
+- 서버 간 링크는 TLS로 감싼다(S02). `Start-Servers.ps1`이 `.local-data/certs/internal-dev.pfx`를 없으면 만들어 쓰므로 따로 준비할 것은 없다. 인증서를 다시 만들려면 `tools/local/New-DevCertificate.ps1 -Force`를 쓴다.
 - 기본 관계형 데이터베이스는 SQLite다. MySQL과 PostgreSQL은 provider 공통 계약을 검증하거나 운영 provider를 전환할 때만 필요하다.
 - 내부 키와 DB 비밀번호는 저장소나 설정 파일에 기록하지 않고 환경변수 또는 운영 비밀 저장소로 주입한다.
 
@@ -22,7 +23,7 @@ dotnet run --project TestClient/TestClient.csproj
 
 `Initialize-Development.ps1`은 `.local-data/sqlite` 아래에 `account.db`, `master.db`, `game-world-1.db`, `game-world-2.db`를 만든다. 다시 실행하면 `SchemaVersion`과 기준 자료를 확인하면서 사용자 계정과 캐릭터는 보존한다. 다른 작업과 데이터를 격리하려면 `.local-data` 아래의 별도 경로를 `-DataDirectory`로 전달한다.
 
-이미 만들어 둔 개발 DB가 있다면 이 도구를 한 번 더 실행해야 한다. Master DB에는 `Skill`과 전투 밸런스 표(`ClassStat`, `LevelExp`, `NpcType`, `NpcDrop`)가 추가되고, Game DB에는 `CharacterSkill` 표와 `CharacterRuntime.Hp`·`DeadAtUnixMs`, `CharacterItem.Quantity`, `NpcSpawn.NpcTypeId` 컬럼이 추가된다. 이미 있는 스킬·밸런스·NPC 행의 값은 덮어쓰지 않으므로 DB에서 직접 조정한 값은 그대로 유지된다(예외: `NpcSpawn.NpcTypeId`는 새로 생긴 컬럼이라 fixture 값으로 맞춘다).
+이미 만들어 둔 개발 DB가 있다면 이 도구를 한 번 더 실행해야 한다. Account DB에는 해시 방식을 담는 `HashAlgorithm`·`HashParams`·`HashVersion` 컬럼이 추가되고(migration 009, S01), Master DB에는 `Skill`과 전투 밸런스 표(`ClassStat`, `LevelExp`, `NpcType`, `NpcDrop`)가, Game DB에는 `CharacterSkill` 표와 `CharacterRuntime.Hp`·`DeadAtUnixMs`, `CharacterItem.Quantity`, `NpcSpawn.NpcTypeId` 컬럼이 추가된다. **기존 계정의 비밀번호는 그대로 쓸 수 있다** — 다음 로그인에 성공하는 순간 새 해시로 조용히 옮겨진다. 이미 있는 스킬·밸런스·NPC 행의 값은 덮어쓰지 않으므로 DB에서 직접 조정한 값은 그대로 유지된다(예외: `NpcSpawn.NpcTypeId`는 새로 생긴 컬럼이라 fixture 값으로 맞춘다).
 
 ### 전투 수치 조정
 

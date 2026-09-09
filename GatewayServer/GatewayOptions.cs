@@ -47,6 +47,18 @@ public sealed class GatewayOptions
     public int FieldRenewIntervalSeconds { get; set; }
     public int FieldRenewConfirmationSeconds { get; set; }
     public int AccountLeaseSeconds { get; set; } = 20;
+
+    // 끊긴 세션을 이어 붙일 수 있는 시간(초). 이 시간 동안 캐릭터는 월드에 남아 있다(N05).
+    // Field 쪽 ResumeGraceSeconds와 뜻이 같지만, 실제로 붙잡아 두는 주체는 Gateway다.
+    public int ResumeGraceSeconds { get; set; } = 60;
+
+    // 세션 하나가 초당 보낼 수 있는 패킷 수(S03). 종류별로 나눈다.
+    public int MoveInputRatePerSecond { get; set; } = 40;
+    public int ActionRatePerSecond { get; set; } = 20;
+    public int QueryRatePerSecond { get; set; } = 5;
+
+    // 제한을 이만큼 넘긴 세션은 끊는다. 화면 전환처럼 잠깐 몰리는 정상 동작과 구분하기 위한 여유다.
+    public int RateLimitViolationsBeforeClose { get; set; } = 200;
     public string FieldGameHost { get; set; } = "127.0.0.1";
     public int FieldGamePort { get; set; } = 25219;
     public List<FieldRouteOptions> FieldRoutes { get; set; } = [];
@@ -66,6 +78,9 @@ public sealed class GatewayOptions
             throw new InvalidOperationException("Gateway Field admission settings are invalid.");
         if (FieldRenewIntervalSeconds <= 0 || FieldRenewConfirmationSeconds <= 0 || FieldRenewConfirmationSeconds >= AccountLeaseSeconds)
             throw new InvalidOperationException("Gateway Field renewal settings are invalid.");
+        if (ResumeGraceSeconds is < 0 or > 600) throw new InvalidOperationException("Gateway:ResumeGraceSeconds is invalid.");
+        if (MoveInputRatePerSecond < 1 || ActionRatePerSecond < 1 || QueryRatePerSecond < 1 || RateLimitViolationsBeforeClose < 1)
+            throw new InvalidOperationException("Gateway rate limit settings are invalid.");
         if (FieldRoutes.Count == 0) throw new InvalidOperationException("Gateway:FieldRoutes is required.");
         if (FieldRoutes.Any(route => route.MapId <= 0 || string.IsNullOrWhiteSpace(route.FieldInstanceName)
             || !Uri.TryCreate(route.HttpBaseUrl, UriKind.Absolute, out _)

@@ -35,12 +35,17 @@ try
             GameServerHealthChecks.LiveTag, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<DbWorkerClient>("db-worker", (client, token) => client.IsReachableAsync(token),
             GameServerHealthChecks.ReadyTag);
+    // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다(S02).
+    var tls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
+    tls.Validate();
+    builder.Services.AddSingleton(tls);
     builder.Services.AddSingleton<FieldMetrics>();
     builder.Services.AddSingleton(options);
     builder.Services.AddSingleton(identity);
     builder.Services.AddSingleton(new ServerInstance(identity));
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<FieldWorld>();
+    builder.Services.AddSingleton<AoiPublisher>();
     builder.Services.AddSingleton<SkillCatalog>();
     builder.Services.AddSingleton<StatCatalog>();
     builder.Services.AddSingleton<NpcTypeCatalog>();
@@ -63,8 +68,9 @@ try
     app.UseGameServerRequestLogging();
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
+    // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02).
     bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
-        && string.Equals(value, internalKey, StringComparison.Ordinal);
+        && InternalSecurity.KeyMatches(value, internalKey);
 
     app.MapPost("/internal/field/join", async (HttpRequest request, FieldJoinRequest join, FieldRuntime runtime, CancellationToken token) =>
     {
@@ -78,6 +84,13 @@ try
         if (!IsGuid(leave.GatewayInstanceId) || !IsGuid(leave.AdmissionId)) return Results.BadRequest();
         return await runtime.LeaveAsync(leave.GatewayInstanceId, leave.AdmissionId, token)
             ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    });
+    app.MapPost("/internal/field/resume", async (HttpRequest request, FieldResumeRequest resume, FieldRuntime runtime, CancellationToken token) =>
+    {
+        if (!Authorized(request)) return Results.Unauthorized();
+        if (!IsGuid(resume.GatewayInstanceId) || !IsGuid(resume.AdmissionId) || string.IsNullOrWhiteSpace(resume.SessionId)) return Results.BadRequest();
+        var resumed = await runtime.ResumeAsync(resume, token);
+        return resumed is null ? Results.StatusCode(StatusCodes.Status409Conflict) : Results.Ok(resumed);
     });
     app.MapPost("/internal/field/renew", (HttpRequest request, FieldRenewRequest renew, AdmissionRegistry registry) =>
     {

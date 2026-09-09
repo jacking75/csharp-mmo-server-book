@@ -27,6 +27,10 @@ public sealed class FieldAdmissionHandler(FieldAdmissionProcessor processor, Cli
         {
             Result = (short)error, CharacterId = response.CharacterId, WorldId = response.WorldId,
             ChannelId = response.ChannelId, MapId = response.MapId, SpawnX = response.SpawnX, SpawnY = response.SpawnY,
+            // 맵 자료 버전은 입장 때 한 번만 준다. 예전에는 스냅샷마다 실려 왔다(N04).
+            MapDataVersion = SharedWorld.MapCatalog.MapDataVersion,
+            // 끊겼을 때 이 토큰으로 돌아온다. 실패한 입장에는 돌아갈 자리가 없으므로 주지 않는다(N05).
+            ResumeToken = error == GatewayErrorCode.None ? result.ResumeToken : string.Empty,
         };
         var data = MemoryPackSerializer.Serialize(packetData);
         PacketHeader.Write(data, PacketId.FieldEnterResponse);

@@ -19,6 +19,7 @@ public sealed class GatewayClient : IDisposable
     private CancellationTokenSource _receiveCancellation;
     private Task _receiveTask;
     private TaskCompletionSource<LoginResponse> _loginResponse;
+    private TaskCompletionSource<ResumeResponse> _resumeResponse;
     private TaskCompletionSource<FieldEnterResponse> _fieldEntry;
     private TaskCompletionSource<LeaveFieldResponse> _leaveField;
     private long _generation;
@@ -77,6 +78,38 @@ public sealed class GatewayClient : IDisposable
         finally
         {
             Interlocked.CompareExchange(ref _loginResponse, null, waiter);
+        }
+    }
+
+    /// <summary>
+    /// 끊겼던 세션을 이어 붙인다(N05). 로그인 대신 입장 때 받은 재개 토큰을 보낸다.
+    /// 성공하면 Gateway가 이어서 <see cref="FieldEnterResponse"/>를 보내므로 호출자는 그것을 기다리면 된다.
+    /// </summary>
+    public async Task<ResumeResponse> ResumeAsync(long accountId, string resumeToken, CancellationToken cancellationToken)
+    {
+        if (_stream is null)
+        {
+            throw new InvalidOperationException("Gateway is not connected.");
+        }
+
+        var waiter = new TaskCompletionSource<ResumeResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _resumeResponse, waiter, null) is not null)
+        {
+            throw new InvalidOperationException("Gateway resume is already pending.");
+        }
+
+        try
+        {
+            var packet = MemoryPackSerializer.Serialize(new ResumeRequest { AccountId = accountId, ResumeToken = resumeToken });
+            PacketHeader.Write(packet, PacketId.ResumeRequest);
+            await SendAsync(packet, cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(_options.GatewayLoginTimeoutSeconds));
+            return await waiter.Task.WaitAsync(timeout.Token);
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _resumeResponse, null, waiter);
         }
     }
 
@@ -300,10 +333,25 @@ public sealed class GatewayClient : IDisposable
                 _events.Enqueue(new GatewayEvent(GatewayEventType.ForceClosed, message));
                 FailWaiters(new IOException(message));
                 break;
-            case PacketId.WorldSnapshot:
-                var snapshot = MemoryPackSerializer.Deserialize<WorldSnapshot>(packet)
-                    ?? throw new InvalidDataException("World snapshot is invalid.");
-                _events.Enqueue(new GatewayEvent(GatewayEventType.WorldSnapshot, string.Empty, snapshot));
+            case PacketId.ResumeResponse:
+                var resume = MemoryPackSerializer.Deserialize<ResumeResponse>(packet)
+                    ?? throw new InvalidDataException("Gateway resume response is invalid.");
+                _resumeResponse?.TrySetResult(resume);
+                break;
+            case PacketId.EntityEnter:
+                var enter = MemoryPackSerializer.Deserialize<EntityEnter>(packet)
+                    ?? throw new InvalidDataException("Entity enter is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.EntityEnter, string.Empty, Enter: enter));
+                break;
+            case PacketId.EntityDelta:
+                var delta = MemoryPackSerializer.Deserialize<EntityDelta>(packet)
+                    ?? throw new InvalidDataException("Entity delta is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.EntityDelta, string.Empty, Delta: delta));
+                break;
+            case PacketId.EntityLeave:
+                var entityLeave = MemoryPackSerializer.Deserialize<EntityLeave>(packet)
+                    ?? throw new InvalidDataException("Entity leave is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.EntityLeave, string.Empty, Leave: entityLeave));
                 break;
             case PacketId.MapChanged:
                 var changed = MemoryPackSerializer.Deserialize<MapChanged>(packet)
@@ -361,20 +409,24 @@ public sealed class GatewayClient : IDisposable
                 _events.Enqueue(new GatewayEvent(GatewayEventType.ItemDiscarded, string.Empty, ItemDiscarded: discarded));
                 break;
             default:
-                throw new InvalidDataException("Gateway packet ID is invalid.");
+                // 모르는 패킷은 버린다(S04). 서버가 먼저 새 패킷을 보내기 시작해도 옛 클라이언트가 죽지 않아야
+                // 서버와 클라이언트를 따로 배포할 수 있다. 예전에는 여기서 예외를 던져 연결을 끊었다.
+                break;
         }
     }
 
     private void FailWaiters(Exception exception)
     {
         _loginResponse?.TrySetException(exception);
+        _resumeResponse?.TrySetException(exception);
         _fieldEntry?.TrySetException(exception);
         _leaveField?.TrySetException(exception);
     }
 }
 
-public enum GatewayEventType { Disconnected, ForceClosed, WorldSnapshot, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed, PlayerDied, PlayerRevived, CharacterProgress, NpcKilled, ItemDiscarded }
-public readonly record struct GatewayEvent(GatewayEventType Type, string Message, WorldSnapshot Snapshot = null,
+public enum GatewayEventType { Disconnected, ForceClosed, EntityEnter, EntityDelta, EntityLeave, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed, PlayerDied, PlayerRevived, CharacterProgress, NpcKilled, ItemDiscarded }
+public readonly record struct GatewayEvent(GatewayEventType Type, string Message,
+    EntityEnter Enter = null, EntityDelta Delta = null, EntityLeave Leave = null,
     MapChanged MapChanged = null, EquipmentInventoryResponse EquipmentInventory = null,
     ChangeEquipmentResponse EquipmentChanged = null, AppearanceChanged AppearanceChanged = null,
     SkillListResponse SkillList = null, SkillUsed SkillUsed = null, PlayerDied PlayerDied = null,

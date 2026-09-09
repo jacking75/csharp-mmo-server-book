@@ -18,8 +18,26 @@ using SharedProtocol;
 
 namespace GatewayServer.Handlers;
 
-public sealed record FieldAdmissionCommand(string SessionId, string AdmissionId, ConnectedUser User, bool IsLeave, long RouteEpoch);
-public sealed record FieldAdmissionWorkResult(string SessionId, string AdmissionId, FieldJoinResponse Response, bool Unavailable, bool IsLeave = false);
+/// <summary>작업 스레드가 할 일. 한 세션의 일들은 들어온 순서대로 처리된다.</summary>
+public enum FieldAdmissionKind
+{
+    Join,
+    Leave,
+
+    /// <summary>끊겼던 세션을 이어 붙인다(N05). 결과를 클라이언트에 알린다.</summary>
+    Resume,
+
+    /// <summary>
+    /// 입장이 확정된 뒤 Field에게 "이 세션은 아무것도 모른다"고 알려 시야를 처음부터 다시 받게 한다.
+    /// 클라이언트에 돌려줄 응답은 없다.
+    /// </summary>
+    VisionReset,
+}
+
+public sealed record FieldAdmissionCommand(string SessionId, string AdmissionId, ConnectedUser User, FieldAdmissionKind Kind, long RouteEpoch,
+    string ResumeToken = "");
+public sealed record FieldAdmissionWorkResult(string SessionId, string AdmissionId, FieldJoinResponse Response, bool Unavailable,
+    bool IsLeave = false, string ResumeToken = "");
 
 public sealed class FieldAdmissionProcessor : IDisposable
 {
@@ -33,13 +51,21 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly FieldRouteTable _routes;
     private readonly ConcurrentDictionary<string, FieldAdmissionCommand> _pending = new();
     private readonly ConcurrentDictionary<string, FieldAdmissionCommand> _active = new();
+    // 끊겼지만 아직 돌아올 수 있는 입장. 키는 재개 토큰이다(N05).
+    private readonly ConcurrentDictionary<string, DetachedAdmission> _detached = new();
     private readonly Thread[] _workers;
     private readonly string _gatewayInstanceId = Guid.NewGuid().ToString("N");
     private readonly Timer _renewTimer;
+    private readonly TimeProvider _time;
+    private readonly GatewayMetrics _metrics;
     private long _routeEpoch;
 
+    /// <summary>끊긴 채로 돌아오기를 기다리는 입장 하나.</summary>
+    private sealed record DetachedAdmission(FieldAdmissionCommand Command, long DetachedAtTimestamp);
+
     public FieldAdmissionProcessor(PacketDispatcher dispatcher, ClientConnectionRegistry connections,
-        IOptions<GatewayOptions> options, ILogger<FieldAdmissionProcessor> logger, RedisTokenStore tokens, FieldRouteTable routes)
+        IOptions<GatewayOptions> options, ILogger<FieldAdmissionProcessor> logger, RedisTokenStore tokens, FieldRouteTable routes,
+        TimeProvider time, GatewayMetrics metrics)
     {
         _dispatcher = dispatcher;
         _connections = connections;
@@ -47,6 +73,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
         _logger = logger;
         _tokens = tokens;
         _routes = routes;
+        _time = time;
+        _metrics = metrics;
         if (_options.WorldId <= 0 || string.IsNullOrWhiteSpace(_options.FieldInternalKey))
             throw new InvalidOperationException("Gateway Field admission configuration is invalid.");
 
@@ -62,7 +90,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
             _workers[i] = new Thread(Run) { IsBackground = true, Name = $"FieldAdmission-{i}" };
             _workers[i].Start();
         }
-        _renewTimer = new Timer(_ => RenewActive(), null,
+        _renewTimer = new Timer(_ => { RenewActive(); MaintainDetached(); }, null,
             TimeSpan.FromSeconds(Math.Max(1, _options.FieldRenewIntervalSeconds)),
             TimeSpan.FromSeconds(Math.Max(1, _options.FieldRenewIntervalSeconds)));
     }
@@ -94,6 +122,18 @@ public sealed class FieldAdmissionProcessor : IDisposable
     public bool TryGetRoute(string sessionId, string admissionId, out FieldAdmissionCommand route)
         => _active.TryGetValue(sessionId, out route!) && route.AdmissionId == admissionId;
 
+    /// <summary>
+    /// Field가 이 세션으로 보낸 패킷을 내보내도 되는가.
+    ///
+    /// 활성 세션만 통과시킨다. 클라이언트는 입장 응답을 받기 전에는 자기가 어느 맵의 어디에 있는지도
+    /// 모르므로, 그보다 먼저 도착한 월드 상태는 읽을 방법이 없다. 그래서 순서를 지킨다.
+    ///
+    /// 그 사이에 Field가 만든 시야는 내보내지 않지만 잃어버리지도 않는다 — 입장이 확정되면 Gateway가
+    /// <see cref="FieldAdmissionKind.VisionReset"/>으로 Field에게 처음부터 다시 보내라고 알린다.
+    /// </summary>
+    public bool TryGetDeliveryRoute(string sessionId, string admissionId, out FieldAdmissionCommand route)
+        => _active.TryGetValue(sessionId, out route!) && route.AdmissionId == admissionId;
+
     public void CloseMap(int mapId)
     {
         foreach (var entry in _active.Where(entry => entry.Value.User.MapId == mapId).ToArray())
@@ -102,12 +142,16 @@ public sealed class FieldAdmissionProcessor : IDisposable
             _tokens.Release(entry.Value.User.AccountId, entry.Value.User.AccountOwnerToken);
             _connections.Close(entry.Key);
         }
+        // 맵이 통째로 사라졌으면 돌아올 자리도 없다. 붙잡아 둔 입장을 놓아 준다.
+        foreach (var entry in _detached.Where(entry => entry.Value.Command.User.MapId == mapId).ToArray())
+            if (_detached.TryRemove(entry.Key, out var detached)) ReleaseDetached(detached.Command);
     }
 
     public void Begin(string sessionId, ConnectedUser user)
     {
         if (user is null) return;
-        var command = new FieldAdmissionCommand(sessionId, Guid.NewGuid().ToString("N"), user, false, Interlocked.Increment(ref _routeEpoch));
+        var command = new FieldAdmissionCommand(sessionId, Guid.NewGuid().ToString("N"), user, FieldAdmissionKind.Join,
+            Interlocked.Increment(ref _routeEpoch), Guid.NewGuid().ToString("N"));
         if (!_pending.TryAdd(sessionId, command) || !_commands.TryAdd(command))
         {
             _pending.TryRemove(sessionId, out _);
@@ -116,25 +160,81 @@ public sealed class FieldAdmissionProcessor : IDisposable
         }
     }
 
+    /// <summary>
+    /// 연결이 끊겼다. 입장까지 마친 세션은 바로 내보내지 않고 잠시 붙잡아 둔다(N05).
+    ///
+    /// 지하철·엘리베이터에서 끊긴 것과 게임을 그만둔 것을 서버는 구분할 수 없다. 그래서 캐릭터를
+    /// <see cref="GatewayOptions.ResumeGraceSeconds"/> 동안 월드에 남겨 두고, 그 안에 재개 토큰을 들고
+    /// 돌아오면 로그인부터 다시 하지 않아도 되게 한다. 그동안 Field lease와 Redis 계정 락을 계속 갱신해
+    /// 남이 이 계정으로 들어오지 못하게 막는다.
+    ///
+    /// 아직 입장 중이던(pending) 세션은 붙잡을 상태가 없으므로 예전대로 바로 정리한다.
+    /// </summary>
     public void Disconnected(string sessionId)
     {
-        if (_pending.TryRemove(sessionId, out var command) || _active.TryRemove(sessionId, out command))
-            _commands.TryAdd(command with { IsLeave = true });
+        if (_pending.TryRemove(sessionId, out var pending)) { _commands.TryAdd(pending with { Kind = FieldAdmissionKind.Leave }); return; }
+        if (!_active.TryRemove(sessionId, out var command)) return;
+        if (_options.ResumeGraceSeconds <= 0 || command.ResumeToken.Length == 0)
+        {
+            _commands.TryAdd(command with { Kind = FieldAdmissionKind.Leave });
+            return;
+        }
+        _detached[command.ResumeToken] = new DetachedAdmission(command, _time.GetTimestamp());
+    }
+
+    /// <summary>
+    /// 재개 토큰을 들고 돌아온 클라이언트에게 원래 입장을 돌려준다(N05).
+    /// 실제 재결합(Field의 세션 ID 교체)은 작업 스레드가 하고, 결과는 입장 때와 같은 경로로 돌아온다.
+    /// </summary>
+    public bool TryBeginResume(string sessionId, long accountId, string resumeToken, out ConnectedUser user)
+    {
+        user = null;
+        if (string.IsNullOrEmpty(resumeToken) || !_detached.TryRemove(resumeToken, out var detached)) return false;
+        if (detached.Command.User.AccountId != accountId)
+        {
+            // 남의 토큰이다. 원래 주인의 자리는 그대로 둔다.
+            _detached[resumeToken] = detached;
+            return false;
+        }
+
+        var resumed = detached.Command with { SessionId = sessionId, Kind = FieldAdmissionKind.Resume };
+        if (!_pending.TryAdd(sessionId, resumed) || !_commands.TryAdd(resumed))
+        {
+            _pending.TryRemove(sessionId, out _);
+            _detached[resumeToken] = detached;
+            return false;
+        }
+        user = resumed.User;
+        return true;
     }
 
     public bool BeginLeave(string sessionId)
     {
         if (!_active.TryRemove(sessionId, out var command)) return false;
-        return _commands.TryAdd(command with { IsLeave = true });
+        return _commands.TryAdd(command with { Kind = FieldAdmissionKind.Leave });
     }
 
     public bool IsCurrent(string sessionId, string admissionId) => _pending.TryGetValue(sessionId, out var command)
         && command.AdmissionId == admissionId;
 
+    /// <summary>
+    /// 입장 절차가 끝났다. pending에서 빼기 전에 active에 먼저 넣는다 —
+    /// 순서를 반대로 하면 두 곳 어디에도 없는 찰나가 생기고, 그 사이에 도착한 Field 패킷이 버려진다.
+    /// 시야 Enter를 한 번 잃으면 Field는 "이미 보냈다"고 기억하므로 그 엔티티는 다시 오지 않는다.
+    /// </summary>
+    /// <summary>
+    /// 입장 절차가 끝났고 클라이언트도 입장 응답을 받았다. 이제부터 Field가 보내는 월드 상태를 내보낸다.
+    ///
+    /// pending에서 빼기 전에 active에 먼저 넣는다 — 순서를 반대로 하면 두 곳 어디에도 없는 찰나가 생긴다.
+    /// 그리고 Field에게 시야를 처음부터 다시 보내라고 알린다. 입장 절차가 끝나기 전에 Field가 만든 시야는
+    /// 내보내지 않고 버렸으므로, 이 한 번의 요청이 그 공백을 메운다.
+    /// </summary>
     public void Activate(string sessionId, string admissionId)
     {
-        if (_pending.TryRemove(sessionId, out var command) && command.AdmissionId == admissionId)
-            _active.TryAdd(sessionId, command);
+        if (!_pending.TryGetValue(sessionId, out var command) || command.AdmissionId != admissionId) return;
+        _active.TryAdd(sessionId, command);
+        _pending.TryRemove(sessionId, out _);
+        _commands.TryAdd(command with { Kind = FieldAdmissionKind.VisionReset });
     }
 
     public async Task TransferAsync(FieldTransferRequest request, CancellationToken token)
@@ -175,7 +275,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
             using var activity = GatewayTracing.Source.StartActivity("field admission", ActivityKind.Server);
             try
             {
-                if (command.IsLeave)
+                if (command.Kind == FieldAdmissionKind.Leave)
                 {
                     Leave(command);
                     _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
@@ -183,18 +283,30 @@ public sealed class FieldAdmissionProcessor : IDisposable
                         new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), false, true)));
                     continue;
                 }
-                var response = Join(command);
+                if (command.Kind == FieldAdmissionKind.VisionReset)
+                {
+                    // 클라이언트에 돌려줄 응답은 없다. 다만 조용히 넘기면 화면이 빈 채로 남으므로 로그는 남긴다.
+                    var reset = Resume(command);
+                    if (reset.Result != (int)FieldAdmissionResult.None)
+                        _logger.LogWarning("Field vision reset failed. AdmissionId={AdmissionId} Result={Result}", command.AdmissionId, reset.Result);
+                    continue;
+                }
+
+                var response = command.Kind == FieldAdmissionKind.Resume ? Resume(command) : Join(command);
+                if (command.Kind == FieldAdmissionKind.Resume) _metrics.SessionResumed(response.Result == (int)FieldAdmissionResult.None);
                 // 이 줄이 상관 추적의 시작점이다. Field·DBWorker의 요청 로그가 같은 상관 ID로 뒤를 잇는다.
-                _logger.LogInformation("Field admission requested. AccountId={AccountId} CharacterId={CharacterId} AdmissionId={AdmissionId} Result={Result}",
-                    command.User.AccountId, command.User.CharacterId, command.AdmissionId, response.Result);
+                _logger.LogInformation("Field admission requested. AccountId={AccountId} CharacterId={CharacterId} AdmissionId={AdmissionId} Kind={Kind} Result={Result}",
+                    command.User.AccountId, command.User.CharacterId, command.AdmissionId, command.Kind, response.Result);
                 _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldAdmissionResult, command.SessionId,
-                    new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, response, false)));
+                    new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, response, false, false, command.ResumeToken)));
             }
             catch (Exception exception)
             {
-                _logger.LogWarning(exception, "Field admission request failed. Session={SessionId}", command.SessionId);
-                _dispatcher.Enqueue(NetworkPacket.Internal(command.IsLeave ? InternalPacketId.FieldLeaveResult : InternalPacketId.FieldAdmissionResult, command.SessionId,
-                    new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), true, command.IsLeave)));
+                _logger.LogWarning(exception, "Field admission request failed. Session={SessionId} Kind={Kind}", command.SessionId, command.Kind);
+                if (command.Kind == FieldAdmissionKind.VisionReset) continue;
+                var isLeave = command.Kind == FieldAdmissionKind.Leave;
+                _dispatcher.Enqueue(NetworkPacket.Internal(isLeave ? InternalPacketId.FieldLeaveResult : InternalPacketId.FieldAdmissionResult, command.SessionId,
+                    new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, new FieldJoinResponse(), true, isLeave)));
             }
         }
     }
@@ -217,6 +329,26 @@ public sealed class FieldAdmissionProcessor : IDisposable
         if (!response.IsSuccessStatusCode) throw new HttpRequestException("Field join was rejected.");
         return response.Content.ReadFromJsonAsync<FieldJoinResponse>().GetAwaiter().GetResult()
             ?? throw new InvalidDataException("Field join response was invalid.");
+    }
+
+    /// <summary>Field에게 이 입장의 세션 ID가 바뀌었다고 알린다. 캐릭터는 그동안 월드에 그대로 있었다(N05).</summary>
+    private FieldJoinResponse Resume(FieldAdmissionCommand command)
+    {
+        if (!_routes.TryGet(command.User.MapId, out var route)) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.WorldOrChannelMismatch };
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/resume"))
+        {
+            Content = JsonContent.Create(new FieldResumeRequest
+            {
+                GatewayInstanceId = _gatewayInstanceId,
+                AdmissionId = command.AdmissionId,
+                SessionId = command.SessionId,
+            }),
+        };
+        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        using var response = _http.Send(request);
+        if (!response.IsSuccessStatusCode) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest };
+        return response.Content.ReadFromJsonAsync<FieldJoinResponse>().GetAwaiter().GetResult()
+            ?? throw new InvalidDataException("Field resume response was invalid.");
     }
 
     private void Leave(FieldAdmissionCommand command)
@@ -279,6 +411,51 @@ public sealed class FieldAdmissionProcessor : IDisposable
             }
         }
         catch (Exception exception) { _logger.LogWarning(exception, "Field lease renewal failed."); }
+    }
+
+    /// <summary>
+    /// 붙잡아 둔 입장의 수명을 관리한다(N05). 유예 시간이 지났거나 lease 갱신이 실패하면 정식으로 내보낸다.
+    /// 갱신을 멈추면 Field가 15초 뒤 캐릭터를 걷어가므로, 돌아올 자리를 지키려면 여기서 계속 갱신해야 한다.
+    /// </summary>
+    private void MaintainDetached()
+    {
+        if (_detached.IsEmpty) return;
+        var grace = TimeSpan.FromSeconds(_options.ResumeGraceSeconds);
+        foreach (var (token, entry) in _detached.ToArray())
+        {
+            var expired = _time.GetElapsedTime(entry.DetachedAtTimestamp) >= grace;
+            if (!expired && RenewOne(entry.Command) && _tokens.Renew(entry.Command.User.AccountId, entry.Command.User.AccountOwnerToken)) continue;
+            if (_detached.TryRemove(token, out var dropped)) ReleaseDetached(dropped.Command);
+        }
+    }
+
+    private bool RenewOne(FieldAdmissionCommand command)
+    {
+        try
+        {
+            if (!_routes.TryGet(command.User.MapId, out var route)) return false;
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/renew"))
+            {
+                Content = JsonContent.Create(new FieldRenewRequest { GatewayInstanceId = _gatewayInstanceId, AdmissionIds = [command.AdmissionId] }),
+            };
+            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            using var response = _http.Send(request);
+            if (!response.IsSuccessStatusCode) return false;
+            var result = response.Content.ReadFromJsonAsync<FieldRenewResponse>().GetAwaiter().GetResult();
+            return result is { Result: 0 } && result.RenewedAdmissionIds.Contains(command.AdmissionId);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Detached admission renewal failed. Admission={AdmissionId}", command.AdmissionId);
+            return false;
+        }
+    }
+
+    private void ReleaseDetached(FieldAdmissionCommand command)
+    {
+        try { Leave(command); }
+        catch (Exception exception) { _logger.LogWarning(exception, "Detached admission leave failed. Admission={AdmissionId}", command.AdmissionId); }
+        _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
     }
 
     private async Task<bool> PostOkAsync(Uri uri, object payload, CancellationToken token)

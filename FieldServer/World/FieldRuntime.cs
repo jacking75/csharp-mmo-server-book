@@ -8,17 +8,19 @@ using MemoryPack;
 
 namespace FieldServer.World;
 
-public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, SkillCatalog skills, StatCatalog stats, NpcTypeCatalog npcTypes, DbOperationProcessor dbWorker, FieldOptions options, TimeProvider time, ILogger<FieldRuntime> logger, FieldMetrics? metrics = null) : BackgroundService
+public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, AoiPublisher aoi, SkillCatalog skills, StatCatalog stats, NpcTypeCatalog npcTypes, DbOperationProcessor dbWorker, FieldOptions options, TimeProvider time, ILogger<FieldRuntime> logger, FieldMetrics? metrics = null) : BackgroundService, IAoiPacketSink
 {
     private static readonly TimeSpan TickPeriod = FieldWorld.TickPeriod;
 
     // 루프가 50ms마다 큐를 비우므로 이보다 쌓였다면 이미 감당하지 못하는 상태다. 더 받지 않고 거절한다.
-    private const int MaxPendingCommands = 4096;
-    private const int MaxPendingPublicPackets = 4096;
+    private const int MaxPendingCommands = 8192;
+    // 세션마다 상한이 따로 있으므로(FieldOptions.MaxPendingAoiPacketsPerSession) 이 값은 전체 안전망이다.
+    private const int MaxPendingPublicPackets = 16384;
     private const int MaxPendingTransferRequests = 256;
 
     private readonly AdmissionRegistry _registry = registry;
     private readonly FieldWorld _world = world;
+    private readonly AoiPublisher _aoi = aoi;
     private readonly SkillCatalog _skills = skills;
     private readonly StatCatalog _stats = stats;
     private readonly NpcTypeCatalog _npcTypes = npcTypes;
@@ -31,6 +33,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
     private readonly ConcurrentQueue<(FieldTransferRequest Request, long EnqueuedAt)> _transferRequests = new();
     private readonly ConcurrentQueue<RoutedPublicPacket> _publicPackets = new();
     private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
+    // 세션마다 아직 Gateway가 가져가지 않은 패킷 수. 밀린 세션의 시야 갱신을 건너뛰는 근거다.
+    private readonly Dictionary<string, int> _pendingBySession = [];
+    private long _aoiCycle;
     private long _tick;
     private long _lastTickAt;
     private long _droppedQueueItems;
@@ -81,8 +86,28 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
         return response;
     }
 
-    public void QueueMove(string admissionId, MoveInput input)
-        => _commands.Enqueue(() => _world.ApplyMove(admissionId, input, _time.GetTimestamp()));
+    /// <summary>
+    /// 이동 입력을 게임 루프에 넣고 바로 돌아온다.
+    ///
+    /// 예전에는 수신 루프가 입력 하나를 넣고 게임 루프가 처리해 줄 때까지 기다렸다. 그래서 한 틱에
+    /// 입력 하나, 곧 맵 전체가 초당 20건이라는 상한이 생겼다(docs/performance-baseline.md 4.1).
+    /// 이동 입력에는 돌려줄 답이 없으므로 기다릴 이유도 없다.
+    ///
+    /// 검증(주인 Gateway·세션·route epoch)은 큐에 넣은 일감 안에서 루프 스레드가 한다.
+    /// 시각은 받은 순간의 것을 그대로 들고 들어간다 — 입력 빈도 제한이 처리 시각이 아니라
+    /// 도착 시각으로 판정되어야 하기 때문이다.
+    /// </summary>
+    public void QueueMove(string gatewayInstanceId, string sessionId, string admissionId, long routeEpoch, MoveInput input)
+    {
+        if (_commands.Count >= MaxPendingCommands) { ReportRejected("command"); return; }
+        var timestamp = _time.GetTimestamp();
+        _commands.Enqueue(() =>
+        {
+            if (!_world.TryGet(admissionId, out var player) || player.Admission.GatewayInstanceId != gatewayInstanceId
+                || player.Admission.SessionId != sessionId || player.RouteEpoch != routeEpoch) return;
+            _world.ApplyMove(admissionId, input, timestamp);
+        });
+    }
 
     public async Task QueueClientPacketAsync(string gatewayInstanceId, string sessionId, string admissionId,
         long routeEpoch, byte[] publicPacket, CancellationToken token)
@@ -145,11 +170,12 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
         {
             if (!_world.TryGet(admissionId, out var current) || current != player || player.Dead || player.Transferring) return null;
             var now = _time.GetTimestamp();
-            if (!player.AttackReady(now)) return null;
-            if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) return null;
+            // 쿨다운·대상·사거리에서 걸린 공격을 세어 둔다. 정상 클라이언트는 이런 요청을 거의 보내지 않는다(S05).
+            if (!player.AttackReady(now)) { player.Anomalies.RecordRejectedAttack(now); return null; }
+            if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) { player.Anomalies.RecordRejectedAttack(now); return null; }
             var dx = npc.X - player.X;
             var dy = npc.Y - player.Y;
-            if (dx * dx + dy * dy > player.AttackRange * player.AttackRange) return null;
+            if (dx * dx + dy * dy > player.AttackRange * player.AttackRange) { player.Anomalies.RecordRejectedAttack(now); return null; }
 
             player.StartAttackCooldown(now);
             return Strike(player, npc, player.Attack, now);
@@ -178,7 +204,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
     // 사망은 같은 맵 전체에 알리고 즉시 저장한다. 저장이 늦으면 "죽자마자 재접속"으로 사망을 지울 수 있다(G03).
     private void OnPlayerDied(PlayerState player, long killerNpcId)
     {
-        foreach (var viewer in _world.Players.Where(value => value.MapId == player.MapId))
+        foreach (var viewer in ViewersOf(player))
             QueuePublic(viewer, new PlayerDied { CharacterId = player.Admission.CharacterId, KillerNpcId = killerNpcId, ReviveWaitMs = (int)ReviveWait.TotalMilliseconds }, PacketId.PlayerDied);
         _logger.LogInformation("Player died. Character={CharacterId} Npc={NpcId}", player.Admission.CharacterId, killerNpcId);
         if (player.TryBeginSave(out var save)) _ = PersistAsync(player, save, CancellationToken.None);
@@ -210,6 +236,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             return;
         }
 
+        player.Anomalies.RecordKill(_time.GetTimestamp());
         var granted = reward.Data.GrantedItemCodes.Count > 0;
         // 아이템이 실제로 들어갔을 때만 인벤토리를 다시 읽는다. 경험치·골드만 얻은 처치는 DB 왕복이 한 번뿐이다.
         var equipment = granted ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
@@ -225,7 +252,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
                 QueuePublic(current, new EquipmentInventoryResponse { Result = 0, State = current.Equipment }, PacketId.EquipmentInventoryResponse);
             }
 
-            foreach (var viewer in _world.Players.Where(value => value.MapId == current.MapId))
+            foreach (var viewer in ViewersOfNpc(kill.NpcId, current))
             {
                 QueuePublic(viewer, new NpcKilled
                 {
@@ -262,7 +289,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
 
             var (x, y) = SpawnOf(player.MapId);
             player.Revive(x, y);
-            foreach (var viewer in _world.Players.Where(value => value.MapId == player.MapId))
+            _world.Reposition(player);
+            foreach (var viewer in ViewersOf(player))
                 QueuePublic(viewer, new PlayerRevived { Result = (short)ReviveResult.None, CharacterId = player.Admission.CharacterId, Hp = player.Hp, X = player.X, Y = player.Y }, PacketId.PlayerRevived);
             QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
             return (ReviveResult.None, true);
@@ -281,6 +309,16 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             return 0;
         }, token);
     }
+
+    /// <summary>
+    /// 이 사건을 볼 사람들. AOI가 들어오면서 "같은 맵 전원"이 아니라 "이 캐릭터가 시야에 들어 있는 세션"이 된다(N01).
+    /// 시전자 자신은 시야 계산과 무관하게 항상 받는다 — 자기 행동의 결과는 화면 밖에서도 알아야 한다.
+    /// </summary>
+    private IEnumerable<PlayerState> ViewersOf(PlayerState actor)
+        => _world.Players.Where(viewer => viewer == actor || viewer.Vision.Players.ContainsKey(actor.Admission.CharacterId));
+
+    private IEnumerable<PlayerState> ViewersOfNpc(long npcId, PlayerState actor)
+        => _world.Players.Where(viewer => viewer == actor || viewer.Vision.Npcs.ContainsKey(npcId));
 
     private (float X, float Y) SpawnOf(int mapId)
         => mapId == _options.MapId || !MapCatalog.TryGet(mapId, out var map) ? (_options.SpawnX, _options.SpawnY) : (map.SpawnX, map.SpawnY);
@@ -350,7 +388,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             if (result.Result != 0) return 0;
             // 장비가 바뀌면 능력치 합계도 바뀐다. 시전자에게 새 능력치를, 같은 맵에는 외형을 알린다(G02).
             QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
-            foreach (var viewer in _world.Players.Where(value => value.MapId == current.MapId))
+            foreach (var viewer in ViewersOf(current))
                 QueuePublic(viewer, new AppearanceChanged { CharacterId = current.Admission.CharacterId, Appearance = current.Appearance }, PacketId.AppearanceChanged);
             return 0;
         }, token);
@@ -400,9 +438,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
                 break;
         }
 
-        IEnumerable<PlayerState> viewers = result == SkillUseResult.None
-            ? _world.Players.Where(value => value.MapId == player.MapId)
-            : [player];
+        IEnumerable<PlayerState> viewers = result == SkillUseResult.None ? ViewersOf(player) : [player];
         foreach (var viewer in viewers)
             QueueSkillUsed(viewer, player, skill.SkillId, request.TargetNpcId, result, amount, skill.CooldownMs);
         return kill;
@@ -502,50 +538,48 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
         catch (OperationCanceledException) { }
     }
 
-    public Task<bool> QueueMoveAsync(string gatewayInstanceId, string sessionId, string admissionId, long routeEpoch, MoveInput input, CancellationToken token)
-        => OnLoopAsync(() =>
-        {
-            if (!_world.TryGet(admissionId, out var player) || player.Admission.GatewayInstanceId != gatewayInstanceId
-                || player.Admission.SessionId != sessionId || player.RouteEpoch != routeEpoch) return false;
-            _world.ApplyMove(admissionId, input, _time.GetTimestamp());
-            return true;
-        }, token);
+    /// <summary>
+    /// 링크가 내보낼 것을 한 번의 게임 루프 왕복으로 모두 가져간다.
+    ///
+    /// 예전에는 전이 요청 → 공개 패킷 → 스냅샷을 차례로 await 해서 한 주기마다 루프 왕복이 세 번이었다.
+    /// 그래서 "100ms 주기" 설정이 실제로는 150ms(50ms 루프 × 3)가 됐다(docs/performance-baseline.md 3.1).
+    /// </summary>
+    public Task<FieldOutbound> TakeOutboundAsync(string gatewayInstanceId, CancellationToken token)
+        => OnLoopAsync(() => new FieldOutbound(TakeTransfers(gatewayInstanceId), TakePublicPackets(gatewayInstanceId)), token);
 
-    public Task<FieldTransferRequest[]> TakeTransfersAsync(string gatewayInstanceId, CancellationToken token)
-        => OnLoopAsync(() =>
+    private FieldTransferRequest[] TakeTransfers(string gatewayInstanceId)
+    {
+        var now = _time.GetTimestamp();
+        var result = new List<FieldTransferRequest>();
+        var deferred = new List<(FieldTransferRequest Request, long EnqueuedAt)>();
+        var dropped = 0;
+        while (_transferRequests.TryDequeue(out var queued))
         {
-            var now = _time.GetTimestamp();
-            var result = new List<FieldTransferRequest>();
-            var deferred = new List<(FieldTransferRequest Request, long EnqueuedAt)>();
-            var dropped = 0;
-            while (_transferRequests.TryDequeue(out var queued))
-            {
-                if (queued.Request.SessionId.Length > 0 && _world.TryGet(queued.Request.AdmissionId, out var player) && player.Admission.GatewayInstanceId == gatewayInstanceId) result.Add(queued.Request);
-                else if (_time.GetElapsedTime(queued.EnqueuedAt, now) <= DeferredItemLifetime) deferred.Add(queued);
-                else dropped++;
-            }
-            foreach (var queued in deferred) _transferRequests.Enqueue(queued);
-            ReportDropped("transfer request", dropped);
-            return result.ToArray();
-        }, token);
+            if (queued.Request.SessionId.Length > 0 && _world.TryGet(queued.Request.AdmissionId, out var player) && player.Admission.GatewayInstanceId == gatewayInstanceId) result.Add(queued.Request);
+            else if (_time.GetElapsedTime(queued.EnqueuedAt, now) <= DeferredItemLifetime) deferred.Add(queued);
+            else dropped++;
+        }
+        foreach (var queued in deferred) _transferRequests.Enqueue(queued);
+        ReportDropped("transfer request", dropped);
+        return result.ToArray();
+    }
 
-    public Task<RoutedPublicPacket[]> TakePublicPacketsAsync(string gatewayInstanceId, CancellationToken token)
-        => OnLoopAsync(() =>
+    private RoutedPublicPacket[] TakePublicPackets(string gatewayInstanceId)
+    {
+        var now = _time.GetTimestamp();
+        var result = new List<RoutedPublicPacket>();
+        var deferred = new List<RoutedPublicPacket>();
+        var dropped = 0;
+        while (_publicPackets.TryDequeue(out var packet))
         {
-            var now = _time.GetTimestamp();
-            var result = new List<RoutedPublicPacket>();
-            var deferred = new List<RoutedPublicPacket>();
-            var dropped = 0;
-            while (_publicPackets.TryDequeue(out var packet))
-            {
-                if (packet.GatewayInstanceId == gatewayInstanceId) result.Add(packet);
-                else if (_time.GetElapsedTime(packet.EnqueuedAt, now) <= DeferredItemLifetime) deferred.Add(packet);
-                else dropped++;
-            }
-            foreach (var packet in deferred) _publicPackets.Enqueue(packet);
-            ReportDropped("public packet", dropped);
-            return result.ToArray();
-        }, token);
+            if (packet.GatewayInstanceId == gatewayInstanceId) { result.Add(packet); ReleasePending(packet.AdmissionId); }
+            else if (_time.GetElapsedTime(packet.EnqueuedAt, now) <= DeferredItemLifetime) deferred.Add(packet);
+            else { dropped++; ReleasePending(packet.AdmissionId); }
+        }
+        foreach (var packet in deferred) _publicPackets.Enqueue(packet);
+        ReportDropped("public packet", dropped);
+        return result.ToArray();
+    }
 
     // 주인 Gateway가 영구 이탈하면 그 항목은 아무도 가져가지 않는다. 수명이 지난 것은 버려야 큐가 영원히 순환하지 않는다.
     private void ReportDropped(string queue, int count)
@@ -610,13 +644,36 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
             return true;
         }, token);
 
-    public Task<RoutedSnapshot[]> GetSnapshotsAsync(string gatewayInstanceId, CancellationToken token)
-        => OnLoopAsync(() => _world.Players.Where(player => player.Admission.GatewayInstanceId == gatewayInstanceId)
-            .Select(player => CreateRoutedSnapshot(player)).ToArray(), token);
+    /// <summary>
+    /// 끊겼던 클라이언트가 새 연결로 돌아왔다(N05). 캐릭터는 월드에 그대로 있었으므로 세션 ID만 갈아 끼운다.
+    /// 클라이언트 쪽 화면은 비어 있으니 시야 기억을 지워 다음 주기가 전부 Enter로 다시 채우게 한다.
+    /// </summary>
+    public Task<FieldJoinResponse?> ResumeAsync(FieldResumeRequest request, CancellationToken token)
+        => OnLoopAsync<FieldJoinResponse?>(() =>
+        {
+            if (!_registry.Rebind(request.GatewayInstanceId, request.AdmissionId, request.SessionId, out var player)) return null;
+            player.Vision.Reset();
+            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+            QueueSkillList(player);
+            QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
+            _logger.LogInformation("Session resumed. Character={CharacterId} Admission={AdmissionId}", player.Admission.CharacterId, request.AdmissionId);
+            return new FieldJoinResponse
+            {
+                Result = (int)FieldAdmissionResult.None,
+                GatewayInstanceId = request.GatewayInstanceId,
+                AdmissionId = request.AdmissionId,
+                CharacterId = player.Admission.CharacterId,
+                WorldId = player.Admission.WorldId,
+                ChannelId = player.Admission.ChannelId,
+                MapId = player.MapId,
+                SpawnX = player.X,
+                SpawnY = player.Y,
+            };
+        }, token);
 
     public async Task<bool> LeaveAsync(string gatewayInstanceId, string admissionId, CancellationToken token)
     {
-        var player = await OnLoopAsync(() => _registry.Leave(gatewayInstanceId, admissionId), token);
+        var player = await OnLoopAsync(() => { _pendingBySession.Remove(admissionId); return _registry.Leave(gatewayInstanceId, admissionId); }, token);
         if (player is null) return true;
         if (!await PersistAsync(player, token)) return false;
         await _dbWorker.ReleaseAsync(player.CreateSave(), token);
@@ -665,6 +722,10 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
                 _transferRequests.Enqueue((new FieldTransferRequest { TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId, RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = portal.TargetMapId, TargetX = portal.TargetX, TargetY = portal.TargetY }, _time.GetTimestamp()));
             }
             Interlocked.Increment(ref _tick);
+            // 시야 계산과 직렬화를 게임 루프 안에서 한다. 월드 상태를 만지는 유일한 스레드라 잠금이 없고,
+            // Gateway 링크는 만들어진 바이트를 큐에서 가져가기만 하면 된다.
+            if (_tick % _options.AoiIntervalTicks == 0) PublishVision();
+            ReportAnomalies();
             if (_time.GetUtcNow() >= nextSave)
             {
                 nextSave = _time.GetUtcNow().AddSeconds(_options.SaveIntervalSeconds);
@@ -713,26 +774,78 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, S
         return completion.Task.WaitAsync(token);
     }
 
-    private RoutedSnapshot CreateRoutedSnapshot(PlayerState player)
+    /// <summary>
+    /// 이번 주기에 각 세션이 알아야 할 것을 만든다(N01~N04). 게임 루프 스레드에서만 부른다.
+    /// </summary>
+    private void PublishVision()
     {
-        var snapshot = _world.Snapshot(Interlocked.Read(ref _tick), player.MapId);
-        snapshot.RouteEpoch = player.RouteEpoch;
-        snapshot.Npcs = _world.NpcsFor(player.MapId);
-        return new RoutedSnapshot(player.Admission.SessionId, player.Admission.AdmissionId, player.RouteEpoch, snapshot);
+        var cycle = ++_aoiCycle;
+        var tick = Interlocked.Read(ref _tick);
+        var timestamp = _time.GetTimestamp();
+        foreach (var player in _world.Players)
+        {
+            if (_pendingBySession.GetValueOrDefault(player.Admission.AdmissionId) >= _options.MaxPendingAoiPacketsPerSession)
+            {
+                // 밀린 세션은 이번 주기를 통째로 건너뛴다. 시야 기억을 갱신하지 않았으므로 다음 주기가
+                // 그동안의 차이를 한 번에 담는다 — 오래된 위치 delta가 최신 하나로 합쳐지는 자리가 여기다.
+                player.Vision.SkippedCycles++;
+                _metrics.AoiCycleSkipped();
+                continue;
+            }
+            player.Vision.SkippedCycles = 0;
+            _aoi.Publish(player, cycle, tick, timestamp, this);
+        }
     }
+
+    /// <summary>
+    /// 사람답지 않은 흔적을 로그와 지표로만 남긴다(S05). 여기서 계정을 막지 않는다 —
+    /// 임계값이 실제 자료로 검증되기 전에는 정상 플레이를 잘못 잡을 가능성이 더 크다.
+    /// </summary>
+    private void ReportAnomalies()
+    {
+        foreach (var player in _world.Players)
+        {
+            while (player.Anomalies.TryTakeRaised(out var kind))
+            {
+                _metrics.AnomalyDetected(kind);
+                _logger.LogWarning("Anomaly observed. Kind={Kind} Character={CharacterId} Account={AccountId}",
+                    kind, player.Admission.CharacterId, player.Admission.AccountId);
+            }
+        }
+    }
+
+    void IAoiPacketSink.QueueAoiPacket<T>(PlayerState viewer, T message, PacketId id) => QueuePublic(viewer, message, id);
 
     private void QueuePublic<T>(PlayerState player, T message, PacketId packetId) where T : PacketBase
     {
         if (_publicPackets.Count >= MaxPendingPublicPackets) { ReportRejected("public packet"); return; }
         var packet = MemoryPackSerializer.Serialize(message);
+        // 프레임 상한을 넘는 패킷은 버린다. 예전에는 여기서 예외가 나 그 맵의 링크 전체가 끊겼다(N03).
+        // 나눠 보내는 것은 만드는 쪽(AoiPublisher)의 몫이고, 여기는 그것이 실패했을 때의 마지막 방어선이다.
+        if (packet.Length > PacketHeader.MaxFrameSize)
+        {
+            _metrics.PacketOversized();
+            _logger.LogError("Dropped an oversized packet. Id={PacketId} Size={Size}", packetId, packet.Length);
+            return;
+        }
         PacketHeader.Write(packet, packetId);
+        _metrics.SnapshotSent(packet.Length);
+        _pendingBySession[player.Admission.AdmissionId] = _pendingBySession.GetValueOrDefault(player.Admission.AdmissionId) + 1;
         _publicPackets.Enqueue(new RoutedPublicPacket(player.Admission.GatewayInstanceId, player.Admission.SessionId,
             player.Admission.AdmissionId, player.RouteEpoch, packet, _time.GetTimestamp()));
+    }
+
+    private void ReleasePending(string admissionId)
+    {
+        if (!_pendingBySession.TryGetValue(admissionId, out var pending)) return;
+        if (pending <= 1) _pendingBySession.Remove(admissionId);
+        else _pendingBySession[admissionId] = pending - 1;
     }
 
     /// <summary>처치한 NPC 한 마리. 보상 요청에 필요한 정보만 담는다.</summary>
     private sealed record Kill(long NpcId, NpcTypeData Type, long DeathSequence);
 }
 
-public sealed record RoutedSnapshot(string SessionId, string AdmissionId, long RouteEpoch, WorldSnapshot Snapshot);
+/// <summary>Gateway 링크가 한 번에 가져가는 것들.</summary>
+public sealed record FieldOutbound(FieldTransferRequest[] Transfers, RoutedPublicPacket[] Packets);
 public sealed record RoutedPublicPacket(string GatewayInstanceId, string SessionId, string AdmissionId, long RouteEpoch, byte[] Packet, long EnqueuedAt);

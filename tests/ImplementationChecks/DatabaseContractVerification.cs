@@ -295,7 +295,7 @@ internal static class DatabaseContractVerification
             Require(Convert.ToInt32(preserved) == 1, "R10 schema reapply did not preserve data.");
         }
 
-        using var redis = await ConnectionMultiplexer.ConnectAsync("127.0.0.1:6379,abortConnect=false,connectTimeout=2000");
+        using var redis = await ConnectionMultiplexer.ConnectAsync($"{LocalRedis.Endpoint},abortConnect=false,connectTimeout=2000");
         var redisKey = $"db03:{provider}:{Guid.NewGuid():N}";
         var redisDatabase = redis.GetDatabase();
         await redisDatabase.StringSetAsync(redisKey, "ok", TimeSpan.FromSeconds(30));

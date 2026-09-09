@@ -12,6 +12,8 @@ public static class RedisKeyDefs
     public static String FieldTicket(String tokenHash) => $"field-ticket:{tokenHash}";
     public static String OnlineAccount(Int64 accountId) => $"online-account:{accountId}";
     public static String HttpRequest(Int64 accountId) => $"http-request:{accountId}";
+    public static String LoginFailures(String email) => $"login-failures:{email}";
+    public static String LoginLock(String email) => $"login-lock:{email}";
 }
 
 public static class ExpiryTimes
@@ -20,4 +22,10 @@ public static class ExpiryTimes
     public const Int32 AuthTokenNxSec = 30;
     public const Int32 FieldTicketSeconds = 30;
     public const Int32 AccountLeaseSeconds = 20;
+
+    /// <summary>로그인 실패를 세는 창(초). 이 시간이 지나면 실패 횟수는 잊는다(S03).</summary>
+    public const Int32 LoginFailureWindowSeconds = 300;
+
+    /// <summary>잠금이 풀릴 때까지의 시간(초).</summary>
+    public const Int32 LoginLockSeconds = 300;
 }

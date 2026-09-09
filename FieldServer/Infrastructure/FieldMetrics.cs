@@ -31,6 +31,9 @@ public sealed class FieldMetrics
     private readonly Counter<long> _queueDropped;
     private readonly Counter<long> _queueRejected;
     private readonly Counter<long> _dbQueueRejected;
+    private readonly Counter<long> _aoiCycleSkipped;
+    private readonly Counter<long> _packetOversized;
+    private readonly Counter<long> _anomalyDetected;
 
     private int _characters;
     private int _commandQueueDepth;
@@ -52,6 +55,12 @@ public sealed class FieldMetrics
             "큐 상한을 넘겨 거절한 항목 수.");
         _dbQueueRejected = _meter.CreateCounter<long>("field.db.queue.rejected", "{request}",
             "DBWorker 요청 큐가 가득 차 거절한 요청 수.");
+        _aoiCycleSkipped = _meter.CreateCounter<long>("field.aoi.cycle.skipped", "{cycle}",
+            "보내지 못한 패킷이 밀려 시야 갱신을 건너뛴 주기 수. 느린 세션이 몇 번이나 뒤처졌는가다(N02).");
+        _packetOversized = _meter.CreateCounter<long>("field.packet.oversized", "{packet}",
+            "프레임 상한을 넘겨 버린 패킷 수. 0이 아니면 나눠 보내는 규칙에 구멍이 있다는 뜻이다(N03).");
+        _anomalyDetected = _meter.CreateCounter<long>("field.anomaly.detected", "{signal}",
+            "사람답지 않은 조작 흔적을 관찰한 횟수. kind 라벨로 종류를 나눈다. 제재 근거가 아니라 관찰값이다(S05).");
 
         _meter.CreateObservableGauge("field.characters", () => Volatile.Read(ref _characters), "{character}",
             "이 Field에 접속해 있는 캐릭터 수.");
@@ -80,6 +89,12 @@ public sealed class FieldMetrics
     }
 
     public void SnapshotSent(int bytes) => _snapshotSent.Add(bytes);
+
+    public void AoiCycleSkipped() => _aoiCycleSkipped.Add(1);
+
+    public void PacketOversized() => _packetOversized.Add(1);
+
+    public void AnomalyDetected(string kind) => _anomalyDetected.Add(1, new TagList { { "kind", kind } });
 
     public void QueueDropped(string queue, int count) => _queueDropped.Add(count, new TagList { { "queue", queue } });
 
