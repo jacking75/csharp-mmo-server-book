@@ -34,7 +34,7 @@
 - [x] **Q01** — xUnit 기반 테스트 프로젝트를 도입한다.  완료: 2026-09-09 13:35 KST, 검증: tests/UnitTests 31개 통과, 커버리지 리포트 생성, 1개 실패 시 나머지 30개 결과 노출 확인
 - [x] **Q02** — 시간을 주입 가능하게 만든다(결정론적 테스트의 전제).  완료: 2026-09-09 13:05 KST, 검증: tests/ImplementationChecks `VerifyInjectedClock`(FakeTimeProvider), 실시간 대기 2.2초 제거
 - [x] **Q03** — 헤드리스 봇 부하 클라이언트를 만든다. ★  완료: 2026-09-09 12:50 KST, 검증: 32봇 실측 후 docs/performance-baseline.md(W01) 기록
-- [x] **Q04** — CI 파이프라인과 공통 빌드 설정을 만든다.  완료: 2026-09-09 16:09 KST, 검증: `dotnet build MMORPG.slnx` 15개 프로젝트 0경고/0오류, `dotnet test` 31개 통과 (CI 실행은 GitHub에서만 가능)
+- [x] **Q04** — 공통 빌드 설정을 만든다. **CI 파이프라인은 제외한다**(아래 방침 참고).  완료: 2026-09-09 16:20 KST, 검증: `dotnet build MMORPG.slnx` 15개 프로젝트 0경고/0오류, `dotnet test` 31개 통과
 - [x] **M01** — 6개 서버의 로깅을 통일하고 요청 상관 ID를 넣는다.  완료: 2026-09-09 13:12 KST, 검증: 13프로세스 인스턴스별 로그 파일 분리, 3서버 상관 추적 25건
 - [x] **M02** — 메트릭을 노출한다. ★  완료: 2026-09-09 14:05 KST, 검증: 13프로세스 /metrics 200, 32봇 부하 중 틱 지연 히스토그램 수집 (Grafana 표시는 Docker 부재로 미검증)
 - [x] **M03** — liveness/readiness 헬스체크를 넣는다.  완료: 2026-09-09 15:44 KST, 검증: Field 단독 기동 시 live 200 / ready 503 실측, Start-Servers.ps1 폴링 추가
@@ -158,7 +158,7 @@
 | 1 | 서버 권위 검증(이동·전투·아이템) | **O** | 유지 |
 | 2 | 단일 writer·멱등·트랜잭션 영속성 | **O** | 유지 |
 | 3 | 관측(구조화 로그·메트릭·추적·헬스체크) | **X** | M01~M04 |
-| 4 | 자동화 테스트와 CI | **X** | Q01, Q02, Q04 |
+| 4 | 자동화 테스트와 CI | **부분** | Q01, Q02, Q04. 테스트는 O, CI 파이프라인은 방침상 만들지 않는다 |
 | 5 | 부하 측정과 용량 산정 | **X** | Q03, N07 |
 | 6 | 관심 영역(AOI)과 delta 동기화 | **X** | N01~N04 |
 | 7 | 재접속·세션 복구 | **X** | N05 |
@@ -255,7 +255,7 @@
 - **완료 기준**: 봇 32개(현재 상한)로 5분 부하를 돌리고 **측정값을 `docs/performance-baseline.md`에 기록한다**(W01). 이 수치가 이후 모든 최적화의 비교 기준이 된다.
 - **학습 포인트**: 게임 서버 용량 산정 — "동접 N명"이라는 수치가 어떤 병목(CPU/대역폭/틱 지연) 위에서 정해지는가.
 
-### Q04 — CI 파이프라인과 공통 빌드 설정을 만든다
+### Q04 — 공통 빌드 설정을 만든다 (CI 파이프라인 제외)
 
 - **현재**: `.github/` 디렉터리 자체가 없다. YAML 0개. 빌드 오케스트레이션은 `tools/local/Run-Checks.ps1`의 프로젝트 배열 13줄이 전부라 **새 프로젝트를 추가하면 이 배열을 수동으로 고쳐야 한다.** 루트 솔루션 파일도 없고(`LoginServer.sln`은 LoginServer 1개만 포함), `Directory.Build.props`·`.editorconfig`·`global.json`도 없다.
 - **방법**:
@@ -263,8 +263,8 @@
   2. `Directory.Build.props`에 `LangVersion`, `Nullable=enable`, `TreatWarningsAsErrors=true`를 공통 적용한다. 현재 `Nullable`이 프로젝트마다 갈린다(LoginServer/GatewayServer/SharedProtocol만 `disable`).
   3. `Directory.Packages.props`로 중앙 패키지 관리를 도입한다. MemoryPack 1.21.4가 4곳, StackExchange.Redis 2.9.32가 3곳에 중복 선언돼 있다.
   4. `global.json`으로 SDK 버전을 고정한다.
-  5. `.github/workflows/ci.yml`: `dotnet build` → `dotnet test`(Q01) → Redis 서비스 컨테이너를 띄워 통합 검증까지.
-- **완료 기준**: PR에서 빌드·테스트가 자동으로 돌고 경고가 0개로 유지된다.
+  5. ~~`.github/workflows/ci.yml`~~ — **만들지 않는다.** `docs/implementation-plan.md`의 작업 방침이 "CI 파일을 생성·수정하거나 CI를 실행·진단하지 않는다"로 못박고 있다. 이 로드맵을 쓸 때 그 방침을 놓쳤다. 자동 실행 대신 `tools/local/Run-Checks.ps1`이 같은 순서(빌드 → 단위 테스트 → 통합 검증)를 로컬에서 수행한다.
+- **완료 기준**: `Run-Checks.ps1` 한 번으로 전 프로젝트 빌드와 테스트가 돌고 경고가 0개로 유지된다.
 
 ### M01 — 6개 서버의 로깅을 통일하고 요청 상관 ID를 넣는다
 
