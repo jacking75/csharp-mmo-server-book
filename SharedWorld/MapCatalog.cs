@@ -27,6 +27,9 @@ public static class MapCatalog
 
     public static IReadOnlyCollection<int> MapIds => [.. Loaded.Value.Maps.Keys];
 
+    /// <summary>인스턴스 맵인가(X01). 모르는 맵은 아니라고 답한다 — 라우팅이 그 위에서 결정을 내리기 때문이다.</summary>
+    public static bool IsInstanced(int mapId) => TryGet(mapId, out var map) && map.Instanced;
+
     public static bool IsWalkable(int mapId, float x, float y)
     {
         if (!TryGet(mapId, out var map) || !float.IsFinite(x) || !float.IsFinite(y)) return false;

@@ -4,13 +4,29 @@ using System.Linq;
 
 namespace GatewayServer;
 
+/// <summary>
+/// Field 한 대로 가는 길(X01·X02). 설정이 아니라 등록소에서 온다 —
+/// <see cref="GatewayServer.Field.FieldRouteDiscovery"/> 가 <c>ServiceRegistration</c> 을 이 모양으로 옮긴다.
+/// </summary>
 public sealed class FieldRouteOptions
 {
     public int MapId { get; set; }
+
+    /// <summary>같은 맵을 나눠 맡은 Field 를 구분하는 번호(X01). 맵 번호만으로는 더 이상 하나로 좁혀지지 않는다.</summary>
+    public int ChannelId { get; set; } = 1;
+
     public string FieldInstanceName { get; set; } = string.Empty;
     public string HttpBaseUrl { get; set; } = string.Empty;
     public string TcpHost { get; set; } = string.Empty;
     public int TcpPort { get; set; }
+
+    public bool IsValid() => MapId > 0 && ChannelId > 0 && !string.IsNullOrWhiteSpace(FieldInstanceName)
+        && Uri.TryCreate(HttpBaseUrl, UriKind.Absolute, out _) && !string.IsNullOrWhiteSpace(TcpHost) && TcpPort is >= 1 and <= 65535;
+
+    /// <summary>주소가 같은가. 등록소가 같은 자리에 다른 프로세스를 올렸으면 링크를 다시 맺어야 한다.</summary>
+    public bool SameEndpoint(FieldRouteOptions other)
+        => HttpBaseUrl == other.HttpBaseUrl && TcpHost == other.TcpHost && TcpPort == other.TcpPort
+        && FieldInstanceName == other.FieldInstanceName;
 }
 
 // appsettings.json 의 "Gateway" 섹션에 대응한다.
@@ -44,7 +60,6 @@ public sealed class GatewayOptions
     public string DbWorkerUrl { get; set; }
     public string DbWorkerInternalKey { get; set; }
 
-    public string FieldServerUrl { get; set; }
     public string FieldInternalKey { get; set; }
     public int FieldAdmissionQueueCapacity { get; set; }
     public int FieldAdmissionWorkerCount { get; set; }
@@ -71,9 +86,12 @@ public sealed class GatewayOptions
 
     // 제한을 이만큼 넘긴 세션은 끊는다. 화면 전환처럼 잠깐 몰리는 정상 동작과 구분하기 위한 여유다.
     public int RateLimitViolationsBeforeClose { get; set; } = 200;
-    public string FieldGameHost { get; set; } = "127.0.0.1";
-    public int FieldGamePort { get; set; } = 25219;
-    public List<FieldRouteOptions> FieldRoutes { get; set; } = [];
+
+    // Field 주소는 여기 없다(X02). 등록소(Redis)가 알려 준다 — 설정에 적어 두면 Field 를 한 대 더 띄울 때마다
+    // Gateway 를 다시 띄워야 하고, 그 순간 접속자가 전부 끊긴다.
+
+    /// <summary>등록소를 다시 읽는 주기(초). 짧을수록 새 Field 를 빨리 알아보고, Redis 조회가 그만큼 잦아진다.</summary>
+    public int FieldDiscoveryIntervalSeconds { get; set; } = 3;
 
     // Gateway는 웹 호스트가 아니라 /metrics·/health를 열 리스너를 따로 세운다(SharedObservability.AdminEndpointHost).
     // 그 포트는 게임 포트에서 유도한다. 로컬은 한 바이너리를 Gateway 3프로세스로 띄우면서 Gateway:Port만 바꾸므로,
@@ -96,11 +114,7 @@ public sealed class GatewayOptions
             throw new InvalidOperationException("Gateway rate limit settings are invalid.");
         if (!Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey))
             throw new InvalidOperationException("Gateway:DbWorkerUrl and Gateway:DbWorkerInternalKey are required.");
-        if (FieldRoutes.Count == 0) throw new InvalidOperationException("Gateway:FieldRoutes is required.");
-        if (FieldRoutes.Any(route => route.MapId <= 0 || string.IsNullOrWhiteSpace(route.FieldInstanceName)
-            || !Uri.TryCreate(route.HttpBaseUrl, UriKind.Absolute, out _)
-            || string.IsNullOrWhiteSpace(route.TcpHost) || route.TcpPort is < 1 or > 65535)
-            || FieldRoutes.Select(route => route.MapId).Distinct().Count() != FieldRoutes.Count)
-            throw new InvalidOperationException("Gateway:FieldRoutes contains an invalid or duplicate route.");
+        if (FieldDiscoveryIntervalSeconds is < 1 or > 60)
+            throw new InvalidOperationException("Gateway:FieldDiscoveryIntervalSeconds is invalid.");
     }
 }

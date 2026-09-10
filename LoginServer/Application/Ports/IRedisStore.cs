@@ -26,4 +26,16 @@ public interface IRedisStore
 
     /// <summary>로그인에 성공했다. 세어 둔 실패를 지운다.</summary>
     Task ClearLoginFailuresAsync(String email);
+
+    /// <summary>
+    /// 이 계정을 지금 월드에 들여보낼 수 있는가(X05).
+    ///
+    /// 정원이 남았고 줄도 없으면 바로 통과한다. 아니면 줄에 세우고 순번을 돌려준다 —
+    /// 이미 서 있던 계정은 순번을 잃지 않는다. 판정은 Redis 안에서 한 번에 끝나므로
+    /// 로그인 서버를 여러 대 띄워도 같은 줄을 본다.
+    /// </summary>
+    Task<QueueAdmission> TryAdmitAsync(Int32 worldId, Int64 accountId, Int32 capacity);
 }
+
+/// <summary>대기열 판정 결과(X05). 통과했으면 <see cref="Position"/> 은 0이다.</summary>
+public readonly record struct QueueAdmission(Boolean Admitted, Int32 Position);

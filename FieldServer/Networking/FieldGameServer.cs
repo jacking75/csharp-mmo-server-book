@@ -46,12 +46,14 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
             try
             {
                 if (_certificate is not null) stream = await InternalTls.AuthenticateServerAsync(raw, _certificate, token);
-                var helloPacket = await ReadPacketAsync(stream, token);
-                var hello = helloPacket is null || PacketHeader.ReadId(helloPacket) != (ushort)InternalFieldPacketId.GatewayHello ? null : MemoryPackSerializer.Deserialize<GatewayHello>(helloPacket);
+                var session = new LinkSession(stream, string.Empty);
+                if (!await session.Receive.ReadFrameAsync(stream, token)) return;
+                var hello = PacketHeader.ReadId(session.Receive.Frame.Span) != (ushort)InternalFieldPacketId.GatewayHello
+                    ? null : MemoryPackSerializer.Deserialize<GatewayHello>(session.Receive.Frame.Span);
                 if (hello is null || hello.ProtocolVersion != 1 || hello.WorldId != _options.WorldId || hello.MapDataVersion != MapCatalog.MapDataVersion
                     || !InternalSecurity.KeyMatches(hello.InternalKey, _internalKey) || !Guid.TryParseExact(hello.GatewayInstanceId, "N", out _)) return;
-                var session = new LinkSession(stream, hello.GatewayInstanceId);
-                await session.SendAsync(new FieldHello { Result = 0, FieldInstanceId = _instanceId, WorldId = _options.WorldId, ServedMapIds = ServedMaps() }, InternalFieldPacketId.FieldHello, token);
+                session.Attach(hello.GatewayInstanceId);
+                await session.SendAsync(new FieldHello { Result = 0, FieldInstanceId = _instanceId, WorldId = _options.WorldId, ChannelId = _options.ChannelId, ServedMapIds = ServedMaps() }, InternalFieldPacketId.FieldHello, token);
                 using var snapshotCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
                 var snapshotTask = SendOutboundAsync(session, snapshotCancellation.Token);
                 await ReceiveInputsAsync(session, token);
@@ -74,18 +76,19 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
     {
         while (!token.IsCancellationRequested)
         {
-            var packet = await ReadPacketAsync(session.Stream, token);
-            if (packet is null) return;
-            var packetId = PacketHeader.ReadId(packet);
+            if (!await session.Receive.ReadFrameAsync(session.Stream, token)) return;
+            // 프레임은 링크가 되쓰는 버퍼에 그대로 있다(X04). span 지역 변수를 두면 await 를 건너뛸 수 없으므로
+            // 쓰는 자리마다 버퍼에서 다시 꺼낸다.
+            var packetId = PacketHeader.ReadId(session.Receive.Frame.Span);
             if (packetId == (ushort)InternalFieldPacketId.LinkPing)
             {
-                var ping = MemoryPackSerializer.Deserialize<LinkPing>(packet);
+                var ping = MemoryPackSerializer.Deserialize<LinkPing>(session.Receive.Frame.Span);
                 if (ping is not null) await session.SendAsync(new LinkPong { Sequence = ping.Sequence }, InternalFieldPacketId.LinkPong, token);
                 continue;
             }
             if (packetId == (ushort)InternalFieldPacketId.ForwardMoveInput)
             {
-                var forwarded = MemoryPackSerializer.Deserialize<ForwardMoveInput>(packet);
+                var forwarded = MemoryPackSerializer.Deserialize<ForwardMoveInput>(session.Receive.Frame.Span);
                 if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
                 // 큐에 넣고 바로 다음 패킷을 읽는다. 여기서 기다리면 한 맵의 입력 처리량이
                 // 게임 루프 주기(초당 20건)에 묶인다(docs/performance-baseline.md 4.1).
@@ -94,7 +97,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
             }
             if (packetId == (ushort)InternalFieldPacketId.ForwardClientPacket)
             {
-                var forwarded = MemoryPackSerializer.Deserialize<ForwardClientPacket>(packet);
+                var forwarded = MemoryPackSerializer.Deserialize<ForwardClientPacket>(session.Receive.Frame.Span);
                 if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
                 // 전투·장비 요청은 DB 왕복이 섞여 있어 더더욱 수신 루프를 붙잡아서는 안 된다.
                 _ = HandleClientPacketAsync(session, forwarded, token);
@@ -143,24 +146,22 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
     }
 
     private int[] ServedMaps() => _options.ServedMapIds.Count == 0 ? [_options.MapId] : _options.ServedMapIds.ToArray();
-    private static async Task<byte[]?> ReadPacketAsync(Stream stream, CancellationToken token)
-    {
-        var header = new byte[PacketHeader.Size]; await ReadExactAsync(stream, header, token);
-        var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos); if (size < PacketHeader.Size || size > PacketHeader.MaxFrameSize) throw new InvalidDataException();
-        var packet = new byte[size]; Buffer.BlockCopy(header, 0, packet, 0, header.Length); await ReadExactAsync(stream, packet.AsMemory(PacketHeader.Size), token); return packet;
-    }
-    private static async Task ReadExactAsync(Stream stream, Memory<byte> buffer, CancellationToken token) { var offset = 0; while (offset < buffer.Length) { var count = await stream.ReadAsync(buffer[offset..], token); if (count == 0) throw new IOException(); offset += count; } }
     private static async Task IgnoreCancellationAsync(Task task) { try { await task; } catch (OperationCanceledException) { } }
 
     private sealed class LinkSession(Stream stream, string gatewayInstanceId)
     {
         private readonly SemaphoreSlim _sendLock = new(1, 1);
+        // 링크마다 하나씩 두고 계속 되쓴다(X04). 송신은 자물쇠가, 수신은 루프 하나가 순서를 보장한다.
+        private readonly PacketFrameBuffer _send = new();
+        public PacketFrameBuffer Receive { get; } = new();
         public Stream Stream { get; } = stream;
-        public string GatewayInstanceId { get; } = gatewayInstanceId;
+        public string GatewayInstanceId { get; private set; } = gatewayInstanceId;
+        public void Attach(string instanceId) => GatewayInstanceId = instanceId;
         public async Task SendAsync<T>(T message, InternalFieldPacketId id, CancellationToken token) where T : PacketBase
         {
-            var packet = MemoryPackSerializer.Serialize(message); PacketHeader.Write(packet, PacketId.MoveInput); PacketHeader.WriteId(packet, (ushort)id);
-            await _sendLock.WaitAsync(token); try { await Stream.WriteAsync(packet, token); } finally { _sendLock.Release(); }
+            // 직렬화를 자물쇠 안에서 한다. 버퍼가 하나뿐이라 만드는 동안 남이 끼어들면 안 된다.
+            await _sendLock.WaitAsync(token);
+            try { await Stream.WriteAsync(_send.Write(message, (ushort)id), token); } finally { _sendLock.Release(); }
         }
     }
 }

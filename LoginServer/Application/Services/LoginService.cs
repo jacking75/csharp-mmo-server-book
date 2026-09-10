@@ -10,19 +10,30 @@ public class LoginService
 {
     private readonly IAccountRepository _accounts;
     private readonly IRedisStore _redis;
+    private readonly ClientAccessOptions _access;
     private readonly ServiceGate _gate;
     private readonly ILogger<LoginService> _logger;
 
-    public LoginService(IAccountRepository accounts, IRedisStore redis, ServiceGate gate, ILogger<LoginService> logger)
+    public LoginService(IAccountRepository accounts, IRedisStore redis, ClientAccessOptions access, ServiceGate gate, ILogger<LoginService> logger)
     {
         _accounts = accounts;
         _redis = redis;
+        _access = access;
         _gate = gate;
         _logger = logger;
     }
 
-    public async Task<LoginResult> LoginAsync(String email, String password)
+    public async Task<LoginResult> LoginAsync(String email, String password, String clientVersion)
     {
+        // 버전이 낮은 클라이언트는 계정을 확인하기도 전에 돌려보낸다(X05).
+        // 자료가 바뀐 뒤의 옛 클라이언트를 들여보내면 화면이 틀린 채로 놀게 되고, 그 사실을 아무도 모른다.
+        if (!_access.AcceptsClientVersion(clientVersion))
+        {
+            _logger.LogInformation("[Login] outdated client rejected. Version={ClientVersion} Minimum={Minimum}",
+                clientVersion, _access.MinimumClientVersion);
+            return new LoginResult { Result = ErrorCode.ClientUpdateRequired, ClientUpdateUrl = _access.ClientUpdateUrl };
+        }
+
         // 화이트리스트 없는 점검이면 계정을 확인할 이유가 없다. 여기서 막으면 PBKDF2도 돌지 않는다(O05).
         var maintenance = await _gate.CheckBeforeIdentityAsync();
         if (maintenance != ErrorCode.None) return new LoginResult { Result = maintenance };

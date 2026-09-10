@@ -23,7 +23,7 @@ public class WorldListController : ControllerBase
 
         return new PkWorldListRes
         {
-            WorldList = worlds.Select(w => new WorldInfo { Id = w.Id, Name = w.Name }).ToList()
+            WorldList = worlds.Select(w => new WorldInfo { Id = w.Id, Name = w.Name, Channels = w.Channels }).ToList()
         };
     }
 }

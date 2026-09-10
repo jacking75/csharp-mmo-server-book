@@ -17,6 +17,7 @@ using GatewayServer.Handlers;
 using GatewayServer.Networking;
 using GatewayServer.Redis;
 using GatewayServer.Field;
+using SharedDiscovery;
 using SharedObservability;
 using SharedProtocol;
 using StackExchange.Redis;
@@ -80,6 +81,12 @@ try
     // 접속자마다 Field 반납 왕복이 필요하다. 기본 종료 시한(5초)으로는 모자란다.
     builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
     builder.Services.AddSingleton<GatewayMetrics>();
+    // Redis 연결은 프로세스에 하나만 둔다. 토큰 저장소(S03)·운영 명령 구독(O05)·등록소(X02)가 같이 쓴다.
+    // DBWorker 주소를 여기서 먼저 확정해야 아래 게임 로그 클라이언트가 옛 주소를 물고 가지 않는다.
+    var redis = ConnectionMultiplexer.Connect(gateway.Redis);
+    builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
+    using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
+        gateway.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, gateway.WorldId, "db-worker", gateway.DbWorkerUrl);
     // 접속·종료를 BI 로그로 남긴다(O06). 게임 루프가 아니라 배경 루프가 1초마다 묶어 보낸다.
     builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = gateway.DbWorkerUrl, InternalKey = gateway.DbWorkerInternalKey, WorldId = gateway.WorldId });
     builder.Services.AddHttpClient(nameof(GameLogClient), client =>
@@ -98,8 +105,6 @@ try
     builder.Services.AddSingleton(new ServerInstance(identity));
     builder.Services.AddSingleton(TimeProvider.System);
 
-    // Redis 연결은 프로세스에 하나만 둔다. 토큰 저장소(S03)와 운영 명령 구독(O05)이 같이 쓴다.
-    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(gateway.Redis));
     builder.Services.AddSingleton<ClientConnectionRegistry>();
     builder.Services.AddSingleton<UserManager>();
     builder.Services.AddSingleton<RedisTokenStore>();
@@ -108,6 +113,11 @@ try
     builder.Services.AddSingleton<PacketDispatcher>();
     builder.Services.AddSingleton<FieldAdmissionProcessor>();
     builder.Services.AddSingleton<FieldRouteTable>();
+    // Field 목록은 설정이 아니라 등록소에서 온다(X02).
+    builder.Services.AddSingleton<ServiceRegistry>();
+    builder.Services.AddHostedService<FieldRouteDiscovery>();
+    // 인스턴스 맵의 자리 배정(X01). FieldAdmissionProcessor 보다 먼저 필요하지만 DI 가 순서를 알아서 푼다.
+    builder.Services.AddSingleton<InstanceStore>();
     builder.Services.AddSingleton<FieldAdmissionHandler>();
     builder.Services.AddSingleton<FieldGameConnectionManager>();
     builder.Services.AddSingleton<MoveInputHandler>();

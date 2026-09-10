@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
     <ProjectReference Include="..\..\FieldServer\FieldServer.csproj" />
     <ProjectReference Include="..\..\DBWorkerServer\DBWorkerServer.csproj" />
+    <ProjectReference Include="..\..\GatewayServer\GatewayServer.csproj" />
     <ProjectReference Include="..\..\LoginServer\LoginServer.csproj" />
   </ItemGroup>
 </Project>

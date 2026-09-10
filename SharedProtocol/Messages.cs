@@ -180,6 +180,9 @@ public partial class FieldHello : PacketBase
     [MemoryPackOrder(4)] public string FieldInstanceId { get; set; } = string.Empty;
     [MemoryPackOrder(5)] public int WorldId { get; set; }
     [MemoryPackOrder(6)] public int[] ServedMapIds { get; set; } = [];
+
+    /// <summary>이 Field 가 맡은 채널(X01). 같은 맵을 여러 Field 가 나눠 맡으므로 맵 번호만으로는 링크를 구분할 수 없다.</summary>
+    [MemoryPackOrder(7)] public int ChannelId { get; set; }
 }
 
 [MemoryPackable]
@@ -321,6 +324,9 @@ public sealed class FieldTransferPrepareRequest
     public string TransferId { get; set; } = string.Empty;
     public int WorldId { get; set; }
     public int TargetMapId { get; set; }
+
+    /// <summary>도착할 채널(X01). 받는 Field 가 자기 채널인지 확인한다 — 아니면 예약만 쌓이고 입장은 거절된다.</summary>
+    public int TargetChannelId { get; set; }
 }
 
 public sealed class FieldTransferCommitRequest

@@ -48,7 +48,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     {
         try
         {
-            await using var connection = await connections.OpenAsync("Master", token);
+            await using var connection = await connections.OpenReadAsync("Master", token);
             using var db = connections.CreateQueryFactory(connection);
             var codes = (await db.Query("CharacterBasicLook").Select("Code", "Type").GetAsync<BasicLook>()).ToDictionary(x => x.Type, x => x.Code);
             if (!Enumerable.Range(1, 7).All(codes.ContainsKey)) return Fail<CharacterDefaultsData>(CharacterServiceResult.NotFound, 26);
@@ -84,28 +84,22 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             var basic = await BasicAsync(token);
             var id = await InsertCharacterAsync(connection, transaction, request.AccountId, request.Character, basic, token);
             var fields = request.Character;
-            foreach (var code in new[] { fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor })
-                await ExecuteAsync(connection, transaction, "INSERT INTO CharacterItem (CharacterId, Code) VALUES (@id, @code)", token, ("@id", id), ("@code", code));
-            var equipmentItems = new List<(EquipmentMaster Master, long CharacterItemId)>();
-            foreach (var item in Equippable(catalog).OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber))
-                equipmentItems.Add((item, await InsertCharacterItemAsync(connection, transaction, id, item.Code, token)));
-            foreach (var slot in Enum.GetValues<EquipmentSlotCode>())
-            {
-                object selectedItemId = fields.ClassCode == (byte)CharacterClassCode.Archer && slot == EquipmentSlotCode.Shield
-                    ? DBNull.Value
-                    : equipmentItems.Single(item => item.Master.Slot == (byte)slot
-                        && item.Master.ImageNumber == fields.ClassCode + 1).CharacterItemId;
-                await ExecuteAsync(connection, transaction,
-                    "INSERT INTO CharacterEquipment (CharacterId, Slot, CharacterItemId, Version) VALUES (@id,@slot,@item,0)", token,
-                    ("@id", id), ("@slot", (byte)slot), ("@item", selectedItemId));
-            }
+            // 캐릭터 하나를 만드는 데 왕복이 50회를 넘던 자리다(X03). 아이템 28줄을 한 줄씩 넣고
+            // 그때마다 생성된 키를 따로 물었기 때문이다. 지금은 여러 줄 INSERT 한 번 + 키 조회 한 번이다.
+            var appearanceCodes = new[] { fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor };
+            var equippable = Equippable(catalog).OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber).ToList();
+            await InsertCharacterItemsAsync(connection, transaction, id, [.. appearanceCodes, .. equippable.Select(item => item.Code)], token);
+            var itemIdByCode = await CharacterItemIdsByCodeAsync(connection, transaction, id, [.. equippable.Select(item => item.Code)], token);
+            var equipmentRows = Enum.GetValues<EquipmentSlotCode>().Select(slot => ((byte)slot,
+                fields.ClassCode == (byte)CharacterClassCode.Archer && slot == EquipmentSlotCode.Shield
+                    ? (object)DBNull.Value
+                    : itemIdByCode[equippable.Single(item => item.Slot == (byte)slot && item.ImageNumber == fields.ClassCode + 1).Code])).ToList();
+            await InsertCharacterEquipmentAsync(connection, transaction, id, equipmentRows, token);
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterLook (CharacterId, Dress, Pants, Eye, HairStyle, Mustache, Cloak, Helmet, Armor) VALUES (@id,@dress,@pants,@eye,@hair,@mustache,@cloak,@helmet,@armor)", token,
                 ("@id", id), ("@dress", fields.Dress), ("@pants", fields.Pants), ("@eye", fields.Eye), ("@hair", fields.HairStyle), ("@mustache", fields.Mustache), ("@cloak", fields.Cloak), ("@helmet", fields.Helmet), ("@armor", fields.Armor));
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterRuntime (CharacterId, MapId, PositionX, PositionY) VALUES (@id,1,1312,896)", token, ("@id", id));
             // 시작 레벨에서 이미 조건을 만족하는 스킬은 생성과 동시에 습득 상태로 만든다(G06).
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            foreach (var skillId in await StartingSkillsAsync(fields.ClassCode, basic.Level, token))
-                await ExecuteAsync(connection, transaction, "INSERT INTO CharacterSkill (CharacterId, SkillId, SkillLevel, LearnedAtUnixMs) VALUES (@id,@skill,1,@now)", token, ("@id", id), ("@skill", skillId), ("@now", now));
+            await InsertCharacterSkillsAsync(connection, transaction, id, await StartingSkillsAsync(fields.ClassCode, basic.Level, token), token);
             var response = Ok(id, request.RequestId);
             await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token);
             await transaction.CommitAsync(token);
@@ -346,9 +340,50 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
 
         return data;
     }
-    private async Task<Basic> BasicAsync(CancellationToken token) { await using var c=await connections.OpenAsync("Master",token); await using var cmd=Command(c,null,"SELECT Exp,Level,Hp,Mp,LocationX,LocationY,Gold FROM CharacterInfo WHERE Code=0"); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new Basic(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2),r.GetInt32(3),r.GetInt32(4),r.GetInt32(5),r.GetInt64(6)); }
+    private async Task<Basic> BasicAsync(CancellationToken token) { await using var c=await connections.OpenReadAsync("Master",token); await using var cmd=Command(c,null,"SELECT Exp,Level,Hp,Mp,LocationX,LocationY,Gold FROM CharacterInfo WHERE Code=0"); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new Basic(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2),r.GetInt32(3),r.GetInt32(4),r.GetInt32(5),r.GetInt64(6)); }
     private async Task<long> InsertCharacterAsync(DbConnection c, DbTransaction t, long account, CharacterCreateData character, Basic b, CancellationToken token) { var sql="INSERT INTO Character (AccountId,Nickname,BodyType,ClassCode,Exp,Level,Hp,Mp,LocationX,LocationY,Gold) VALUES (@account,@name,@body,@class,@exp,@level,@hp,@mp,@x,@y,@gold)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterId":""); await using var cmd=Command(c,t,sql); Add(cmd,"@account",account);Add(cmd,"@name",character.Nickname.Trim());Add(cmd,"@body",character.BodyType);Add(cmd,"@class",character.ClassCode);Add(cmd,"@exp",b.Exp);Add(cmd,"@level",b.Level);Add(cmd,"@hp",b.Hp);Add(cmd,"@mp",b.Mp);Add(cmd,"@x",b.X);Add(cmd,"@y",b.Y);Add(cmd,"@gold",b.Gold); if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token)); await cmd.ExecuteNonQueryAsync(token); await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
-    private async Task<long> InsertCharacterItemAsync(DbConnection c, DbTransaction t, long characterId, int code, CancellationToken token) { var sql="INSERT INTO CharacterItem (CharacterId,Code) VALUES (@id,@code)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterItemId":""); await using var cmd=Command(c,t,sql);Add(cmd,"@id",characterId);Add(cmd,"@code",code);if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token));await cmd.ExecuteNonQueryAsync(token);await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
+    /// <summary>
+    /// 아이템 여러 줄을 INSERT 한 번으로 넣는다(X03). 세 provider 모두 같은 여러 줄 VALUES 문법을 받는다.
+    /// 생성된 키는 여기서 받지 않는다 — 줄마다 키를 되묻는 것이 예전 왕복 폭증의 원인이었고,
+    /// 필요한 곳은 <see cref="CharacterItemIdsByCodeAsync"/>로 한 번에 되읽는다.
+    /// </summary>
+    private Task<int> InsertCharacterItemsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> codes, CancellationToken token)
+    {
+        var values = string.Join(",", codes.Select((_, index) => $"(@id,@code{index})"));
+        var parameters = new List<(string, object)> { ("@id", characterId) };
+        parameters.AddRange(codes.Select((code, index) => ($"@code{index}", (object)code)));
+        return ExecuteAsync(c, t, $"INSERT INTO CharacterItem (CharacterId,Code) VALUES {values}", token, [.. parameters]);
+    }
+
+    /// <summary>방금 넣은 아이템의 Code를 CharacterItemId로 되돌린다. 코드 값은 기획 자료라 문자열로 이어 붙여도 안전하다.</summary>
+    private async Task<Dictionary<int, long>> CharacterItemIdsByCodeAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> codes, CancellationToken token)
+    {
+        var filter = string.Join(",", codes.Select(code => code.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        await using var cmd = Command(c, t, $"SELECT CharacterItemId,Code FROM CharacterItem WHERE CharacterId=@id AND Code IN ({filter})");
+        Add(cmd, "@id", characterId);
+        await using var reader = await cmd.ExecuteReaderAsync(token);
+        var map = new Dictionary<int, long>();
+        while (await reader.ReadAsync(token)) map[Convert.ToInt32(reader.GetValue(1))] = reader.GetInt64(0);
+        return map;
+    }
+
+    private Task<int> InsertCharacterEquipmentAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<(byte Slot, object ItemId)> rows, CancellationToken token)
+    {
+        var values = string.Join(",", rows.Select((_, index) => $"(@id,@slot{index},@item{index},0)"));
+        var parameters = new List<(string, object)> { ("@id", characterId) };
+        for (var index = 0; index < rows.Count; index++) { parameters.Add(($"@slot{index}", rows[index].Slot)); parameters.Add(($"@item{index}", rows[index].ItemId)); }
+        return ExecuteAsync(c, t, $"INSERT INTO CharacterEquipment (CharacterId, Slot, CharacterItemId, Version) VALUES {values}", token, [.. parameters]);
+    }
+
+    private Task<int> InsertCharacterSkillsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> skillIds, CancellationToken token)
+    {
+        if (skillIds.Count == 0) return Task.FromResult(0);
+        var values = string.Join(",", skillIds.Select((_, index) => $"(@id,@skill{index},1,@now)"));
+        var parameters = new List<(string, object)> { ("@id", characterId), ("@now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) };
+        parameters.AddRange(skillIds.Select((skillId, index) => ($"@skill{index}", (object)skillId)));
+        return ExecuteAsync(c, t, $"INSERT INTO CharacterSkill (CharacterId, SkillId, SkillLevel, LearnedAtUnixMs) VALUES {values}", token, [.. parameters]);
+    }
+
     private DbCommand Command(DbConnection c, DbTransaction? t, string sql) { var cmd=c.CreateCommand();cmd.Transaction=t;cmd.CommandText=SqlIdentifierQuoter.Quote(sql, dialect, SqlIdentifiers);return cmd; }
     private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql,CancellationToken token,params (string,object)[] ps) { await using var cmd=Command(c,t,sql);foreach(var p in ps)Add(cmd,p.Item1,p.Item2);return await cmd.ExecuteNonQueryAsync(token); }
     private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string,object)[] ps) { await using var cmd=Command(c,t,sql);foreach(var p in ps)Add(cmd,p.Item1,p.Item2);return await cmd.ExecuteScalarAsync(token); }
@@ -361,7 +396,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     /// <summary>이 직업이 시작 레벨에서 바로 쓸 수 있는 스킬. 스킬 정의의 원본은 Master DB다.</summary>
     private async Task<List<int>> StartingSkillsAsync(byte classCode, int level, CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         await using var command = Command(connection, null, "SELECT SkillId FROM Skill WHERE Enabled=1 AND RequiredLevel<=@level AND (ClassCode=@class OR ClassCode=255) ORDER BY SkillId");
         Add(command, "@level", level);
         Add(command, "@class", (int)classCode);
@@ -373,7 +408,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
 
     private async Task<List<EquipmentMaster>> EquipmentCatalogAsync(CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         using var db = connections.CreateQueryFactory(connection);
         var items = (await db.Query("Item").WhereIn("Type", InventoryTypes)
             .Select("Code", "Type", "Name", "LimitLevel", "ImageNumber", "Rarity", "Attack", "Defence", "MaxStack").GetAsync<EquipmentMaster>()).ToList();

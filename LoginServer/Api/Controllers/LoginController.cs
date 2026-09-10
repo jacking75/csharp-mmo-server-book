@@ -23,12 +23,13 @@ public class LoginController : ControllerBase
     [HttpPost]
     public async Task<PkLoginResponse> Post(PkLoginRequest request)
     {
-        var result = await _service.LoginAsync(request.Email, request.Password);
+        var result = await _service.LoginAsync(request.Email, request.Password, request.ClientVersion);
         return new PkLoginResponse
         {
             Result = result.Result,
             AccountId = result.AccountId,
-            AuthToken = result.AuthToken
+            AuthToken = result.AuthToken,
+            ClientUpdateUrl = result.ClientUpdateUrl
         };
     }
 }

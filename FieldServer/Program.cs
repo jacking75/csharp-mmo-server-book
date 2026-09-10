@@ -3,8 +3,10 @@ using FieldServer.Infrastructure;
 using FieldServer.World;
 using FieldServer.Networking;
 using Serilog;
+using SharedDiscovery;
 using SharedObservability;
 using SharedProtocol;
+using StackExchange.Redis;
 
 // 설정을 읽기 전에 터지는 시작 실패도 로그로 남긴다.
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
@@ -44,6 +46,23 @@ try
     var tls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     tls.Validate();
     builder.Services.AddSingleton(tls);
+    // 등록소(X02). Field 는 자기 주소를 알리고, DBWorker 주소를 여기서 찾는다.
+    // 설정에 적힌 DbWorkerUrl 은 등록소가 아직 아무것도 모를 때 쓰는 첫 씨앗이다.
+    var redis = ConnectionMultiplexer.Connect(options.Redis);
+    builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
+    using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
+        options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
+    builder.Services.AddServiceDiscovery(new ServiceRegistration
+    {
+        Role = "field",
+        ServiceId = identity.ServiceId,
+        WorldId = options.WorldId,
+        ChannelId = options.ChannelId,
+        MapIds = [.. options.ServedMapIds],
+        HttpBaseUrl = ServiceAddress.Of(builder.Configuration["Urls"], options.AdvertiseHost),
+        TcpHost = options.AdvertiseHost,
+        TcpPort = options.GameTcpPort,
+    });
     builder.Services.AddSingleton<FieldMetrics>();
     builder.Services.AddSingleton(options);
     builder.Services.AddSingleton(identity);

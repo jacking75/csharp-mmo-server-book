@@ -78,4 +78,13 @@ public static class OnlineKeys
     /// 이름으로 지목하는 명령이 이 색인을 쓴다. Gateway 의 세션 목록은 자기 프로세스 것만 알기 때문이다.
     /// </summary>
     public static string Nickname(int worldId, string nickname) => $"online-nick:{worldId}:{nickname}";
+
+    /// <summary>
+    /// 이 월드에 지금 들어와 있는 계정(X05). 정렬 집합이고 점수는 마지막으로 본 시각(ms)이다.
+    ///
+    /// 접속 표시(<see cref="Character"/>)와 따로 두는 이유는 <b>세어야</b> 하기 때문이다.
+    /// TTL 이 달린 키를 세려면 키 공간을 훑어야 하는데, 그것은 게임 트래픽이 도는 Redis 에서 할 일이 아니다.
+    /// 정렬 집합은 오래된 점수를 잘라내는 것으로 정리되고, 세는 것은 ZCARD 한 번이다.
+    /// </summary>
+    public static string WorldOnline(int worldId) => $"world-online:{worldId}";
 }

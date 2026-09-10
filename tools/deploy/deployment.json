@@ -21,6 +21,9 @@
     "RelationalDatabase__DataDirectory": "${MMORPG_DATA_DIR}",
     "DbConfig__Redis": "${MMORPG_REDIS}",
     "Gateway__Redis": "${MMORPG_REDIS}",
+    "DBWorker__Redis": "${MMORPG_REDIS}",
+    "Field__Redis": "${MMORPG_REDIS}",
+    "NPC__Redis": "${MMORPG_REDIS}",
     "CharacterInfo__Redis": "${MMORPG_REDIS}",
     "CharacterInfo__InternalKey": "${MMORPG_INTERNAL_KEY}",
     "CharacterInfo__LoginInternalKey": "${MMORPG_INTERNAL_KEY}",
@@ -74,6 +77,41 @@
         "Field__SpawnY": "512",
         "Field__ServedMapIds__0": "2",
         "Field__GameTcpPort": "25221"
+      }
+    },
+    {
+      "$comment": [
+        "같은 맵의 2채널(X01). 라우트를 Gateway 설정에 적지 않는 것이 요점이다 —",
+        "이 프로세스가 스스로 등록소에 올리고 Gateway 가 그것을 읽는다(X02).",
+        "그래서 채널을 늘리거나 줄이는 데 Gateway 재시작이 필요 없다."
+      ],
+      "Name": "field-world-1-map-1-ch2",
+      "Service": "field",
+      "ReadyUrl": "http://127.0.0.1:25240/health/ready",
+      "ShutdownUrl": "http://127.0.0.1:25240/internal/shutdown",
+      "Environment": {
+        "Urls": "http://127.0.0.1:25240",
+        "ServiceIdentity__ServiceId": "field-world-1-map-1-ch2",
+        "ServiceIdentity__InstanceName": "field-map-1-ch2",
+        "Field__ChannelId": "2",
+        "Field__GameTcpPort": "25241"
+      }
+    },
+    {
+      "Name": "field-world-1-map-2-ch2",
+      "Service": "field",
+      "ReadyUrl": "http://127.0.0.1:25242/health/ready",
+      "ShutdownUrl": "http://127.0.0.1:25242/internal/shutdown",
+      "Environment": {
+        "Urls": "http://127.0.0.1:25242",
+        "ServiceIdentity__ServiceId": "field-world-1-map-2-ch2",
+        "ServiceIdentity__InstanceName": "field-map-2-ch2",
+        "Field__ChannelId": "2",
+        "Field__MapId": "2",
+        "Field__SpawnX": "640",
+        "Field__SpawnY": "512",
+        "Field__ServedMapIds__0": "2",
+        "Field__GameTcpPort": "25243"
       }
     },
     {

@@ -1,6 +1,6 @@
 # 관측(Observability)
 
-이 문서는 6종 13프로세스 서버가 **자기 상태를 밖으로 어떻게 말하는가**를 정리한다. 로그·메트릭·헬스체크·추적 네 가지 신호의 규약, 로컬에서 보는 법, 그리고 **장애가 났을 때 무엇을 어떤 순서로 보는가**가 담겨 있다.
+이 문서는 6종 서버(로컬 기본 배치 15프로세스)가 **자기 상태를 밖으로 어떻게 말하는가**를 정리한다. 로그·메트릭·헬스체크·추적 네 가지 신호의 규약, 로컬에서 보는 법, 그리고 **장애가 났을 때 무엇을 어떤 순서로 보는가**가 담겨 있다.
 
 - 대상 태스크: `production-roadmap.md`의 M01(로그) · M02(메트릭) · M03(헬스체크) · M04(추적)
 - 서버 구성은 [서버 아키텍처](architecture.md), 실행법은 [프로젝트 사용 안내](usage.md), 측정 기준선은 [부하 측정 기준선](performance-baseline.md)을 참고한다.
@@ -164,6 +164,7 @@ TCP 봉투에 상관 ID를 싣는 것은 **S04(프로토콜 버저닝·패킷 �
 | CharacterInfo | `25212` |
 | DBWorker 월드1 / 월드2 | `25213` / `25214` |
 | Field w1m1 / w1m2 / w2m1 / w2m2 | `25218` / `25220` / `25222` / `25224` |
+| Field w1m1-ch2 / w1m2-ch2 (X01) | `25240` / `25242` |
 | NPC 월드1 / 월드2 | `25230` / `25231` |
 | **Gateway** w1 / w1-b / w2 | **`26215` / `26216` / `26217`** (admin 리스너) |
 
@@ -297,7 +298,7 @@ docker compose -f tools/observability/docker-compose.yml up -d
 | Grafana | http://localhost:3000 | 대시보드(익명 접근 허용) |
 | Jaeger | http://localhost:16686 | 트레이스 |
 
-- `prometheus.yml`이 13프로세스를 전부 scrape한다(`service`·`world`·`map` 라벨). **`scrape_interval: 5s`** — 50ms 틱을 보는데 기본 15초는 너무 성기다.
+- `prometheus.yml`이 로컬 프로세스를 전부 scrape한다(`service`·`world`·`map` 라벨). **`scrape_interval: 5s`** — 50ms 틱을 보는데 기본 15초는 너무 성기다.
 - Grafana 대시보드는 하나다(`field-tick.json`): 틱 지연 p50/p95/p99, 틱 처리 시간 p50/p95/p99, 접속 캐릭터 수, 큐 깊이, 스냅샷 대역폭. `$service` 변수로 Field 인스턴스를 고른다.
 - 추적을 보려면 서버 기동 전에 `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`을 설정해야 한다.
 
@@ -312,8 +313,8 @@ docker compose -f tools/observability/docker-compose.yml up -d
 ### 0단계 — 무엇이 죽었는가
 
 ```powershell
-# 13프로세스의 readiness를 한 번에
-25211,25212,25213,25214,25218,25220,25222,25224,25230,25231,26215,26216,26217 | ForEach-Object {
+# 로컬 15프로세스의 readiness를 한 번에
+25211,25212,25213,25214,25218,25220,25222,25224,25230,25231,25240,25242,26215,26216,26217 | ForEach-Object {
     $r = try { (Invoke-WebRequest "http://127.0.0.1:$_/health/ready" -UseBasicParsing -TimeoutSec 2).StatusCode } catch { "DOWN" }
     "$_ : $r"
 }

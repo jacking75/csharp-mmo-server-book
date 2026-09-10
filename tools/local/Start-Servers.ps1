@@ -51,6 +51,11 @@ try {
         "DbConfig__Redis" = $redisEndpoint
         "Gateway__Redis" = $redisEndpoint
         "CharacterInfo__Redis" = $redisEndpoint
+        # 등록소(X02)를 쓰는 서버가 늘었다. Field·NPC 도 같은 Redis 를 본다.
+        # DBWorker 는 예전부터 Redis(랭킹, C06)를 썼지만 이 목록에 빠져 있어 MMORPG_REDIS 를 따르지 않았다.
+        "DBWorker__Redis" = $redisEndpoint
+        "Field__Redis" = $redisEndpoint
+        "NPC__Redis" = $redisEndpoint
         "InternalTls__CertificatePath" = $certificatePath
         "InternalTls__CertificatePassword" = $certificatePassword
         "InternalTls__Thumbprint" = $certificateThumbprint
@@ -156,6 +161,22 @@ try {
     Start-ServerProcess "field-world-1-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25220/health/ready" @{
         "ASPNETCORE_ENVIRONMENT" = "Map2"
     }
+    # 같은 맵의 2채널(X01). 설정에 라우트를 적지 않는다 — 이 프로세스가 스스로 등록소에 올리고 Gateway 가 그것을 읽는다(X02).
+    Start-ServerProcess "field-world-1-map-1-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25240/health/ready" @{
+        "Urls" = "http://127.0.0.1:25240"
+        "ServiceIdentity__ServiceId" = "field-world-1-map-1-ch2"
+        "ServiceIdentity__InstanceName" = "field-map-1-ch2"
+        "Field__ChannelId" = "2"
+        "Field__GameTcpPort" = "25241"
+    }
+    Start-ServerProcess "field-world-1-map-2-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25242/health/ready" @{
+        "ASPNETCORE_ENVIRONMENT" = "Map2"
+        "Urls" = "http://127.0.0.1:25242"
+        "ServiceIdentity__ServiceId" = "field-world-1-map-2-ch2"
+        "ServiceIdentity__InstanceName" = "field-map-2-ch2"
+        "Field__ChannelId" = "2"
+        "Field__GameTcpPort" = "25243"
+    }
     Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26215/health/ready"
     Start-ServerProcess "gateway-world-1-b" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26216/health/ready" @{
         "ServiceIdentity__ServiceId" = "gateway-world-1-b"
@@ -198,12 +219,6 @@ try {
         "Gateway__WorldId" = "2"
         "Gateway__Port" = "25217"
         "Gateway__DbWorkerUrl" = "http://127.0.0.1:25214/"
-        "Gateway__FieldServerUrl" = "http://127.0.0.1:25222/"
-        "Gateway__FieldGamePort" = "25223"
-        "Gateway__FieldRoutes__0__HttpBaseUrl" = "http://127.0.0.1:25222/"
-        "Gateway__FieldRoutes__0__TcpPort" = "25223"
-        "Gateway__FieldRoutes__1__HttpBaseUrl" = "http://127.0.0.1:25224/"
-        "Gateway__FieldRoutes__1__TcpPort" = "25225"
     }
     Start-ServerProcess "npc-world-2" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/net10.0/NPCServer.dll" "http://127.0.0.1:25231/health/ready" @{
         "Urls" = "http://127.0.0.1:25231"

@@ -36,7 +36,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
     {
         try
         {
-            await using var connection = await connections.OpenAsync("Master", token);
+            await using var connection = await connections.OpenReadAsync("Master", token);
             var data = new CombatCatalogData();
             await ReadAsync(connection, null,
                 "SELECT ClassCode,Level,MaxHp,Attack,Defence,MoveSpeed,AttackRange,AttackCooldownMs FROM ClassStat ORDER BY ClassCode,Level", token,
@@ -315,7 +315,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
 
     private async Task<Dictionary<int, long>> LevelCurveAsync(CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         var levels = new Dictionary<int, long>();
         await ReadAsync(connection, null, "SELECT Level,NeedExp FROM LevelExp", token,
             reader => levels[Convert.ToInt32(reader.GetValue(0))] = Convert.ToInt64(reader.GetValue(1)));
@@ -324,7 +324,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
 
     private async Task<Dictionary<int, int>> StackLimitsAsync(CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         var stacks = new Dictionary<int, int>();
         await ReadAsync(connection, null, "SELECT Code,MaxStack FROM Item", token,
             reader => stacks[Convert.ToInt32(reader.GetValue(0))] = Convert.ToInt32(reader.GetValue(1)));
@@ -333,7 +333,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
 
     private async Task<List<(int SkillId, int RequiredLevel)>> ClassSkillsAsync(byte classCode, CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         var skills = new List<(int, int)>();
         await ReadAsync(connection, null, "SELECT SkillId,RequiredLevel FROM Skill WHERE Enabled=1 AND (ClassCode=@class OR ClassCode=255) ORDER BY SkillId", token,
             reader => skills.Add((Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)))), ("@class", (int)classCode));

@@ -396,7 +396,7 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
 
     private async Task<(int Price, bool Tradable, int MaxStack)?> ItemAsync(int code, CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         await using var command = Command(connection, null, "SELECT Price,Tradable,MaxStack FROM Item WHERE Code=@code");
         Add(command, "@code", code);
         await using var reader = await command.ExecuteReaderAsync(token);

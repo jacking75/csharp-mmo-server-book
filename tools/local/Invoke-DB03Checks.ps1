@@ -75,8 +75,12 @@ foreach ($executable in @($mySqlServer, $mySqlClient, $mySqlAdmin, $postgreSqlIn
     }
 }
 
-if (-not (Test-NetConnection -ComputerName "127.0.0.1" -Port 6379 -InformationLevel Quiet)) {
-    throw "Redis is not listening on 127.0.0.1:6379."
+# Redis 주소는 다른 실행 스크립트와 같은 규칙을 쓴다. 여기만 6379로 박혀 있어서
+# 6379가 다른 Redis에 잡힌 개발 머신에서는 이 검사만 돌릴 수 없었다.
+$redisEndpoint = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS)) { "127.0.0.1:6379" } else { $env:MMORPG_REDIS }
+$redisHost, $redisPort = $redisEndpoint.Split(":")
+if (-not (Test-NetConnection -ComputerName $redisHost -Port ([int]$redisPort) -InformationLevel Quiet)) {
+    throw "Redis is not listening on $redisEndpoint."
 }
 if (Test-NetConnection -ComputerName "127.0.0.1" -Port $MySqlPort -InformationLevel Quiet) {
     throw "MySQL test port is already in use: $MySqlPort"

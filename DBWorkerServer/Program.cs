@@ -1,5 +1,6 @@
 using DBWorkerServer;
 using Serilog;
+using SharedDiscovery;
 using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
@@ -52,6 +53,14 @@ try
     builder.Services.AddScoped<QuestRepository>();
     // 랭킹(C06)은 Redis Sorted Set 이 주인이다. 주기 스냅샷은 배경 서비스가 뜬다.
     builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options.Redis));
+    // 등록소(X02). 이 월드의 DBWorker 주소를 Field·Gateway·NPC·CharacterInfo 가 여기서 찾는다.
+    builder.Services.AddServiceDiscovery(new ServiceRegistration
+    {
+        Role = "db-worker",
+        ServiceId = identity.ServiceId,
+        WorldId = options.WorldId,
+        HttpBaseUrl = ServiceAddress.Of(builder.Configuration["Urls"], options.AdvertiseHost),
+    });
     builder.Services.AddSingleton<RankingService>();
     builder.Services.AddHostedService<RankingSnapshotService>();
     // 게임 로그는 Log DB에 따로 쌓는다(O06). 적재는 배경에서 배치로 돌고 게임 트랜잭션을 막지 않는다.
@@ -121,7 +130,7 @@ try
     app.MapPost("/internal/npcs/load", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.LoadAsync(request, token)));
     app.MapPost("/internal/npcs/save", async (HttpRequest http, NpcSaveRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.SaveAsync(request, token)));
     app.MapPost("/internal/npcs/release", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ReleaseAsync(request, token)));
-    app.MapPost("/internal/npcs/owner", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.OwnerAsync(token)));
+    app.MapPost("/internal/npcs/owner", async (HttpRequest http, NpcLeaseRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.OwnerAsync(request.MapId, token)));
     app.MapPost("/internal/skills/list", async (HttpRequest http, SkillCatalogRequest request, SkillRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.ListAsync(token)));
     app.MapPost("/internal/npcs/spawns", async (HttpRequest http, NpcSpawnCatalogRequest request, NpcRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.SpawnsAsync(request, token)));
     app.MapPost("/internal/combat/catalog", async (HttpRequest http, CombatCatalogRequest request, CombatRepository repository, CancellationToken token) => !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.CatalogAsync(token)));

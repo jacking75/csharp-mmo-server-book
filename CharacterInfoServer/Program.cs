@@ -1,5 +1,6 @@
 using CharacterInfoServer;
 using Serilog;
+using SharedDiscovery;
 using SharedObservability;
 using SharedProtocol;
 using StackExchange.Redis;
@@ -26,10 +27,16 @@ try
         // 종료가 시작되면 readiness가 먼저 내려간다(O01).
         .AddDrainCheck()
         .AddServiceCheck<IConnectionMultiplexer>("redis", redis => redis.IsConnected, GameServerHealthChecks.ReadyTag);
+    // 월드별 DBWorker 주소는 등록소가 알려 준다(X02). 설정 값은 등록소가 아직 비어 있을 때 쓰는 첫 씨앗이다.
+    // CharacterInfo 자신은 등록소에 올리지 않는다 — 월드에 속하지 않는 전역 서비스라 월드별 열쇠에 넣을 자리가 없다.
+    var redis = ConnectionMultiplexer.Connect(builder.Configuration["CharacterInfo:Redis"] ?? throw new InvalidOperationException("CharacterInfo:Redis is required."));
+    using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
+        foreach (var world in options.Worlds)
+            world.DbWorkerBaseUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, world.WorldId, "db-worker", world.DbWorkerBaseUrl);
     builder.Services.AddSingleton(options);
     builder.Services.AddHttpClient(nameof(DbWorkerClient), client => client.Timeout = TimeSpan.FromSeconds(3));
     builder.Services.AddSingleton(identity); builder.Services.AddSingleton(new ServerInstance(identity));
-    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(builder.Configuration["CharacterInfo:Redis"] ?? throw new InvalidOperationException("CharacterInfo:Redis is required.")));
+    builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
     builder.Services.AddSingleton<DbWorkerClient>(); builder.Services.AddSingleton<CharacterInfoService>();
     builder.Services.AddServiceDrainHandler(readinessGrace: TimeSpan.FromMilliseconds(500));
     var app = builder.Build();

@@ -113,11 +113,6 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
                 ("@id", spawn.NpcId), ("@x", spawn.SpawnX), ("@y", spawn.SpawnY));
         }
 
-        // NPC 소유권 lease 행은 월드마다 하나다. 없으면 만든다.
-        await ExecuteAsync(connection, transaction,
-            $"INSERT INTO {Q("NpcWorldLease")} ({Q("Id")},{Q("OwnerId")},{Q("OwnerEpoch")},{Q("LeaseExpiresAtUnixMs")})"
-            + $" SELECT 1,NULL,0,NULL WHERE NOT EXISTS (SELECT 1 FROM {Q("NpcWorldLease")} WHERE {Q("Id")}=1)", token);
-
         await transaction.CommitAsync(token);
         return rows;
     }

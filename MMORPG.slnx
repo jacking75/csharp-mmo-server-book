@@ -11,6 +11,7 @@
 -->
 <Solution>
   <Folder Name="/Shared/">
+    <Project Path="SharedDiscovery/SharedDiscovery.csproj" />
     <Project Path="SharedObservability/SharedObservability.csproj" />
     <Project Path="SharedPersistence/SharedPersistence.csproj" />
     <Project Path="SharedProtocol/SharedProtocol.csproj" />
@@ -25,6 +26,7 @@
     <Project Path="NPCServer/NPCServer.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Benchmarks/Benchmarks.csproj" />
     <Project Path="tests/EndToEndChecks/EndToEndChecks.csproj" />
     <Project Path="tests/ImplementationChecks/ImplementationChecks.csproj" />
     <Project Path="tests/LoadClient/LoadClient.csproj" />

@@ -4,7 +4,10 @@
     <ProjectReference Include="..\SharedObservability\SharedObservability.csproj" />
     <ProjectReference Include="..\SharedPersistence\SharedPersistence.csproj" />
     <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
+    <ProjectReference Include="..\SharedDiscovery\SharedDiscovery.csproj" />
     <!-- 랭킹(C06)은 Redis Sorted Set 이 주인이다. DB 정렬은 게임 트랜잭션과 같은 자원을 다툰다. -->
     <PackageReference Include="StackExchange.Redis" />
+    <!-- SqlIdentifierQuoter 는 여기 안에서만 쓰는 internal 타입이다. 측정만 예외로 들여다본다(X04). -->
+    <InternalsVisibleTo Include="Benchmarks" />
   </ItemGroup>
 </Project>

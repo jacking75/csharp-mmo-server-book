@@ -18,7 +18,8 @@ public sealed record MapDefinition(
     TileType[] Tiles,
     bool[] Blocked,
     IReadOnlyList<MapObjectPlacement> Objects,
-    IReadOnlyList<PortalDefinition> Portals)
+    IReadOnlyList<PortalDefinition> Portals,
+    bool Instanced = false)
 {
     public int PixelWidth => Width * TileSize;
     public int PixelHeight => Height * TileSize;

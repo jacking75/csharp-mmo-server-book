@@ -84,7 +84,7 @@ public sealed class MapBuilder
                 if (Hash(x, y, seed) % 100 < percent) TryPlace(type, x, y);
     }
 
-    public MapDefinition Build(int mapId, string name, int tileSize, float spawnX, float spawnY, params PortalDefinition[] portals)
+    public MapDefinition Build(int mapId, string name, int tileSize, float spawnX, float spawnY, bool instanced, params PortalDefinition[] portals)
     {
         var blocked = new bool[_tiles.Length];
         for (var index = 0; index < _tiles.Length; index++)
@@ -95,7 +95,7 @@ public sealed class MapBuilder
             .ThenBy(item => item.TileX)
             .ToArray();
 
-        return new MapDefinition(mapId, name, Width, Height, tileSize, spawnX, spawnY, _tiles, blocked, objects, portals);
+        return new MapDefinition(mapId, name, Width, Height, tileSize, spawnX, spawnY, _tiles, blocked, objects, portals, instanced);
     }
 
     private bool InBounds(int tileX, int tileY) => tileX >= 0 && tileX < Width && tileY >= 0 && tileY < Height;

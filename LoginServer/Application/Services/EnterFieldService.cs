@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
@@ -12,20 +13,28 @@ public class EnterFieldService
     private readonly ICharacterInfoClient _characters;
     private readonly IRedisStore _redis;
     private readonly IMasterDataProvider _master;
+    private readonly IWorldChannelProvider _channels;
+    private readonly ClientAccessOptions _access;
     private readonly ServiceGate _gate;
     private readonly ILogger<EnterFieldService> _logger;
 
     public EnterFieldService(ICharacterInfoClient characters, IRedisStore redis, IMasterDataProvider master,
-        ServiceGate gate, ILogger<EnterFieldService> logger)
+        IWorldChannelProvider channels, ClientAccessOptions access, ServiceGate gate, ILogger<EnterFieldService> logger)
     {
         _characters = characters;
         _redis = redis;
         _master = master;
+        _channels = channels;
+        _access = access;
         _gate = gate;
         _logger = logger;
     }
 
-    public async Task<EnterFieldResult> EnterAsync(Int64 accountId, Int32 worldId, String nickName, UserInfo userInfo)
+    /// <param name="channelId">
+    /// 들어갈 채널(X01). 0이면 서버가 고른다 — 마지막에 있던 채널이 아직 열려 있으면 그곳,
+    /// 아니면 열려 있는 첫 채널이다. 채널 개념을 모르는 예전 클라이언트가 0을 보내도 그대로 동작한다.
+    /// </param>
+    public async Task<EnterFieldResult> EnterAsync(Int64 accountId, Int32 worldId, Int32 channelId, String nickName, UserInfo userInfo)
     {
         // 로그인만 막으면 점검 직전에 로그인해 둔 클라이언트가 그대로 들어온다(O05).
         var gate = await _gate.CheckAsync(accountId);
@@ -58,10 +67,31 @@ public class EnterFieldService
             return new EnterFieldResult { Result = ErrorCode.InvalidCharacterInfo };
         }
 
+        // 채널은 지금 떠 있는 Field 가 정한다(X01·X02). 열려 있지 않은 채널을 통과시키면
+        // Gateway 가 라우트를 못 찾아 입장이 조용히 실패한다 — 여기서 먼저 막는다.
+        var open = _channels.ChannelsOf(worldId);
+        if (open.Count == 0)
+        {
+            _logger.LogError("[EnterField] no field is serving world {WorldId}", worldId);
+            return new EnterFieldResult { Result = ErrorCode.InvalidWorld };
+        }
+        var chosen = channelId > 0 ? channelId
+            : open.Contains(charInfo.ChannelNum) ? charInfo.ChannelNum
+            : open[0];
+        if (!open.Contains(chosen)) return new EnterFieldResult { Result = ErrorCode.InvalidChannel };
+
+        // 정원을 넘겼으면 여기서 줄을 선다(X05). 티켓을 발급하기 <b>전</b>이라야 한다 —
+        // 발급하고 나서 막으면 Redis 에 쓰이지 않을 티켓이 남고, 그 계정은 다음 시도에서 중복 로그인으로 걸린다.
+        var admission = await _redis.TryAdmitAsync(worldId, accountId, _access.WorldCapacity);
+        if (!admission.Admitted)
+        {
+            return new EnterFieldResult { Result = ErrorCode.LoginQueued, QueuePosition = admission.Position };
+        }
+
         userInfo.CharacterId = charInfo.CharacterId;
         userInfo.NickName = nickName;
         userInfo.WorldId = (Int16)worldId;
-        userInfo.FieldChannelNum = charInfo.ChannelNum;
+        userInfo.FieldChannelNum = (Int16)chosen;
         userInfo.MapId = charInfo.MapId;
         var ticket = Security.CreateAuthToken();
         errorCode = await _redis.IssueFieldTicketAsync(userInfo, ticket);
@@ -73,6 +103,7 @@ public class EnterFieldService
         return new EnterFieldResult
         {
             Result = ErrorCode.None,
+            ChannelId = chosen,
             EnterFieldToken = ticket,
             WorldAddressIp = worldInfo.GateWayIp,
             WorldAddressPort = worldInfo.GateWayPort

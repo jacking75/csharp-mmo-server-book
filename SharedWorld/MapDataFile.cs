@@ -29,6 +29,15 @@ public sealed class MapDataFile
     public List<MapObjectEntry> Objects { get; set; } = [];
     public List<MapPortalEntry> Portals { get; set; } = [];
 
+    /// <summary>
+    /// 인스턴스 맵인가(X01).
+    ///
+    /// 보통 맵은 들어가는 사람의 채널을 그대로 따라간다 — 1채널 마을에 있던 사람은 1채널 들판으로 간다.
+    /// 인스턴스 맵은 그렇지 않다. 같은 파티끼리만 같은 인스턴스에 들어가고, 다른 파티는 빈 인스턴스를 받는다.
+    /// 채널을 고르는 규칙만 다를 뿐 실체는 똑같은 "같은 맵의 여러 Field"다 — 그래서 새 장치를 만들지 않았다.
+    /// </summary>
+    public bool Instanced { get; set; }
+
     /// <summary>바닥 글자표. 파일을 읽는 사람이 legend 를 찾아 헤매지 않도록 형식 안에 둔다.</summary>
     public static IReadOnlyDictionary<char, TileType> Legend { get; } = new Dictionary<char, TileType>
     {
@@ -79,7 +88,7 @@ public sealed class MapDataFile
             }
 
         foreach (var entry in Objects) builder.Place(entry.Type, entry.X, entry.Y);
-        return builder.Build(MapId, Name, TileSize, SpawnX, SpawnY,
+        return builder.Build(MapId, Name, TileSize, SpawnX, SpawnY, Instanced,
             [.. Portals.Select(portal => new PortalDefinition(portal.X, portal.Y, portal.Width, portal.Height,
                 portal.TargetMapId, portal.TargetX, portal.TargetY))]);
     }
@@ -92,6 +101,7 @@ public sealed class MapDataFile
         TileSize = map.TileSize,
         SpawnX = map.SpawnX,
         SpawnY = map.SpawnY,
+        Instanced = map.Instanced,
         Tiles = [.. Enumerable.Range(0, map.Height).Select(y =>
             new string([.. Enumerable.Range(0, map.Width).Select(x => Symbols[map.Tiles[y * map.Width + x]])]))],
         Objects = [.. map.Objects.Select(item => new MapObjectEntry { Type = item.Type, X = item.TileX, Y = item.TileY })],

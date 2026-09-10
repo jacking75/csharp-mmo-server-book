@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SharedObservability\SharedObservability.csproj" />
     <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
+    <ProjectReference Include="..\SharedDiscovery\SharedDiscovery.csproj" />
     <PackageReference Include="StackExchange.Redis" />
   </ItemGroup>
 </Project>

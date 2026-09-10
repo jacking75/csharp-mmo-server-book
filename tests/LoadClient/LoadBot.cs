@@ -120,7 +120,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         var nickname = $"L{tag}";
 
         await RequireSuccessAsync("CreateAccount", await PostAsync("CreateAccount", new { email, password }));
-        var login = await RequireSuccessAsync("Login", await PostAsync("Login", new { email, password }));
+        var login = await RequireSuccessAsync("Login", await PostAsync("Login", new { email, password, clientVersion = ClientBuild.Version }));
         var accountId = ReadInt64(login, "accountId");
         var authToken = ReadString(login, "authToken");
         var defaults = await RequireSuccessAsync("CharacterCreationDefaults", await PostAsync("CharacterCreationDefaults", new { accountId, authToken }));

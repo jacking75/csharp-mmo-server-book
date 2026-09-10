@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\SharedObservability\SharedObservability.csproj" />
     <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
+    <PackageReference Include="StackExchange.Redis" />
+    <ProjectReference Include="..\SharedDiscovery\SharedDiscovery.csproj" />
     <ProjectReference Include="..\SharedWorld\SharedWorld.csproj" />
   </ItemGroup>
   <ItemGroup><None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>

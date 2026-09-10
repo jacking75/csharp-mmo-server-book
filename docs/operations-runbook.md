@@ -86,7 +86,8 @@ cd tools\deploy
   거부한다 — 같은 배포를 두 번 띄우는 것이 유령 프로세스의 가장 흔한 원인이다.
 - 로그는 `artifacts/logs/<프로세스>.log`.
 
-**성공 판정**: 모든 프로세스의 `/health/ready`가 200이고 `deployment-pids.json`에 7줄이 있다.
+**성공 판정**: 모든 프로세스의 `/health/ready`가 200이고 `deployment-pids.json`에 `deployment.json` 의
+`Processes` 수만큼(현재 9줄) 있다. 채널을 늘리거나 줄이면 이 수도 함께 바뀐다(X01).
 
 ### 2.5 정상 종료 (drain) — O01
 

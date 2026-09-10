@@ -987,7 +987,11 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         {
             // 종료 중이면 전이도 받지 않는다. 받아 두고 곧 저장·반납해 버리면 이동한 쪽이 튕긴다(O01).
             if (_drain.IsDraining) return false;
-            if (request.WorldId != _options.WorldId || !_options.ServedMapIds.Contains(request.TargetMapId) || !Guid.TryParseExact(request.TransferId, "N", out _)) return false;
+            // 채널까지 본다(X01). 인스턴스 맵은 Gateway 가 자리를 골라 주는데, 그 자리가 이 Field 가 아니면
+            // 예약만 쌓이고 입장은 거절된다 — 예약 단계에서 막는 편이 원인을 훨씬 빨리 드러낸다.
+            if (request.WorldId != _options.WorldId || !_options.ServedMapIds.Contains(request.TargetMapId)
+                || (request.TargetChannelId != 0 && request.TargetChannelId != _options.ChannelId)
+                || !Guid.TryParseExact(request.TransferId, "N", out _)) return false;
             if (_world.Players.Count >= _options.MaxCharacters) return false;
             _transferReservations[request.TransferId] = _time.GetUtcNow().AddSeconds(10);
             return true;

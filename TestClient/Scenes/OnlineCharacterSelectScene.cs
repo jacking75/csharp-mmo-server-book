@@ -94,8 +94,17 @@ public sealed class OnlineCharacterSelectScene : SceneBase
         var selected = Ctx.Online.Characters[_selectedIndex];
         Start(async token =>
         {
-            var issued = await Ctx.LoginApi.EnterFieldAsync(Ctx.Online.AccountId, Ctx.Online.AuthToken, Ctx.Online.SelectedWorldId!.Value, selected.NickName, token);
+            // 정원이 찼으면 서버가 순번을 돌려준다(X05). 그것은 실패가 아니라 "기다려라"이므로 순번을 보여 주고 다시 묻는다.
+            ApiCall<EnterFieldResponse> issued;
+            while (true)
+            {
+                issued = await Ctx.LoginApi.EnterFieldAsync(Ctx.Online.AccountId, Ctx.Online.AuthToken, Ctx.Online.SelectedWorldId!.Value, Ctx.Online.SelectedChannelId, selected.NickName, token);
+                if (issued.ErrorCode != SharedProtocol.LoginApiErrorCode.LoginQueued) break;
+                _message = $"접속 대기열 {issued.Value?.QueuePosition ?? 0}번. 순서를 기다리는 중이다.";
+                await Task.Delay(TimeSpan.FromSeconds(3), token);
+            }
             if (!issued.IsSuccess || !int.TryParse(issued.Value.WorldAddressPort, out var port)) throw new InvalidOperationException(issued.IsSuccess ? "Gateway 주소가 올바르지 않습니다." : issued.Message);
+            _message = string.Empty;
             await Ctx.Gateway.ConnectAsync(issued.Value.WorldAddressIp, port, token);
             // 끊겼을 때 같은 곳으로 다시 붙어야 하므로 주소를 남긴다(N05).
             Ctx.Online.GatewayHost = issued.Value.WorldAddressIp;

@@ -31,7 +31,7 @@ if (!string.IsNullOrWhiteSpace(ticketToConsume))
 }
 
 await RequireSuccessAsync("CreateAccount", await PostAsync("CreateAccount", new { email, password }));
-var login = await RequireSuccessAsync("Login", await PostAsync("Login", new { email, password }));
+var login = await RequireSuccessAsync("Login", await PostAsync("Login", new { email, password, clientVersion = ClientBuild.Version }));
 var accountId = ReadInt64(login, "accountId");
 var authToken = ReadString(login, "authToken");
 var worlds = await RequireSuccessAsync("WorldList", await PostAsync("WorldList", new { accountId, authToken }));
@@ -103,6 +103,9 @@ var worldTwoEnter = await RequireSuccessAsync("EnterField world 2", await PostAs
 await VerifyGatewayEntryAndLeaveAsync(gatewayHost, 25217, accountId, ReadString(worldTwoEnter, "enterFieldToken"), 2, 1);
 await VerifyMultiGatewaySnapshotsAndNpcAsync(worldOneCharacterId);
 await VerifyContentFeaturesAsync(worldOneCharacterId);
+// 채널 검사도 포털 전이보다 먼저 한다. 캐릭터가 맵 1(보통 맵)에 있어야 "고른 채널로 들어간다"를 볼 수 있다 —
+// 맵 2는 인스턴스 맵이라 채널을 사람이 고르지 않고 서버가 배정한다(X01).
+await VerifyChannelSelectionAsync();
 // 재개 검사는 포털 전이보다 먼저 한다. 전이 검사가 캐릭터를 맵 2에 두고 끝나기 때문이다.
 await VerifySessionResumeAsync(worldOneCharacterId);
 await VerifyPortalTransferAndReentryAsync(worldOneCharacterId);
@@ -122,6 +125,42 @@ static async Task<JsonElement> RequireSuccessAsync(string operation, JsonElement
     if (ReadInt32(response, "result") != 0)
         throw new InvalidOperationException($"{operation} returned a non-success result.");
     return await Task.FromResult(response);
+}
+
+/// <summary>
+/// 같은 맵의 다른 채널로 들어가지는지 본다(X01).
+///
+/// 채널마다 Field 프로세스가 따로 있고, 그 목록은 설정이 아니라 등록소에서 온다(X02).
+/// Field 는 자기 채널이 아닌 입장을 거절하므로, 입장 응답의 채널이 요청한 값과 같다는 것이
+/// 곧 "Gateway 가 그 채널의 Field 로 라우팅했다"는 증거다.
+/// </summary>
+async Task VerifyChannelSelectionAsync()
+{
+    var openChannels = worlds.GetProperty("worldList").EnumerateArray()
+        .First(world => ReadInt32(world, "id") == 1)
+        .GetProperty("channels").EnumerateArray().Select(channel => channel.GetInt32()).ToArray();
+    if (openChannels.Length < 2)
+        throw new InvalidOperationException($"World 1 is serving {openChannels.Length} channel(s); the channel check needs at least two.");
+
+    foreach (var channelId in openChannels)
+    {
+        var channelEnter = await RequireSuccessAsync($"EnterField channel {channelId}",
+            await PostAsync("EnterField", new { accountId, authToken, worldId = 1, channelId, nickName = nickname }));
+        if (ReadInt32(channelEnter, "channelId") != channelId)
+            throw new InvalidOperationException($"EnterField assigned channel {ReadInt32(channelEnter, "channelId")} instead of {channelId}.");
+
+        await using var session = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(channelEnter, "enterFieldToken"), 1, 1);
+        if (session.Entry.ChannelId != channelId)
+            throw new InvalidOperationException($"Field entry reported channel {session.Entry.ChannelId} instead of {channelId}.");
+        await session.LeaveAsync();
+    }
+
+    // 열려 있지 않은 채널은 입장 자체가 거절돼야 한다. 통과시키면 Gateway 가 라우트를 못 찾아 조용히 실패한다.
+    var closed = await PostAsync("EnterField", new { accountId, authToken, worldId = 1, channelId = openChannels.Max() + 7, nickName = nickname });
+    if (ReadInt32(closed, "result") == 0)
+        throw new InvalidOperationException("EnterField accepted a channel that no Field is serving.");
+
+    Console.WriteLine($"Channel selection check passed for channels [{string.Join(", ", openChannels)}].");
 }
 
 /// <summary>
@@ -159,7 +198,7 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
     var secondEmail = $"e2e{secondSuffix}@example.com";
     var secondNickname = $"P{secondSuffix}";
     await RequireSuccessAsync("Create second account", await PostAsync("CreateAccount", new { email = secondEmail, password }));
-    var secondLogin = await RequireSuccessAsync("Login second account", await PostAsync("Login", new { email = secondEmail, password }));
+    var secondLogin = await RequireSuccessAsync("Login second account", await PostAsync("Login", new { email = secondEmail, password, clientVersion = ClientBuild.Version }));
     var secondAccountId = ReadInt64(secondLogin, "accountId");
     var secondAuthToken = ReadString(secondLogin, "authToken");
     var secondDefaults = await RequireSuccessAsync("CharacterCreationDefaults second account", await PostAsync("CharacterCreationDefaults", new { accountId = secondAccountId, authToken = secondAuthToken }));
@@ -242,7 +281,7 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     var secondEmail = $"c6{secondSuffix}@example.com";
     var secondNickname = $"C{secondSuffix}";
     await RequireSuccessAsync("Create content-check account", await PostAsync("CreateAccount", new { email = secondEmail, password }));
-    var secondLogin = await RequireSuccessAsync("Login content-check account", await PostAsync("Login", new { email = secondEmail, password }));
+    var secondLogin = await RequireSuccessAsync("Login content-check account", await PostAsync("Login", new { email = secondEmail, password, clientVersion = ClientBuild.Version }));
     var secondAccountId = ReadInt64(secondLogin, "accountId");
     var secondAuthToken = ReadString(secondLogin, "authToken");
     var secondDefaults = await RequireSuccessAsync("Defaults content-check", await PostAsync("CharacterCreationDefaults", new { accountId = secondAccountId, authToken = secondAuthToken }));

@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SharedObservability\SharedObservability.csproj" />
     <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
+    <ProjectReference Include="..\SharedDiscovery\SharedDiscovery.csproj" />
     <ProjectReference Include="..\SharedWorld\SharedWorld.csproj" />
     <PackageReference Include="MemoryPack" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />

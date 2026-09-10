@@ -132,7 +132,7 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
 
     private async Task<int?> MaxStackAsync(int itemCode, CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         var value = await ScalarAsync(connection, null, "SELECT MaxStack FROM Item WHERE Code=@code", token, ("@code", itemCode));
         return value is null ? null : Convert.ToInt32(value);
     }

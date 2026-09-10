@@ -56,7 +56,7 @@ public sealed class RedisTokenStore
     /// 접속 중인 캐릭터를 표시한다(C03). TTL을 두는 이유는 Gateway가 죽었을 때 "접속 중"이 영원히 남지 않게 하기 위해서다 —
     /// 살아 있는 Gateway는 lease 갱신 주기마다 이 값을 다시 밀어 넣는다.
     /// </summary>
-    public void MarkOnline(int worldId, long characterId, string nickName)
+    public void MarkOnline(int worldId, long accountId, long characterId, string nickName)
     {
         try
         {
@@ -64,17 +64,23 @@ public sealed class RedisTokenStore
             var database = _connection.GetDatabase();
             database.StringSet(OnlineKeys.Character(worldId, characterId), 1, expiry, flags: CommandFlags.FireAndForget);
             database.StringSet(OnlineKeys.Nickname(worldId, nickName), characterId, expiry, flags: CommandFlags.FireAndForget);
+            // 접속 인원을 세는 쪽(대기열, X05)은 TTL 키를 셀 수 없어 정렬 집합을 따로 본다.
+            // 점수가 마지막으로 본 시각이라, Gateway 가 죽어도 오래된 점수로 잘려 나간다.
+            database.SortedSetAdd(OnlineKeys.WorldOnline(worldId), accountId,
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), CommandFlags.FireAndForget);
         }
         catch (RedisException e) { _logger.LogWarning(e, "Online mark failed. CharacterId={CharacterId}", characterId); }
     }
 
-    public void MarkOffline(int worldId, long characterId, string nickName)
+    public void MarkOffline(int worldId, long accountId, long characterId, string nickName)
     {
         try
         {
             var database = _connection.GetDatabase();
             database.KeyDelete(OnlineKeys.Character(worldId, characterId), CommandFlags.FireAndForget);
             database.KeyDelete(OnlineKeys.Nickname(worldId, nickName), CommandFlags.FireAndForget);
+            // 나간 자리는 바로 비운다. 기다리지 않으면 대기열이 그만큼 늦게 다음 사람을 들여보낸다(X05).
+            database.SortedSetRemove(OnlineKeys.WorldOnline(worldId), accountId, CommandFlags.FireAndForget);
         }
         catch (RedisException e) { _logger.LogWarning(e, "Online clear failed. CharacterId={CharacterId}", characterId); }
     }

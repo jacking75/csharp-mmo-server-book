@@ -33,7 +33,7 @@ public sealed class LoginApiClient
 
     public Task<ApiCall<LoginResponse>> LoginAsync(string email, string password, CancellationToken cancellationToken)
     {
-        return PostAsync<LoginResponse>("Login", new { email, password }, response => response.Result, cancellationToken);
+        return PostAsync<LoginResponse>("Login", new { email, password, clientVersion = SharedProtocol.ClientBuild.Version }, response => response.Result, cancellationToken);
     }
 
     public Task<ApiCall<WorldListResponse>> GetWorldListAsync(long accountId, string authToken,
@@ -70,10 +70,10 @@ public sealed class LoginApiClient
             cancellationToken);
     }
 
-    public Task<ApiCall<EnterFieldResponse>> EnterFieldAsync(long accountId, string authToken, int worldId,
+    public Task<ApiCall<EnterFieldResponse>> EnterFieldAsync(long accountId, string authToken, int worldId, int channelId,
         string nickName, CancellationToken cancellationToken)
     {
-        return PostAsync<EnterFieldResponse>("EnterField", new { accountId, authToken, worldId, nickName }, response => response.Result,
+        return PostAsync<EnterFieldResponse>("EnterField", new { accountId, authToken, worldId, channelId, nickName }, response => response.Result,
             cancellationToken);
     }
 
@@ -102,7 +102,7 @@ public sealed class LoginApiClient
             var errorCode = result(payload);
             return errorCode == 0
                 ? ApiCall<T>.Success(payload)
-                : ApiCall<T>.Fail($"요청이 실패했다. 오류 코드: {errorCode}", errorCode);
+                : ApiCall<T>.Fail($"요청이 실패했다. 오류 코드: {errorCode}", errorCode, payload);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -131,20 +131,23 @@ public sealed class ApiCall<T>
     public string Message { get; private init; } = string.Empty;
 
     public static ApiCall<T> Success(T value) => new() { IsSuccess = true, Value = value };
-    public static ApiCall<T> Fail(string message, int? errorCode = null) => new()
+
+    // 실패해도 본문을 그대로 들고 있는다(X05). 대기열 순번과 업데이트 주소는 "실패" 응답에 실려 오기 때문이다.
+    public static ApiCall<T> Fail(string message, int? errorCode = null, T value = default) => new()
     {
         IsSuccess = false,
         Message = message,
         ErrorCode = errorCode,
+        Value = value,
     };
 }
 
 public sealed class EmptyResponse { public int Result { get; set; } }
-public sealed class LoginResponse { public int Result { get; set; } public long AccountId { get; set; } public string AuthToken { get; set; } = string.Empty; }
+public sealed class LoginResponse { public int Result { get; set; } public string ClientUpdateUrl { get; set; } = string.Empty; public long AccountId { get; set; } public string AuthToken { get; set; } = string.Empty; }
 public sealed class WorldListResponse { public int Result { get; set; } public List<WorldSummaryDto> WorldList { get; set; } = []; }
 public sealed class CharacterListResponse { public int Result { get; set; } public List<OnlineCharacter> CharacterInfoList { get; set; } = []; public List<OnlineCharacterLook> CharacterLookList { get; set; } = []; }
 public sealed class CharacterCreationDefaultsResponse { public int Result { get; set; } public CharacterCreationDefaultsDto Defaults { get; set; } }
-public sealed class EnterFieldResponse { public int Result { get; set; } public string EnterFieldToken { get; set; } = string.Empty; public string WorldAddressIp { get; set; } = string.Empty; public string WorldAddressPort { get; set; } = string.Empty; }
+public sealed class EnterFieldResponse { public int Result { get; set; } public int ChannelId { get; set; } public int QueuePosition { get; set; } public string EnterFieldToken { get; set; } = string.Empty; public string WorldAddressIp { get; set; } = string.Empty; public string WorldAddressPort { get; set; } = string.Empty; }
 
 public sealed class CharacterCreationInfo
 {

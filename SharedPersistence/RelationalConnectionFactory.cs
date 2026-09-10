@@ -25,9 +25,15 @@ public sealed class RelationalConnectionFactory : IRelationalConnectionFactory
         };
     }
 
-    public async Task<DbConnection> OpenAsync(string logicalName, CancellationToken cancellationToken = default)
+    public Task<DbConnection> OpenAsync(string logicalName, CancellationToken cancellationToken = default)
+        => OpenConnectionAsync(_options.GetConnectionString(logicalName), cancellationToken);
+
+    public Task<DbConnection> OpenReadAsync(string logicalName, CancellationToken cancellationToken = default)
+        => OpenConnectionAsync(_options.GetReadConnectionString(logicalName), cancellationToken);
+
+    private async Task<DbConnection> OpenConnectionAsync(string connectionString, CancellationToken cancellationToken)
     {
-        var connection = CreateConnection(_options.GetConnectionString(logicalName));
+        var connection = CreateConnection(connectionString);
         try
         {
             await connection.OpenAsync(cancellationToken);

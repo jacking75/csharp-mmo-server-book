@@ -641,12 +641,14 @@ internal static class DatabaseContractVerification
         var owner = await repository.AcquireAsync(new NpcLeaseRequest
         {
             WorldId = 1,
+            MapId = 1,
             OwnerId = "npc:db03",
             RequestId = Guid.NewGuid().ToString("N")
         }, CancellationToken.None);
         var competitor = await repository.AcquireAsync(new NpcLeaseRequest
         {
             WorldId = 1,
+            MapId = 1,
             OwnerId = "npc:competitor",
             RequestId = Guid.NewGuid().ToString("N")
         }, CancellationToken.None);
@@ -655,6 +657,7 @@ internal static class DatabaseContractVerification
         var failedBatch = await repository.SaveAsync(new NpcSaveRequest
         {
             WorldId = 1,
+            MapId = 1,
             OwnerId = "npc:db03",
             OwnerEpoch = owner.Data!.OwnerEpoch,
             RequestId = Guid.NewGuid().ToString("N"),
@@ -808,6 +811,10 @@ internal static class DatabaseContractVerification
             await connection.OpenAsync(cancellationToken);
             return connection;
         }
+
+        // SQLite에는 읽기 복제본이 없다. 원본과 같은 연결을 돌려준다.
+        public Task<DbConnection> OpenReadAsync(string logicalName, CancellationToken cancellationToken = default)
+            => OpenAsync(logicalName, cancellationToken);
 
         public QueryFactory CreateQueryFactory(DbConnection connection) => new(connection, new SqliteCompiler());
     }

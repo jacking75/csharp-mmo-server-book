@@ -1,0 +1,2 @@
+CREATE TABLE "NpcWorldLease" ("Id" INTEGER PRIMARY KEY CHECK ("Id" = 1), "OwnerId" VARCHAR(96) NULL, "OwnerEpoch" BIGINT NOT NULL DEFAULT 0, "LeaseExpiresAtUnixMs" BIGINT NULL);
+DROP TABLE "NpcMapLease";

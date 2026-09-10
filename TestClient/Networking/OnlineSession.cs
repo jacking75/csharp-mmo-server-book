@@ -23,6 +23,9 @@ public sealed class OnlineSession
     public string AuthToken { get; set; } = string.Empty;
     public List<WorldSummaryDto> Worlds { get; set; } = [];
     public int? SelectedWorldId { get; set; }
+
+    /// <summary>고른 채널(X01). 0이면 서버가 고르게 맡긴다.</summary>
+    public int SelectedChannelId { get; set; }
     public List<OnlineCharacter> Characters { get; set; } = [];
     public long? SelectedCharacterId { get; set; }
     public CharacterCreationDefaultsDto CreationDefaults { get; set; }
@@ -40,6 +43,7 @@ public sealed class OnlineSession
         AuthToken = string.Empty;
         Worlds.Clear();
         SelectedWorldId = null;
+        SelectedChannelId = 0;
         Characters.Clear();
         SelectedCharacterId = null;
         CreationDefaults = null;
@@ -54,6 +58,9 @@ public sealed class WorldSummaryDto
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>고를 수 있는 채널 번호(X01). 서버가 지금 떠 있는 Field 에서 뽑아 준다.</summary>
+    public List<int> Channels { get; set; } = [];
 }
 
 public sealed class OnlineCharacter

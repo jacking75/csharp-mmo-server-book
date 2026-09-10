@@ -25,6 +25,15 @@ public sealed class FieldOptions
     public int SaveIntervalSeconds { get; set; } = 5;
     public int GameTcpPort { get; set; } = 25219;
 
+    /// <summary>등록소가 쓰는 Redis 주소(X02). Field 는 게임 상태를 Redis 에 두지 않는다 — 자기 주소를 알리는 데만 쓴다.</summary>
+    public string Redis { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 다른 서버가 이 프로세스를 부를 때 쓸 호스트 이름(X02).
+    /// 링크는 <c>IPAddress.Any</c> 로 듣지만 "어디로 오라"는 말은 따로 해야 한다.
+    /// </summary>
+    public string AdvertiseHost { get; set; } = "127.0.0.1";
+
     /// <summary>죽은 뒤 부활 요청을 받아 주기까지 기다리는 시간. 부활은 자동이 아니라 클라이언트가 요청한다(G03).</summary>
     public int ReviveWaitSeconds { get; set; } = 5;
 
@@ -61,6 +70,7 @@ public sealed class FieldOptions
             || !float.IsFinite(SpawnX) || !float.IsFinite(SpawnY) || SaveIntervalSeconds is < 1 or > 30
             || DeferredItemLifetimeMs is < 1 or > 60_000 || ReviveWaitSeconds is < 0 or > 300
             || GameTcpPort is < 1 or > 65535 || ServedMapIds.Count == 0 || !ServedMapIds.Contains(MapId)
+            || string.IsNullOrWhiteSpace(Redis) || string.IsNullOrWhiteSpace(AdvertiseHost)
             || ServedMapIds.Any(id => id <= 0) || ServedMapIds.Distinct().Count() != ServedMapIds.Count
             || SectorSize is < 64 or > 8192 || AoiRadius is < 0 or > 8
             || !float.IsFinite(NearRadius) || NearRadius < 0f

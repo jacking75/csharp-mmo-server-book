@@ -89,6 +89,9 @@ public sealed class LoginScene : SceneBase
     private async Task<LoginAttempt> LoginAsync(string email, string password, CancellationToken cancellationToken)
     {
         var login = await Ctx.LoginApi.LoginAsync(email, password, cancellationToken);
+        // 업데이트가 필요한 빌드는 "실패"가 아니라 안내다(X05). 받을 곳을 함께 보여 준다.
+        if (login.ErrorCode == SharedProtocol.LoginApiErrorCode.ClientUpdateRequired)
+            return LoginAttempt.Fail($"클라이언트 업데이트가 필요하다: {login.Value?.ClientUpdateUrl}");
         if (!login.IsSuccess || login.Value.AccountId <= 0 || string.IsNullOrWhiteSpace(login.Value.AuthToken))
             return LoginAttempt.Fail(login.IsSuccess ? "로그인 응답이 올바르지 않다." : login.Message);
         var worlds = await Ctx.LoginApi.GetWorldListAsync(login.Value.AccountId, login.Value.AuthToken, cancellationToken);

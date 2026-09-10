@@ -22,7 +22,7 @@ public sealed class SkillRepository(IRelationalConnectionFactory connections, ID
     {
         try
         {
-            await using var connection = await connections.OpenAsync("Master", token);
+            await using var connection = await connections.OpenReadAsync("Master", token);
             await using var command = connection.CreateCommand();
             command.CommandText = SqlIdentifierQuoter.Quote(
                 "SELECT SkillId,Name,ClassCode,Kind,Target,Power,RangePixels,CooldownMs,DurationMs,BuffKind,BuffValue,RequiredLevel"

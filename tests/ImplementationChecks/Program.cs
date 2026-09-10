@@ -16,6 +16,7 @@ using FieldServer;
 using FieldServer.World;
 using SharedWorld;
 using GatewayServer;
+using GatewayServer.Field;
 using DBWorkerServer;
 using CharacterInfoServer;
 using NPCServer;
@@ -414,7 +415,7 @@ static void VerifyMapScopedSnapshot()
     {
         WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896, MaxCharacters = 32,
         LeaseSeconds = 15, CleanupIntervalSeconds = 1, ServedMapIds = [1, 2], DbWorkerUrl = "http://127.0.0.1:11801/",
-        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601
+        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601, Redis = LocalRedis.Endpoint
     };
     options.Validate();
 
@@ -550,20 +551,25 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
         throw new InvalidOperationException("Stale writer save verification failed.");
 
     var npcs = new NpcRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 5 });
-    var npcFirst = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, OwnerId = "npc:first", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
-    var npcSecond = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, OwnerId = "npc:second", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
-    if (npcFirst.Result != 0 || npcFirst.Data is null || npcSecond.Result != (int)CharacterServiceResult.Busy)
-        throw new InvalidOperationException("NPC single owner verification failed.");
+    // NPC 소유권은 맵 단위다(X02). 같은 맵은 하나만 잡을 수 있고, 다른 맵은 동시에 잡힌다 —
+    // 이 두 가지가 함께 성립해야 NPCServer 여러 대가 맵을 나눠 맡을 수 있다.
+    var npcFirst = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, MapId = 1, OwnerId = "npc:first", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    var npcSecond = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, MapId = 1, OwnerId = "npc:second", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    var npcOtherMap = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, MapId = 2, OwnerId = "npc:second", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    if (npcFirst.Result != 0 || npcFirst.Data is null || npcSecond.Result != (int)CharacterServiceResult.Busy || npcOtherMap.Result != 0)
+        throw new InvalidOperationException("NPC per-map owner verification failed.");
     var npcSaved = await npcs.SaveAsync(new NpcSaveRequest
     {
         WorldId = 1,
+        MapId = 1,
         OwnerId = "npc:first",
         OwnerEpoch = npcFirst.Data.OwnerEpoch,
         RequestId = Guid.NewGuid().ToString("N"),
         Npcs = [new NpcStateData { NpcId = 101, PositionX = 336, PositionY = 640, PatrolTarget = 1, ExpectedVersion = 0 }]
     }, CancellationToken.None);
-    var npcLoaded = await npcs.LoadAsync(new NpcLeaseRequest { WorldId = 1, OwnerId = "npc:first", OwnerEpoch = npcFirst.Data.OwnerEpoch, RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
-    if (npcSaved.Result != 0 || npcLoaded.Result != 0 || npcLoaded.Data?.Npcs.Single(npc => npc.NpcId == 101).PositionX != 336)
+    var npcLoaded = await npcs.LoadAsync(new NpcLeaseRequest { WorldId = 1, MapId = 1, OwnerId = "npc:first", OwnerEpoch = npcFirst.Data.OwnerEpoch, RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
+    if (npcSaved.Result != 0 || npcLoaded.Result != 0 || npcLoaded.Data?.Npcs.Single(npc => npc.NpcId == 101).PositionX != 336
+        || npcLoaded.Data.Npcs.Any(npc => npc.MapId != 1))
         throw new InvalidOperationException("NPC state restore verification failed.");
 
     // 활성 맵의 NPC는 Field가 스폰 자료로 직접 만들어 소유한다(G05). 배치 조회에 lease는 필요 없다.
@@ -710,25 +716,30 @@ static void VerifyServerConfigurationContracts()
         FieldRenewIntervalSeconds = 5,
         FieldRenewConfirmationSeconds = 10,
         AccountLeaseSeconds = 20,
-        FieldRoutes =
-        [
-            new FieldRouteOptions { MapId = 1, FieldInstanceName = "field-map-1", HttpBaseUrl = "http://127.0.0.1:11600/", TcpHost = "127.0.0.1", TcpPort = 11601 },
-            new FieldRouteOptions { MapId = 2, FieldInstanceName = "field-map-2", HttpBaseUrl = "http://127.0.0.1:11602/", TcpHost = "127.0.0.1", TcpPort = 11603 }
-        ]
     };
     gateway.Validate();
-    gateway.FieldRoutes.Add(new FieldRouteOptions { MapId = 2, FieldInstanceName = "duplicate", HttpBaseUrl = "http://127.0.0.1:11604/", TcpHost = "127.0.0.1", TcpPort = 11605 });
-    var duplicateRouteRejected = false;
-    try { gateway.Validate(); }
-    catch (InvalidOperationException) { duplicateRouteRejected = true; }
-    if (!duplicateRouteRejected)
-        throw new InvalidOperationException("Duplicate field route was not rejected.");
+
+    // Field 주소는 더 이상 설정에 없다(X02). 표는 등록소가 준 목록으로 갈아 끼운다.
+    // 같은 맵이 채널만 다르게 여러 번 나오는 것은 정상이고(X01), 같은 (맵, 채널)을 둘이 주장하면 둘 다 버린다.
+    var routeTable = new FieldRouteTable();
+    var changed = routeTable.Update(
+    [
+        new FieldRouteOptions { MapId = 1, ChannelId = 1, FieldInstanceName = "field-map-1-ch1", HttpBaseUrl = "http://127.0.0.1:11600/", TcpHost = "127.0.0.1", TcpPort = 11601 },
+        new FieldRouteOptions { MapId = 1, ChannelId = 2, FieldInstanceName = "field-map-1-ch2", HttpBaseUrl = "http://127.0.0.1:11602/", TcpHost = "127.0.0.1", TcpPort = 11603 },
+        new FieldRouteOptions { MapId = 2, ChannelId = 1, FieldInstanceName = "field-map-2-ch1", HttpBaseUrl = "http://127.0.0.1:11604/", TcpHost = "127.0.0.1", TcpPort = 11605 },
+        new FieldRouteOptions { MapId = 2, ChannelId = 1, FieldInstanceName = "field-map-2-imposter", HttpBaseUrl = "http://127.0.0.1:11606/", TcpHost = "127.0.0.1", TcpPort = 11607 },
+    ]);
+    if (!changed || routeTable.Routes.Count != 2 || !routeTable.TryGet(1, 1, out _) || !routeTable.TryGet(1, 2, out _)
+        || routeTable.TryGet(2, 1, out _) || !routeTable.ChannelsOf(1).SequenceEqual([1, 2]))
+        throw new InvalidOperationException("Field route discovery verification failed.");
+    if (routeTable.Update([.. routeTable.Routes]))
+        throw new InvalidOperationException("Field route table reported a change when nothing changed.");
 
     var field = new FieldOptions
     {
         WorldId = 1, ChannelId = 1, MapId = 1, SpawnX = 1312, SpawnY = 896, MaxCharacters = 32,
         LeaseSeconds = 15, CleanupIntervalSeconds = 1, ServedMapIds = [1], DbWorkerUrl = "http://127.0.0.1:11801/",
-        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601
+        DbWorkerInternalKey = "test-key", SaveIntervalSeconds = 5, GameTcpPort = 11601, Redis = LocalRedis.Endpoint
     };
     field.Validate();
 
@@ -743,6 +754,7 @@ static void VerifyServerConfigurationContracts()
         WorldId = 1,
         DbWorkerUrl = "http://127.0.0.1:11801/",
         InternalKey = "test-key",
+        Redis = LocalRedis.Endpoint,
         ActiveMapIds = [1, 2]
     }.Validate();
 }

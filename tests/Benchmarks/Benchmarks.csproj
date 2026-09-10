@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    측정 전용 프로젝트(X04). "빨라졌다"를 말하려면 숫자가 있어야 하고, 숫자는 여기서 나온다.
+    Release 로만 의미가 있다: dotnet run -c Release 로 tests/Benchmarks 를 실행한다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- BenchmarkDotNet 이 만드는 생성 코드의 경고까지 오류로 올리면 빌드가 멈춘다. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <ProjectReference Include="..\..\SharedProtocol\SharedProtocol.csproj" />
+    <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
+    <ProjectReference Include="..\..\DBWorkerServer\DBWorkerServer.csproj" />
+  </ItemGroup>
+</Project>

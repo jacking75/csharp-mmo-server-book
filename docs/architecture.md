@@ -268,14 +268,16 @@ sequenceDiagram
 ## 확장 단위와 현재 경계
 
 - GatewayServer는 동일 월드에 여러 인스턴스를 둘 수 있다. 일회용 ticket과 계정 임대를 Redis에서 원자적으로 처리해 인스턴스 간 접속을 조정한다.
-- FieldServer는 맵 또는 존 단위로 나눈다. Gateway의 정적 route 설정이 `MapId`를 담당 Field로 연결한다.
+- FieldServer는 맵 **그리고 채널** 단위로 나눈다(X01). Gateway의 route 열쇠가 `(MapId, ChannelId)` 라 같은 맵을 여러 Field 가 나눠 맡는다.
 - DBWorkerServer와 Game DB는 월드별로 분리한다. 이 구조가 월드 간 데이터와 장애 경계를 만든다.
-- NPCServer는 현재 월드당 active owner 하나다. 임대가 만료되면 다른 인스턴스가 저장 상태에서 이어받을 수 있다.
-- Gateway 주소와 Field route 는 현재 정적 설정이다. 배포 토폴로지는 `tools/deploy/deployment.json` 이 담는다(O02).
+- NPCServer의 임대는 **맵 단위**다(X02). 여러 인스턴스가 맵을 나눠 맡고, 임대가 만료되면 그 맵만 다른 인스턴스가 이어받는다.
+- Field route 는 **등록소(Redis)** 에서 온다(X02). Field 를 붙이고 떼는 데 Gateway 재시작이 필요 없다.
+  Gateway 주소(클라이언트가 접속할 곳)는 여전히 Master DB 의 `World` 표가 갖는다. 배포 토폴로지는 `tools/deploy/deployment.json` 이 담는다(O02).
 - 관심 영역 기반 delta 동기화(N), 세션 재개, 성장·보상, 캐릭터별 스킬 습득, 채팅·파티·친구·길드·상점·우편·거래·퀘스트·랭킹(C)은 구현되어 있다.
 - 정상 종료(drain)·배포 절차·마이그레이션 도구·백업/복구·운영 API·게임 로그(O)도 구현되어 있다. 절차는 [운영 런북](operations-runbook.md)에 있다.
 - **컨테이너는 작성만 했고 검증하지 않았다.** `docker/` 아래 파일은 출발점일 뿐이다.
-- 서비스 디스커버리와 자동 재배치, 채널·인스턴스 던전, 접속 대기열은 여전히 구현 범위가 아니다(7단계).
+- 서비스 디스커버리, 채널·인스턴스 던전, 접속 대기열, 클라이언트 강제 업데이트, DB 색인·N+1·읽기 복제는 7단계에서 구현했다.
+  결과와 트레이드오프는 [확장](scale-out.md)에 있다. 자동 재배치(오케스트레이터)는 여전히 범위 밖이다.
 - 클라이언트 구간 TLS는 아직 없다. [보안](security.md) 3.3 참고.
 
 Gateway의 dispatcher와 큐 등 컴포넌트 내부 설계는 [Gateway 상세 아키텍처](../GatewayServer/ARCHITECTURE.md)를 참고한다.

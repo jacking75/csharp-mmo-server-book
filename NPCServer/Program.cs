@@ -2,8 +2,10 @@ using NPCServer;
 using NPCServer.Infrastructure;
 using NPCServer.Simulation;
 using Serilog;
+using SharedDiscovery;
 using SharedObservability;
 using SharedProtocol;
+using StackExchange.Redis;
 
 // 설정을 읽기 전에 터지는 시작 실패도 로그로 남긴다.
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
@@ -30,6 +32,19 @@ try
         // 종료가 시작되면 readiness가 먼저 내려간다(O01). 월드 lease 반납은 NpcLoop의 finally가 이미 한다.
         .AddDrainCheck()
         .AddServiceCheck<NpcLoop>("npc-lease", loop => loop.Status == NpcLoopStatus.Running, GameServerHealthChecks.ReadyTag);
+    // 등록소(X02). NPCServer 도 자기 주소를 알리고 DBWorker 주소를 여기서 찾는다.
+    var redis = ConnectionMultiplexer.Connect(options.Redis);
+    builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
+    using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
+        options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
+    builder.Services.AddServiceDiscovery(new ServiceRegistration
+    {
+        Role = "npc",
+        ServiceId = identity.ServiceId,
+        WorldId = options.WorldId,
+        MapIds = [.. options.ActiveMapIds],
+        HttpBaseUrl = ServiceAddress.Of(builder.Configuration["Urls"], options.AdvertiseHost),
+    });
     builder.Services.AddSingleton<NpcMetrics>();
     builder.Services.AddSingleton(options);
     builder.Services.AddSingleton(identity);

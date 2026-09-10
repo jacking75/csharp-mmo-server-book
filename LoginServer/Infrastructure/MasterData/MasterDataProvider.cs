@@ -32,7 +32,7 @@ public class MasterDataProvider : IMasterDataProvider
     {
         try
         {
-            using var connection = _connections.OpenAsync("Master").GetAwaiter().GetResult();
+            using var connection = _connections.OpenReadAsync("Master").GetAwaiter().GetResult();
             using var db = _connections.CreateQueryFactory(connection);
 
             LoadItemData(db);

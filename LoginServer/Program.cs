@@ -2,6 +2,7 @@ using System;
 using System.Threading.RateLimiting;
 using LoginServer.Api;
 using LoginServer.Api.Middleware;
+using LoginServer.Application;
 using LoginServer.Application.Ports;
 using LoginServer.Application.Services;
 using LoginServer.Infrastructure.Database;
@@ -54,6 +55,8 @@ try
     builder.Services.AddSingleton(new ServerInstance(identity));
 
     builder.Services.Configure<DbConfig>(configuration.GetSection(nameof(DbConfig)));
+    // 정원과 강제 업데이트 기준(X05). 운영이 값만 바꿔서 다루는 것들이라 설정으로 둔다.
+    builder.Services.AddSingleton(configuration.GetSection(ClientAccessOptions.SectionName).Get<ClientAccessOptions>() ?? new ClientAccessOptions());
     builder.Services.AddRelationalPersistence(configuration);
 
     // Infrastructure: 포트 -> 구현체 연결
@@ -74,6 +77,9 @@ try
     builder.Services.AddSingleton<IOpsStore, OpsRedisStore>();
     builder.Services.AddTransient<IAccountSanctionRepository, AccountSanctionRepository>();
     builder.Services.AddTransient<IOpsAuditLog, OpsAuditRepository>();
+    // 채널 목록은 등록소가 준다(X01·X02). 로그인 서버는 Field 주소를 설정으로 알지 않는다.
+    builder.Services.AddSingleton<SharedDiscovery.ServiceRegistry>();
+    builder.Services.AddSingleton<IWorldChannelProvider, LoginServer.Infrastructure.Discovery.WorldChannelProvider>();
     builder.Services.AddSingleton<MasterDataProvider>();
     builder.Services.AddSingleton<IMasterDataProvider>(sp => sp.GetRequiredService<MasterDataProvider>());
 

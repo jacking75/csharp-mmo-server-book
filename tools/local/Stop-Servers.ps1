@@ -14,6 +14,8 @@ $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
 $shutdownUrls = @{
     "field-world-1-map-1" = "http://127.0.0.1:25218"
     "field-world-1-map-2" = "http://127.0.0.1:25220"
+    "field-world-1-map-1-ch2" = "http://127.0.0.1:25240"
+    "field-world-1-map-2-ch2" = "http://127.0.0.1:25242"
     "field-world-2-map-1" = "http://127.0.0.1:25222"
     "field-world-2-map-2" = "http://127.0.0.1:25224"
     "gateway-world-1"     = "http://127.0.0.1:26215"
@@ -24,7 +26,8 @@ $shutdownUrls = @{
 # Gateway가 먼저 접속자를 반납해야 Field가 저장할 것이 남지 않는다. 순서를 뒤집으면 Field가
 # 저장하는 사이에 Gateway가 계속 새 입장을 밀어 넣는다.
 $drainOrder = @("gateway-world-1", "gateway-world-1-b", "gateway-world-2",
-                "field-world-1-map-1", "field-world-1-map-2", "field-world-2-map-1", "field-world-2-map-2")
+                "field-world-1-map-1", "field-world-1-map-2", "field-world-1-map-1-ch2", "field-world-1-map-2-ch2",
+                "field-world-2-map-1", "field-world-2-map-2")
 
 function Invoke-GracefulShutdown {
     param([object[]]$Records, [int]$TimeoutSeconds)

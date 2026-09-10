@@ -205,7 +205,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
     /// <summary>퀘스트 정의. Master DB의 정적 자료라 Game 트랜잭션 밖에서 읽는다.</summary>
     public async Task<List<QuestData>> DefinitionsAsync(CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         var quests = new List<QuestData>();
         await ReadAsync(connection, null,
             "SELECT QuestId,Name,Kind,TargetId,TargetCount,RequiredLevel,RewardExp,RewardGold,RewardItemCode FROM Quest WHERE Enabled=1 ORDER BY QuestId", token,
@@ -226,7 +226,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
 
     private async Task<Dictionary<int, long>> LevelCurveAsync(CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         var levels = new Dictionary<int, long>();
         await ReadAsync(connection, null, "SELECT Level,NeedExp FROM LevelExp", token,
             reader => levels[Convert.ToInt32(reader.GetValue(0))] = Convert.ToInt64(reader.GetValue(1)));
@@ -235,7 +235,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
 
     private async Task<int> MaxStackAsync(int itemCode, CancellationToken token)
     {
-        await using var connection = await connections.OpenAsync("Master", token);
+        await using var connection = await connections.OpenReadAsync("Master", token);
         var value = await ScalarAsync(connection, null, "SELECT MaxStack FROM Item WHERE Code=@code", token, ("@code", itemCode));
         return value is null ? 1 : Math.Max(1, Convert.ToInt32(value));
     }
