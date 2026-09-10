@@ -149,7 +149,7 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 
 ## 관계형 DB 검증과 운영 전환
 
-`Invoke-DB03Checks.ps1`은 로컬 전용 MySQL과 PostgreSQL을 각각 `127.0.0.1:33307`, `127.0.0.1:55432`에서 시작한다. `db03_account`, `db03_master`, `db03_game1`, `db03_game2`라는 격리된 검증 DB만 초기화하고 종료 시 두 프로세스를 정리한다. MySQL 기본 위치는 `C:\Program Files\MySQL\MySQL Server 8.0`이며, PostgreSQL은 `.local-data/postgresql-*/pgsql/bin`을 찾거나 `-PostgreSqlBin`으로 지정한다.
+`Invoke-DB03Checks.ps1`은 로컬 전용 MySQL과 PostgreSQL을 각각 `127.0.0.1:33307`, `127.0.0.1:55432`에서 시작한다. `db03_account`, `db03_master`, `db03_game1`, `db03_game2`, `db03_log`라는 격리된 검증 DB만 초기화하고 종료 시 두 프로세스를 정리한다. MySQL 기본 위치는 `C:\Program Files\MySQL\MySQL Server 8.0`이며, PostgreSQL 은 무설치(zip) 판을 쓰며 `-PostgreSqlBin` 인자 → `MMORPG_POSTGRESQL_BIN` 환경변수 → `C:\WorkingDev\postgresql-*\pgsql\bin` → `.local-data\postgresql-*\pgsql\bin` 순서로 찾는다.
 
 검사는 세 provider에서 스키마·Unicode·제약 조건, 자동 ID·트랜잭션·FK·월드 격리, writer lease·epoch·version, 요청 멱등성, 장비 계약, SQLite 전진 migration, NPC owner와 batch 저장을 확인한다. Redis는 관계형 provider와 별도로 `127.0.0.1:6379`에서 실행 중이어야 한다.
 

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$SkipChecks,
     [string]$MySqlBase = "C:\Program Files\MySQL\MySQL Server 8.0",
     [string]$PostgreSqlBin = "",
@@ -41,13 +41,23 @@ function Wait-TcpPort([int]$Port) {
 Assert-LocalDataPath $mySqlData
 Assert-LocalDataPath $postgreSqlData
 
+# PostgreSQL 무설치판을 찾는다. 이 PC에 정식 설치판이 없으므로 zip 을 푼 자리를 직접 찾아야 한다.
+# 순서: -PostgreSqlBin 인자 -> MMORPG_POSTGRESQL_BIN 환경변수 -> 아래 후보 디렉터리.
+# .local-data 를 여전히 보는 이유는 예전에 거기 두고 쓰던 작업 사본을 깨지 않기 위해서다.
 if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) {
-    $candidate = Get-ChildItem -LiteralPath $localData -Directory -Filter "postgresql-*" -ErrorAction SilentlyContinue |
-        ForEach-Object { Join-Path $_.FullName "pgsql\bin" } |
-        Where-Object { Test-Path (Join-Path $_ "postgres.exe") } |
-        Select-Object -First 1
-    if ($candidate) {
-        $PostgreSqlBin = $candidate
+    $PostgreSqlBin = $env:MMORPG_POSTGRESQL_BIN
+}
+if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) {
+    $searchRoots = @("C:\WorkingDev", $localData)
+    foreach ($root in $searchRoots) {
+        $candidate = Get-ChildItem -LiteralPath $root -Directory -Filter "postgresql-*" -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName "pgsql\bin" } |
+            Where-Object { Test-Path (Join-Path $_ "postgres.exe") } |
+            Select-Object -First 1
+        if ($candidate) {
+            $PostgreSqlBin = $candidate
+            break
+        }
     }
 }
 
