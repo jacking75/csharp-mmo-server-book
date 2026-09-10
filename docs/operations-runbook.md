@@ -301,7 +301,7 @@ tools\deploy\Stop-Deployment.ps1
 지급에 성공하면 `mmorpg:ops`로 `Refresh` 명령이 함께 나간다. Field가 인벤토리 사본을 들고 있으므로,
 이것이 없으면 **재접속 전까지 지급된 아이템이 보이지 않는다.** (실제로 그렇게 동작해서 고쳤다.)
 
-### 5.4 컨테이너 — 작성만 함, 미검증
+### 5.4 컨테이너 — 쓰지 않기로 했다
 
 `docker/` 아래 `Dockerfile`·`docker-compose.yml`·`mysql-init.sql`·`prometheus.yml`·`.env.sample`이 있다.
 `PROJECT` 빌드 인자 하나로 서버 6종을 같은 방식으로 굽는다.
@@ -315,8 +315,10 @@ tools\deploy\Stop-Deployment.ps1
 
 compose 파일이 둘인 것은 의도한 것이다. `tools/observability/docker-compose.yml` 은 **관측 스택만**(Prometheus·Grafana·Jaeger) 띄우는 M02 산물이고, `docker/docker-compose.yml` 은 서버 6종·Redis·MySQL·마이그레이터까지 담은 **전체 스택**이다. 관측만 보고 싶으면 앞의 것을 쓴다.
 
-비-Docker 배포 경로(`tools/deploy/*`)는 위 2절대로 **실제로 수행해 검증했다.** 컨테이너가 필요해지면
-그때 이 파일들을 출발점으로 쓰되, 검증되지 않은 상태라는 것을 전제로 다뤄야 한다.
+비-Docker 배포 경로(`tools/deploy/*`)는 위 2절대로 **실제로 수행해 검증했다.** 그리고 이 저장소의
+배포 경로는 그것 하나로 정했다 — 컨테이너는 검증 대상이 아니다([상용과의 차이](production-gap.md) 1.5).
+그래서 위 파일들은 **앞으로도 미검증인 참고 자료**로 남는다. 컨테이너가 필요해지면 출발점으로 쓰되,
+검증되지 않은 상태라는 것을 전제로 다뤄야 한다.
 
 ---
 
@@ -388,7 +390,7 @@ FROM OpsAuditLog WHERE TargetCharacterId = ? ORDER BY OccurredAtUnixMs DESC;
 | 복구 훈련 | 백업 1.13초 / 복구 0.16초 / 행 수 일치 | 2026-09-10 |
 | 운영 API 10종 | 전부 200 + 감사 로그 15줄 | 2026-09-10 |
 | 게임 로그 적재 | 7종 517줄 | 2026-09-10 |
-| 컨테이너 | **미검증**(작성만) | — |
+| 컨테이너 | **검증하지 않음**(쓰지 않기로 함, 5.4) | — |
 
 ---
 

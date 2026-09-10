@@ -424,7 +424,7 @@ app.MapGameServerHealthChecks();
 - **(O 단계에서 추가)** 게임 로그 517줄 적재, `gamelog_events_dropped_total = 0`.
 
 ### 확인하지 못한 것
-- **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 작업 환경에 Docker가 없다. 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증**이다. PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다. `docker/prometheus.yml`을 O02에서 써 두었지만 같은 이유로 실행되지 않았다.
+- **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 작업 환경에 Docker가 없었고, 이후 **이 저장소는 Docker를 쓰지 않기로 했다**([상용과의 차이](production-gap.md) 1.5). 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증으로 남는다.** PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다. 다만 지표 자체는 각 프로세스의 `/metrics` 응답으로 검증돼 있으므로, 화면이 필요해지면 그때 8절의 스택을 세우면 된다.
 - **드롭 지표를 실제로 올려 보지 않았다.** `gamelog_events_dropped_total`은 정상 경로에서 0만 확인했다. 큐가 넘치는 상황을 재현해 값이 오르는 것까지는 보지 않았다.
 - 드라이버 DB span(MySQL/PostgreSQL 인스턴스를 띄우지 않았다).
 - 일부 카운터의 실제 값(`field_queue_dropped_total` 등) — 부하 중 해당 상황이 발생하지 않아 시계열이 나타나지 않았다. 카운터는 첫 증가 전까지 노출되지 않는다.

@@ -321,7 +321,7 @@ clientVersion 없음   -> result=35 updateUrl=https://example.invalid/download
 
 ## 7. 알려진 한계
 
-넷 다 [상용과의 차이](production-gap.md) 상단의 `P14`~`P17` 태스크로 올라가 있다.
+넷 다 [상용과의 차이](production-gap.md) 상단의 `P12`~`P15` 태스크로 올라가 있다.
 
 - **인스턴스 자리 반납이 TTL이다.** 파티가 던전에서 나온 직후 60초 동안 그 자리가 잡혀 있다.
   자리 수가 적으면 체감되는 지연이다. 정확한 반납은 "마지막 한 명이 나갔는가"를 세야 하고, 그것은 Gateway가 죽는 순간 잠긴다.
