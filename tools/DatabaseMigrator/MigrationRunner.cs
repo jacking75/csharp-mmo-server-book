@@ -1,11 +1,11 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 
 using SharedPersistence;
 
 namespace DatabaseMigrator;
 
 /// <summary>저널이 본 한 마이그레이션의 상태.</summary>
-public sealed record MigrationStatus(string Id, bool Applied, bool ChecksumChanged, bool Reversible);
+public sealed record MigrationStatus(string Id, bool Applied, bool ChecksumChanged, bool Reversible, MigrationPhase Phase);
 
 /// <summary>
 /// 마이그레이션을 실제로 적용·회수한다. 세 Provider(SQLite·MySQL·PostgreSQL)를 모두 같은 코드로 돈다.
@@ -23,12 +23,20 @@ public sealed class MigrationRunner(IRelationalConnectionFactory connections, ID
     /// <param name="connectionName"><see cref="RelationalDatabaseOptions.Connections"/> 의 논리 이름(Account·Master·GameWorld1 …).</param>
     /// <param name="database">마이그레이션 폴더 이름(account·master·game·log). 게임 월드가 여럿이어도 스크립트는 하나다.</param>
     /// <param name="targetOrder">여기까지만 올린다. null이면 끝까지 올린다.</param>
-    public async Task<IReadOnlyList<string>> UpAsync(string connectionName, string database, int? targetOrder = null, CancellationToken token = default)
+    /// <param name="allowContract">
+    /// 축소(P08)를 적용해도 되는가. 기본은 <b>안 된다</b>이다 —
+    /// 이미 돌고 있는 DB 에 축소를 얹는 것이 무중단 배포를 깨는 유일한 실수이기 때문이다.
+    /// 아직 아무것도 적용되지 않은 빈 DB 는 이 판단에서 제외한다. 깨질 앱이 없기 때문이다.
+    /// </param>
+    public async Task<IReadOnlyList<string>> UpAsync(string connectionName, string database, int? targetOrder = null,
+        bool allowContract = false, CancellationToken token = default)
     {
         var migrations = MigrationCatalog.Load(repositoryRoot, dialect.Provider, database);
         await using var connection = await connections.OpenAsync(connectionName, token);
         await EnsureJournalAsync(connection, token);
         var applied = await AppliedAsync(connection, token);
+        // 빈 DB 는 "지금 이 스키마를 쓰고 있는 앱"이 없다. 사다리를 통째로 올리는 것이 유일한 길이다.
+        var freshDatabase = applied.Count == 0;
         var executed = new List<string>();
 
         foreach (var migration in migrations.Where(migration => targetOrder is null || migration.Order <= targetOrder))
@@ -40,6 +48,11 @@ public sealed class MigrationRunner(IRelationalConnectionFactory connections, ID
                         $"이미 적용된 마이그레이션의 내용이 바뀌었다: {database}/{migration.Id}. 스크립트를 되돌리고 새 마이그레이션을 추가해야 한다.");
                 continue;
             }
+
+            if (migration.Phase == MigrationPhase.Contract && !allowContract && !freshDatabase)
+                throw new InvalidOperationException(
+                    $"축소 마이그레이션은 돌고 있는 DB 에 그냥 적용하지 않는다: {database}/{migration.Id}. "
+                    + "옛 모양을 쓰는 프로세스가 모두 내려간 뒤 --allow-contract 로 적용한다(P08, docs/operations-runbook.md 7절).");
 
             await ApplyAsync(connection, migration, File.ReadAllText(migration.UpPath), forward: true, token);
             executed.Add(migration.Id);
@@ -78,7 +91,8 @@ public sealed class MigrationRunner(IRelationalConnectionFactory connections, ID
         return [.. migrations.Select(migration => new MigrationStatus(migration.Id,
             applied.ContainsKey(migration.Id),
             applied.TryGetValue(migration.Id, out var checksum) && checksum != migration.Checksum,
-            migration.DownPath is not null))];
+            migration.DownPath is not null,
+            migration.Phase))];
     }
 
     // 스크립트와 저널 기록을 한 트랜잭션에 묶는다. PostgreSQL·SQLite는 DDL도 트랜잭션 안이라 실패하면 통째로 되돌아간다.

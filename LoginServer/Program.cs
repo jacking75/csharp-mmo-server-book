@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading.RateLimiting;
 using LoginServer.Api;
 using LoginServer.Api.Middleware;
@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using SharedObservability;
 using SharedPersistence;
@@ -77,9 +78,25 @@ try
     builder.Services.AddSingleton<IOpsStore, OpsRedisStore>();
     builder.Services.AddTransient<IAccountSanctionRepository, AccountSanctionRepository>();
     builder.Services.AddTransient<IOpsAuditLog, OpsAuditRepository>();
+    // 치팅 관찰 기록의 검토·제재 경로(P11). 감사 로그와 같은 Log DB 를 본다.
+    builder.Services.AddTransient<IAnomalyReview, AnomalyReviewRepository>();
+    // 아이템 복구가 근거로 삼는 게임 로그 조회(P12).
+    builder.Services.AddTransient<IGameEventLookup, GameEventLookupRepository>();
     // 채널 목록은 등록소가 준다(X01·X02). 로그인 서버는 Field 주소를 설정으로 알지 않는다.
+    // 등록소는 게임 Redis 와 나눌 수 있고, 여러 대에 이중으로 쓸 수도 있다(P04).
+    builder.Services.AddSingleton(services => SharedDiscovery.ServiceRegistryConnections.Create(
+        configuration[SharedDiscovery.ServiceRegistryConnections.ConfigurationKey],
+        services.GetRequiredService<IConnectionMultiplexer>(),
+        services.GetRequiredService<ILoggerFactory>().CreateLogger("discovery")));
     builder.Services.AddSingleton<SharedDiscovery.ServiceRegistry>();
     builder.Services.AddSingleton<IWorldChannelProvider, LoginServer.Infrastructure.Discovery.WorldChannelProvider>();
+    // 증설·축소 판단(P10). 판단만 하고 실행은 하지 않는다 — 실행은 오케스트레이터의 몫이다.
+    var scaling = configuration.GetSection(SharedDiscovery.ScalingPolicy.SectionName).Get<SharedDiscovery.ScalingPolicy>() ?? new SharedDiscovery.ScalingPolicy();
+    scaling.Validate();
+    builder.Services.AddSingleton(scaling);
+    builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton<LoginServer.Infrastructure.Discovery.ScalingWatcher>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<LoginServer.Infrastructure.Discovery.ScalingWatcher>());
     builder.Services.AddSingleton<MasterDataProvider>();
     builder.Services.AddSingleton<IMasterDataProvider>(sp => sp.GetRequiredService<MasterDataProvider>());
 

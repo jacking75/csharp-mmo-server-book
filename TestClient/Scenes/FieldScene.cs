@@ -28,6 +28,11 @@ public sealed class FieldScene : SceneBase
 
     private bool _showCollision;          // F1로 콜리전 영역 표시 토글
     private bool _prevF1;
+    // 채널 변경(P14). F2로 월드가 알려 준 채널 목록을 차례로 돈다.
+    private bool _prevF2;
+    private int _channelId;
+    private string _channelMessage = string.Empty;
+    private TimeSpan _channelMessageUntil;
     private readonly bool _isOnline;
     private readonly OnlineVision _vision = new();
     // 서버가 아직 반영했다고 알려 주지 않은 내 입력. 보정할 때 이 목록을 다시 적용한다(N06).
@@ -88,6 +93,7 @@ public sealed class FieldScene : SceneBase
     public override void Enter()
     {
         _mapId = _isOnline ? _onlineEntry.MapId : 1;
+        _channelId = _isOnline ? _onlineEntry.ChannelId : 0;
         _map = MapFor(_mapId);
         // 오프라인에서는 맵이 정한 기본 Spawn(마을 광장 위)에서 시작한다.
         _worldPos = _isOnline
@@ -111,6 +117,7 @@ public sealed class FieldScene : SceneBase
         _targetNpcId = 0;
         _skillMessage = string.Empty;
         _nextSkillListRequest = TimeSpan.Zero;
+        _channelMessage = string.Empty;
     }
 
     public override void Leave()
@@ -222,6 +229,11 @@ public sealed class FieldScene : SceneBase
             _showCollision = !_showCollision;
         _prevF1 = f1;
 
+        // F2: 다음 채널로 옮긴다(P14). 재접속 중이거나 죽어 있을 때는 보내지 않는다.
+        bool f2 = kb.IsKeyDown(Keys.F2);
+        if (f2 && !_prevF2 && _isOnline && !_reconnecting && !_dead) RequestNextChannel(gameTime);
+        _prevF2 = f2;
+
         if (_isOnline) UpdateSkillKeys(kb, gameTime);
 
         if (Ctx.Input.LeftClicked)
@@ -263,6 +275,28 @@ public sealed class FieldScene : SceneBase
         Ui.DrawButton(Ctx, EquipBtn, "장비");
         Ui.DrawButton(Ctx, BackBtn, "캐릭터 선택");
         if (_showOnlineEquipment) DrawOnlineEquipment();
+    }
+
+    /// <summary>
+    /// 월드가 알려 준 채널 목록에서 다음 채널로 옮겨 달라고 요청한다(P14).
+    /// 목록은 로그인 때 받은 것이라 그동안 채널이 늘거나 줄었을 수 있다 — 없는 채널은 서버가 거절한다.
+    /// </summary>
+    private void RequestNextChannel(GameTime gameTime)
+    {
+        var channels = Ctx.Online.Worlds.FirstOrDefault(world => world.Id == Ctx.Online.SelectedWorldId)?.Channels ?? [];
+        if (channels.Count < 2)
+        {
+            _channelMessage = "이 월드에는 채널이 하나뿐입니다.";
+            _channelMessageUntil = gameTime.TotalGameTime + TimeSpan.FromSeconds(3);
+            return;
+        }
+
+        var index = channels.IndexOf(_channelId);
+        var next = channels[(index < 0 ? 0 : index + 1) % channels.Count];
+        if (next == _channelId) return;
+        _channelMessage = $"{next}채널로 이동하는 중...";
+        _channelMessageUntil = gameTime.TotalGameTime + TimeSpan.FromSeconds(4);
+        _ = Ctx.Gateway.SendChannelChangeAsync(next, CancellationToken.None);
     }
 
     // 지정한 대상 발밑에 표식을 그린다.
@@ -418,8 +452,11 @@ public sealed class FieldScene : SceneBase
             new Vector2(20, 16), Color.White);
         Ui.Text(Ctx, $"{_map.Name}  {_map.Width}x{_map.Height} 타일   내 위치 ({(int)_worldPos.X}, {(int)_worldPos.Y})",
             new Vector2(20, 46), new Color(190, 220, 205));
-        Ui.Text(Ctx, $"방향키/WASD 이동   F1 콜리전 표시: {(_showCollision ? "ON" : "OFF")}",
+        Ui.Text(Ctx, $"방향키/WASD 이동   F1 콜리전 표시: {(_showCollision ? "ON" : "OFF")}"
+                + (_isOnline ? $"   F2 다음 채널 (지금 {_channelId}채널)" : string.Empty),
             new Vector2(20, 76), Color.White);
+        if (_isOnline && _channelMessageUntil > _elapsed)
+            Ui.TextCentered(Ctx, _channelMessage, new Rectangle(0, Ctx.ScreenHeight - 120, Ctx.ScreenWidth, 30), new Color(200, 220, 255));
         if (_reconnecting)
             Ui.TextCentered(Ctx, $"연결이 끊겼습니다. 다시 연결하는 중입니다... ({_reconnectAttempt}회)",
                 new Rectangle(0, Ctx.ScreenHeight / 2 - 120, Ctx.ScreenWidth, 30), new Color(255, 200, 140));
@@ -884,10 +921,19 @@ public sealed class FieldScene : SceneBase
             else if (networkEvent.Type == GatewayEventType.MapChanged && networkEvent.MapChanged is not null)
             {
                 _mapId = networkEvent.MapChanged.MapId;
+                if (networkEvent.MapChanged.ChannelId > 0) _channelId = networkEvent.MapChanged.ChannelId;
                 _map = MapFor(_mapId);
                 _vision.Reset(_mapId, networkEvent.MapChanged.RouteEpoch);
                 _pendingInputs.Clear();
                 _worldPos = new Vector2(networkEvent.MapChanged.SpawnX, networkEvent.MapChanged.SpawnY);
+            }
+            else if (networkEvent.Type == GatewayEventType.ChannelChanged && networkEvent.ChannelChanged is not null)
+            {
+                // 성공이면 뒤이어 오는 MapChanged가 실제 도착지다(P14). 여기서는 안내만 바꾼다.
+                _channelMessage = networkEvent.ChannelChanged.Result == 0
+                    ? $"{networkEvent.ChannelChanged.ChannelId}채널로 이동했습니다."
+                    : $"채널을 바꾸지 못했습니다. ({(ChannelChangeResult)networkEvent.ChannelChanged.Result})";
+                _channelMessageUntil = _elapsed + TimeSpan.FromSeconds(4);
             }
             else if (networkEvent.Type == GatewayEventType.EquipmentInventory && networkEvent.EquipmentInventory is not null)
             {

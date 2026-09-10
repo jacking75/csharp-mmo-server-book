@@ -1,4 +1,4 @@
-using System.Net.Http.Json;
+﻿using System.Net.Http.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using SharedProtocol;
 
@@ -16,7 +16,8 @@ public sealed class DbWorkerClient(IHttpClientFactory clients, CharacterInfoOpti
         {
             var client = clients.CreateClient(nameof(DbWorkerClient)); client.BaseAddress = new Uri(world.DbWorkerBaseUrl, UriKind.Absolute);
             using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(request) };
-            message.Headers.Add("X-Internal-Key", world.InternalKey);
+            message.Headers.Add(InternalSecurity.KeyHeader, world.InternalKey);
+            message.Headers.Add(InternalSecurity.CallerHeader, "character-info");
             using var response = await client.SendAsync(message, token);
             return response.IsSuccessStatusCode
                 ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new CharacterServiceResponse<T> { Result = 7 }

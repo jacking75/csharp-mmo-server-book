@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading;
@@ -28,7 +28,8 @@ public sealed class CharacterInfoClient(IHttpClientFactory clients, IConfigurati
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/internal/characters/{action}") { Content = JsonContent.Create(payload) };
-            request.Headers.Add("X-Internal-Key", _internalKey);
+            request.Headers.Add(InternalSecurity.KeyHeader, _internalKey);
+            request.Headers.Add(InternalSecurity.CallerHeader, "login");
             using var response = await clients.CreateClient(ClientName).SendAsync(request, token);
             return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = 7 } : new() { Result = 7 };
         }

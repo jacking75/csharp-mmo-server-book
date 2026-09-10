@@ -1,4 +1,4 @@
-using System.Net.Http.Json;
+﻿using System.Net.Http.Json;
 using System.Threading.Channels;
 
 using Microsoft.Extensions.Hosting;
@@ -12,6 +12,10 @@ public sealed class GameLogOptions
 {
     public string DbWorkerUrl { get; set; } = string.Empty;
     public string InternalKey { get; set; } = string.Empty;
+
+    /// <summary>이 로그를 보내는 서버의 역할(P02). 받는 쪽이 어느 키 꾸러미로 볼지 정하는 값이다.</summary>
+    public string CallerRole { get; set; } = string.Empty;
+
     public int WorldId { get; set; }
 }
 
@@ -82,7 +86,8 @@ public sealed class GameLogClient(HttpClient client, GameLogOptions options, ILo
                 {
                     Content = JsonContent.Create(new GameLogAppendRequest { WorldId = options.WorldId, Events = batch }),
                 };
-                request.Headers.Add("X-Internal-Key", options.InternalKey);
+                request.Headers.Add(InternalSecurity.KeyHeader, options.InternalKey);
+                request.Headers.Add(InternalSecurity.CallerHeader, options.CallerRole);
                 using var response = await client.SendAsync(request, token);
                 if (response.IsSuccessStatusCode) continue;
                 Interlocked.Add(ref _dropped, batch.Count);

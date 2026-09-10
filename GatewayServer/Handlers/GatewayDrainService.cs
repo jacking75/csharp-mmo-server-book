@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -25,9 +25,14 @@ public sealed class GatewayDrainService(FieldAdmissionProcessor admissions, Clie
         foreach (var (sessionId, _) in connections.Snapshot()) connections.Close(sessionId);
     }
 
-    private void Notify(string sessionId)
+    /// <param name="handedOver">
+    /// true 이면 이 사람의 입장은 아직 살아 있고 다른 Gateway 가 이어받는다(P03).
+    /// 클라이언트는 재개 토큰으로 곧바로 다시 붙으면 되고, 로그인부터 다시 할 필요가 없다.
+    /// </param>
+    private void Notify(string sessionId, bool handedOver)
     {
-        var data = MemoryPackSerializer.Serialize(new ForceCloseNotification { Result = (short)GatewayErrorCode.ServerShuttingDown });
+        var result = handedOver ? GatewayErrorCode.GatewayHandover : GatewayErrorCode.ServerShuttingDown;
+        var data = MemoryPackSerializer.Serialize(new ForceCloseNotification { Result = (short)result });
         PacketHeader.Write(data, PacketId.ForceClose);
         connections.Send(sessionId, data);
     }

@@ -1,4 +1,4 @@
-namespace SharedDiscovery;
+﻿namespace SharedDiscovery;
 
 /// <summary>
 /// 지금 떠 있는 프로세스 한 대(X02).
@@ -30,6 +30,16 @@ public sealed record ServiceRegistration
     /// <summary>Field 만 쓴다. Gateway 가 붙는 게임 링크 주소.</summary>
     public string TcpHost { get; init; } = string.Empty;
     public int TcpPort { get; init; }
+
+    /// <summary>
+    /// 지금 이 프로세스가 들고 있는 캐릭터 수와 정원(P10). Field 만 채운다.
+    ///
+    /// 심장 박동에 실어 보내는 이유는 "언제 늘릴지"를 정하려면 <b>지금 얼마나 차 있는가</b>가
+    /// 필요한데, 그 값을 따로 모으려면 수집 경로를 하나 더 만들어야 하기 때문이다.
+    /// 이미 3초마다 오가는 등록에 두 숫자를 얹는 편이 훨씬 싸다.
+    /// </summary>
+    public int Characters { get; init; }
+    public int MaxCharacters { get; init; }
 
     public bool IsValid() => !string.IsNullOrWhiteSpace(Role) && !string.IsNullOrWhiteSpace(ServiceId)
         && WorldId > 0 && Uri.TryCreate(HttpBaseUrl, UriKind.Absolute, out _);

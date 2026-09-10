@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Buffers;
 using System.IO;
 using System.Threading;
@@ -31,12 +31,39 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
     /// <summary>메시지를 프레임으로 만든다. 헤더의 길이·번호까지 새긴 상태로 돌려준다.</summary>
     public ReadOnlyMemory<byte> Write<T>(T message, ushort packetId) where T : PacketBase
     {
+        if (!TryWrite(message, packetId, out var frame))
+            throw new ArgumentOutOfRangeException(nameof(message), "Packet size must be between the header size and 8192 bytes.");
+        return frame;
+    }
+
+    /// <summary>
+    /// 프레임 상한을 넘으면 false 다. 넘친 것을 어떻게 할지는 부르는 쪽이 정한다 —
+    /// 시야 패킷은 버리고 지표를 올리지만(N03), 링크 제어 패킷은 그런 일이 있으면 안 되므로 던진다.
+    /// </summary>
+    public bool TryWrite<T>(T message, ushort packetId, out ReadOnlyMemory<byte> frame) where T : PacketBase
+    {
         _written = 0;
         MemoryPackSerializer.Serialize(this, message);
-        var frame = _buffer.AsSpan(0, _written);
-        PacketHeader.Write(frame, PacketId.MoveInput);
-        PacketHeader.WriteId(frame, packetId);
-        return Frame;
+        if (_written is < PacketHeader.Size or > PacketHeader.MaxFrameSize) { frame = default; return false; }
+        var span = _buffer.AsSpan(0, _written);
+        PacketHeader.Write(span, PacketId.MoveInput);
+        PacketHeader.WriteId(span, packetId);
+        frame = Frame;
+        return true;
+    }
+
+    /// <summary>
+    /// 손으로 짜는 프레임(P15)이 쓸 자리를 빌린다. 돌려준 Span 을 채우면 그대로 <see cref="Frame"/> 이 된다.
+    /// 헤더까지 채우는 것은 부르는 쪽의 몫이다 — 배치를 아는 쪽이 한 번에 쓰는 편이 안전하다.
+    /// </summary>
+    public Span<byte> Reserve(int size)
+    {
+        if (size is < PacketHeader.Size or > PacketHeader.MaxFrameSize)
+            throw new ArgumentOutOfRangeException(nameof(size), "Packet size must be between the header size and 8192 bytes.");
+        _written = 0;
+        Grow(size);
+        _written = size;
+        return _buffer.AsSpan(0, size);
     }
 
     /// <summary>

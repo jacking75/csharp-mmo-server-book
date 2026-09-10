@@ -1,4 +1,4 @@
-using SharedProtocol;
+﻿using SharedProtocol;
 using FieldServer.Infrastructure;
 
 namespace FieldServer.World;
@@ -273,7 +273,17 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public bool BeginTransfer() { if (Transferring) return false; Transferring = true; return true; }
     public void CancelTransfer() => Transferring = false;
 
-    public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}", OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs);
+    /// <summary>
+    /// DBWorker 의 쓰기 임대(writer lease)를 쥔 주인 이름.
+    ///
+    /// <b>Gateway 이름을 넣지 않는다</b>(P03). 이 임대를 쥔 것은 캐릭터를 들고 있는 Field 이지 Gateway 가
+    /// 아니고, Gateway 는 무중단 교체 중에 바뀔 수 있다. 이름에 그 값을 섞으면 주인이 바뀐 순간
+    /// 저장이 전부 "남의 것"으로 거절된다 — 그 증상은 퇴장할 때 캐릭터가 저장되지 않는 것이다.
+    /// 입장 번호(AdmissionId)는 그 입장이 끝날 때까지 바뀌지 않으므로 이름의 재료로 알맞다.
+    /// </summary>
+    public static string OwnerIdOf(string admissionId) => $"field:{admissionId}";
+
+    public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, OwnerIdOf(Admission.AdmissionId), OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs);
     public PlayerSave CreateSave() => CreateSave(MapId, X, Y);
 
     public EquipmentSaveRequest CreateEquipmentSave(ChangeEquipmentRequest request) => new()
@@ -281,14 +291,14 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         WorldId = Admission.WorldId,
         CharacterId = Admission.CharacterId,
         CommandId = request.CommandId,
-        OwnerId = $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}",
+        OwnerId = OwnerIdOf(Admission.AdmissionId),
         OwnerEpoch = OwnerEpoch,
         Slot = request.Slot,
         CharacterItemId = request.CharacterItemId,
         ExpectedVersion = request.ExpectedVersion,
     };
 
-    public string OwnerId => $"field:{Admission.GatewayInstanceId}:{Admission.AdmissionId}";
+    public string OwnerId => OwnerIdOf(Admission.AdmissionId);
 
     /// <summary>시야에 처음 들어온 상대에게 보낼 전체 상태를 채운다. 담을 그릇은 호출자가 재사용한다(N03).</summary>
     public void FillEnter(PlayerEnterData data, long timestamp)

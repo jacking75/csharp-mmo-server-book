@@ -1,4 +1,4 @@
-using MemoryPack;
+﻿using MemoryPack;
 using System.Collections.Generic;
 
 namespace SharedProtocol;
@@ -18,6 +18,33 @@ public partial class PacketBase
 
     /// <summary>프로토콜 버전. <see cref="PacketHeader.Write"/>가 직렬화 뒤에 덮어쓴다(S04).</summary>
     [MemoryPackOrder(2)] public byte Type { get; set; }
+}
+
+/// <summary>
+/// 클라이언트가 임시 공개키를 내민다(P01). 손교환의 첫 줄이고 평문으로 나간다.
+/// </summary>
+[MemoryPackable]
+public partial class SecureHandshakeRequest : PacketBase
+{
+    /// <summary>임시 ECDH 공개키(SubjectPublicKeyInfo). 연결마다 새로 만든다.</summary>
+    [MemoryPackOrder(3)] public byte[] PublicKey { get; set; } = [];
+}
+
+/// <summary>
+/// 서버가 자기 임시 공개키와 인증서, 그리고 손교환 전문 서명을 돌려준다(P01).
+/// 클라이언트는 지문으로 인증서를 알아본 뒤 서명을 검증한다.
+/// </summary>
+[MemoryPackable]
+public partial class SecureHandshakeResponse : PacketBase
+{
+    [MemoryPackOrder(3)] public short Result { get; set; }
+    [MemoryPackOrder(4)] public byte[] PublicKey { get; set; } = [];
+
+    /// <summary>서버 인증서(DER). 클라이언트가 들고 있는 지문과 대조한다.</summary>
+    [MemoryPackOrder(5)] public byte[] Certificate { get; set; } = [];
+
+    /// <summary>클라이언트 공개키 + 서버 공개키에 대한 서명.</summary>
+    [MemoryPackOrder(6)] public byte[] Signature { get; set; } = [];
 }
 
 [MemoryPackable]
@@ -161,6 +188,51 @@ public partial class MapChanged : PacketBase
     [MemoryPackOrder(5)] public long RouteEpoch { get; set; }
     [MemoryPackOrder(6)] public float SpawnX { get; set; }
     [MemoryPackOrder(7)] public float SpawnY { get; set; }
+
+    /// <summary>도착한 채널(P14). 채널을 바꾸면 맵은 그대로이므로 이 값만 달라진다.</summary>
+    [MemoryPackOrder(8)] public int ChannelId { get; set; }
+}
+
+/// <summary>
+/// 게임 안에서 채널을 바꿔 달라(P14). 맵은 그대로고 같은 맵의 다른 사본으로 옮긴다.
+///
+/// 전이 절차(prepare -> commit -> activate)를 그대로 탄다 — 다른 프로세스로 옮겨 가는 것은
+/// 맵을 넘는 것과 똑같기 때문이다. 다른 점은 도착지 맵이 지금 맵과 같다는 것뿐이다.
+/// </summary>
+[MemoryPackable]
+public partial class ChannelChangeRequest : PacketBase
+{
+    [MemoryPackOrder(3)] public int ChannelId { get; set; }
+}
+
+[MemoryPackable]
+public partial class ChannelChangeResponse : PacketBase
+{
+    [MemoryPackOrder(3)] public short Result { get; set; }
+
+    /// <summary>성공하면 도착한 채널, 실패하면 그대로 남은 채널이다.</summary>
+    [MemoryPackOrder(4)] public int ChannelId { get; set; }
+}
+
+/// <summary>채널 변경의 결과(P14).</summary>
+public enum ChannelChangeResult
+{
+    None = 0,
+
+    /// <summary>번호가 0 이하이거나 지금 서 있는 채널과 같다.</summary>
+    InvalidRequest = 1,
+
+    /// <summary>그 채널을 맡은 Field 가 지금 떠 있지 않다.</summary>
+    ChannelNotFound = 2,
+
+    /// <summary>죽었거나 이미 전이 중이라 지금은 옮길 수 없다.</summary>
+    Busy = 3,
+
+    /// <summary>인스턴스 맵이다. 그쪽 자리는 파티 단위로 서버가 배정하므로 사람이 고르지 않는다(X01).</summary>
+    NotAllowedHere = 4,
+
+    /// <summary>도착 채널이 정원을 넘겼거나 전이가 중간에 실패했다.</summary>
+    Failed = 5,
 }
 
 [MemoryPackable]
@@ -194,14 +266,8 @@ public partial class ForwardMoveInput : PacketBase
     [MemoryPackOrder(6)] public MoveInput Input { get; set; } = new();
 }
 
-[MemoryPackable]
-public partial class ForwardPublicPacket : PacketBase
-{
-    [MemoryPackOrder(3)] public string SessionId { get; set; } = string.Empty;
-    [MemoryPackOrder(4)] public string AdmissionId { get; set; } = string.Empty;
-    [MemoryPackOrder(5)] public long RouteEpoch { get; set; }
-    [MemoryPackOrder(6)] public byte[] PublicPacket { get; set; } = [];
-}
+// ForwardPublicPacket — 폐기(P15). Field -> Gateway 전달 프레임은 이제 손으로 짠 배치를 쓴다.
+// 이유는 SharedProtocol/ForwardPublicFrame.cs 에 있다. 패킷 번호(2011)는 그대로다.
 
 [MemoryPackable]
 public partial class ForwardClientPacket : PacketBase
@@ -235,6 +301,12 @@ public partial class FieldTransferRequest : PacketBase
     [MemoryPackOrder(8)] public int TargetMapId { get; set; }
     [MemoryPackOrder(9)] public float TargetX { get; set; }
     [MemoryPackOrder(10)] public float TargetY { get; set; }
+
+    /// <summary>
+    /// 도착할 채널(P14). 0이면 맵 종류가 정한다 — 보통 맵은 지금 채널을 잇고 인스턴스 맵은 자리를 배정받는다.
+    /// 사람이 채널을 고른 경우에만 값이 들어오고, 그때는 Gateway 가 그 번호를 그대로 쓴다.
+    /// </summary>
+    [MemoryPackOrder(11)] public int TargetChannelId { get; set; }
 }
 
 public enum FieldAdmissionResult
@@ -284,6 +356,18 @@ public sealed class FieldLeaveRequest
 /// <summary>끊겼던 클라이언트가 새 연결로 돌아왔다. Field는 세션 ID만 갈아 끼우고 시야를 처음부터 다시 보낸다(N05).</summary>
 public sealed class FieldResumeRequest
 {
+    public string GatewayInstanceId { get; set; } = string.Empty;
+    public string AdmissionId { get; set; } = string.Empty;
+    public string SessionId { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// 이 입장의 주인 Gateway 를 바꾼다(P03). 내려가는 Gateway 가 남긴 기록을 집은 쪽이 보낸다.
+/// 캐릭터는 월드에 그대로 있으므로 저장도 재입장도 없다.
+/// </summary>
+public sealed class FieldHandoverRequest
+{
+    public string PreviousGatewayInstanceId { get; set; } = string.Empty;
     public string GatewayInstanceId { get; set; } = string.Empty;
     public string AdmissionId { get; set; } = string.Empty;
     public string SessionId { get; set; } = string.Empty;

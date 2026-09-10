@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 
 using Microsoft.Extensions.Logging;
@@ -66,7 +66,9 @@ public sealed class SessionRateLimiter
             // 6단계 콘텐츠 명령도 행동이다(C02~C05). 목록 조회 버킷에 같이 두면 창을 몇 개 여는 것만으로
             // 파티 수락이나 거래 확정이 조용히 사라진다.
             or PacketId.PartyCommandRequest or PacketId.SocialCommandRequest or PacketId.ShopCommandRequest
-            or PacketId.MailClaimRequest or PacketId.QuestCommandRequest or PacketId.TradeCommandRequest => RateKind.Action,
+            or PacketId.MailClaimRequest or PacketId.QuestCommandRequest or PacketId.TradeCommandRequest
+            // 채널 변경(P14)은 전이 절차를 통째로 돌린다. 연타로 그것을 돌리게 두면 안 된다.
+            or PacketId.ChannelChangeRequest => RateKind.Action,
         // 채팅은 사람이 치는 속도가 상한이다. 조회와 섞으면 둘 중 하나가 반드시 잘못된 한도를 갖는다(C01).
         PacketId.ChatRequest => RateKind.Chat,
         _ => RateKind.Query,

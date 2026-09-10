@@ -1,10 +1,13 @@
-using SharedProtocol;
+﻿using SharedProtocol;
 using SharedWorld;
 using FieldServer.World;
 
 namespace FieldServer;
 
-public sealed class AdmissionRegistry
+/// <summary>
+/// 입장 등록소. 자기 점유율을 등록소(X02)에도 알린다(P10) — 증설·축소 판단의 재료다.
+/// </summary>
+public sealed class AdmissionRegistry : SharedDiscovery.IServiceLoadProbe
 {
     private sealed record Entry(FieldJoinRequest Request, long LastRenewedTimestamp, PlayerState Player);
 
@@ -115,6 +118,29 @@ public sealed class AdmissionRegistry
         }
     }
 
+    /// <summary>
+    /// 이 입장의 주인 Gateway 를 바꾼다(P03). 캐릭터는 월드에 그대로 있고 주인 이름과 세션 ID 만 바뀐다.
+    ///
+    /// <paramref name="previousGatewayInstanceId"/> 를 확인하는 것이 요점이다. 확인하지 않으면 누구든
+    /// 남의 입장을 자기 것이라 주장할 수 있고, 그 순간 원래 주인의 갱신이 전부 "내 것이 아님"으로 떨어진다.
+    /// </summary>
+    public bool Handover(string previousGatewayInstanceId, string gatewayInstanceId, string admissionId, string sessionId, out PlayerState player)
+    {
+        lock (_gate)
+        {
+            player = null!;
+            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(gatewayInstanceId)
+                || !_entries.TryGetValue(admissionId, out var entry)
+                || entry.Request.GatewayInstanceId != previousGatewayInstanceId) return false;
+            // Entry.Request는 PlayerState.Admission과 같은 객체다. 여기만 고치면 양쪽이 함께 바뀐다.
+            entry.Request.GatewayInstanceId = gatewayInstanceId;
+            entry.Request.SessionId = sessionId;
+            _entries[admissionId] = entry with { LastRenewedTimestamp = _timeProvider.GetTimestamp() };
+            player = entry.Player;
+            return true;
+        }
+    }
+
     public FieldRenewResponse Renew(string gatewayInstanceId, IReadOnlyCollection<string> admissionIds)
     {
         lock (_gate)
@@ -161,6 +187,12 @@ public sealed class AdmissionRegistry
     {
         get { lock (_gate) return _entries.Count; }
     }
+
+    /// <summary>지금 이 Field 가 들고 있는 캐릭터 수(P10).</summary>
+    int SharedDiscovery.IServiceLoadProbe.Characters => Count;
+
+    /// <summary>이 Field 의 정원(P10). 점유율은 이 둘의 비다.</summary>
+    int SharedDiscovery.IServiceLoadProbe.MaxCharacters => _options.MaxCharacters;
 
     private void RemoveExpiredUnsafe()
     {

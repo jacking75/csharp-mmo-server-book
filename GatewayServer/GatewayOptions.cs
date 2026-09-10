@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -68,6 +68,15 @@ public sealed class GatewayOptions
     public int FieldRenewConfirmationSeconds { get; set; }
     public int AccountLeaseSeconds { get; set; } = 20;
 
+    /// <summary>
+    /// 내려갈 때 넘긴 입장이 이어받히기를 기다리는 시간(초, P03).
+    ///
+    /// 이 동안 Field lease 와 계정 lease 를 계속 밀어 준다. 클라이언트가 다른 Gateway 로 붙는 데
+    /// 보통 1~2초면 되므로 그보다 넉넉하되, Field lease 시한(기본 15초)보다는 짧아야 한다 —
+    /// 그보다 길게 잡아 봐야 Field 가 먼저 캐릭터를 걷어간다.
+    /// </summary>
+    public int HandoverWaitSeconds { get; set; } = 8;
+
     // 끊긴 세션을 이어 붙일 수 있는 시간(초). 이 시간 동안 캐릭터는 월드에 남아 있다(N05).
     // Field 쪽 ResumeGraceSeconds와 뜻이 같지만, 실제로 붙잡아 두는 주체는 Gateway다.
     public int ResumeGraceSeconds { get; set; } = 60;
@@ -109,6 +118,7 @@ public sealed class GatewayOptions
         if (FieldRenewIntervalSeconds <= 0 || FieldRenewConfirmationSeconds <= 0 || FieldRenewConfirmationSeconds >= AccountLeaseSeconds)
             throw new InvalidOperationException("Gateway Field renewal settings are invalid.");
         if (ResumeGraceSeconds is < 0 or > 600) throw new InvalidOperationException("Gateway:ResumeGraceSeconds is invalid.");
+        if (HandoverWaitSeconds is < 0 or > 30) throw new InvalidOperationException("Gateway:HandoverWaitSeconds is invalid.");
         if (MoveInputRatePerSecond < 1 || ActionRatePerSecond < 1 || QueryRatePerSecond < 1 || ChatRatePerSecond < 1
             || RateLimitViolationsBeforeClose < 1)
             throw new InvalidOperationException("Gateway rate limit settings are invalid.");

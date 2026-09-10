@@ -1,4 +1,4 @@
-using FieldServer;
+﻿using FieldServer;
 using FieldServer.Infrastructure;
 using FieldServer.World;
 using FieldServer.Networking;
@@ -20,9 +20,11 @@ try
     identity.Validate("field", true);
     if (identity.WorldId != options.WorldId)
         throw new InvalidOperationException("Field ServiceIdentity world does not match Field world.");
-    var internalKey = builder.Configuration["Field:InternalKey"];
-    if (string.IsNullOrWhiteSpace(internalKey))
-        throw new InvalidOperationException("Field:InternalKey must be supplied by an environment variable.");
+    // 부르는 쪽마다 키를 따로 받는다(P02). Field 를 부르는 것은 Gateway 와 배포 도구(ops) 둘뿐이다.
+    var acceptedKeys = InternalKeyRing.FromPairs(builder.Configuration.GetSection("Field:InternalKeys").GetChildren()
+        .Select(child => new KeyValuePair<string, string>(child.Key, child.Value ?? string.Empty)))
+        .RequireCallers("Field:InternalKeys", "gateway", InternalSecurity.OperatorRole);
+    builder.Services.AddSingleton(acceptedKeys);
     builder.AddGameServerLogging(identity.ServiceId);
     // /metrics는 서비스 포트(Urls)에 함께 연다. 프로세스마다 이미 고유한 포트라 충돌이 없다.
     builder.AddGameServerMetrics(identity.ServiceId, FieldMetrics.MeterName);
@@ -51,7 +53,14 @@ try
     var redis = ConnectionMultiplexer.Connect(options.Redis);
     builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
     using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
-        options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
+    {
+        var registryConnections = ServiceRegistryConnections.Create(
+            builder.Configuration[ServiceRegistryConnections.ConfigurationKey], redis, startupLoggers.CreateLogger("discovery"));
+        builder.Services.AddSingleton(registryConnections);
+        options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
+    }
+    // 등록소에 점유율을 함께 싣는다(P10). 입장 등록소가 그 값을 아는 유일한 자리다.
+    builder.Services.AddSingleton<SharedDiscovery.IServiceLoadProbe>(services => services.GetRequiredService<AdmissionRegistry>());
     builder.Services.AddServiceDiscovery(new ServiceRegistration
     {
         Role = "field",
@@ -82,7 +91,7 @@ try
         client.Timeout = TimeSpan.FromSeconds(3);
     });
     // 게임 로그(O06)는 DBWorker로 보낸다. Field는 Log DB에 직접 붙지 않는다 — DB 접속은 DBWorker 한 곳으로 모은다.
-    builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = options.DbWorkerUrl, InternalKey = options.DbWorkerInternalKey, WorldId = options.WorldId });
+    builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = options.DbWorkerUrl, InternalKey = options.DbWorkerInternalKey, CallerRole = "field", WorldId = options.WorldId });
     // 큐를 하나만 두어야 하므로 타입 클라이언트(transient)가 아니라 이름 있는 클라이언트 + 싱글턴으로 만든다.
     builder.Services.AddHttpClient(nameof(GameLogClient), client =>
     {
@@ -111,8 +120,8 @@ try
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
     // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02).
-    bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
-        && InternalSecurity.KeyMatches(value, internalKey);
+    bool Authorized(HttpRequest request) => acceptedKeys.Matches(
+        request.Headers[InternalSecurity.CallerHeader], request.Headers[InternalSecurity.KeyHeader]);
 
     // 배포 스크립트가 정상 종료를 시작시키는 자리(O01). 응답을 먼저 돌려주고 나서 종료를 건다 —
     // 종료가 먼저면 이 요청 자체가 끊겨 호출한 쪽이 성공했는지 알 수 없다.
@@ -170,6 +179,14 @@ try
             || renew.AdmissionIds.Distinct().Count() != renew.AdmissionIds.Count || renew.AdmissionIds.Any(id => !IsGuid(id)))
             return Results.BadRequest();
         return Results.Ok(registry.Renew(renew.GatewayInstanceId, renew.AdmissionIds));
+    });
+    // 주인 Gateway 교체(P03). 내려가는 Gateway 가 남긴 기록을 집은 쪽이 부른다.
+    app.MapPost("/internal/field/handover", async (HttpRequest request, FieldHandoverRequest handover, FieldRuntime runtime, CancellationToken token) =>
+    {
+        if (!Authorized(request) || !IsGuid(handover.GatewayInstanceId) || !IsGuid(handover.PreviousGatewayInstanceId)
+            || !IsGuid(handover.AdmissionId) || string.IsNullOrWhiteSpace(handover.SessionId)) return Results.Unauthorized();
+        var response = await runtime.HandoverAsync(handover, token);
+        return response is null ? Results.StatusCode(StatusCodes.Status409Conflict) : Results.Ok(response);
     });
     app.MapPost("/internal/field/transfer/prepare", async (HttpRequest request, FieldTransferPrepareRequest transfer, FieldRuntime runtime, CancellationToken token) =>
     {

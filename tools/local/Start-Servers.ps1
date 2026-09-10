@@ -1,6 +1,14 @@
-param(
+﻿param(
     [switch]$SkipChecks,
-    [string]$DataDirectory = ""
+    [string]$DataDirectory = "",
+
+    # 맵 1에 채널을 몇 개까지 띄울 것인가(P09). 기본 2는 평소 배치이고, 부하 시험은 5를 쓴다 —
+    # 봇 1,000명을 채널로 나눠 Field 한 대당 200명씩 맡기기 위한 것이다.
+    [int]$Map1Channels = 2,
+
+    # Field 한 대의 정원. 부하 시험에서 채널당 인원이 정원에 딱 붙으면 한 명만 쏠려도 입장이 거절되므로
+    # 여유를 두고 올린다(상한은 FieldOptions.MaxCharactersCeiling = 500).
+    [int]$FieldMaxCharacters = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,8 +54,24 @@ try {
     if ([string]::IsNullOrWhiteSpace($certificateThumbprint)) { throw "Failed to prepare the internal TLS certificate." }
     Write-Host "Internal TLS certificate: $certificatePath ($certificateThumbprint)"
 
+    # 클라이언트 구간 암호화(P01). 서버 간 링크와 인증서를 나눈다 — 바깥을 보는 열쇠와 안을 보는 열쇠는
+    # 노출 범위가 다르고, 하나가 새면 다른 하나까지 바꿔야 하는 상황을 만들지 않기 위해서다.
+    $clientCertificatePath = Join-Path $repositoryRoot ".local-data\certs\client-link-dev.pfx"
+    $clientCertificateThumbprint = & (Join-Path $PSScriptRoot "New-DevCertificate.ps1") -Path $clientCertificatePath -Password $certificatePassword -Subject "CN=mmorpg-client-link-dev"
+    if ([string]::IsNullOrWhiteSpace($clientCertificateThumbprint)) { throw "Failed to prepare the client link certificate." }
+    # 클라이언트(TestClient·부하·검증)가 이 지문을 읽어 서버를 알아본다.
+    Set-Content -LiteralPath (Join-Path $repositoryRoot ".local-data\certs\client-link.thumbprint") -Value $clientCertificateThumbprint -Encoding ascii
+    $env:MMORPG_GATEWAY_THUMBPRINT = $clientCertificateThumbprint
+    Write-Host "Client link certificate: $clientCertificatePath ($clientCertificateThumbprint)"
+
+    # 등록소는 게임 Redis 와 나눌 수 있고 여러 대에 이중으로 쓸 수도 있다(P04).
+    # MMORPG_REDIS_SECONDARY 를 주면 두 대에 함께 쓴다 — 한 대가 죽어도 증설이 멈추지 않는다.
+    $discoveryEndpoints = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS_SECONDARY)) { $redisEndpoint } else { "$redisEndpoint,$($env:MMORPG_REDIS_SECONDARY)" }
+    Write-Host "Service registry endpoints: $discoveryEndpoints"
+
     $commonEnvironment = @{
         "RelationalDatabase__DataDirectory" = $databaseDirectory
+        "Discovery__Redis" = $discoveryEndpoints
         "DbConfig__Redis" = $redisEndpoint
         "Gateway__Redis" = $redisEndpoint
         "CharacterInfo__Redis" = $redisEndpoint
@@ -59,25 +83,22 @@ try {
         "InternalTls__CertificatePath" = $certificatePath
         "InternalTls__CertificatePassword" = $certificatePassword
         "InternalTls__Thumbprint" = $certificateThumbprint
+        # 클라이언트 구간 암호화(P01). Gateway 만 쓰지만 공통 환경에 두어도 다른 서버는 이 이름을 읽지 않는다.
+        "ClientLink__CertificatePath" = $clientCertificatePath
+        "ClientLink__CertificatePassword" = $certificatePassword
         # 부하 클라이언트는 봇마다 계정을 새로 만들면서 전부 같은 IP에서 들어온다. 상용 기본값(분당 30회)으로는
         # 부하 시험 자체가 돌지 않으므로 개발 실행에서만 올린다(S03).
         "RateLimit__AuthPermitPerMinute" = "20000"
         "RateLimit__GlobalPermitPerMinute" = "60000"
-        "CharacterInfo__InternalKey" = $InternalKey
-        "CharacterInfo__LoginInternalKey" = $InternalKey
-        "CharacterInfo__Worlds__0__InternalKey" = $InternalKey
         "CharacterInfo__Worlds__1__WorldId" = "2"
         "CharacterInfo__Worlds__1__DbWorkerBaseUrl" = "http://127.0.0.1:25214/"
-        "CharacterInfo__Worlds__1__InternalKey" = $InternalKey
-        "DBWorker__InternalKey" = $InternalKey
-        "Field__InternalKey" = $InternalKey
-        "Field__DbWorkerInternalKey" = $InternalKey
-        "Gateway__FieldInternalKey" = $InternalKey
-        "Gateway__DbWorkerInternalKey" = $InternalKey
-        "NPC__InternalKey" = $InternalKey
-        # 운영 API(O05)의 키. 로컬에서는 내부 키를 그대로 쓴다.
-        "Ops__ApiKey" = $InternalKey
     }
+
+    if ($FieldMaxCharacters -gt 0) { $commonEnvironment["Field__MaxCharacters"] = "$FieldMaxCharacters" }
+
+    # 내부 키는 쌍마다 다르다(P02). 기본 키 하나에서 유도하므로 개발 환경의 조작 방법은 그대로다.
+    $internalKeyEnvironment = & (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $InternalKey
+    foreach ($name in $internalKeyEnvironment.Keys) { $commonEnvironment[$name] = $internalKeyEnvironment[$name] }
     $savedEnvironment = @{}
     foreach ($environmentName in $commonEnvironment.Keys) {
         $savedEnvironment[$environmentName] = [Environment]::GetEnvironmentVariable($environmentName, "Process")
@@ -176,6 +197,20 @@ try {
         "ServiceIdentity__InstanceName" = "field-map-2-ch2"
         "Field__ChannelId" = "2"
         "Field__GameTcpPort" = "25243"
+    }
+
+    # 맵 1의 3채널 이상(P09). 포트는 채널 번호에서 유도한다 — 표를 손으로 관리하면 채널을 늘릴 때마다 그 표를 고쳐야 한다.
+    for ($channel = 3; $channel -le $Map1Channels; $channel++) {
+        $adminPort = 25250 + ($channel * 2)
+        $overrides = @{
+            "Urls" = "http://127.0.0.1:$adminPort"
+            "ServiceIdentity__ServiceId" = "field-world-1-map-1-ch$channel"
+            "ServiceIdentity__InstanceName" = "field-map-1-ch$channel"
+            "Field__ChannelId" = "$channel"
+            "Field__GameTcpPort" = "$($adminPort + 1)"
+        }
+        if ($FieldMaxCharacters -gt 0) { $overrides["Field__MaxCharacters"] = "$FieldMaxCharacters" }
+        Start-ServerProcess "field-world-1-map-1-ch$channel" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:$adminPort/health/ready" $overrides
     }
     Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26215/health/ready"
     Start-ServerProcess "gateway-world-1-b" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26216/health/ready" @{

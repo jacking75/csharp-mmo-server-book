@@ -1,4 +1,4 @@
-# 패킷 규약과 호환성 규칙
+﻿# 패킷 규약과 호환성 규칙
 
 클라이언트는 서버와 **같은 순간에 바뀌지 않는다.** 앱 스토어 심사, 사용자의 갱신 거부, 단계적 배포 — 어느 쪽이든 옛 클라이언트와 새 서버가 한동안 같이 산다. 이 문서는 그 상태에서 무엇이 안전하고 무엇이 파손인지를 정한다.
 
@@ -27,8 +27,30 @@
 | 3~4 | `Id` | `PacketId` |
 | 5 | `Type` → **프로토콜 버전** | S04에서 용도를 정했다. 아래 참고 |
 
-- `PacketHeader.MaxFrameSize` = 8,192바이트. 이보다 큰 프레임은 수신 즉시 연결을 끊는다.
+- `PacketHeader.MaxFrameSize` = 8,192바이트. 이보다 큰 **안쪽** 프레임은 만들지 않는다.
+- 선로 위의 상한은 `SecureFrame.MaxSize` = 8,214바이트다 — 봉인(P01)이 겉 헤더 6바이트와
+  인증 태그 16바이트를 더하기 때문이다. 수신 필터는 이 값을 본다.
 - `TotalSize`가 헤더보다 작거나 상한을 넘으면 손상된 헤더로 보고 세션을 끊는다(`PacketReceiveFilter`).
+
+### 1.2 봉인된 프레임 (P01)
+
+손교환이 끝난 연결에서는 **모든 프레임이 한 겹 더 싸여 나간다.**
+
+```
+겉 프레임(선로 위)                    안쪽 프레임(처리기가 보는 것)
+┌──────────┬───────────────┬──────┐   ┌──────────┬──────────┐
+│ 헤더 6B  │   암호문      │ 태그 │ → │ 헤더 6B  │  본문    │
+│ Id=1999  │ (안쪽 프레임) │ 16B  │   │ Id=…     │          │
+└──────────┴───────────────┴──────┘   └──────────┴──────────┘
+```
+
+- 겉 헤더만 평문이다. **안쪽 프레임 전체가 암호문**이라 패킷 번호도 보이지 않는다.
+- 겉 헤더는 AEAD 의 연관 데이터(AAD)로 묶여 있어 고칠 수 없다.
+- 일련번호는 **싣지 않는다.** 양쪽이 같은 수를 세고, 한 번이라도 어긋나면 복호가 실패한다.
+- 봉인·해제는 Gateway 의 수신 IO 지점과 송신 지점 두 곳에만 있다. 처리기·유입 제한·위조 검사는
+  암호화가 있는지조차 알지 못한다.
+
+자세한 것은 [보안](security.md) 3.3절.
 
 ### 1.1 6번째 바이트 — 죽어 있던 필드를 살렸다
 
@@ -99,6 +121,8 @@ public partial class MoveInput : PacketBase
 
 | ID | 이름 | 방향 | 내용 |
 | --- | --- | --- | --- |
+| 1000 | `SecureHandshakeRequest` | C → G | 임시 ECDH 공개키(P01). **평문** |
+| 1001 | `SecureHandshakeResponse` | G → C | 임시 공개키 + 인증서 + 손교환 서명(P01). **평문** |
 | 1002 | `LoginRequest` | C → G | 계정 ID + EnterFieldToken |
 | 1003 | `LoginResponse` | G → C | 인증 결과 |
 | 1005 | `ForceClose` | G → C | 강제 종료 사유 |
@@ -107,6 +131,8 @@ public partial class MoveInput : PacketBase
 | 1101 | `FieldEnterResponse` | G → C | 입장 확정. 맵·스폰·맵 자료 버전·재개 토큰 |
 | 1102 | `LeaveFieldRequest` | C → G | 정상 퇴장 |
 | 1103 | `LeaveFieldResponse` | G → C | 퇴장 결과 |
+| 1104 | `ChannelChangeRequest` | C → G → F | 같은 맵의 다른 채널로 옮겨 달라(P14) |
+| 1105 | `ChannelChangeResponse` | G → C | 채널 변경 결과. 성공하면 뒤이어 `MapChanged` 가 온다 |
 | 1201 | `MoveInput` | C → G → F | 이동 입력(번호 + 방향) |
 | ~~1202~~ | ~~`WorldSnapshot`~~ | — | **폐기.** 맵 전체 상태를 100ms마다 보내던 패킷. 1210~로 대체(N02) |
 | 1203 | `MapChanged` | F → G → C | 맵 전이 완료 |
@@ -130,6 +156,7 @@ public partial class MoveInput : PacketBase
 | 1410 | `NpcKilled` | F → G → C | NPC 처치와 보상 |
 | 1411 | `DiscardItemRequest` | C → G → F | 아이템 버리기 |
 | 1412 | `DiscardItemResponse` | F → G → C | 결과 |
+| 1999 | `SecureFrame` | 양방향 | 봉인된 겉봉(P01). 처리기가 없다 — 받는 즉시 풀어 안쪽 번호로 다시 태운다 |
 | 1501 | `ServerNotice` | G → C | 운영 공지(O05). 서버가 먼저 보낸다 |
 | 1601 | `ChatRequest` | C → G | 채팅 입력(전체/맵/귓속말) |
 | 1602 | `ChatMessage` | G → C | 채팅 전달 |
@@ -159,8 +186,8 @@ public partial class MoveInput : PacketBase
 
 | 대역 | 용도 |
 | --- | --- |
-| 1000번대 | 인증·세션 |
-| 1100번대 | 입장·퇴장 |
+| 1000번대 | 손교환(P01)·인증·세션 |
+| 1100번대 | 입장·퇴장·채널 변경(P14) |
 | 1200번대 | 이동·시야 |
 | 1300번대 | 인벤토리·외형 |
 | 1400번대 | 전투·성장 |
@@ -172,12 +199,30 @@ public partial class MoveInput : PacketBase
 | **2000번대** | **쓰지 않는다.** Gateway↔Field 링크(`InternalFieldPacketId`)가 이 범위를 쓴다 |
 | 2200번대 | 퀘스트(C05) |
 | 2300번대 | 랭킹(C06) |
+| 1999 | **봉인된 프레임**(P01). 겉봉이라 처리기가 없다 — 받는 즉시 풀어 안쪽 번호로 다시 태운다 |
 
 ### 5.2 내부 전용
 
 8000 이상은 Gateway 안에서만 쓰는 번호다(`InternalPacketId`). 네트워크로 이 번호가 들어오면 위조로 보고 세션을 끊는다.
 
-Gateway ↔ Field 링크는 별도 번호 공간을 쓴다(`InternalFieldPacketId`): `GatewayHello`, `FieldHello`, `LinkPing`/`LinkPong`, `ForwardMoveInput`, `ForwardClientPacket`, `ForwardPublicPacket`, `FieldTransferRequest`.
+Gateway ↔ Field 링크는 별도 번호 공간을 쓴다(`InternalFieldPacketId`): `GatewayHello`, `FieldHello`, `LinkPing`/`LinkPong`, `ForwardMoveInput`, `ForwardClientPacket`, `ForwardPublicPacket`(2011), `FieldTransferRequest`.
+
+**2011 만 MemoryPack 이 아니다**(P15). Field 가 만든 클라이언트 패킷을 Gateway 로 넘기는 프레임이고,
+배치를 손으로 짠다.
+
+```
+[0..6)   PacketHeader (TotalSize, Id=2011, 버전)
+[6..22)  AdmissionId (Guid 16바이트)
+[22..30) RouteEpoch (i64)
+[30]     SessionId 길이 (u8)
+[31..]   SessionId (UTF8)
+[..끝]   클라이언트 패킷 바이트 — 길이는 TotalSize 가 정한다
+```
+
+**왜 손으로 짜는가.** MemoryPack 은 `byte[]` 를 통째로 쓴다. 그래서 시야 패킷 버퍼를 `ArrayPool` 에서
+빌리면 요청한 길이보다 큰 배열이 오고 **남는 부분까지 링크로 나갔다.** 길이를 직접 다루면 그 제약이
+사라진다 — 빌린 배열의 앞 N 바이트만 프레임에 담는다. 배치는 `SharedProtocol/ForwardPublicFrame.cs`
+한 곳에만 있다.
 
 Field가 보낸 공개 패킷을 Gateway가 그대로 흘려보내지는 않는다.
 `FieldGameConnectionManager.ForwardableToClient` 에 **명시된 번호만** 나간다. 목록에 없는 번호는
@@ -242,11 +287,14 @@ public partial class PlayerDeltaData
 
 ## 8. 알려진 한계
 
-- **패킷 체크섬과 시퀀스 번호가 없다.** TCP가 전송 오류를 잡고 링크는 TLS로 감쌌으므로(S02) 지금 구조에서 추가 이득이 적다고 판단했다. UDP를 쓰게 되면 반드시 다시 봐야 한다.
+- **패킷 체크섬이 따로 없다.** 클라이언트 구간은 AEAD 태그가(P01), 서버 간 링크는 TLS가(S02) 무결을 보장하고,
+  그 아래는 TCP다. UDP를 쓰게 되면 반드시 다시 봐야 한다.
 - **버전 협상이 "같으면 통과, 다르면 거절"뿐이다.** 하위 호환 범위(예: 2~3 모두 허용)를 표현할 수 없다. 실제로 여러 버전을 동시에 지원해야 할 때 이 규칙부터 늘려야 한다.
 - **강제 업데이트 안내에 버전 정보가 실리지 않는다.** 클라이언트는 `ProtocolVersionMismatch`만 받는다. 최소 요구 버전이나 스토어 링크를 실으려면 `ForceCloseNotification`에 필드를 (끝 번호로) 추가한다.
 - **대역 규칙이 문서와 주석에만 있다.** 5.1절의 대역표를 강제하는 검사가 없어서, 새 번호를 엉뚱한 대역에 붙여도 빌드는 통과한다. 2000번대를 피하는 규칙도 마찬가지다.
 - **Field→클라이언트 허용 목록을 손으로 관리한다.** 5.2절 참고. 빠뜨리면 오류 없이 패킷만 사라진다.
+- **전달 프레임(2011)의 배치를 손으로 관리한다.** 5.2절 참고. MemoryPack 이 지켜 주던 것을
+  사람이 지켜야 하므로, 그 배치를 고칠 때는 읽는 쪽과 쓰는 쪽을 반드시 함께 본다.
 
 ---
 

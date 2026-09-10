@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -135,7 +135,8 @@ public sealed class SocialHandler(
         try
         {
             using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(payload) };
-            message.Headers.Add("X-Internal-Key", options.DbWorkerInternalKey);
+            message.Headers.Add(InternalSecurity.KeyHeader, options.DbWorkerInternalKey);
+            message.Headers.Add(InternalSecurity.CallerHeader, "gateway");
             using var response = await http.SendAsync(message);
             return response.IsSuccessStatusCode
                 ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>() ?? Unavailable<T>()

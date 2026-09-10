@@ -45,7 +45,7 @@ if (-not $Force) {
             $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
             if ($null -eq $process) { continue }
             try {
-                Invoke-WebRequest -Uri $record.ShutdownUrl -Method Post -Headers @{ "X-Internal-Key" = $internalKey } `
+                Invoke-WebRequest -Uri $record.ShutdownUrl -Method Post -Headers @{ "X-Internal-Key" = $internalKey; "X-Internal-Caller" = "ops" } `
                     -UseBasicParsing -TimeoutSec 5 | Out-Null
                 $draining += [pscustomobject]@{ Name = $record.Name; Process = $process }
             }

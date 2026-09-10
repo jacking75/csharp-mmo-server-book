@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -11,7 +11,7 @@ using SharedProtocol;
 /// 실제 클라이언트와 같은 순서로 HTTP와 TCP를 쓰고, 측정값은 공개 속성으로 남긴다.
 /// </summary>
 sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost, int gatewayPort, int worldId,
-    long measureFrom, long deadline, float spread, float wanderRadius)
+    long measureFrom, long deadline, float spread, float wanderRadius, string gatewayThumbprint, int channelId)
 {
     // 서버는 초당 30회를 넘는 이동 입력을 3회까지만 봐준 뒤 이동을 막는다(PlayerState.SetInput).
     // 최소 주기 50ms는 초당 20회라 그 한도 아래다.
@@ -36,6 +36,8 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private readonly Dictionary<int, long> _skillReadyAt = [];
     private TcpClient? _client;
     private NetworkStream? _stream;
+    // 클라이언트 구간 암호화(P01). 지문을 주지 않으면 null 이고 예전처럼 평문으로 붙는다.
+    private ClientLinkCipher? _cipher;
     private long _characterId;
     private long _enteredAt;
     private long _droppedAt;
@@ -61,6 +63,9 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     public string? Failure { get; private set; }
     public int Disconnects { get; private set; }
     public int MapId { get; private set; }
+
+    /// <summary>이 봇이 들어간 채널(P09). 서버가 실제로 배정한 값이라 분산이 됐는지 이 값으로 본다.</summary>
+    public int ChannelId { get; private set; }
     public long MovesSent { get; private set; }
     public long SkillsUsed { get; private set; }
     public long Deaths { get; private set; }
@@ -145,13 +150,16 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
                 helmet = ReadInt32(look, "helmet"),
             },
         }));
-        var enter = await RequireSuccessAsync("EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId, nickName = nickname }));
+        // 채널을 실어 보낸다(P09). 이것이 없으면 서버가 고른 한 채널로 봇이 전부 몰려,
+        // Field 를 여러 대 띄워 놓고도 한 대만 부하를 받는다.
+        var enter = await RequireSuccessAsync("EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId, channelId, nickName = nickname }));
 
         var field = await ConnectAsync(accountId, ReadString(enter, "enterFieldToken"));
         _characterId = field.CharacterId;
         _spawnX = field.SpawnX;
         _spawnY = field.SpawnY;
         MapId = field.MapId;
+        ChannelId = field.ChannelId;
         _vision = new Vision(field.SpawnX, field.SpawnY);
         ChooseHome();
         _enteredAt = Stopwatch.GetTimestamp();
@@ -167,9 +175,11 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await client.ConnectAsync(gatewayHost, gatewayPort, timeout.Token);
             var stream = client.GetStream();
+            // 실제 클라이언트와 같은 순서다 — 손교환이 먼저고 로그인이 그다음이다(P01).
+            _cipher = await ClientLinkClient.HandshakeAsync(stream, gatewayThumbprint, timeout.Token);
             var loginRequest = MemoryPackSerializer.Serialize(new LoginRequest { AccountId = accountId, EnterFieldToken = ticket });
             PacketHeader.Write(loginRequest, PacketId.LoginRequest);
-            await stream.WriteAsync(loginRequest, timeout.Token);
+            await stream.WriteAsync(Seal(loginRequest), timeout.Token);
 
             var loginSucceeded = false;
             while (true)
@@ -457,11 +467,13 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     {
         var packet = MemoryPackSerializer.Serialize(message);
         PacketHeader.Write(packet, packetId);
-        await _stream!.WriteAsync(packet, token);
+        await _stream!.WriteAsync(Seal(packet), token);
     }
 
     private void Dispose()
     {
+        _cipher?.Dispose();
+        _cipher = null;
         _stream?.Dispose();
         _client?.Dispose();
     }
@@ -479,19 +491,25 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
             ? Task.FromResult(response)
             : throw new InvalidOperationException($"{operation} returned result {ReadInt32(response, "result")}.");
 
-    private static async Task<byte[]> ReadPacketAsync(NetworkStream stream, CancellationToken token)
+    private async Task<byte[]> ReadPacketAsync(NetworkStream stream, CancellationToken token)
     {
         var header = new byte[PacketHeader.Size];
         await ReadExactlyAsync(stream, header, token);
         var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
-        if (size is < PacketHeader.Size or > PacketHeader.MaxFrameSize)
+        // 봉인된 프레임은 안쪽보다 헤더와 인증 태그만큼 길다(P01).
+        if (size is < PacketHeader.Size || size > SecureFrame.MaxSize)
             throw new InvalidOperationException("Gateway returned an invalid frame length.");
 
         var packet = new byte[size];
         Buffer.BlockCopy(header, 0, packet, 0, PacketHeader.Size);
         await ReadExactlyAsync(stream, packet.AsMemory(PacketHeader.Size), token);
+        if (_cipher is { } cipher && !cipher.TryOpen(packet, out packet))
+            throw new InvalidOperationException("Gateway frame failed authentication.");
         return packet;
     }
+
+    /// <summary>봉인이 걸려 있으면 봉인해서, 아니면 그대로 보낸다(P01).</summary>
+    private byte[] Seal(byte[] packet) => _cipher is { } cipher ? cipher.Seal(packet) : packet;
 
     private static async Task ReadExactlyAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken token)
     {

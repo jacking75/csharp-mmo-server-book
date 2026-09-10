@@ -1,4 +1,4 @@
-using CharacterInfoServer;
+﻿using CharacterInfoServer;
 using Serilog;
 using SharedDiscovery;
 using SharedObservability;
@@ -12,7 +12,9 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
     var options = builder.Configuration.GetSection("CharacterInfo").Get<CharacterInfoOptions>() ?? new CharacterInfoOptions();
-    options.LoginInternalKey = builder.Configuration["CharacterInfo:LoginInternalKey"] ?? options.LoginInternalKey;
+    // 부르는 쪽마다 키를 따로 받는다(P02). 값에 쉼표를 넣으면 회전 중 겹침 기간이다.
+    options.AcceptedKeys = InternalKeyRing.FromPairs(builder.Configuration.GetSection("CharacterInfo:InternalKeys").GetChildren()
+        .Select(child => new KeyValuePair<string, string>(child.Key, child.Value ?? string.Empty)));
     options.Validate();
     var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
     identity.Validate("character-info", false);
@@ -31,8 +33,14 @@ try
     // CharacterInfo 자신은 등록소에 올리지 않는다 — 월드에 속하지 않는 전역 서비스라 월드별 열쇠에 넣을 자리가 없다.
     var redis = ConnectionMultiplexer.Connect(builder.Configuration["CharacterInfo:Redis"] ?? throw new InvalidOperationException("CharacterInfo:Redis is required."));
     using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
+    {
+        // 등록소는 게임 Redis 와 나눌 수 있고, 여러 대에 이중으로 쓸 수도 있다(P04).
+        var registryConnections = ServiceRegistryConnections.Create(
+            builder.Configuration[ServiceRegistryConnections.ConfigurationKey], redis, startupLoggers.CreateLogger("discovery"));
+        builder.Services.AddSingleton(registryConnections);
         foreach (var world in options.Worlds)
-            world.DbWorkerBaseUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, world.WorldId, "db-worker", world.DbWorkerBaseUrl);
+            world.DbWorkerBaseUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, world.WorldId, "db-worker", world.DbWorkerBaseUrl);
+    }
     builder.Services.AddSingleton(options);
     builder.Services.AddHttpClient(nameof(DbWorkerClient), client => client.Timeout = TimeSpan.FromSeconds(3));
     builder.Services.AddSingleton(identity); builder.Services.AddSingleton(new ServerInstance(identity));
@@ -44,7 +52,9 @@ try
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
     // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02).
-    bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value) && InternalSecurity.KeyMatches(value, options.LoginInternalKey);
+    // 부르는 쪽이 자기 역할을 밝히고, 그 역할에 배정된 키로만 통과한다(P02).
+    bool Authorized(HttpRequest request) => options.AcceptedKeys.Matches(
+        request.Headers[InternalSecurity.CallerHeader], request.Headers[InternalSecurity.KeyHeader]);
     IResult Denied() => Results.Unauthorized();
     app.MapPost("/internal/characters/list", async (HttpRequest h, CharacterListRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.ListAsync(r, t)));
     app.MapPost("/internal/characters/defaults", async (HttpRequest h, CharacterDefaultsRequest r, CharacterInfoService s, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await s.DefaultsAsync(r, t)));
@@ -54,6 +64,7 @@ try
     // GM 명령은 캐시할 것이 없어 그대로 월드 DBWorker로 넘긴다(O05). 월드 -> DBWorker 지도가 여기에만 있어서 이 서버를 지난다.
     app.MapPost("/internal/gm/character", async (HttpRequest h, GmCharacterRequest r, DbWorkerClient w, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await w.PostAsync<GmCharacterData>(r.WorldId, "/internal/gm/character", r, t)));
     app.MapPost("/internal/gm/item", async (HttpRequest h, GmItemGrantRequest r, DbWorkerClient w, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await w.PostAsync<object>(r.WorldId, "/internal/gm/item", r, t)));
+    app.MapPost("/internal/gm/character/transfer", async (HttpRequest h, GmCharacterTransferRequest r, DbWorkerClient w, CancellationToken t) => !Authorized(h) ? Denied() : Results.Ok(await w.PostAsync<object>(r.WorldId, "/internal/gm/character/transfer", r, t)));
     app.Run();
 }
 catch (Exception exception)

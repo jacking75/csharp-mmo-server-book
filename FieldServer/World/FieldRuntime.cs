@@ -1,7 +1,8 @@
-using FieldServer.Infrastructure;
+﻿using FieldServer.Infrastructure;
 using SharedObservability;
 using SharedProtocol;
 using SharedWorld;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -40,6 +41,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private readonly ConcurrentQueue<Action> _commands = new();
     private readonly ConcurrentQueue<(FieldTransferRequest Request, long EnqueuedAt)> _transferRequests = new();
     private readonly ConcurrentQueue<RoutedPublicPacket> _publicPackets = new();
+    // 클라이언트 패킷을 만드는 자리. 게임 루프 스레드만 쓰므로 하나를 계속 되쓴다(P15).
+    private readonly PacketFrameBuffer _publicFrame = new();
     private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
     // 진행 중인 거래(C04). 캐릭터 번호 -> 세션. 두 사람이 같은 세션을 가리킨다.
     private readonly Dictionary<long, TradeSession> _trades = [];
@@ -80,7 +83,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             return new FieldJoinResponse { Result = (int)FieldAdmissionResult.Full, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId };
         var existing = await OnLoopAsync(() => _registry.TryGetJoin(request, out var response) ? response : null, token);
         if (existing is not null) return existing;
-        var owner = $"field:{request.GatewayInstanceId}:{request.AdmissionId}";
+        var owner = PlayerState.OwnerIdOf(request.AdmissionId);
         var acquired = await _dbWorker.AcquireAsync(request, owner, token);
         if (acquired.Result != 0 || acquired.Data is null) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId };
         var response = await OnLoopAsync(() => _registry.Join(request, acquired.Data), token);
@@ -193,10 +196,50 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 if (trade is not null) await TradeAsync(admissionId, player, trade, token);
                 return;
 
+            case PacketId.ChannelChangeRequest:
+                var channel = MemoryPackSerializer.Deserialize<ChannelChangeRequest>(publicPacket);
+                if (channel is not null) await ChangeChannelAsync(player, channel.ChannelId, token);
+                return;
+
             default:
                 return;
         }
     }
+
+    /// <summary>
+    /// 같은 맵의 다른 채널로 옮긴다(P14). 포털과 똑같은 전이 절차를 타되 도착지 맵이 지금 맵이다.
+    ///
+    /// 이 요청이 Field 로 오는 이유는 <b>지금 서 있는 자리</b> 때문이다. 채널을 바꿔도 사람은 그 자리에
+    /// 그대로 있어야 하는데, 그 좌표를 아는 것은 월드를 들고 있는 이 프로세스뿐이다. Gateway 가 시작하면
+    /// 스폰 지점으로 되돌리는 수밖에 없다.
+    ///
+    /// 어느 채널이 떠 있는지는 여기서 보지 않는다 — 등록소를 읽는 것은 Gateway 다. 여기서는 "옮길 수 있는
+    /// 상태인가"만 보고, 없는 채널은 Gateway 가 거절한다.
+    /// </summary>
+    private Task ChangeChannelAsync(PlayerState player, int targetChannelId, CancellationToken token)
+        => OnLoopAsync(() =>
+        {
+            var result = ChannelChangeResult.None;
+            if (MapCatalog.IsInstanced(player.MapId)) result = ChannelChangeResult.NotAllowedHere;
+            else if (targetChannelId <= 0 || targetChannelId == _options.ChannelId) result = ChannelChangeResult.InvalidRequest;
+            else if (player.Dead || player.Transferring) result = ChannelChangeResult.Busy;
+            else if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); result = ChannelChangeResult.Failed; }
+            else if (!player.BeginTransfer()) result = ChannelChangeResult.Busy;
+
+            if (result != ChannelChangeResult.None)
+            {
+                QueuePublic(player, new ChannelChangeResponse { Result = (short)result, ChannelId = _options.ChannelId }, PacketId.ChannelChangeResponse);
+                return 0;
+            }
+
+            _transferRequests.Enqueue((new FieldTransferRequest
+            {
+                TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId,
+                RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = player.MapId,
+                TargetX = player.X, TargetY = player.Y, TargetChannelId = targetChannelId,
+            }, _time.GetTimestamp()));
+            return 0;
+        }, token);
 
     // ---- 전투 (G02, G05) --------------------------------------------------------------------
     // 피해 계산과 NPC HP는 모두 이 프로세스 안에 있다. 공격 한 번에 서버 간 왕복이 없다.
@@ -961,7 +1004,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         {
             if (packet.GatewayInstanceId == gatewayInstanceId) { result.Add(packet); ReleasePending(packet.AdmissionId); }
             else if (_time.GetElapsedTime(packet.EnqueuedAt, now) <= DeferredItemLifetime) deferred.Add(packet);
-            else { dropped++; ReleasePending(packet.AdmissionId); }
+            // 버리는 패킷의 버퍼는 여기서 반납한다(P15). 보내는 쪽까지 가지 못하므로 그쪽 반납 경로를 타지 않는다.
+            else { dropped++; ReleasePending(packet.AdmissionId); ArrayPool<byte>.Shared.Return(packet.Buffer); }
         }
         foreach (var packet in deferred) _publicPackets.Enqueue(packet);
         ReportDropped("public packet", dropped);
@@ -1035,6 +1079,37 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
             player.CancelTransfer();
             return true;
+        }, token);
+
+    /// <summary>
+    /// 이 입장의 주인 Gateway 가 바뀌었다(P03). 내려가는 Gateway 가 남긴 기록을 집은 쪽이 부른다.
+    ///
+    /// 하는 일은 재개(N05)와 같다 — 세션 ID 를 갈아 끼우고 시야 기억을 지운다. 다른 것은 주인 이름도
+    /// 함께 바뀐다는 것이고, 그래서 이 뒤로는 새 Gateway 의 갱신만 통한다.
+    /// </summary>
+    public Task<FieldJoinResponse?> HandoverAsync(FieldHandoverRequest request, CancellationToken token)
+        => OnLoopAsync<FieldJoinResponse?>(() =>
+        {
+            if (!_registry.Handover(request.PreviousGatewayInstanceId, request.GatewayInstanceId, request.AdmissionId, request.SessionId, out var player))
+                return null;
+            player.Vision.Reset();
+            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+            QueueSkillList(player);
+            QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
+            _logger.LogInformation("Admission handed over. Character={CharacterId} From={PreviousGateway} To={GatewayInstanceId}",
+                player.Admission.CharacterId, request.PreviousGatewayInstanceId, request.GatewayInstanceId);
+            return new FieldJoinResponse
+            {
+                Result = (int)FieldAdmissionResult.None,
+                GatewayInstanceId = request.GatewayInstanceId,
+                AdmissionId = request.AdmissionId,
+                CharacterId = player.Admission.CharacterId,
+                WorldId = player.Admission.WorldId,
+                ChannelId = player.Admission.ChannelId,
+                MapId = player.MapId,
+                SpawnX = player.X,
+                SpawnY = player.Y,
+            };
         }, token);
 
     /// <summary>
@@ -1282,29 +1357,48 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 _metrics.AnomalyDetected(kind);
                 _logger.LogWarning("Anomaly observed. Kind={Kind} Character={CharacterId} Account={AccountId}",
                     kind, player.Admission.CharacterId, player.Admission.AccountId);
+                // 사람이 볼 수 있는 검토 목록에도 올린다(P11). 게임 루프는 결과를 기다리지 않는다.
+                ReportAnomalyToReviewQueue(player.Admission.WorldId, player.Admission.AccountId, player.Admission.CharacterId, kind);
             }
         }
     }
+
+    /// <summary>
+    /// 관찰 기록을 운영이 볼 수 있는 곳에 남긴다(P11).
+    ///
+    /// 게임 루프에서 부르므로 <b>기다리지 않는다</b>. 실패해도 게임에는 아무 영향이 없어야 하고,
+    /// 그 대신 조용히 사라지지 않도록 실패를 로그로 남긴다.
+    /// </summary>
+    private void ReportAnomalyToReviewQueue(int worldId, long accountId, long characterId, string kind)
+        => _ = Task.Run(async () =>
+        {
+            var request = new AnomalyReportRequest { WorldId = worldId, AccountId = accountId, CharacterId = characterId, Kind = kind };
+            if (!await _dbWorker.ReportAnomalyAsync(request, CancellationToken.None))
+                _logger.LogWarning("Anomaly report was not stored. Character={CharacterId} Kind={Kind}", characterId, kind);
+        });
 
     void IAoiPacketSink.QueueAoiPacket<T>(PlayerState viewer, T message, PacketId id) => QueuePublic(viewer, message, id);
 
     private void QueuePublic<T>(PlayerState player, T message, PacketId packetId) where T : PacketBase
     {
         if (_publicPackets.Count >= MaxPendingPublicPackets) { ReportRejected("public packet"); return; }
-        var packet = MemoryPackSerializer.Serialize(message);
         // 프레임 상한을 넘는 패킷은 버린다. 예전에는 여기서 예외가 나 그 맵의 링크 전체가 끊겼다(N03).
         // 나눠 보내는 것은 만드는 쪽(AoiPublisher)의 몫이고, 여기는 그것이 실패했을 때의 마지막 방어선이다.
-        if (packet.Length > PacketHeader.MaxFrameSize)
+        if (!_publicFrame.TryWrite(message, (ushort)packetId, out var frame))
         {
             _metrics.PacketOversized();
-            _logger.LogError("Dropped an oversized packet. Id={PacketId} Size={Size}", packetId, packet.Length);
+            _logger.LogError("Dropped an oversized packet. Id={PacketId}", packetId);
             return;
         }
-        PacketHeader.Write(packet, packetId);
-        _metrics.SnapshotSent(packet.Length);
+
+        // 직렬화 버퍼는 게임 루프 하나만 쓰므로 계속 되쓰고, 큐에 실을 사본만 풀에서 빌린다(P15).
+        // 빌린 배열은 요청한 길이보다 클 수 있어 길이를 함께 들고 다닌다 — 링크로는 그 길이만 나간다.
+        var buffer = ArrayPool<byte>.Shared.Rent(frame.Length);
+        frame.Span.CopyTo(buffer);
+        _metrics.SnapshotSent(frame.Length);
         _pendingBySession[player.Admission.AdmissionId] = _pendingBySession.GetValueOrDefault(player.Admission.AdmissionId) + 1;
         _publicPackets.Enqueue(new RoutedPublicPacket(player.Admission.GatewayInstanceId, player.Admission.SessionId,
-            player.Admission.AdmissionId, player.RouteEpoch, packet, _time.GetTimestamp()));
+            player.Admission.AdmissionId, player.RouteEpoch, buffer, frame.Length, _time.GetTimestamp()));
     }
 
     private void ReleasePending(string admissionId)
@@ -1320,4 +1414,12 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
 /// <summary>Gateway 링크가 한 번에 가져가는 것들.</summary>
 public sealed record FieldOutbound(FieldTransferRequest[] Transfers, RoutedPublicPacket[] Packets);
-public sealed record RoutedPublicPacket(string GatewayInstanceId, string SessionId, string AdmissionId, long RouteEpoch, byte[] Packet, long EnqueuedAt);
+/// <summary>
+/// Gateway 로 넘길 클라이언트 패킷 하나(P15).
+///
+/// <paramref name="Buffer"/> 는 <see cref="ArrayPool{T}"/> 에서 빌린 것이라 <paramref name="Length"/> 보다 클 수 있다.
+/// 링크로 나가는 것도, 돌려줄 때 세는 것도 언제나 <paramref name="Length"/> 다.
+/// 보낸 쪽(FieldGameServer)이 프레임을 쓴 뒤 곧바로 반납한다.
+/// </summary>
+public sealed record RoutedPublicPacket(string GatewayInstanceId, string SessionId, string AdmissionId, long RouteEpoch,
+    byte[] Buffer, int Length, long EnqueuedAt);

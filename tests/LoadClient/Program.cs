@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.Json;
 
 // 헤드리스 봇 부하 클라이언트다. 봇마다 계정 생성부터 퇴장까지를 그대로 밟으면서
@@ -16,21 +16,29 @@ var outputPath = GetArgument(args, "--output", string.Empty);
 // --spread 0이면 전부 스폰에 몰려 AOI 이전 기준선과 같은 상황이 되고, 값을 주면 그만큼 흩어진다.
 var spread = float.Parse(GetArgument(args, "--spread", "0"));
 var wanderRadius = float.Parse(GetArgument(args, "--wander", "400"));
+// 봇을 채널로 나눈다(P09). 1이면 예전처럼 전부 한 채널이다.
+// 채널마다 Field 가 한 대씩이므로, 이 값이 곧 "몇 대에 부하를 나눠 싣는가"다.
+var channelCount = int.Parse(GetArgument(args, "--channels", "1"));
+// Gateway 인증서 지문(P01). 주면 손교환을 하고 봉인된 연결로 붙는다.
+var gatewayThumbprint = GetArgument(args, "--gateway-thumbprint", string.Empty);
 
-if (botCount < 1 || botCount > 999 || durationSeconds < 1 || rampSeconds < 0 || spread < 0f || wanderRadius <= 0f)
-    throw new InvalidOperationException("--bots must be 1-999, --duration at least 1 second, --ramp at least 0 seconds, --spread at least 0, --wander above 0.");
+if (botCount < 1 || botCount > 9999 || durationSeconds < 1 || rampSeconds < 0 || spread < 0f || wanderRadius <= 0f || channelCount < 1 || channelCount > 99)
+    throw new InvalidOperationException("--bots must be 1-9999, --duration at least 1 second, --ramp at least 0 seconds, --spread at least 0, --wander above 0, --channels 1-99.");
 
 // 램프업이 끝난 뒤부터를 측정 구간으로 삼는다. 그래야 "봇 N개가 동시에 붙어 있는 동안"의 수치가 된다.
 var startedAt = Stopwatch.GetTimestamp();
 var measureFrom = startedAt + (long)(rampSeconds * (double)Stopwatch.Frequency);
 var deadline = measureFrom + (long)(durationSeconds * (double)Stopwatch.Frequency);
-var runSuffix = Guid.NewGuid().ToString("N")[..4];
+// 닉네임은 최대 8자다. `L` + 실행 ID 3자 + 번호 4자로 딱 8자를 채운다 —
+// 예전에는 실행 ID 가 4자, 번호가 3자라 봇이 999명을 넘을 수 없었다(P09).
+var runSuffix = Guid.NewGuid().ToString("N")[..3];
 
 using var http = new HttpClient { BaseAddress = loginUrl, Timeout = TimeSpan.FromSeconds(30) };
-Console.WriteLine($"Load run {runSuffix}: bots={botCount}, ramp={rampSeconds}s, measured duration={durationSeconds}s, world={worldId}, gateway={gatewayHost}:{gatewayPort}, login={loginUrl}, spread={spread}px, wander={wanderRadius}px");
+Console.WriteLine($"Load run {runSuffix}: bots={botCount}, ramp={rampSeconds}s, measured duration={durationSeconds}s, world={worldId}, channels={channelCount}, gateway={gatewayHost}:{gatewayPort}, login={loginUrl}, spread={spread}px, wander={wanderRadius}px, encrypted={gatewayThumbprint.Length > 0}");
 
 var bots = Enumerable.Range(0, botCount)
-    .Select(index => new LoadBot(index, $"{runSuffix}{index:D3}", http, gatewayHost, gatewayPort, worldId, measureFrom, deadline, spread, wanderRadius))
+    .Select(index => new LoadBot(index, $"{runSuffix}{index:D4}", http, gatewayHost, gatewayPort, worldId, measureFrom, deadline,
+        spread, wanderRadius, gatewayThumbprint, 1 + index % channelCount))
     .ToArray();
 
 await Task.WhenAll(bots.Select(async bot =>
@@ -60,6 +68,9 @@ var summary = new
     spread,
     wanderRadius,
     worldId,
+    channels = channelCount,
+    channelDistribution = bots.Where(bot => bot.Entered).GroupBy(bot => bot.ChannelId).OrderBy(group => group.Key)
+        .ToDictionary(group => group.Key.ToString(), group => group.Count()),
     gateway = $"{gatewayHost}:{gatewayPort}",
     enteredBots = entered,
     entrySuccessRate = Round(entered * 100d / botCount, 2),
@@ -107,6 +118,7 @@ var summary = new
 Console.WriteLine();
 Console.WriteLine($"Entry            : {entered}/{botCount} bots ({summary.entrySuccessRate}%), disconnects={summary.disconnects}");
 Console.WriteLine($"Map distribution : {string.Join(", ", summary.mapDistribution.Select(entry => $"map {entry.Key}={entry.Value}"))}");
+Console.WriteLine($"Channel spread   : {string.Join(", ", summary.channelDistribution.Select(entry => $"ch {entry.Key}={entry.Value}"))}");
 Console.WriteLine($"Move input RTT   : p50={summary.moveRttMs.p50}ms p95={summary.moveRttMs.p95}ms p99={summary.moveRttMs.p99}ms max={summary.moveRttMs.max}ms ({moveRtt.Length} samples)");
 Console.WriteLine($"Vision packets   : {summary.snapshot.averageBytes} bytes per cycle avg, {summary.snapshot.perSecondPerBot} cycles/s per bot, interval p50={summary.snapshot.intervalP50Ms}ms p95={summary.snapshot.intervalP95Ms}ms");
 Console.WriteLine($"Visible entities : players p50={summary.visible.playersP50} p95={summary.visible.playersP95} max={summary.visible.playersMax}, npcs p50={summary.visible.npcsP50} max={summary.visible.npcsMax}");

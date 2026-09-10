@@ -1,4 +1,4 @@
-using System.Net.Http.Json;
+﻿using System.Net.Http.Json;
 using SharedObservability;
 using SharedProtocol;
 
@@ -70,6 +70,26 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
         return response.IsSuccessStatusCode;
     }
 
+    /// <summary>
+    /// 사람답지 않은 조작을 봤다고 알린다(P11). 게임 루프를 멈추지 않도록 결과를 기다리지 않는다 —
+    /// 이 보고가 늦거나 실패해도 게임은 그대로 돌아야 한다. 실패는 부르는 쪽이 로그로 남긴다.
+    /// </summary>
+    public Task<bool> ReportAnomalyAsync(AnomalyReportRequest request, CancellationToken token)
+        => PostOkAsync("internal/anomaly/report", request, token);
+
+    private async Task<bool> PostOkAsync(string path, object payload, CancellationToken token)
+    {
+        try
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(payload) };
+            message.Headers.Add(InternalSecurity.KeyHeader, _options.DbWorkerInternalKey);
+            message.Headers.Add(InternalSecurity.CallerHeader, "field");
+            using var response = await _client.SendAsync(message, token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException) { return false; }
+    }
+
     private async Task<CharacterServiceResponse<T>> PostAsync<T>(string action, object payload, CancellationToken token)
         => await PostRequestAsync<T>($"internal/runtime/{action}", payload, token);
 
@@ -78,7 +98,8 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(payload) };
-            request.Headers.Add("X-Internal-Key", _options.DbWorkerInternalKey);
+            request.Headers.Add(InternalSecurity.KeyHeader, _options.DbWorkerInternalKey);
+            request.Headers.Add(InternalSecurity.CallerHeader, "field");
             using var response = await _client.SendAsync(request, token);
             return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = (int)CharacterServiceResult.DatabaseFailure } : new() { Result = (int)CharacterServiceResult.DatabaseFailure };
         }

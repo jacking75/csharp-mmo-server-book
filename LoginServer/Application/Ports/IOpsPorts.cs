@@ -1,3 +1,4 @@
+﻿using System.Collections.Generic;
 using System.Threading.Tasks;
 using LoginServer.Domain;
 using SharedProtocol;
@@ -32,9 +33,38 @@ public interface IOpsAuditLog
     Task WriteAsync(OpsAuditEntry entry);
 }
 
+/// <summary>
+/// 치팅 관찰 기록을 읽고 결정을 적는 통로(P11).
+///
+/// 이 포트가 존재하는 것 자체가 S05 에서 달라진 점이다 — 그때는 "봤다"가 지표와 로그로만 남았고,
+/// 그것을 사람이 볼 목록도, 그 목록에서 내린 결정을 남길 자리도 없었다.
+/// </summary>
+public interface IAnomalyReview
+{
+    /// <param name="status">비우면 전부. 보통은 <c>pending</c> 만 본다.</param>
+    Task<IReadOnlyList<AnomalyReportEntry>> ListAsync(string status, int limit);
+
+    Task<AnomalyReportEntry> FindAsync(long reportId);
+
+    Task<bool> ReviewAsync(long reportId, string status, string reviewedBy, string note);
+}
+
 /// <summary>GM 명령이 Game DB에 닿는 통로. CharacterInfoServer를 거쳐 월드별 DBWorker로 간다.</summary>
 public interface IGmClient
 {
     Task<CharacterServiceResponse<GmCharacterData>> CharacterAsync(int worldId, long characterId);
     Task<CharacterServiceResponse<object>> GrantItemAsync(GmItemGrantRequest request);
+
+    /// <summary>캐릭터의 주인 계정을 바꾼다(P12).</summary>
+    Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request);
+}
+
+/// <summary>
+/// 게임 로그를 되짚는 통로(P12). 아이템 복구가 "무엇을 잃었는가"를 여기서 확인한다 —
+/// 운영자가 말한 대로 지급하면 그 경로가 곧 아이템 복사 통로가 되므로, 잃은 기록이 있어야만 복구한다.
+/// </summary>
+public interface IGameEventLookup
+{
+    /// <summary>그 사건 한 줄. 없으면 null 이다.</summary>
+    Task<GameEventRecord> FindAsync(long eventId);
 }

@@ -5,12 +5,15 @@ using StackExchange.Redis;
 namespace SharedDiscovery;
 
 /// <summary>
-/// 떠 있는 프로세스 목록을 Redis 에 두고 읽는다(X02).
+/// 떠 있는 프로세스 목록을 Redis 에 두고 읽는다(X02·P04).
 ///
 /// Consul·etcd 대신 Redis 를 쓰는 이유는 이미 있기 때문이다. 이 시스템의 모든 서버가 Redis 를 보고,
 /// 계정 락·파티·랭킹이 이미 그 위에 있다. 등록소 하나를 위해 새 미들웨어를 세우는 것은
-/// 배울 것보다 운영할 것이 더 늘어나는 선택이다. 대신 Redis 가 죽으면 등록소도 함께 죽는다 —
-/// 그 사실은 <c>docs/production-gap.md</c> 에 남긴다.
+/// 배울 것보다 운영할 것이 더 늘어나는 선택이다.
+///
+/// 대신 <b>등록소만 여러 Redis 에 이중으로 쓴다</b>(P04). 왜 그래도 되는지는
+/// <see cref="ServiceRegistryConnections"/> 에 적어 두었다 — 요약하면 등록 자료가 작고, 멱등하고,
+/// TTL 로 스스로 낫기 때문이다. 한 대가 죽어도 나머지로 계속 등록하고 조회한다.
 ///
 /// 저장 구조는 둘이다.
 ///   - <c>service:{world}:{role}:{serviceId}</c> — 등록 내용(JSON). <b>TTL 이 있다.</b>
@@ -22,7 +25,7 @@ namespace SharedDiscovery;
 ///
 /// 프로세스가 죽으면 TTL 이 지나 저절로 사라진다. 정상 종료는 <see cref="Withdraw"/> 로 즉시 지운다.
 /// </summary>
-public sealed class ServiceRegistry(IConnectionMultiplexer redis, ILogger<ServiceRegistry> logger)
+public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILogger<ServiceRegistry> logger)
 {
     /// <summary>등록이 살아 있는 시간. 심장 박동 주기의 세 배로 잡아, 한두 번 놓쳐도 사라지지 않게 한다.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(15);
@@ -32,66 +35,90 @@ public sealed class ServiceRegistry(IConnectionMultiplexer redis, ILogger<Servic
     private static string DetailKey(int worldId, string role, string serviceId) => $"service:{worldId}:{role}:{serviceId}";
     private static string IndexKey(int worldId, string role) => $"service-index:{worldId}:{role}";
 
-    /// <summary>"나 여기 있다"를 알린다. 심장 박동마다 같은 호출을 되풀이해 TTL 을 민다.</summary>
+    /// <summary>
+    /// "나 여기 있다"를 알린다. 심장 박동마다 같은 호출을 되풀이해 TTL 을 민다.
+    /// <b>모든 등록소 Redis 에 쓴다</b> — 한 대가 못 받아도 나머지가 받으면 증설은 계속된다(P04).
+    /// </summary>
     public void Announce(ServiceRegistration registration)
     {
         if (!registration.IsValid()) throw new InvalidOperationException("Service registration is invalid.");
-        try
+        var payload = JsonSerializer.Serialize(registration, SerializerOptions);
+        var reached = 0;
+        foreach (var connection in connections.All)
         {
-            var database = redis.GetDatabase();
-            database.StringSet(DetailKey(registration.WorldId, registration.Role, registration.ServiceId),
-                JsonSerializer.Serialize(registration, SerializerOptions), Lifetime);
-            database.SetAdd(IndexKey(registration.WorldId, registration.Role), registration.ServiceId);
+            try
+            {
+                var database = connection.GetDatabase();
+                database.StringSet(DetailKey(registration.WorldId, registration.Role, registration.ServiceId), payload, Lifetime);
+                database.SetAdd(IndexKey(registration.WorldId, registration.Role), registration.ServiceId);
+                reached++;
+            }
+            catch (RedisException exception)
+            {
+                logger.LogWarning(exception, "Service announce failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
+            }
         }
-        catch (RedisException exception)
-        {
-            logger.LogWarning(exception, "Service announce failed. Service={ServiceId}", registration.ServiceId);
-        }
+
+        // 한 곳도 받지 못했다면 그것은 "등록소가 통째로 없다"는 뜻이라 로그의 무게가 다르다.
+        if (reached == 0) logger.LogError("Service announce reached no registry endpoint. Service={ServiceId}", registration.ServiceId);
     }
 
     /// <summary>정상 종료. TTL 을 기다리지 않고 지워 다른 프로세스가 곧바로 알아차리게 한다.</summary>
     public void Withdraw(ServiceRegistration registration)
     {
-        try
+        foreach (var connection in connections.All)
         {
-            var database = redis.GetDatabase();
-            database.KeyDelete(DetailKey(registration.WorldId, registration.Role, registration.ServiceId));
-            database.SetRemove(IndexKey(registration.WorldId, registration.Role), registration.ServiceId);
-        }
-        catch (RedisException exception)
-        {
-            logger.LogWarning(exception, "Service withdraw failed. Service={ServiceId}", registration.ServiceId);
+            try
+            {
+                var database = connection.GetDatabase();
+                database.KeyDelete(DetailKey(registration.WorldId, registration.Role, registration.ServiceId));
+                database.SetRemove(IndexKey(registration.WorldId, registration.Role), registration.ServiceId);
+            }
+            catch (RedisException exception)
+            {
+                logger.LogWarning(exception, "Service withdraw failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
+            }
         }
     }
 
-    /// <summary>이 월드에서 그 역할을 맡고 있는 프로세스 전부. Redis 가 대답하지 못하면 빈 목록이다.</summary>
+    /// <summary>
+    /// 이 월드에서 그 역할을 맡고 있는 프로세스 전부.
+    ///
+    /// 등록소 Redis 를 <b>모두</b> 읽어 serviceId 로 합친다. 한 대만 읽으면 그 대가 놓친 등록이
+    /// 없는 것처럼 보이고, 그때 생기는 증상은 "왜인지 그 Field 로만 아무도 안 간다"라 원인을 찾기 어렵다.
+    /// 어디에서도 대답을 받지 못하면 빈 목록이다 — 부르는 쪽은 그것을 "모른다"로 다뤄야 하고,
+    /// 실제로 <see cref="GatewayServer"/> 의 라우트 표는 빈 결과에 표를 비우지 않는다.
+    /// </summary>
     public IReadOnlyList<ServiceRegistration> Lookup(int worldId, string role)
     {
-        try
+        var found = new Dictionary<string, ServiceRegistration>(StringComparer.Ordinal);
+        foreach (var connection in connections.All)
         {
-            var database = redis.GetDatabase();
-            var serviceIds = database.SetMembers(IndexKey(worldId, role));
-            if (serviceIds.Length == 0) return [];
-
-            var values = database.StringGet([.. serviceIds.Select(id => (RedisKey)DetailKey(worldId, role, id.ToString()))]);
-            var found = new List<ServiceRegistration>(values.Length);
-            var stale = new List<RedisValue>();
-            for (var index = 0; index < values.Length; index++)
+            try
             {
-                if (!values[index].HasValue) { stale.Add(serviceIds[index]); continue; }
-                var registration = JsonSerializer.Deserialize<ServiceRegistration>(values[index].ToString(), SerializerOptions);
-                if (registration is not null && registration.IsValid()) found.Add(registration);
-            }
+                var database = connection.GetDatabase();
+                var serviceIds = database.SetMembers(IndexKey(worldId, role));
+                if (serviceIds.Length == 0) continue;
 
-            // 죽은 항목을 색인에서 걷어낸다. 그대로 두면 조회할 때마다 없는 키를 계속 묻게 된다.
-            if (stale.Count > 0) database.SetRemove(IndexKey(worldId, role), [.. stale]);
-            return found;
+                var values = database.StringGet([.. serviceIds.Select(id => (RedisKey)DetailKey(worldId, role, id.ToString()))]);
+                var stale = new List<RedisValue>();
+                for (var index = 0; index < values.Length; index++)
+                {
+                    if (!values[index].HasValue) { stale.Add(serviceIds[index]); continue; }
+                    var registration = JsonSerializer.Deserialize<ServiceRegistration>(values[index].ToString(), SerializerOptions);
+                    if (registration is not null && registration.IsValid()) found[registration.ServiceId] = registration;
+                }
+
+                // 죽은 항목을 색인에서 걷어낸다. 그대로 두면 조회할 때마다 없는 키를 계속 묻게 된다.
+                if (stale.Count > 0) database.SetRemove(IndexKey(worldId, role), [.. stale]);
+            }
+            catch (Exception exception) when (exception is RedisException or JsonException)
+            {
+                logger.LogWarning(exception, "Service lookup failed on one registry endpoint. World={WorldId} Role={Role}", worldId, role);
+            }
         }
-        catch (Exception exception) when (exception is RedisException or JsonException)
-        {
-            logger.LogWarning(exception, "Service lookup failed. World={WorldId} Role={Role}", worldId, role);
-            return [];
-        }
+
+        return [.. found.Values];
     }
 
     /// <summary>

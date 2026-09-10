@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Builder;
@@ -8,6 +8,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 
 using Serilog;
@@ -30,6 +32,10 @@ try
     var builder = Host.CreateApplicationBuilder(args);
     var gateway = builder.Configuration.GetSection("Gateway").Get<GatewayOptions>() ?? new GatewayOptions();
     gateway.Validate();
+    // 이 Gateway 를 부르는 쪽과 그 키(P02). 게임 트래픽은 클라이언트가 들고 오므로, 내부 호출은 종료 명령 하나뿐이다.
+    var operatorKeys = InternalKeyRing.FromPairs(builder.Configuration.GetSection("Gateway:InternalKeys").GetChildren()
+        .Select(child => new KeyValuePair<string, string>(child.Key, child.Value ?? string.Empty)))
+        .RequireCallers("Gateway:InternalKeys", InternalSecurity.OperatorRole);
     var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
     identity.Validate("gateway", true);
     if (identity.WorldId != gateway.WorldId)
@@ -65,7 +71,8 @@ try
             // 정상 종료를 밖에서 시작시키는 자리(O01). 이 리스너는 루프백에만 열리고, 내부 키도 요구한다.
             admin.MapPost(ServiceDrainExtensions.ShutdownPath, (Microsoft.AspNetCore.Http.HttpRequest request, HostLifetime host) =>
             {
-                if (!request.Headers.TryGetValue("X-Internal-Key", out var key) || !InternalSecurity.KeyMatches(key, gateway.FieldInternalKey))
+                // 종료를 시작시키는 것은 배포 도구다(P02). Gateway 를 부르는 유일한 쌍이라 꾸러미도 하나다.
+                if (!operatorKeys.Matches(request.Headers[InternalSecurity.CallerHeader], request.Headers[InternalSecurity.KeyHeader]))
                     return Microsoft.AspNetCore.Http.Results.Unauthorized();
                 _ = Task.Run(async () => { await Task.Delay(100); host.Lifetime.StopApplication(); });
                 return Microsoft.AspNetCore.Http.Results.Ok(new { result = 0 });
@@ -77,6 +84,12 @@ try
     if (internalTls.Enabled && string.IsNullOrWhiteSpace(internalTls.Thumbprint))
         throw new InvalidOperationException("InternalTls:Thumbprint is required when the Gateway connects over TLS.");
     builder.Services.AddSingleton(internalTls);
+    // 클라이언트 구간 암호화(P01). 인증서를 주지 않으면 예전처럼 평문으로 돈다 —
+    // 앞단 프록시에서 종단하는 배치를 위한 것이고, 그 경우 이 Gateway 는 프록시 뒤에만 있어야 한다.
+    var clientLink = builder.Configuration.GetSection(ClientLinkSecurityOptions.SectionName).Get<ClientLinkSecurityOptions>() ?? new ClientLinkSecurityOptions();
+    clientLink.Validate();
+    builder.Services.AddSingleton(clientLink);
+    builder.Services.AddSingleton<ClientLinkHandshake>();
     builder.Services.AddServiceDrain();
     // 접속자마다 Field 반납 왕복이 필요하다. 기본 종료 시한(5초)으로는 모자란다.
     builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
@@ -86,9 +99,15 @@ try
     var redis = ConnectionMultiplexer.Connect(gateway.Redis);
     builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
     using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
-        gateway.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, gateway.WorldId, "db-worker", gateway.DbWorkerUrl);
+    {
+        // 등록소는 게임 Redis 와 나눌 수 있고, 여러 대에 이중으로 쓸 수도 있다(P04).
+        var registryConnections = ServiceRegistryConnections.Create(
+            builder.Configuration[ServiceRegistryConnections.ConfigurationKey], redis, startupLoggers.CreateLogger("discovery"));
+        builder.Services.AddSingleton(registryConnections);
+        gateway.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, gateway.WorldId, "db-worker", gateway.DbWorkerUrl);
+    }
     // 접속·종료를 BI 로그로 남긴다(O06). 게임 루프가 아니라 배경 루프가 1초마다 묶어 보낸다.
-    builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = gateway.DbWorkerUrl, InternalKey = gateway.DbWorkerInternalKey, WorldId = gateway.WorldId });
+    builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = gateway.DbWorkerUrl, InternalKey = gateway.DbWorkerInternalKey, CallerRole = "gateway", WorldId = gateway.WorldId });
     builder.Services.AddHttpClient(nameof(GameLogClient), client =>
     {
         client.BaseAddress = new Uri(gateway.DbWorkerUrl);
@@ -118,6 +137,8 @@ try
     builder.Services.AddHostedService<FieldRouteDiscovery>();
     // 인스턴스 맵의 자리 배정(X01). FieldAdmissionProcessor 보다 먼저 필요하지만 DI 가 순서를 알아서 푼다.
     builder.Services.AddSingleton<InstanceStore>();
+    // 종료할 때 입장을 다른 Gateway 에게 넘기는 자리(P03).
+    builder.Services.AddSingleton<HandoverStore>();
     builder.Services.AddSingleton<FieldAdmissionHandler>();
     builder.Services.AddSingleton<FieldGameConnectionManager>();
     builder.Services.AddSingleton<MoveInputHandler>();

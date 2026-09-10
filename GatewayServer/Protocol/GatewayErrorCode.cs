@@ -1,4 +1,4 @@
-namespace GatewayServer.Protocol;
+﻿namespace GatewayServer.Protocol;
 
 public enum GatewayErrorCode : short
 {
@@ -22,6 +22,12 @@ public enum GatewayErrorCode : short
 
     /// <summary>운영자가 접속을 끊었다(O05).</summary>
     KickedByOperator = 1011,
+
+    /// <summary>
+    /// 이 Gateway 가 내려가면서 입장을 다른 Gateway 에게 넘겼다(P03).
+    /// 클라이언트는 로그인부터 다시 하지 말고 재개 토큰으로 곧바로 다시 붙어야 한다.
+    /// </summary>
+    GatewayHandover = 1012,
     FieldUnavailable = 1101,
     FieldEntryRejected = 1102,
     FieldEntryTimeout = 1103,

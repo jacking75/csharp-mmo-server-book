@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     서버 간 TLS(S02)에 쓸 개발용 자체 서명 인증서를 만든다.
 
@@ -15,6 +15,7 @@
 param(
     [string]$Path = "",
     [string]$Password = "mmorpg-dev",
+    [string]$Subject = "CN=mmorpg-internal-dev",
     [switch]$Force
 )
 
@@ -37,7 +38,7 @@ if ((Test-Path -LiteralPath $Path) -and (-not $Force)) {
 # 서버 간 링크 전용이라 이름 검증을 하지 않는다(지문으로만 알아본다). 그래도 SAN을 넣어 두면
 # 나중에 이름 검증으로 바꿀 때 인증서를 다시 만들지 않아도 된다.
 $certificate = New-SelfSignedCertificate `
-    -Subject "CN=mmorpg-internal-dev" `
+    -Subject $Subject `
     -DnsName "127.0.0.1", "localhost" `
     -KeyAlgorithm RSA `
     -KeyLength 2048 `

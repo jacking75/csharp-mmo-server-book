@@ -1,4 +1,4 @@
-using DBWorkerServer;
+﻿using DBWorkerServer;
 using Serilog;
 using SharedDiscovery;
 using SharedObservability;
@@ -14,7 +14,8 @@ try
     var builder = WebApplication.CreateBuilder(args);
     builder.Services.AddRelationalPersistence(builder.Configuration);
     var options = builder.Configuration.GetSection("DBWorker").Get<DbWorkerOptions>() ?? new DbWorkerOptions();
-    options.InternalKey = builder.Configuration["DBWorker:InternalKey"] ?? options.InternalKey;
+    options.AcceptedKeys = InternalKeyRing.FromPairs(builder.Configuration.GetSection("DBWorker:InternalKeys").GetChildren()
+        .Select(child => new KeyValuePair<string, string>(child.Key, child.Value ?? string.Empty)));
     options.Validate();
     var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
     identity.Validate("db-worker", true);
@@ -52,8 +53,13 @@ try
     builder.Services.AddScoped<EconomyRepository>();
     builder.Services.AddScoped<QuestRepository>();
     // 랭킹(C06)은 Redis Sorted Set 이 주인이다. 주기 스냅샷은 배경 서비스가 뜬다.
-    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options.Redis));
+    var redis = ConnectionMultiplexer.Connect(options.Redis);
+    builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
     // 등록소(X02). 이 월드의 DBWorker 주소를 Field·Gateway·NPC·CharacterInfo 가 여기서 찾는다.
+    // 등록소는 게임 Redis 와 나눌 수 있고, 여러 대에 이중으로 쓸 수도 있다(P04).
+    using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
+        builder.Services.AddSingleton(ServiceRegistryConnections.Create(
+            builder.Configuration[ServiceRegistryConnections.ConfigurationKey], redis, startupLoggers.CreateLogger("discovery")));
     builder.Services.AddServiceDiscovery(new ServiceRegistration
     {
         Role = "db-worker",
@@ -62,8 +68,13 @@ try
         HttpBaseUrl = ServiceAddress.Of(builder.Configuration["Urls"], options.AdvertiseHost),
     });
     builder.Services.AddSingleton<RankingService>();
+    builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddHostedService<RankingSnapshotService>();
+    // 멱등 영수증을 보관 기간이 지나면 지운다(P06). 게임 요청과 다투지 않게 한 시간에 한 번, 나눠서 지운다.
+    builder.Services.AddHostedService<OperationReceiptCleanup>();
     // 게임 로그는 Log DB에 따로 쌓는다(O06). 적재는 배경에서 배치로 돌고 게임 트랜잭션을 막지 않는다.
+    // 치팅 관찰 기록(P11). 게임 로그와 같은 Log DB 를 쓰지만 표와 수명이 다르다.
+    builder.Services.AddSingleton<AnomalyRepository>();
     builder.Services.AddSingleton<GameLogWriter>();
     builder.Services.AddHostedService(services => services.GetRequiredService<GameLogWriter>());
     // Field가 종료 중에 마지막 저장을 보낸다. 그 요청이 끝날 틈을 주고 내려간다(O01).
@@ -100,8 +111,8 @@ try
     });
 
     // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02).
-    bool Authorized(HttpRequest request) => request.Headers.TryGetValue("X-Internal-Key", out var value)
-        && InternalSecurity.KeyMatches(value, options.InternalKey);
+    bool Authorized(HttpRequest request) => options.AcceptedKeys.Matches(
+        request.Headers[InternalSecurity.CallerHeader], request.Headers[InternalSecurity.KeyHeader]);
     bool Valid(HttpRequest request, int world) => Authorized(request) && world == options.WorldId;
     IResult UnauthorizedOrWorld(HttpRequest request, int world) => !Authorized(request) ? Results.Unauthorized() : Results.Ok(new { result = (int)CharacterServiceResult.WorldMismatch });
 
@@ -169,7 +180,16 @@ try
         !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.CharacterAsync(request, token)));
     app.MapPost("/internal/gm/item", async (HttpRequest http, GmItemGrantRequest request, GmRepository repository, CancellationToken token) =>
         !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.GrantItemAsync(request, token)));
+    // 계정 이관(P12). 접속 중인 캐릭터는 거절한다 — 그 판단은 저장소가 writer lease 로 한다.
+    app.MapPost("/internal/gm/character/transfer", async (HttpRequest http, GmCharacterTransferRequest request, GmRepository repository, CancellationToken token) =>
+        !Valid(http, request.WorldId) ? UnauthorizedOrWorld(http, request.WorldId) : Results.Ok(await repository.TransferCharacterAsync(request, token)));
     // DB가 없는 서버(Gateway·Field)가 게임 로그를 보내는 자리다(O06). 큐에 넣고 바로 답한다.
+    // 사람답지 않은 조작을 봤다는 보고(P11). 제재가 아니라 관찰이고, 검토 목록의 재료가 된다.
+    app.MapPost("/internal/anomaly/report", async (HttpRequest http, AnomalyReportRequest request, AnomalyRepository anomalies, CancellationToken token) =>
+    {
+        if (!Valid(http, request.WorldId)) return UnauthorizedOrWorld(http, request.WorldId);
+        return await anomalies.ReportAsync(request, token) ? Results.Ok(new { result = 0 }) : Results.BadRequest();
+    });
     app.MapPost("/internal/logs/append", (HttpRequest http, GameLogAppendRequest request, GameLogWriter logs) =>
     {
         if (!Valid(http, request.WorldId)) return UnauthorizedOrWorld(http, request.WorldId);

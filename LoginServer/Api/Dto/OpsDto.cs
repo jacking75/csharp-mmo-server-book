@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using LoginServer.Application.Services;
 
 namespace LoginServer.Api.Dto;
@@ -103,4 +104,24 @@ public class OpsAccountResponse
     public String IssuedBy { get; set; } = String.Empty;
     public Int64 IssuedAtUnixMs { get; set; }
     public Int64 EndsAtUnixMs { get; set; }
+}
+
+/// <summary>잃은 아이템 복구 요청(P12). 근거가 되는 게임 로그 줄 번호를 함께 받는다.</summary>
+public class OpsItemRestoreRequest
+{
+    [Required] public Int32 WorldId { get; set; }
+    [Required] public Int64 CharacterId { get; set; }
+    [Required] public Int64 EventId { get; set; }
+    [Required] public String RequestId { get; set; }
+    public String Reason { get; set; } = String.Empty;
+}
+
+/// <summary>계정 이관 요청(P12). 접속 중이면 거절된다.</summary>
+public class OpsCharacterTransferRequest
+{
+    [Required] public Int32 WorldId { get; set; }
+    [Required] public Int64 CharacterId { get; set; }
+    [Required] public Int64 TargetAccountId { get; set; }
+    [Required] public String RequestId { get; set; }
+    public String Reason { get; set; } = String.Empty;
 }

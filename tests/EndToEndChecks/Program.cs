@@ -1,4 +1,4 @@
-using System.Net.Sockets;
+﻿using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MemoryPack;
@@ -17,6 +17,15 @@ var worldTwoTicketFile = GetArgument(args, "--world2-ticket-file", string.Empty)
 var ticketToConsume = GetArgument(args, "--ticket", string.Empty);
 var ticketAccountId = long.TryParse(GetArgument(args, "--account-id", string.Empty), out var parsedAccountId) ? parsedAccountId : 0;
 var disconnectReadyFile = GetArgument(args, "--disconnect-ready-file", string.Empty);
+// Gateway 인증서 지문(P01). 주면 손교환을 하고 봉인된 연결로 붙는다 — 실제 클라이언트와 같은 경로다.
+GatewayLink.ServerThumbprint = GetArgument(args, "--gateway-thumbprint", string.Empty);
+// 대기열 순번 밀어 주기(P16)만 따로 본다. 정원이 1인 로그인 서버가 필요해 실행 방식이 다르다.
+var queuePushCheck = args.Contains("--queue-push", StringComparer.Ordinal);
+// Gateway 무중단 교체(P03). 스크립트가 이 파일을 보고 Gateway 를 내린다.
+var handoverReadyFile = GetArgument(args, "--handover-ready-file", string.Empty);
+// Gateway 가 "입장을 다른 Gateway 에게 넘겼다"고 알리는 값. 열거형은 Gateway 내부에 있으므로
+// 여기서는 규약으로 값을 고정한다 — docs/network-protocol.md 참고.
+const short GatewayHandoverResult = 1012;
 
 using var http = new HttpClient { BaseAddress = loginUrl, Timeout = TimeSpan.FromSeconds(10) };
 
@@ -27,6 +36,18 @@ if (!string.IsNullOrWhiteSpace(ticketToConsume))
 
     await VerifyGatewayEntryAndLeaveAsync(gatewayHost, gatewayPort, ticketAccountId, ticketToConsume, 2, 1);
     Console.WriteLine("World 2 prepared ticket entry and normal leave check passed.");
+    return;
+}
+
+if (queuePushCheck)
+{
+    await VerifyQueuePositionPushAsync();
+    return;
+}
+
+if (!string.IsNullOrWhiteSpace(handoverReadyFile))
+{
+    await VerifyGatewayHandoverAsync();
     return;
 }
 
@@ -106,6 +127,7 @@ await VerifyContentFeaturesAsync(worldOneCharacterId);
 // 채널 검사도 포털 전이보다 먼저 한다. 캐릭터가 맵 1(보통 맵)에 있어야 "고른 채널로 들어간다"를 볼 수 있다 —
 // 맵 2는 인스턴스 맵이라 채널을 사람이 고르지 않고 서버가 배정한다(X01).
 await VerifyChannelSelectionAsync();
+await VerifyInGameChannelChangeAsync();
 // 재개 검사는 포털 전이보다 먼저 한다. 전이 검사가 캐릭터를 맵 2에 두고 끝나기 때문이다.
 await VerifySessionResumeAsync(worldOneCharacterId);
 await VerifyPortalTransferAndReentryAsync(worldOneCharacterId);
@@ -125,6 +147,182 @@ static async Task<JsonElement> RequireSuccessAsync(string operation, JsonElement
     if (ReadInt32(response, "result") != 0)
         throw new InvalidOperationException($"{operation} returned a non-success result.");
     return await Task.FromResult(response);
+}
+
+/// <summary>
+/// 내려가는 Gateway 가 입장을 다른 Gateway 에게 넘긴다(P03).
+///
+/// 예전에는 Gateway 를 내리면 그 프로세스에 붙어 있던 세션이 전부 끊기고, 캐릭터도 월드에서 나갔다.
+/// 여기서 보는 것은 <b>캐릭터가 월드에 그대로 있는가</b>이다 — 다른 Gateway 로 재개 토큰을 들고 붙었을 때
+/// 로그인도 재입장도 없이 같은 캐릭터가 같은 맵에서 이어지면 성공이다.
+///
+/// Gateway 를 내리는 것은 바깥 스크립트가 한다(tools/local/Invoke-GatewayHandoverCheck.ps1).
+/// 준비가 끝났다는 신호를 파일로 남기고, 그 뒤에 오는 종료 통지를 기다린다.
+/// </summary>
+async Task VerifyGatewayHandoverAsync()
+{
+    var (handoverAccount, handoverToken, handoverNick) = await CreateQueueAccountAsync("h");
+    var enter = await RequireSuccessAsync("EnterField for handover check",
+        await PostAsync("EnterField", new { accountId = handoverAccount, authToken = handoverToken, worldId = 1, nickName = handoverNick }));
+    var session = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, handoverAccount, ReadString(enter, "enterFieldToken"), 1, 1);
+    var resumeToken = session.Entry.ResumeToken;
+    var characterId = session.Entry.CharacterId;
+    if (string.IsNullOrWhiteSpace(resumeToken)) throw new InvalidOperationException("Field entry did not issue a resume token.");
+    await session.WaitForSnapshotAsync([characterId], requireNpc: false);
+
+    // 여기서부터 바깥 스크립트가 Gateway 를 내린다.
+    await File.WriteAllTextAsync(handoverReadyFile, JsonSerializer.Serialize(new { accountId = handoverAccount, characterId }));
+    var closeResult = await session.WaitForForceCloseAsync();
+    if (closeResult != GatewayHandoverResult)
+        throw new InvalidOperationException($"The Gateway closed with result {closeResult} instead of announcing a handover.");
+    await session.DisposeAsync();
+
+    // 다른 Gateway 로 붙는다. 로그인도 새 티켓도 없이 재개 토큰 하나로 이어져야 한다.
+    await using var moved = await ResumeGatewayEntryAsync(gatewayHost, secondaryGatewayPort, handoverAccount, resumeToken, characterId);
+    var vision = await moved.WaitForSnapshotAsync([characterId], requireNpc: false);
+    if (vision.MapId != 1) throw new InvalidOperationException($"The handed-over session landed on map {vision.MapId}.");
+    await moved.LeaveAsync();
+    Console.WriteLine("Gateway handover check passed: the character stayed in the world across a Gateway restart.");
+}
+
+/// <summary>
+/// 게임 안에서 채널을 바꾼다(P14).
+///
+/// 재입장이 아니라 <b>서 있던 자리 그대로</b> 옮겨져야 한다. 그래서 보는 것이 셋이다 —
+/// 결과가 성공인가, 뒤이어 온 MapChanged 의 채널이 바뀌었는가, 맵과 자리는 그대로인가.
+/// 없는 채널을 고르면 거절이 돌아오고 그 자리에 그대로 남아 있어야 한다.
+/// </summary>
+async Task VerifyInGameChannelChangeAsync()
+{
+    var openChannels = worlds.GetProperty("worldList").EnumerateArray()
+        .First(world => ReadInt32(world, "id") == 1)
+        .GetProperty("channels").EnumerateArray().Select(channel => channel.GetInt32()).ToArray();
+    if (openChannels.Length < 2)
+        throw new InvalidOperationException("The in-game channel change check needs at least two open channels.");
+
+    var from = openChannels[0];
+    var to = openChannels[1];
+    var channelEnter = await RequireSuccessAsync("EnterField for channel change",
+        await PostAsync("EnterField", new { accountId, authToken, worldId = 1, channelId = from, nickName = nickname }));
+    await using var session = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(channelEnter, "enterFieldToken"), 1, 1);
+
+    // 없는 채널부터 시도한다. 거절당한 뒤에도 그 자리에 남아 있어야 다음 요청이 통한다.
+    var refused = await session.ChangeChannelAsync(openChannels.Max() + 7);
+    if (refused.Result == 0)
+        throw new InvalidOperationException("The Gateway accepted a channel that no Field is serving.");
+
+    var changed = await session.ChangeChannelAsync(to);
+    if (changed.Result != 0 || changed.ChannelId != to)
+        throw new InvalidOperationException($"In-game channel change failed. Result={changed.Result} Channel={changed.ChannelId}.");
+    var moved = await session.WaitForChannelChangedAsync(to);
+    if (moved.MapId != 1)
+        throw new InvalidOperationException($"Channel change moved the character to map {moved.MapId}.");
+
+    await session.LeaveAsync();
+    Console.WriteLine($"In-game channel change check passed ({from} -> {to}).");
+}
+
+/// <summary>
+/// 줄에 선 사람에게 순번을 서버가 밀어 준다(P16).
+///
+/// 정원이 1인 로그인 서버에 두 계정을 붙인다. 앞사람이 들어가 있는 동안 뒷사람은 스트림을 열어 두고
+/// <b>다시 묻지 않는다</b>. 앞사람이 나가면 그 스트림으로 입장 티켓이 그대로 내려온다.
+/// </summary>
+async Task VerifyQueuePositionPushAsync()
+{
+    var (firstAccount, firstToken, firstNick) = await CreateQueueAccountAsync("a");
+    var (secondAccount, secondToken, secondNick) = await CreateQueueAccountAsync("b");
+
+    // 앞사람이 정원 하나를 차지한다. 실제로 Field 까지 들어가야 접속 집합에 남는다.
+    // 앞사람도 같은 스트림으로 들어간다 — 앞선 검사가 남긴 접속이 아직 안 빠졌으면 여기서도 줄을 설 수 있다.
+    var firstEnter = await ReadQueueStreamAsync(firstAccount, firstToken, firstNick, []);
+    if (ReadInt32(firstEnter, "result") != 0)
+        throw new InvalidOperationException($"The queue holder could not enter. Result={ReadInt32(firstEnter, "result")}.");
+    await using var holder = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, firstAccount, ReadString(firstEnter, "enterFieldToken"), 1, 1);
+
+    // 뒷사람은 스트림 하나만 열고 기다린다. 순번은 서버가 밀어 준다.
+    var positions = new List<int>();
+    var admitted = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var stream = Task.Run(async () =>
+    {
+        try { admitted.TrySetResult(await ReadQueueStreamAsync(secondAccount, secondToken, secondNick, positions)); }
+        catch (Exception exception) { admitted.TrySetException(exception); }
+    });
+
+    // 순번이 밀려 올 때까지 기다린다. 클라이언트는 이 동안 아무것도 보내지 않는다.
+    var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
+    while (positions.Count == 0 && DateTimeOffset.UtcNow < deadline) await Task.Delay(100);
+    if (positions.Count == 0) throw new InvalidOperationException("The server did not push a queue position.");
+    if (positions[0] < 1) throw new InvalidOperationException($"The pushed queue position was {positions[0]}.");
+
+    // 앞사람이 나가면 자리가 비고, 열려 있던 스트림으로 입장 티켓이 내려온다.
+    await holder.LeaveAsync();
+    var result = await admitted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    await stream;
+    if (ReadInt32(result, "result") != 0 || string.IsNullOrWhiteSpace(ReadString(result, "enterFieldToken")))
+        throw new InvalidOperationException($"The queue stream did not deliver a ticket. Result={ReadInt32(result, "result")}.");
+
+    await VerifyGatewayEntryAndLeaveAsync(gatewayHost, gatewayPort, secondAccount, ReadString(result, "enterFieldToken"));
+    Console.WriteLine($"Queue position push check passed (pushed positions: {string.Join(", ", positions)}).");
+}
+
+/// <summary>대기열 스트림을 끝까지 읽는다. 순번은 모아 두고, 입장 응답이 오면 그것을 돌려준다(P16).</summary>
+async Task<JsonElement> ReadQueueStreamAsync(long queueAccountId, string queueAuthToken, string queueNickname, List<int> positions)
+{
+    using var request = new HttpRequestMessage(HttpMethod.Post, "EnterFieldQueue")
+    {
+        Content = JsonContent.Create(new { accountId = queueAccountId, authToken = queueAuthToken, worldId = 1, nickName = queueNickname }),
+    };
+    using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+    response.EnsureSuccessStatusCode();
+    if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
+        throw new InvalidOperationException("The queue endpoint did not answer with a server-sent event stream.");
+
+    using var body = await response.Content.ReadAsStreamAsync();
+    using var reader = new StreamReader(body);
+    while (await reader.ReadLineAsync() is { } line)
+    {
+        if (!line.StartsWith("data: ", StringComparison.Ordinal)) continue;
+        using var document = JsonDocument.Parse(line["data: ".Length..]);
+        var payload = document.RootElement.Clone();
+        if (ReadInt32(payload, "result") == LoginApiErrorCode.LoginQueued) { positions.Add(ReadInt32(payload, "queuePosition")); continue; }
+        return payload;
+    }
+
+    throw new InvalidOperationException("The queue stream closed before a decision arrived.");
+}
+
+async Task<(long AccountId, string AuthToken, string Nickname)> CreateQueueAccountAsync(string tag)
+{
+    var queueEmail = $"q{tag}{suffix}@example.com";
+    var queueNickname = $"Q{tag}{suffix}";
+    await RequireSuccessAsync("CreateAccount", await PostAsync("CreateAccount", new { email = queueEmail, password }));
+    var queueLogin = await RequireSuccessAsync("Login", await PostAsync("Login", new { email = queueEmail, password, clientVersion = ClientBuild.Version }));
+    var queueAccountId = ReadInt64(queueLogin, "accountId");
+    var queueAuthToken = ReadString(queueLogin, "authToken");
+    var queueDefaults = await RequireSuccessAsync("CharacterCreationDefaults", await PostAsync("CharacterCreationDefaults", new { accountId = queueAccountId, authToken = queueAuthToken }));
+    var queueLook = queueDefaults.GetProperty("defaults");
+    await RequireSuccessAsync("CreateCharacter", await PostAsync("CreateCharacter", new
+    {
+        accountId = queueAccountId,
+        authToken = queueAuthToken,
+        worldId = 1,
+        createCharacterInfo = new
+        {
+            nickname = queueNickname,
+            bodyType = (byte)CharacterBodyType.Female,
+            classCode = (byte)CharacterClassCode.Archer,
+            eye = ReadInt32(queueLook, "eye"),
+            hairStyle = ReadInt32(queueLook, "hairStyle"),
+            mustache = ReadInt32(queueLook, "mustache"),
+            cloak = ReadInt32(queueLook, "cloak"),
+            pants = ReadInt32(queueLook, "pants"),
+            dress = ReadInt32(queueLook, "dress"),
+            armor = ReadInt32(queueLook, "armor"),
+            helmet = ReadInt32(queueLook, "helmet"),
+        },
+    }));
+    return (queueAccountId, queueAuthToken, queueNickname);
 }
 
 /// <summary>
@@ -374,6 +572,7 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     if (!string.IsNullOrWhiteSpace(opsKey))
     {
         await GrantItemAsync(opsKey, firstCharacterId, 3001, 2);
+        await VerifyOpsToolsAsync(opsKey, firstCharacterId);
         // 지급은 DB를 직접 바꾸므로 Field가 들고 있던 사본을 다시 읽어야 한다(O05).
         // 그 갱신이 인벤토리 응답으로 되돌아오는 것까지가 이 검증이다.
         var refreshed = await first.WaitForAsync<EquipmentInventoryResponse>(PacketId.EquipmentInventoryResponse,
@@ -411,6 +610,62 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
 }
 
 /// <summary>운영 API로 아이템을 지급한다(O05). 거래·상점 검증이 쓸 물건을 만드는 용도다.</summary>
+/// <summary>
+/// 운영 도구가 넓어진 부분을 확인한다(P10·P11·P12).
+///
+/// 세 가지를 본다.
+///   * 증설·축소 판단이 실제로 나오는가(P10) — 값이 아니라 "판단하는 쪽이 있는가"가 요점이다.
+///   * 치팅 검토 목록을 읽을 수 있는가(P11). 봇이 매크로로 판정되지 않을 수 있으므로 비어 있어도 통과다.
+///   * 아이템 복구가 <b>근거 없이는 거절하는가</b>(P12), 그리고 접속 중인 캐릭터의 계정 이관을 막는가.
+///
+/// 마지막 둘이 이 검증의 핵심이다. 운영 도구에서 위험한 것은 "안 되는 것"이 되는 순간이다.
+/// </summary>
+async Task VerifyOpsToolsAsync(string opsKey, long characterId)
+{
+    using var scaling = await SendOpsAsync(opsKey, HttpMethod.Get, "ops/scaling", body: null);
+    scaling.EnsureSuccessStatusCode();
+    using var scalingBody = JsonDocument.Parse(await scaling.Content.ReadAsStringAsync());
+    if (!scalingBody.RootElement.TryGetProperty("worlds", out _))
+        throw new InvalidOperationException("The scaling endpoint did not return a decision list.");
+
+    using var anomalies = await SendOpsAsync(opsKey, HttpMethod.Get, "ops/anomaly?status=pending", body: null);
+    anomalies.EnsureSuccessStatusCode();
+    using var anomalyBody = JsonDocument.Parse(await anomalies.Content.ReadAsStringAsync());
+    if (!anomalyBody.RootElement.TryGetProperty("reports", out _))
+        throw new InvalidOperationException("The anomaly endpoint did not return a review list.");
+
+    // 근거(게임 로그의 "잃음" 한 줄)가 없는 복구는 거절돼야 한다. 이것이 없으면 복구 경로가 곧 복사 경로다.
+    using var restore = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/item/restore", new
+    {
+        worldId = 1, characterId, eventId = 999_999_999L, requestId = Guid.NewGuid().ToString("N"), reason = "e2e",
+    });
+    restore.EnsureSuccessStatusCode();
+    using var restoreBody = JsonDocument.Parse(await restore.Content.ReadAsStringAsync());
+    if (ReadInt32(restoreBody.RootElement, "result") == 0)
+        throw new InvalidOperationException("Item restore accepted an event id with no matching loss record.");
+
+    // 접속 중인 캐릭터는 옮길 수 없다. 옮기면 Field 가 들고 있는 사본이 옛 계정으로 저장된다.
+    using var transfer = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/character/transfer", new
+    {
+        worldId = 1, characterId, targetAccountId = 999_999L, requestId = Guid.NewGuid().ToString("N"), reason = "e2e",
+    });
+    transfer.EnsureSuccessStatusCode();
+    using var transferBody = JsonDocument.Parse(await transfer.Content.ReadAsStringAsync());
+    if (ReadInt32(transferBody.RootElement, "result") == 0)
+        throw new InvalidOperationException("Character transfer accepted a character that is online.");
+
+    Console.WriteLine("Ops tool checks passed (scaling decisions, anomaly review list, item restore guard, transfer guard).");
+}
+
+async Task<HttpResponseMessage> SendOpsAsync(string opsKey, HttpMethod method, string path, object? body)
+{
+    var request = new HttpRequestMessage(method, path);
+    if (body is not null) request.Content = JsonContent.Create(body);
+    request.Headers.Add("X-Ops-Key", opsKey);
+    request.Headers.Add("X-Ops-Actor", "e2e");
+    return await http.SendAsync(request);
+}
+
 async Task GrantItemAsync(string opsKey, long characterId, int itemCode, int quantity)
 {
     using var request = new HttpRequestMessage(HttpMethod.Post, "ops/item")
@@ -451,35 +706,35 @@ static async Task VerifySingleTicketConsumptionAsync(string host, int firstPort,
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
     await first.ConnectAsync(host, firstPort, timeout.Token);
     await second.ConnectAsync(host, secondPort, timeout.Token);
-    await using var firstStream = first.GetStream();
-    await using var secondStream = second.GetStream();
+    await using var firstLink = await GatewayLink.OpenAsync(first, timeout.Token);
+    await using var secondLink = await GatewayLink.OpenAsync(second, timeout.Token);
 
     var packet = MemoryPackSerializer.Serialize(new LoginRequest { AccountId = accountId, EnterFieldToken = ticket });
     PacketHeader.Write(packet, PacketId.LoginRequest);
-    await Task.WhenAll(firstStream.WriteAsync(packet, timeout.Token).AsTask(), secondStream.WriteAsync(packet, timeout.Token).AsTask());
+    await Task.WhenAll(firstLink.SendAsync(packet, timeout.Token), secondLink.SendAsync(packet, timeout.Token));
 
-    var firstResultTask = ReadAdmissionResultAsync(firstStream, timeout.Token);
-    var secondResultTask = ReadAdmissionResultAsync(secondStream, timeout.Token);
+    var firstResultTask = ReadAdmissionResultAsync(firstLink, timeout.Token);
+    var secondResultTask = ReadAdmissionResultAsync(secondLink, timeout.Token);
     var results = await Task.WhenAll(firstResultTask, secondResultTask);
     if (results.Count(result => result.Accepted) != 1)
         throw new InvalidOperationException("A single field ticket was not consumed exactly once.");
 
-    var accepted = results[0].Accepted ? (Stream: firstStream, Result: results[0]) : (Stream: secondStream, Result: results[1]);
+    var accepted = results[0].Accepted ? (Link: firstLink, Result: results[0]) : (Link: secondLink, Result: results[1]);
     if (accepted.Result.Field is not { Result: 0, WorldId: 1, MapId: 1 })
         throw new InvalidOperationException("The accepted concurrent ticket did not enter the expected Field.");
 
     var leaveRequest = MemoryPackSerializer.Serialize(new LeaveFieldRequest());
     PacketHeader.Write(leaveRequest, PacketId.LeaveFieldRequest);
-    await accepted.Stream.WriteAsync(leaveRequest, timeout.Token);
-    await RequireLeaveAcknowledgementAsync(accepted.Stream, timeout.Token);
+    await accepted.Link.SendAsync(leaveRequest, timeout.Token);
+    await RequireLeaveAcknowledgementAsync(accepted.Link, timeout.Token);
 }
 
-static async Task<AdmissionResult> ReadAdmissionResultAsync(NetworkStream stream, CancellationToken token)
+static async Task<AdmissionResult> ReadAdmissionResultAsync(GatewayLink link, CancellationToken token)
 {
     var loginSucceeded = false;
     while (true)
     {
-        var packet = await ReadPacketAsync(stream, token);
+        var packet = await link.ReceiveAsync(token);
         switch ((PacketId)PacketHeader.ReadId(packet))
         {
             case PacketId.LoginResponse:
@@ -506,15 +761,15 @@ static async Task<GatewaySession> ResumeGatewayEntryAsync(string host, int port,
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await client.ConnectAsync(host, port, timeout.Token);
-        var stream = client.GetStream();
+        var link = await GatewayLink.OpenAsync(client, timeout.Token);
         var request = MemoryPackSerializer.Serialize(new ResumeRequest { AccountId = accountId, ResumeToken = resumeToken });
         PacketHeader.Write(request, PacketId.ResumeRequest);
-        await stream.WriteAsync(request, timeout.Token);
+        await link.SendAsync(request, timeout.Token);
 
         var resumeAccepted = false;
         while (true)
         {
-            var packet = await ReadPacketAsync(stream, timeout.Token);
+            var packet = await link.ReceiveAsync(timeout.Token);
             switch ((PacketId)PacketHeader.ReadId(packet))
             {
                 case PacketId.ResumeResponse:
@@ -528,7 +783,7 @@ static async Task<GatewaySession> ResumeGatewayEntryAsync(string host, int port,
                         ?? throw new InvalidOperationException("Gateway returned an invalid field response.");
                     if (!resumeAccepted || field.Result != 0 || field.CharacterId != expectedCharacterId)
                         throw new InvalidOperationException($"Resumed session returned an unexpected character. Result={field.Result}, Character={field.CharacterId}.");
-                    return new GatewaySession(client, stream) { Entry = field };
+                    return new GatewaySession(client, link) { Entry = field };
                 case PacketId.ForceClose:
                     throw new InvalidOperationException("Gateway closed the resumed session.");
             }
@@ -562,15 +817,15 @@ static async Task<GatewaySession> OpenGatewayEntryAsync(string host, int port, l
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await client.ConnectAsync(host, port, timeout.Token);
-        var stream = client.GetStream();
+        var link = await GatewayLink.OpenAsync(client, timeout.Token);
         var loginRequest = MemoryPackSerializer.Serialize(new LoginRequest { AccountId = accountId, EnterFieldToken = ticket });
         PacketHeader.Write(loginRequest, PacketId.LoginRequest);
-        await stream.WriteAsync(loginRequest, timeout.Token);
+        await link.SendAsync(loginRequest, timeout.Token);
 
         var loginSucceeded = false;
         while (true)
         {
-            var packet = await ReadPacketAsync(stream, timeout.Token);
+            var packet = await link.ReceiveAsync(timeout.Token);
             switch ((PacketId)PacketHeader.ReadId(packet))
             {
                 case PacketId.LoginResponse:
@@ -585,7 +840,7 @@ static async Task<GatewaySession> OpenGatewayEntryAsync(string host, int port, l
                         throw new InvalidOperationException($"Gateway entered an unexpected Field. Result={field.Result}, World={field.WorldId}, Map={field.MapId}, expected World={expectedWorldId}, Map={expectedMapId}.");
                     if (field.MapDataVersion <= 0)
                         throw new InvalidOperationException("Field entry did not carry the map data version.");
-                    return new GatewaySession(client, stream) { Entry = field };
+                    return new GatewaySession(client, link) { Entry = field };
                 case PacketId.ForceClose:
                     throw new InvalidOperationException("Gateway rejected the field ticket.");
             }
@@ -598,41 +853,16 @@ static async Task<GatewaySession> OpenGatewayEntryAsync(string host, int port, l
     }
 }
 
-static async Task RequireLeaveAcknowledgementAsync(NetworkStream stream, CancellationToken token)
+static async Task RequireLeaveAcknowledgementAsync(GatewayLink link, CancellationToken token)
 {
     while (true)
     {
-        var packet = await ReadPacketAsync(stream, token);
+        var packet = await link.ReceiveAsync(token);
         if ((PacketId)PacketHeader.ReadId(packet) != PacketId.LeaveFieldResponse) continue;
         var leave = MemoryPackSerializer.Deserialize<LeaveFieldResponse>(packet)
             ?? throw new InvalidOperationException("Gateway returned an invalid leave response.");
         if (leave.Result != 0) throw new InvalidOperationException("Gateway leave was not acknowledged.");
         return;
-    }
-}
-
-static async Task<byte[]> ReadPacketAsync(NetworkStream stream, CancellationToken token)
-{
-    var header = new byte[PacketHeader.Size];
-    await ReadExactlyAsync(stream, header, token);
-    var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
-    if (size is < PacketHeader.Size or > PacketHeader.MaxFrameSize)
-        throw new InvalidOperationException("Gateway returned an invalid frame length.");
-
-    var packet = new byte[size];
-    Buffer.BlockCopy(header, 0, packet, 0, PacketHeader.Size);
-    await ReadExactlyAsync(stream, packet.AsMemory(PacketHeader.Size), token);
-    return packet;
-}
-
-static async Task ReadExactlyAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken token)
-{
-    var offset = 0;
-    while (offset < buffer.Length)
-    {
-        var read = await stream.ReadAsync(buffer[offset..], token);
-        if (read == 0) throw new IOException("Gateway closed the connection.");
-        offset += read;
     }
 }
 
@@ -666,10 +896,10 @@ readonly record struct AdmissionResult(bool Accepted, FieldEnterResponse? Field)
 sealed record VisionState(int MapId, PlayerEnterData[] Players);
 readonly record struct WorldTwoTicket(long AccountId, string Ticket);
 
-sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisposable
+sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposable
 {
     private readonly TcpClient _client = client;
-    private readonly NetworkStream _stream = stream;
+    private readonly GatewayLink _link = link;
     private bool _left;
 
     /// <summary>입장 응답. 재개 토큰이 여기 실려 온다(N05).</summary>
@@ -697,7 +927,7 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         {
             while (true)
             {
-                var packet = await ReadPacketAsync(_stream, timeout.Token);
+                var packet = await _link.ReceiveAsync(timeout.Token);
                 ApplyVision(packet);
                 _lastSnapshot = $"Self={Entry.CharacterId}@({Entry.SpawnX},{Entry.SpawnY}) Map={_mapId}, "
                     + $"Players=[{string.Join(',', _visiblePlayers.Values.Select(player => $"{player.CharacterId}@({player.X},{player.Y})"))}], Npcs={_visibleNpcs.Count}";
@@ -748,10 +978,10 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         var request = MemoryPackSerializer.Serialize(new LeaveFieldRequest());
         PacketHeader.Write(request, PacketId.LeaveFieldRequest);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        await _stream.WriteAsync(request, timeout.Token);
+        await _link.SendAsync(request, timeout.Token);
         while (true)
         {
-            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            var packet = await _link.ReceiveAsync(timeout.Token);
             if ((PacketId)PacketHeader.ReadId(packet) != PacketId.LeaveFieldResponse) continue;
             var leave = MemoryPackSerializer.Deserialize<LeaveFieldResponse>(packet)
                 ?? throw new InvalidOperationException("Gateway returned an invalid leave response.");
@@ -767,7 +997,7 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (true)
         {
-            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            var packet = await _link.ReceiveAsync(timeout.Token);
             if ((PacketId)PacketHeader.ReadId(packet) != PacketId.EquipmentInventoryResponse) continue;
             var response = MemoryPackSerializer.Deserialize<EquipmentInventoryResponse>(packet)
                 ?? throw new InvalidOperationException("Gateway returned an invalid equipment inventory response.");
@@ -789,7 +1019,7 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (true)
         {
-            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            var packet = await _link.ReceiveAsync(timeout.Token);
             if ((PacketId)PacketHeader.ReadId(packet) != PacketId.ChangeEquipmentResponse) continue;
             var response = MemoryPackSerializer.Deserialize<ChangeEquipmentResponse>(packet)
                 ?? throw new InvalidOperationException("Gateway returned an invalid equipment change response.");
@@ -804,12 +1034,25 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (true)
         {
-            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            var packet = await _link.ReceiveAsync(timeout.Token);
             if ((PacketId)PacketHeader.ReadId(packet) != PacketId.AppearanceChanged) continue;
             var changed = MemoryPackSerializer.Deserialize<AppearanceChanged>(packet)
                 ?? throw new InvalidOperationException("Gateway returned an invalid appearance change event.");
             if (changed.CharacterId == characterId && changed.Appearance.Weapon == expectedWeapon)
                 return changed.Appearance;
+        }
+    }
+
+    /// <summary>서버가 보낸 종료 통지의 결과 값을 받는다(P03). 연결이 먼저 끊기면 예외다.</summary>
+    public async Task<short> WaitForForceCloseAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            var packet = await _link.ReceiveAsync(timeout.Token);
+            if ((PacketId)PacketHeader.ReadId(packet) != PacketId.ForceClose) continue;
+            return (MemoryPackSerializer.Deserialize<ForceCloseNotification>(packet)
+                ?? throw new InvalidOperationException("Gateway returned an invalid force close notification.")).Result;
         }
     }
 
@@ -820,7 +1063,7 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         {
             while (true)
             {
-                _ = await ReadPacketAsync(_stream, timeout.Token);
+                _ = await _link.ReceiveAsync(timeout.Token);
             }
         }
         catch (Exception exception) when (exception is IOException or SocketException)
@@ -840,10 +1083,40 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         {
             var request = MemoryPackSerializer.Serialize(new MoveInput { Sequence = ++sequence, DirectionX = directionX, DirectionY = directionY });
             PacketHeader.Write(request, PacketId.MoveInput);
-            await _stream.WriteAsync(request);
+            await _link.SendAsync(request, CancellationToken.None);
             await Task.Delay(100);
         }
         return sequence;
+    }
+
+    /// <summary>채널을 바꿔 달라고 하고 결과 한 통을 받는다(P14).</summary>
+    public async Task<ChannelChangeResponse> ChangeChannelAsync(int channelId)
+    {
+        await SendAsync(new ChannelChangeRequest { ChannelId = channelId }, PacketId.ChannelChangeRequest);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var packet = await _link.ReceiveAsync(timeout.Token);
+            if ((PacketId)PacketHeader.ReadId(packet) != PacketId.ChannelChangeResponse) continue;
+            return MemoryPackSerializer.Deserialize<ChannelChangeResponse>(packet)
+                ?? throw new InvalidOperationException("Gateway returned an invalid channel change response.");
+        }
+    }
+
+    /// <summary>채널 변경이 성공한 뒤 도착지를 알리는 MapChanged 를 받는다(P14).</summary>
+    public async Task<MapChanged> WaitForChannelChangedAsync(int expectedChannelId)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var packet = await _link.ReceiveAsync(timeout.Token);
+            if ((PacketId)PacketHeader.ReadId(packet) != PacketId.MapChanged) continue;
+            var changed = MemoryPackSerializer.Deserialize<MapChanged>(packet)
+                ?? throw new InvalidOperationException("Gateway returned an invalid map change response.");
+            if (changed.ChannelId != expectedChannelId)
+                throw new InvalidOperationException($"Channel change landed on channel {changed.ChannelId}, expected {expectedChannelId}.");
+            return changed;
+        }
     }
 
     public async Task WaitForMapChangedAsync(int expectedMapId)
@@ -851,7 +1124,7 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (true)
         {
-            var packet = await ReadPacketAsync(_stream, timeout.Token);
+            var packet = await _link.ReceiveAsync(timeout.Token);
             if ((PacketId)PacketHeader.ReadId(packet) != PacketId.MapChanged) continue;
             var changed = MemoryPackSerializer.Deserialize<MapChanged>(packet)
                 ?? throw new InvalidOperationException("Gateway returned an invalid map change response.");
@@ -923,7 +1196,7 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         {
             while (true)
             {
-                var packet = await ReadPacketAsync(_stream, timeout.Token);
+                var packet = await _link.ReceiveAsync(timeout.Token);
                 var received = (PacketId)PacketHeader.ReadId(packet);
                 if (seen.Count < 40) seen.Add(received);
                 if (received != packetId) continue;
@@ -938,11 +1211,10 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        _stream.Dispose();
+        await _link.DisposeAsync();
         _client.Dispose();
-        return ValueTask.CompletedTask;
     }
 
     private async Task SendAsync<T>(T message, PacketId packetId) where T : PacketBase
@@ -950,31 +1222,71 @@ sealed class GatewaySession(TcpClient client, NetworkStream stream) : IAsyncDisp
         var packet = MemoryPackSerializer.Serialize(message);
         PacketHeader.Write(packet, packetId);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        await _stream.WriteAsync(packet, timeout.Token);
+        await _link.SendAsync(packet, timeout.Token);
     }
 
-    private static async Task<byte[]> ReadPacketAsync(NetworkStream stream, CancellationToken token)
+}
+
+/// <summary>
+/// Gateway 로 붙은 연결 하나. 손교환(P01)을 끝내고 봉인을 넣고 뺀다.
+///
+/// 검증이 실제 클라이언트와 <b>같은 경로</b>를 밟아야 의미가 있다. 여기만 평문으로 두면
+/// "암호화를 켠 서버"를 시험한 것이 아니라 "암호화를 끈 서버"를 시험한 것이 된다.
+/// </summary>
+sealed class GatewayLink : IAsyncDisposable
+{
+    /// <summary>고정할 Gateway 인증서 지문. 비어 있으면 손교환을 하지 않고 평문으로 붙는다.</summary>
+    public static string ServerThumbprint { get; set; } = string.Empty;
+
+    private readonly NetworkStream _stream;
+    private readonly ClientLinkCipher? _cipher;
+
+    private GatewayLink(NetworkStream stream, ClientLinkCipher? cipher)
+    {
+        _stream = stream;
+        _cipher = cipher;
+    }
+
+    public static async Task<GatewayLink> OpenAsync(TcpClient client, CancellationToken token)
+    {
+        var stream = client.GetStream();
+        return new GatewayLink(stream, await ClientLinkClient.HandshakeAsync(stream, ServerThumbprint, token));
+    }
+
+    public async Task SendAsync(byte[] packet, CancellationToken token)
+        => await _stream.WriteAsync(_cipher is { } cipher ? cipher.Seal(packet) : packet, token);
+
+    public async Task<byte[]> ReceiveAsync(CancellationToken token)
     {
         var header = new byte[PacketHeader.Size];
-        await ReadExactlyAsync(stream, header, token);
+        await ReadExactlyAsync(header, token);
         var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
-        if (size is < PacketHeader.Size or > PacketHeader.MaxFrameSize)
+        if (size is < PacketHeader.Size or > SecureFrame.MaxSize)
             throw new InvalidOperationException("Gateway returned an invalid frame length.");
 
         var packet = new byte[size];
         Buffer.BlockCopy(header, 0, packet, 0, PacketHeader.Size);
-        await ReadExactlyAsync(stream, packet.AsMemory(PacketHeader.Size), token);
+        await ReadExactlyAsync(packet.AsMemory(PacketHeader.Size), token);
+        if (_cipher is { } cipher && !cipher.TryOpen(packet, out packet))
+            throw new InvalidOperationException("Gateway frame failed authentication.");
         return packet;
     }
 
-    private static async Task ReadExactlyAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken token)
+    private async Task ReadExactlyAsync(Memory<byte> buffer, CancellationToken token)
     {
         var offset = 0;
         while (offset < buffer.Length)
         {
-            var read = await stream.ReadAsync(buffer[offset..], token);
+            var read = await _stream.ReadAsync(buffer[offset..], token);
             if (read == 0) throw new IOException("Gateway closed the connection.");
             offset += read;
         }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _cipher?.Dispose();
+        _stream.Dispose();
+        return ValueTask.CompletedTask;
     }
 }

@@ -1,4 +1,4 @@
-namespace SharedProtocol;
+﻿namespace SharedProtocol;
 
 /// <summary>
 /// 클라이언트와 서버가 주고받는 패킷의 번호다. 할당 규칙과 폐기 이력은 docs/network-protocol.md에 있다.
@@ -9,6 +9,13 @@ namespace SharedProtocol;
 /// </summary>
 public enum PacketId : ushort
 {
+    /// <summary>
+    /// 클라이언트 구간 암호화의 손교환(P01). 이 둘만 평문으로 오간다 —
+    /// 손교환이 끝난 뒤의 모든 프레임은 <see cref="SecureFrame"/> 안에 들어간다.
+    /// </summary>
+    SecureHandshakeRequest = 1000,
+    SecureHandshakeResponse = 1001,
+
     LoginRequest = 1002,
     LoginResponse = 1003,
     ForceClose = 1005,
@@ -20,6 +27,11 @@ public enum PacketId : ushort
     FieldEnterResponse = 1101,
     LeaveFieldRequest = 1102,
     LeaveFieldResponse = 1103,
+
+    /// <summary>게임 안에서 채널을 바꾼다(P14). 맵은 그대로고 사본만 옮긴다.</summary>
+    ChannelChangeRequest = 1104,
+    ChannelChangeResponse = 1105,
+
     MoveInput = 1201,
 
     // 1202 WorldSnapshot — 폐기. 맵 전체 상태를 100ms마다 통째로 보내던 패킷이다.
@@ -85,4 +97,10 @@ public enum PacketId : ushort
     NpcKilled = 1410,
     DiscardItemRequest = 1411,
     DiscardItemResponse = 1412,
+
+    /// <summary>
+    /// 봉인된 프레임(P01). 바디는 안쪽 프레임 전체의 암호문 + 인증 태그다.
+    /// 다른 번호와 달리 이것은 <b>겉봉</b>이라 처리기가 없다 — 받는 즉시 풀어 안쪽 번호로 다시 태운다.
+    /// </summary>
+    SecureFrame = 1999,
 }

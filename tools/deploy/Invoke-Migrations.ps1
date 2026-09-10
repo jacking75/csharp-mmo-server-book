@@ -6,6 +6,7 @@
 # 예)
 #   .\Invoke-Migrations.ps1 -Provider Sqlite -DataDirectory C:\mmorpg\data
 #   .\Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "Server=db;User ID=svc;Password=$env:DB_PW;" -Status
+#   .\Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "..." -AllowContract   # 축소 단계(P08)
 param(
     [ValidateSet("Sqlite", "MySql", "PostgreSql")]
     [string]$Provider = "Sqlite",
@@ -21,6 +22,13 @@ param(
 
     # 적용하지 않고 현재 상태만 본다.
     [switch]$Status,
+
+    # 축소(P08) 마이그레이션까지 적용한다.
+    #
+    # 무중단 스키마 변경은 확장 -> 이중 쓰기 -> 축소 순서로 돈다. 축소는 옛 모양을 쓰는 프로세스가
+    # 모두 내려간 뒤에 돌려야 하므로, 배포 스크립트가 그것을 자동으로 하지 않는다.
+    # 그 판단은 사람이 하고, 이 스위치가 그 판단을 기록한다. 절차는 docs/operations-runbook.md 7절.
+    [switch]$AllowContract,
 
     [string]$PublishRoot = ""
 )
@@ -63,6 +71,7 @@ foreach ($database in $Databases.Keys) {
         }
 
         $arguments += $(if ($Status) { "--status" } else { "--up" })
+        if ($AllowContract -and -not $Status) { $arguments += "--allow-contract" }
         Write-Host "[$database -> $target]"
         dotnet $migrator @arguments
         if ($LASTEXITCODE -ne 0) { throw "Migration failed: $database -> $target" }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,6 +52,9 @@ public sealed class ClientConnectionRegistry
 
         try
         {
+            // 손교환이 끝난 연결로 나가는 것은 모두 봉인한다(P01). 보내는 쪽 코드는 이 한 줄 말고는
+            // 암호화를 알지 못한다 — 처리기들이 만든 평문 프레임을 그대로 넘기면 된다.
+            if (entry.Session.Cipher is { } cipher) data = cipher.Seal(data);
             entry.Session.Send(data, 0, data.Length);
         }
         catch (Exception ex)

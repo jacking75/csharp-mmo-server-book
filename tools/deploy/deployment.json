@@ -1,11 +1,15 @@
-{
+﻿{
   "$comment": [
     "배포 토폴로지(O02). 어느 프로세스를 몇 개 띄우고 각각 무엇이 다른지가 전부 이 파일 하나에 있다.",
     "예전에는 이 정보가 tools/local/Start-Servers.ps1 의 환경변수 override 로 흩어져 있어서,",
     "배포 대상이 늘 때마다 스크립트를 고쳐야 했고 '지금 무엇이 떠 있어야 하는가'를 한눈에 볼 수 없었다.",
     "",
     "설정은 환경변수로만 주입한다(12-factor). appsettings.json 은 기본값일 뿐이고, 여기 Environment 가 이긴다.",
-    "비밀 값은 이 파일에 두지 않는다 — ${VAR} 는 배포 머신의 환경변수에서 읽는다."
+    "비밀 값은 이 파일에 두지 않는다 — ${VAR} 는 배포 머신의 환경변수에서 읽는다.",
+    "",
+    "내부 키는 쌍마다 다르다(P02). 부르는 쪽은 자기 키 하나만 알고, 받는 쪽은 부르는 쪽 역할마다 꾸러미를 갖는다.",
+    "회전은 받는 쪽 값에 쉼표로 새 키를 더하고(1) 부르는 쪽을 옮긴 뒤(2) 옛 키를 빼는(3) 순서다 —",
+    "어느 걸음에서도 전부를 동시에 재시작하지 않는다. 절차는 docs/operations-runbook.md 6절."
   ],
 
   "Services": {
@@ -20,20 +24,31 @@
   "Environment": {
     "RelationalDatabase__DataDirectory": "${MMORPG_DATA_DIR}",
     "DbConfig__Redis": "${MMORPG_REDIS}",
+    "Discovery__Redis": "${MMORPG_DISCOVERY_REDIS}",
     "Gateway__Redis": "${MMORPG_REDIS}",
     "DBWorker__Redis": "${MMORPG_REDIS}",
     "Field__Redis": "${MMORPG_REDIS}",
     "NPC__Redis": "${MMORPG_REDIS}",
     "CharacterInfo__Redis": "${MMORPG_REDIS}",
-    "CharacterInfo__InternalKey": "${MMORPG_INTERNAL_KEY}",
-    "CharacterInfo__LoginInternalKey": "${MMORPG_INTERNAL_KEY}",
-    "CharacterInfo__Worlds__0__InternalKey": "${MMORPG_INTERNAL_KEY}",
-    "DBWorker__InternalKey": "${MMORPG_INTERNAL_KEY}",
-    "Field__InternalKey": "${MMORPG_INTERNAL_KEY}",
-    "Field__DbWorkerInternalKey": "${MMORPG_INTERNAL_KEY}",
-    "Gateway__FieldInternalKey": "${MMORPG_INTERNAL_KEY}",
-    "Gateway__DbWorkerInternalKey": "${MMORPG_INTERNAL_KEY}",
-    "NPC__InternalKey": "${MMORPG_INTERNAL_KEY}",
+    "ClientLink__CertificatePath": "${MMORPG_CLIENT_LINK_CERT}",
+    "ClientLink__CertificatePassword": "${MMORPG_CLIENT_LINK_CERT_PASSWORD}",
+
+    "CharacterInfo__InternalKey": "${MMORPG_KEY_LOGIN_TO_CHARACTER_INFO}",
+    "CharacterInfo__Worlds__0__InternalKey": "${MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER}",
+    "Gateway__DbWorkerInternalKey": "${MMORPG_KEY_GATEWAY_TO_DB_WORKER}",
+    "Gateway__FieldInternalKey": "${MMORPG_KEY_GATEWAY_TO_FIELD}",
+    "Field__DbWorkerInternalKey": "${MMORPG_KEY_FIELD_TO_DB_WORKER}",
+    "NPC__InternalKey": "${MMORPG_KEY_NPC_TO_DB_WORKER}",
+
+    "CharacterInfo__InternalKeys__login": "${MMORPG_KEY_LOGIN_TO_CHARACTER_INFO}",
+    "DBWorker__InternalKeys__character-info": "${MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER}",
+    "DBWorker__InternalKeys__gateway": "${MMORPG_KEY_GATEWAY_TO_DB_WORKER}",
+    "DBWorker__InternalKeys__field": "${MMORPG_KEY_FIELD_TO_DB_WORKER}",
+    "DBWorker__InternalKeys__npc": "${MMORPG_KEY_NPC_TO_DB_WORKER}",
+    "Field__InternalKeys__gateway": "${MMORPG_KEY_GATEWAY_TO_FIELD}",
+    "Field__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
+    "Gateway__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
+
     "Ops__ApiKey": "${MMORPG_OPS_KEY}"
   },
 

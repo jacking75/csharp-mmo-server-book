@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,6 +13,7 @@ using SuperSocketLite.SocketBase.Protocol;
 using GatewayServer.Handlers;
 using GatewayServer.Logging;
 using GatewayServer.Redis;
+using SharedProtocol;
 
 namespace GatewayServer.Networking;
 
@@ -36,6 +37,8 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     private readonly SocialHandler _socialHandler;
     private readonly ClientConnectionRegistry _connections;
     private readonly AuthTimeoutMonitor _authTimeout;
+    // 클라이언트 구간 암호화(P01). 손교환은 게임 패킷 처리기가 아니라 여기서 끝난다.
+    private readonly ClientLinkHandshake _clientLink;
 
     public GatewayNetworkServer(
         IOptions<GatewayOptions> options,
@@ -53,7 +56,8 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         PartyHandler partyHandler,
         SocialHandler socialHandler,
         ClientConnectionRegistry connections,
-        AuthTimeoutMonitor authTimeout)
+        AuthTimeoutMonitor authTimeout,
+        ClientLinkHandshake clientLink)
         : base(new DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>())
     {
         _options = options.Value;
@@ -72,6 +76,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _socialHandler = socialHandler;
         _connections = connections;
         _authTimeout = authTimeout;
+        _clientLink = clientLink;
 
         NewSessionConnected += OnConnected;
         SessionClosed += OnClosed;
@@ -103,7 +108,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
             throw new InvalidOperationException("게이트웨이 네트워크 시작 실패");
         }
 
-        _logger.LogInformation("게이트웨이 시작. Port={Port}", _options.Port);
+        _logger.LogInformation("게이트웨이 시작. Port={Port} ClientLinkEncryption={Encrypted}", _options.Port, _clientLink.Enabled);
         return Task.CompletedTask;
     }
 
@@ -126,7 +131,9 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         Port = _options.Port,
         Mode = SocketMode.Tcp,
         MaxConnectionNumber = _options.MaxConnectionNumber,
-        MaxRequestLength = _options.MaxRequestLength,
+        // 봉인된 프레임은 안쪽보다 길다(P01). 설정값은 게임 프레임의 상한을 뜻하므로 여기서 겉봉만큼 더한다 —
+        // 그러지 않으면 가장 큰 시야 패킷이 봉인되는 순간 SuperSocketLite 가 그 세션을 끊는다.
+        MaxRequestLength = _options.MaxRequestLength + ClientLinkCipher.Overhead,
         ReceiveBufferSize = _options.ReceiveBufferSize,
         SendBufferSize = _options.SendBufferSize,
     };
@@ -146,6 +153,38 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
 
     private void OnPacketReceived(ClientSession session, NetworkPacket packet)
     {
+        // 손교환이 끝난 연결은 봉인된 프레임만 보낸다(P01). 봉인을 여기서 풀어 안쪽 프레임을 그대로 태운다 —
+        // 그 아래(처리기·유입 제한·위조 검사)는 암호화가 있는지조차 알 필요가 없다.
+        if (session.Cipher is { } cipher)
+        {
+            byte[] opened = [];
+            if (!SecureFrame.IsSealed(packet.Data) || !cipher.TryOpen(packet.Data, out opened))
+            {
+                // 위조이거나 순서가 어긋났다. 어느 쪽이든 이 연결의 상태는 더 믿을 수 없다.
+                _logger.LogWarning("세션 {SessionId} 봉인 해제 실패 — 종료", session.SessionID);
+                session.Close();
+                return;
+            }
+            packet = new NetworkPacket(opened) { SessionId = session.SessionID };
+            _dispatcher.Enqueue(packet);
+            return;
+        }
+
+        if (PacketHeader.ReadId(packet.Data) == (ushort)PacketId.SecureHandshakeRequest)
+        {
+            if (!_clientLink.TryComplete(session, packet.Data)) session.Close();
+            return;
+        }
+
+        // 암호화를 켠 Gateway 는 손교환 전의 다른 패킷을 받지 않는다. 받아 주면 중간자가 손교환을
+        // 지우는 것만으로 평문으로 되돌릴 수 있다.
+        if (_clientLink.Enabled)
+        {
+            _logger.LogWarning("세션 {SessionId} 손교환 없이 패킷 전송 — 종료", session.SessionID);
+            session.Close();
+            return;
+        }
+
         packet.SessionId = session.SessionID;
         _dispatcher.Enqueue(packet);
     }

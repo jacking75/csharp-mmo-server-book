@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Threading.Channels;
 using SharedProtocol;
 
@@ -10,6 +10,14 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? me
     private readonly DbWorkerClient _client = client;
     private readonly FieldMetrics _metrics = metrics ?? new FieldMetrics();
     private readonly Channel<Func<CancellationToken, Task>> _operations = Channel.CreateBounded<Func<CancellationToken, Task>>(64);
+
+    /// <summary>
+    /// 치팅 관찰 기록을 올린다(P11). <b>이 큐를 지나지 않는다</b> —
+    /// 이 큐는 캐릭터 상태를 바꾸는 요청들이 순서를 지키려고 줄을 서는 곳이고, 관찰 기록은 그 순서와
+    /// 아무 상관이 없다. 여기에 끼워 넣으면 저장·보상 같은 것들이 관찰 기록 뒤에서 기다리게 된다.
+    /// </summary>
+    public Task<bool> ReportAnomalyAsync(AnomalyReportRequest request, CancellationToken token)
+        => _client.ReportAnomalyAsync(request, token);
 
     public Task<CharacterServiceResponse<RuntimeData>> AcquireAsync(FieldJoinRequest request, string owner, CancellationToken token)
         => EnqueueAsync(stop => _client.AcquireAsync(request, owner, stop), Overloaded<RuntimeData>(), token);

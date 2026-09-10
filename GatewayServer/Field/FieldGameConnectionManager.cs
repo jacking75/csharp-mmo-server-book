@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -210,8 +210,9 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
                 continue;
             }
             if (packetId != (ushort)InternalFieldPacketId.ForwardPublicPacket) continue;
-            var forwarded = MemoryPackSerializer.Deserialize<ForwardPublicPacket>(link.Receive.Frame.Span);
-            if (forwarded is null || forwarded.PublicPacket.Length < PacketHeader.Size || forwarded.PublicPacket.Length > PacketHeader.MaxFrameSize) continue;
+            // 전달 프레임은 MemoryPack 이 아니라 손으로 짠 배치다(P15). 그래야 Field 가 빌린 버퍼의
+            // 남는 부분을 링크로 내보내지 않는다 — 배치는 ForwardPublicFrame 한 곳에만 있다.
+            if (!ForwardPublicFrame.TryRead(link.Receive.Frame.Span, out var forwarded)) continue;
             // 입장 절차가 아직 끝나지 않은(pending) 세션의 패킷도 내보낸다.
             //
             // Field는 입장을 받아들인 순간부터 그 세션의 시야를 만들기 시작하는데, Gateway가 자기 쪽
@@ -225,7 +226,9 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
                 continue;
             }
             if (!ForwardableToClient.Contains(PacketHeader.ReadId(forwarded.PublicPacket))) continue;
-            _connections.Send(forwarded.SessionId, forwarded.PublicPacket);
+            // 링크 수신 버퍼는 다음 프레임에서 되쓰이고 SuperSocketLite 의 송신은 비동기다.
+            // 그래서 내보낼 바이트는 여기서 반드시 복사한다.
+            _connections.Send(forwarded.SessionId, forwarded.PublicPacket.ToArray());
         }
     }
 

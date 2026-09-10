@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -81,6 +81,15 @@ public class CheckAuthenticatedUser
         }
 
         context.Request.Body.Position = 0;
+
+        // 스트리밍 응답은 계정 단위 요청 자물쇠를 지나지 않는다(P16). 응답이 분 단위로 열려 있어
+        // 자물쇠를 쥔 채로 두면 그동안 같은 계정의 다른 요청이 전부 막힌다. 인증은 이미 위에서 끝났다.
+        if (string.Equals(path, "/EnterFieldQueue", StringComparison.OrdinalIgnoreCase))
+        {
+            await _next(context);
+            return;
+        }
+
         var lockOwner = Guid.NewGuid().ToString("N");
         if (!await _redis.TryAcquireRequestLockAsync(accountId, lockOwner))
         {

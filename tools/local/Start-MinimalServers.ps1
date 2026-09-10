@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$SkipChecks,
     [string]$DataDirectory = ""
 )
@@ -41,17 +41,12 @@ try {
 
     $commonEnvironment = @{
         "RelationalDatabase__DataDirectory" = $databaseDirectory
-        "CharacterInfo__InternalKey" = $InternalKey
-        "CharacterInfo__LoginInternalKey" = $InternalKey
-        "CharacterInfo__Worlds__0__InternalKey" = $InternalKey
-        "DBWorker__InternalKey" = $InternalKey
-        "Field__InternalKey" = $InternalKey
-        "Field__DbWorkerInternalKey" = $InternalKey
-        "Gateway__FieldInternalKey" = $InternalKey
-        "Gateway__DbWorkerInternalKey" = $InternalKey
-        "Ops__ApiKey" = $InternalKey
-        "NPC__InternalKey" = $InternalKey
     }
+
+    # 내부 키는 쌍마다 다르다(P02). 기본 키 하나에서 유도한다.
+    $internalKeyEnvironment = & (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $InternalKey
+    foreach ($name in $internalKeyEnvironment.Keys) { $commonEnvironment[$name] = $internalKeyEnvironment[$name] }
+
     $savedEnvironment = @{}
     foreach ($environmentName in $commonEnvironment.Keys) {
         $savedEnvironment[$environmentName] = [Environment]::GetEnvironmentVariable($environmentName, "Process")

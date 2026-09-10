@@ -1,4 +1,4 @@
-using NPCServer;
+﻿using NPCServer;
 using NPCServer.Infrastructure;
 using NPCServer.Simulation;
 using Serilog;
@@ -36,7 +36,12 @@ try
     var redis = ConnectionMultiplexer.Connect(options.Redis);
     builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
     using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))
-        options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(redis, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
+    {
+        var registryConnections = ServiceRegistryConnections.Create(
+            builder.Configuration[ServiceRegistryConnections.ConfigurationKey], redis, startupLoggers.CreateLogger("discovery"));
+        builder.Services.AddSingleton(registryConnections);
+        options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
+    }
     builder.Services.AddServiceDiscovery(new ServiceRegistration
     {
         Role = "npc",

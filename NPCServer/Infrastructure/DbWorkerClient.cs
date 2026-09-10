@@ -1,4 +1,4 @@
-namespace NPCServer.Infrastructure;
+﻿namespace NPCServer.Infrastructure;
 using SharedProtocol;
 
 /// <summary>
@@ -11,7 +11,8 @@ public sealed class DbWorkerClient(HttpClient http, NpcOptions options, ILogger<
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"internal/npcs/{action}") { Content = JsonContent.Create(payload) };
-            request.Headers.Add("X-Internal-Key", options.InternalKey);
+            request.Headers.Add(InternalSecurity.KeyHeader, options.InternalKey);
+            request.Headers.Add(InternalSecurity.CallerHeader, "npc");
             using var response = await http.SendAsync(request, token);
             return response.IsSuccessStatusCode
                 ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = 7 }

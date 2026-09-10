@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using DatabaseMigrator;
 using DBWorkerServer;
 using LoginServer.Domain;
@@ -165,8 +165,35 @@ internal static class DatabaseContractVerification
         var reverted = await runner.DownAsync("Game2", "game", targetOrder: 1);
         Require(reverted.Count == expected, $"R13 game rollback reverted {reverted.Count} of {expected} migrations.");
         Require((await runner.StatusAsync("Game2", "game")).Count(status => status.Applied) == 1, "R13 rollback left extra migrations applied.");
-        var reapplied = await runner.UpAsync("Game2", "game");
+        // 되돌린 뒤 다시 올리는 것은 "빈 DB"가 아니다(저널에 0001 이 남아 있다). 그래서 축소를 명시적으로 허락한다 —
+        // 상용에서도 그 판단은 사람이 한다(P08).
+        var reapplied = await runner.UpAsync("Game2", "game", allowContract: true);
         Require(reapplied.Count == expected, $"R13 game re-apply after rollback ran {reapplied.Count} of {expected} migrations.");
+
+        // 허락 없이 축소를 얹으려 하면 막혀야 한다(P08). 이 한 줄이 무중단 배포를 지키는 실제 장치다.
+        await VerifyContractGuardAsync(runner, options);
+    }
+
+    /// <summary>
+    /// 축소 마이그레이션이 <b>돌고 있는 DB</b> 에 그냥 적용되지 않는가(P08).
+    ///
+    /// 사다리를 축소 직전까지만 올려 둔 뒤 그 다음 칸을 허락 없이 올려 본다. 막히면 통과다.
+    /// 막지 못하면 그것은 곧 "새 앱이 뜨기 전에 옛 열이 사라지는" 배포이고, 그 순간이 장애다.
+    /// </summary>
+    private static async Task VerifyContractGuardAsync(MigrationRunner runner, RelationalDatabaseOptions options)
+    {
+        var contract = MigrationCatalog.Load(RepositoryPaths.FindRoot(), options.GetProvider(), "game")
+            .FirstOrDefault(migration => migration.Phase == MigrationPhase.Contract);
+        if (contract is null) return;
+
+        await runner.DownAsync("Game2", "game", targetOrder: contract.Order - 1);
+        var blocked = false;
+        try { await runner.UpAsync("Game2", "game"); }
+        catch (InvalidOperationException) { blocked = true; }
+        Require(blocked, $"R13 contract migration {contract.Id} was applied without --allow-contract.");
+
+        var allowed = await runner.UpAsync("Game2", "game", allowContract: true);
+        Require(allowed.Contains(contract.Id), $"R13 contract migration {contract.Id} did not apply even with --allow-contract.");
     }
 
     /// <summary>이미 최신인 DB에 다시 돌려도 아무 일이 없어야 한다. 저널이 없던 시절에는 여기서 자료가 날아갔다.</summary>
@@ -334,7 +361,7 @@ internal static class DatabaseContractVerification
         return new CharacterRepository(
             new RelationalConnectionFactory(Options.Create(CreateWorldOptions(source, gameLogicalName))),
             dialect,
-            new DbWorkerOptions { WorldId = worldId, InternalKey = "db03", WriterLeaseSeconds = 5 });
+            new DbWorkerOptions { WorldId = worldId, WriterLeaseSeconds = 5 });
     }
 
     private static RelationalDatabaseOptions CreateWorldOptions(RelationalDatabaseOptions source, string gameLogicalName) => new()
@@ -637,7 +664,7 @@ internal static class DatabaseContractVerification
         var repository = new NpcRepository(
             new RelationalConnectionFactory(Options.Create(npcOptions)),
             dialect,
-            new DbWorkerOptions { WorldId = 1, InternalKey = "db03", WriterLeaseSeconds = 5 });
+            new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 });
         var owner = await repository.AcquireAsync(new NpcLeaseRequest
         {
             WorldId = 1,
@@ -690,7 +717,7 @@ internal static class DatabaseContractVerification
         var repository = new CharacterRepository(
             new RelationalConnectionFactory(Options.Create(CreateWorldOptions(source, "Game1"))),
             dialect,
-            new DbWorkerOptions { WorldId = 1, InternalKey = "db03", WriterLeaseSeconds = 5 },
+            new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 },
             duplicateLog);
         var nickname = $"F{Guid.NewGuid():N}"[..8];
         Require(await CreateCharacterAsync(repository, 1, accountId, nickname) > 0, "F03 duplicate key setup create failed.");
@@ -726,7 +753,7 @@ internal static class DatabaseContractVerification
         var fastFail = new FastFailSqliteConnectionFactory(CreateWorldOptions(source, "Game1"));
         var busyLog = new CapturingLogger<CharacterRepository>();
         var busyRepository = new CharacterRepository(fastFail, dialect,
-            new DbWorkerOptions { WorldId = 1, InternalKey = "db03", WriterLeaseSeconds = 5 }, busyLog);
+            new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 }, busyLog);
         var contended = await CreateCharacterAsync(busyRepository, 1, accountId + 2, $"B{Guid.NewGuid():N}"[..8]);
         Require(contended > 0, "F03 lock contention setup create failed.");
 

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System;
 using System.Diagnostics;
@@ -34,8 +34,12 @@ public enum FieldAdmissionKind
     VisionReset,
 }
 
+/// <param name="HandoverFrom">
+/// 비어 있지 않으면 <b>다른 Gateway 에게서 이어받는</b> 입장이다(P03). 그 값이 이전 주인의 이름이고,
+/// Field 는 지금 주인이 그 이름과 같을 때만 주인을 바꿔 준다.
+/// </param>
 public sealed record FieldAdmissionCommand(string SessionId, string AdmissionId, ConnectedUser User, FieldAdmissionKind Kind, long RouteEpoch,
-    string ResumeToken = "");
+    string ResumeToken = "", string HandoverFrom = "");
 public sealed record FieldAdmissionWorkResult(string SessionId, string AdmissionId, FieldJoinResponse Response, bool Unavailable,
     bool IsLeave = false, string ResumeToken = "");
 
@@ -51,6 +55,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly FieldRouteTable _routes;
     // 인스턴스 맵의 자리 배정(X01). 파티가 어디로 갔는지는 Gateway 한 대만 봐서는 알 수 없어 Redis 가 주인이다.
     private readonly InstanceStore _instances;
+    // 내려갈 때 입장을 다른 Gateway 에게 넘기는 자리(P03).
+    private readonly HandoverStore _handover;
     private readonly PartyStore _parties;
     private readonly ConcurrentDictionary<string, FieldAdmissionCommand> _pending = new();
     private readonly ConcurrentDictionary<string, FieldAdmissionCommand> _active = new();
@@ -69,7 +75,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
 
     public FieldAdmissionProcessor(PacketDispatcher dispatcher, ClientConnectionRegistry connections,
         IOptions<GatewayOptions> options, ILogger<FieldAdmissionProcessor> logger, RedisTokenStore tokens, FieldRouteTable routes,
-        TimeProvider time, GatewayMetrics metrics, InstanceStore instances, PartyStore parties)
+        TimeProvider time, GatewayMetrics metrics, InstanceStore instances, PartyStore parties, HandoverStore handover)
     {
         _dispatcher = dispatcher;
         _connections = connections;
@@ -81,6 +87,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         _metrics = metrics;
         _instances = instances;
         _parties = parties;
+        _handover = handover;
         if (_options.WorldId <= 0 || string.IsNullOrWhiteSpace(_options.FieldInternalKey))
             throw new InvalidOperationException("Gateway Field admission configuration is invalid.");
 
@@ -206,7 +213,9 @@ public sealed class FieldAdmissionProcessor : IDisposable
     public bool TryBeginResume(string sessionId, long accountId, string resumeToken, out ConnectedUser user)
     {
         user = null;
-        if (string.IsNullOrEmpty(resumeToken) || !_detached.TryRemove(resumeToken, out var detached)) return false;
+        if (string.IsNullOrEmpty(resumeToken)) return false;
+        // 내가 붙잡고 있던 것이 아니면, 내려간 Gateway 가 남긴 기록을 집어 이어받는다(P03).
+        if (!_detached.TryRemove(resumeToken, out var detached)) return TryBeginHandover(sessionId, accountId, resumeToken, out user);
         if (detached.Command.User.AccountId != accountId)
         {
             // 남의 토큰이다. 원래 주인의 자리는 그대로 둔다.
@@ -225,6 +234,34 @@ public sealed class FieldAdmissionProcessor : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// 내려간 Gateway 가 남긴 입장을 이어받는다(P03).
+    ///
+    /// 기록은 한 번만 집힌다(GETDEL). 그래서 같은 재개 토큰으로 두 Gateway 가 동시에 들어와도
+    /// 한쪽만 이어받고 나머지는 평범한 "재개 거절"이 된다.
+    /// </summary>
+    private bool TryBeginHandover(string sessionId, long accountId, string resumeToken, out ConnectedUser user)
+    {
+        user = null;
+        var record = _handover.Take(_options.WorldId, resumeToken);
+        if (record is null || record.AccountId != accountId || record.WorldId != _options.WorldId) return false;
+
+        var taken = new ConnectedUser(record.AccountId, record.CharacterId, record.NickName, record.WorldId,
+            record.ChannelId, record.MapId, record.AccountOwnerToken);
+        var command = new FieldAdmissionCommand(sessionId, record.AdmissionId, taken, FieldAdmissionKind.Resume,
+            record.RouteEpoch, resumeToken, record.PreviousGatewayInstanceId);
+        if (!_pending.TryAdd(sessionId, command) || !_commands.TryAdd(command))
+        {
+            _pending.TryRemove(sessionId, out _);
+            return false;
+        }
+
+        _logger.LogInformation("Gateway handover accepted. Account={AccountId} Character={CharacterId} From={PreviousGateway}",
+            record.AccountId, record.CharacterId, record.PreviousGatewayInstanceId);
+        user = taken;
+        return true;
+    }
+
     public bool BeginLeave(string sessionId)
     {
         if (!_active.TryRemove(sessionId, out var command)) return false;
@@ -238,24 +275,97 @@ public sealed class FieldAdmissionProcessor : IDisposable
     /// 그 안에서 캐릭터가 저장되고 writer lease가 풀린다. 그래서 여기서 기다리지 않고 프로세스를 내리면
     /// 저장이 끝나기 전에 작업 스레드가 죽는다 — 기다리는 것이 이 메서드의 요점이다.
     /// </summary>
-    /// <param name="notify">접속자 한 명에게 종료 안내 패킷을 보낸다. 실제 전송은 Gateway 쪽이 한다.</param>
-    public async Task DrainAsync(Action<string> notify, CancellationToken token)
+    /// <param name="notify">
+    /// 접속자 한 명에게 안내 패킷을 보낸다. 두 번째 인자가 true 이면 "다른 Gateway 로 다시 붙어라"(P03)이고,
+    /// false 이면 예전과 같은 "서버가 내려간다"이다. 실제 전송은 Gateway 쪽이 한다.
+    /// </param>
+    public async Task DrainAsync(Action<string, bool> notify, CancellationToken token)
     {
         var drained = 0;
+        var handedOver = new List<FieldAdmissionCommand>();
+
         foreach (var sessionId in _active.Keys.ToArray())
         {
             if (!_active.TryRemove(sessionId, out var command)) continue;
-            notify(sessionId);
+            // 이어받을 수 있으면 캐릭터를 월드에 그대로 둔 채 넘긴다(P03). 저장도 재입장도 없다.
+            if (TrySaveHandover(command))
+            {
+                notify(sessionId, true);
+                _connections.Close(sessionId);
+                handedOver.Add(command);
+                continue;
+            }
+
+            notify(sessionId, false);
             if (EnqueueLeave(command)) drained++;
             else _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
         }
 
-        // 이 Gateway가 사라지면 돌아올 자리도 없다. 붙잡아 둔 입장은 지금 정식으로 내보낸다(N05).
+        // 끊긴 채 돌아오기를 기다리던 입장도 같이 넘긴다(N05). 알릴 상대가 없을 뿐 사정은 같다.
         foreach (var resumeToken in _detached.Keys.ToArray())
-            if (_detached.TryRemove(resumeToken, out var detached)) ReleaseDetached(detached.Command);
+        {
+            if (!_detached.TryRemove(resumeToken, out var detached)) continue;
+            if (TrySaveHandover(detached.Command)) handedOver.Add(detached.Command);
+            else ReleaseDetached(detached.Command);
+        }
+
+        drained += await WaitForHandoverAsync(handedOver, token);
 
         while (Volatile.Read(ref _pendingLeaves) > 0 && !token.IsCancellationRequested) await Task.Delay(50, token);
-        _logger.LogInformation("Gateway admissions drained. Sessions={Count} Remaining={Remaining}", drained, Volatile.Read(ref _pendingLeaves));
+        _logger.LogInformation("Gateway admissions drained. Sessions={Count} HandedOver={HandedOver} Remaining={Remaining}",
+            drained, handedOver.Count, Volatile.Read(ref _pendingLeaves));
+    }
+
+    /// <summary>이 입장을 다른 Gateway 가 이어받을 수 있게 Redis 에 남긴다(P03).</summary>
+    private bool TrySaveHandover(FieldAdmissionCommand command)
+        => _options.ResumeGraceSeconds > 0 && command.ResumeToken.Length > 0
+        && _handover.Save(_options.WorldId, command.ResumeToken, new HandoverRecord
+        {
+            AccountId = command.User.AccountId,
+            CharacterId = command.User.CharacterId,
+            NickName = command.User.NickName,
+            WorldId = command.User.WorldId,
+            ChannelId = command.User.ChannelId,
+            MapId = command.User.MapId,
+            AdmissionId = command.AdmissionId,
+            RouteEpoch = command.RouteEpoch,
+            AccountOwnerToken = command.User.AccountOwnerToken,
+            PreviousGatewayInstanceId = _gatewayInstanceId,
+        });
+
+    /// <summary>
+    /// 넘긴 입장이 실제로 이어받힐 때까지 lease 를 계속 밀어 준다(P03).
+    ///
+    /// 이것이 없으면 종료하는 순간 갱신이 멈추고, Field 가 lease 시한(기본 15초) 뒤에 캐릭터를 걷어간다 —
+    /// 기록만 남고 이어받을 것이 없어진다. 이어받힌 입장은 <b>갱신이 거절되는 것</b>으로 알아차린다.
+    /// Field 가 주인을 바꿨으므로 옛 주인의 갱신은 그때부터 통하지 않는다.
+    ///
+    /// 시한 안에 아무도 집어 가지 않은 것은 기록을 지우고 예전처럼 정식으로 내보낸다 —
+    /// 그러지 않으면 캐릭터가 저장되지 않은 채로 남는다.
+    /// </summary>
+    private async Task<int> WaitForHandoverAsync(List<FieldAdmissionCommand> handedOver, CancellationToken token)
+    {
+        var deadline = _time.GetTimestamp();
+        var wait = TimeSpan.FromSeconds(Math.Clamp(_options.HandoverWaitSeconds, 0, 30));
+        while (handedOver.Count > 0 && _time.GetElapsedTime(deadline) < wait && !token.IsCancellationRequested)
+        {
+            await Task.Delay(250, token);
+            handedOver.RemoveAll(command =>
+            {
+                if (RenewOne(command) && _tokens.Renew(command.User.AccountId, command.User.AccountOwnerToken)) return false;
+                _logger.LogInformation("Admission taken over by another Gateway. Character={CharacterId}", command.User.CharacterId);
+                return true;
+            });
+        }
+
+        var drained = 0;
+        foreach (var command in handedOver)
+        {
+            _handover.Discard(_options.WorldId, command.ResumeToken);
+            if (EnqueueLeave(command)) drained++;
+            else _tokens.Release(command.User.AccountId, command.User.AccountOwnerToken);
+        }
+        return drained;
     }
 
     // 처리되지 않고 남은 반납 수. 종료 절차가 "저장이 끝났는가"를 이 값 하나로 판정한다(O01).
@@ -298,7 +408,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
                     GatewayInstanceId = _gatewayInstanceId, AdmissionId = target.Value.AdmissionId, MapId = mapId, X = x, Y = y,
                 }),
             };
-            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
             using var response = _http.Send(request);
             return response.IsSuccessStatusCode;
         }
@@ -323,7 +434,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
             {
                 Content = JsonContent.Create(new FieldRefreshRequest { GatewayInstanceId = _gatewayInstanceId, AdmissionId = target.Value.AdmissionId }),
             };
-            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
             using var response = _http.Send(request);
             return response.IsSuccessStatusCode;
         }
@@ -359,7 +471,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
                     MemberCharacterIds = [.. memberCharacterIds],
                 }),
             };
-            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
             using var response = _http.Send(request);
             return response.IsSuccessStatusCode;
         }
@@ -406,7 +519,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
     {
         if (!SharedWorld.MapCatalog.IsInstanced(mapId)) return user.ChannelId;
         var partyId = _parties.Find(_options.WorldId, user.CharacterId)?.PartyId ?? string.Empty;
-        return _instances.Acquire(_options.WorldId, mapId, InstanceStore.OwnerOf(partyId, user.CharacterId), _routes.ChannelsOf(mapId));
+        return _instances.Acquire(_options.WorldId, mapId, InstanceStore.OwnerOf(partyId, user.CharacterId), user.CharacterId, _routes.ChannelsOf(mapId));
     }
 
     /// <summary>인스턴스 맵에 서 있는 동안 자리를 계속 붙잡는다. 갱신이 멈추면 TTL 이 지나 자리가 풀린다.</summary>
@@ -417,16 +530,36 @@ public sealed class FieldAdmissionProcessor : IDisposable
         _instances.Refresh(_options.WorldId, user.MapId, user.ChannelId, InstanceStore.OwnerOf(partyId, user.CharacterId));
     }
 
+    /// <summary>
+    /// 인스턴스 맵에서 이 사람이 빠졌다(P13). 마지막 한 명이면 자리가 곧바로 풀린다.
+    ///
+    /// 나가는 길이 여럿이라 부르는 자리도 여럿이다 — 정식 퇴장·정상 종료·강퇴는 <see cref="Leave"/> 가,
+    /// 다른 맵으로 넘어가는 것은 <see cref="TransferAsync"/> 가 부른다. 끊긴 채 붙잡아 둔 입장(N05)은
+    /// 아직 나간 것이 아니므로 여기를 부르지 않는다 — 그쪽은 계속 자리를 붙잡는다.
+    /// </summary>
+    private void ReleaseInstanceSlot(ConnectedUser user, int mapId, int channelId)
+    {
+        if (!SharedWorld.MapCatalog.IsInstanced(mapId)) return;
+        var partyId = _parties.Find(_options.WorldId, user.CharacterId)?.PartyId ?? string.Empty;
+        _instances.Release(_options.WorldId, mapId, channelId, InstanceStore.OwnerOf(partyId, user.CharacterId), user.CharacterId);
+    }
+
     public async Task TransferAsync(FieldTransferRequest request, CancellationToken token)
     {
         if (!Guid.TryParseExact(request.TransferId, "N", out _) || !_active.TryGetValue(request.SessionId, out var current)
             || current.AdmissionId != request.AdmissionId || current.RouteEpoch != request.RouteEpoch || current.User.MapId != request.SourceMapId
             || !_routes.TryGet(request.SourceMapId, current.User.ChannelId, out var source)) return;
 
-        // 도착 채널은 맵 종류가 정한다(X01). 보통 맵은 지금 채널을 그대로 따라가고,
-        // 인스턴스 맵은 파티 단위로 빈 자리를 배정받는다. 자리가 없으면 전이 자체를 시작하지 않는다.
-        var targetChannelId = ResolveChannel(request.TargetMapId, current.User);
-        if (targetChannelId == 0 || !_routes.TryGet(request.TargetMapId, targetChannelId, out var target)) return;
+        // 사람이 채널을 골랐으면(P14) 그 번호를 그대로 쓴다. 그러지 않았으면 맵 종류가 정한다(X01) —
+        // 보통 맵은 지금 채널을 그대로 따라가고, 인스턴스 맵은 파티 단위로 빈 자리를 배정받는다.
+        var chosenChannel = request.TargetChannelId > 0;
+        var targetChannelId = chosenChannel ? request.TargetChannelId : ResolveChannel(request.TargetMapId, current.User);
+        if (targetChannelId == 0 || !_routes.TryGet(request.TargetMapId, targetChannelId, out var target))
+        {
+            // 사람이 고른 채널이 없으면 그 사실을 알려야 한다. 포털은 알릴 상대가 없어 조용히 접는다.
+            if (chosenChannel) ReplyChannelChange(request.SessionId, ChannelChangeResult.ChannelNotFound, current.User.ChannelId, request.SourceMapId, current);
+            return;
+        }
 
         // prepare/commit/activate 3회 호출을 하나의 요청으로 묶는다.
         using var activity = GatewayTracing.Source.StartActivity("field transfer", ActivityKind.Server);
@@ -440,6 +573,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         if (!await PostOkAsync(new Uri(new Uri(target.HttpBaseUrl), "internal/field/transfer/prepare"), new FieldTransferPrepareRequest { TransferId = request.TransferId, WorldId = current.User.WorldId, TargetMapId = request.TargetMapId, TargetChannelId = targetChannelId }, token))
         {
             await PostOkAsync(new Uri(new Uri(source.HttpBaseUrl), "internal/field/transfer/cancel"), sourceTransfer, token);
+            if (chosenChannel) ReplyChannelChange(request.SessionId, ChannelChangeResult.Failed, current.User.ChannelId, request.SourceMapId, current);
             return;
         }
         if (!await PostOkAsync(new Uri(new Uri(source.HttpBaseUrl), "internal/field/transfer/commit"), sourceTransfer, token)) return;
@@ -447,9 +581,29 @@ public sealed class FieldAdmissionProcessor : IDisposable
         if (activated is not { Result: 0 } || activated.MapId != request.TargetMapId) { _active.TryRemove(request.SessionId, out _); _connections.Close(request.SessionId); return; }
         var moved = current with { User = current.User with { MapId = request.TargetMapId, ChannelId = targetChannelId }, RouteEpoch = transfer.RouteEpoch };
         if (!_active.TryUpdate(request.SessionId, moved, current)) return;
-        var changed = MemoryPack.MemoryPackSerializer.Serialize(new MapChanged { MapId = activated.MapId, MapDataVersion = SharedWorld.MapCatalog.MapDataVersion, RouteEpoch = transfer.RouteEpoch, SpawnX = activated.SpawnX, SpawnY = activated.SpawnY });
+        // 떠나온 맵이 인스턴스였으면 그 자리에서 빠진 것이다(P13). 목적지 자리는 ResolveChannel 이 이미 잡았다.
+        ReleaseInstanceSlot(current.User, request.SourceMapId, current.User.ChannelId);
+        // 채널을 고른 쪽에는 결과를 먼저 알린다. 그다음 오는 MapChanged 가 실제 도착지다.
+        if (chosenChannel) ReplyChannelChange(request.SessionId, ChannelChangeResult.None, targetChannelId, request.TargetMapId, moved);
+        var changed = MemoryPack.MemoryPackSerializer.Serialize(new MapChanged { MapId = activated.MapId, MapDataVersion = SharedWorld.MapCatalog.MapDataVersion, RouteEpoch = transfer.RouteEpoch, SpawnX = activated.SpawnX, SpawnY = activated.SpawnY, ChannelId = targetChannelId });
         PacketHeader.Write(changed, PacketId.MapChanged);
         _connections.Send(request.SessionId, changed);
+    }
+
+    /// <summary>
+    /// 채널 변경(P14)의 결과를 클라이언트에 알린다. 전이가 실패해 원래 자리에 남은 경우에는
+    /// 그 Field 가 이 사람을 아직 "전이 중"으로 붙잡고 있으므로 함께 풀어 준다 —
+    /// 풀지 않으면 이동도 전투도 막힌 채로 남는다.
+    /// </summary>
+    private void ReplyChannelChange(string sessionId, ChannelChangeResult result, int channelId, int mapId, FieldAdmissionCommand command)
+    {
+        if (result != ChannelChangeResult.None && _routes.TryGet(mapId, command.User.ChannelId, out var route))
+            _ = PostOkAsync(new Uri(new Uri(route.HttpBaseUrl), "internal/field/transfer/cancel"),
+                new FieldTransferCommitRequest { TransferId = Guid.NewGuid().ToString("N"), GatewayInstanceId = _gatewayInstanceId, SessionId = sessionId, AdmissionId = command.AdmissionId, RouteEpoch = command.RouteEpoch },
+                CancellationToken.None);
+        var data = MemoryPack.MemoryPackSerializer.Serialize(new ChannelChangeResponse { Result = (short)result, ChannelId = channelId });
+        PacketHeader.Write(data, PacketId.ChannelChangeResponse);
+        _connections.Send(sessionId, data);
     }
 
     private void Run()
@@ -482,7 +636,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
                     continue;
                 }
 
-                var response = command.Kind == FieldAdmissionKind.Resume ? Resume(command) : Join(command);
+                var response = command.Kind != FieldAdmissionKind.Resume ? Join(command)
+                    : command.HandoverFrom.Length > 0 ? Handover(command) : Resume(command);
                 if (command.Kind == FieldAdmissionKind.Resume) _metrics.SessionResumed(response.Result == (int)FieldAdmissionResult.None);
                 // 이 줄이 상관 추적의 시작점이다. Field·DBWorker의 요청 로그가 같은 상관 ID로 뒤를 잇는다.
                 _logger.LogInformation("Field admission requested. AccountId={AccountId} CharacterId={CharacterId} AdmissionId={AdmissionId} Kind={Kind} Result={Result}",
@@ -515,7 +670,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
                 MapId = command.User.MapId, AccountAdmissionId = command.AdmissionId, RouteEpoch = command.RouteEpoch,
             }),
         };
-        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
         using var response = _http.Send(request);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException("Field join was rejected.");
         return response.Content.ReadFromJsonAsync<FieldJoinResponse>().GetAwaiter().GetResult()
@@ -535,21 +691,48 @@ public sealed class FieldAdmissionProcessor : IDisposable
                 SessionId = command.SessionId,
             }),
         };
-        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
         using var response = _http.Send(request);
         if (!response.IsSuccessStatusCode) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest };
         return response.Content.ReadFromJsonAsync<FieldJoinResponse>().GetAwaiter().GetResult()
             ?? throw new InvalidDataException("Field resume response was invalid.");
     }
 
+    /// <summary>Field 에게 이 입장의 주인이 나로 바뀌었다고 알린다(P03). 캐릭터는 월드에 그대로 있었다.</summary>
+    private FieldJoinResponse Handover(FieldAdmissionCommand command)
+    {
+        if (!_routes.TryGet(command.User.MapId, command.User.ChannelId, out var route)) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.WorldOrChannelMismatch };
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/handover"))
+        {
+            Content = JsonContent.Create(new FieldHandoverRequest
+            {
+                PreviousGatewayInstanceId = command.HandoverFrom,
+                GatewayInstanceId = _gatewayInstanceId,
+                AdmissionId = command.AdmissionId,
+                SessionId = command.SessionId,
+            }),
+        };
+        request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
+        using var response = _http.Send(request);
+        if (!response.IsSuccessStatusCode) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest };
+        return response.Content.ReadFromJsonAsync<FieldJoinResponse>().GetAwaiter().GetResult()
+            ?? throw new InvalidDataException("Field handover response was invalid.");
+    }
+
     private void Leave(FieldAdmissionCommand command)
     {
+        // 자리를 먼저 반납한다(P13). Field 가 대답하지 못해도 이 사람이 나간 것은 사실이라,
+        // 반납을 응답에 매달면 Field 가 흔들릴 때마다 자리가 TTL 까지 잠긴다.
+        ReleaseInstanceSlot(command.User, command.User.MapId, command.User.ChannelId);
         if (!_routes.TryGet(command.User.MapId, command.User.ChannelId, out var route)) return;
         var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(route.HttpBaseUrl), "internal/field/leave"))
         {
             Content = JsonContent.Create(new FieldLeaveRequest { GatewayInstanceId = _gatewayInstanceId, AdmissionId = command.AdmissionId }),
         };
-        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
         using var response = _http.Send(request);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException("Field leave was rejected.");
     }
@@ -576,7 +759,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
                         AdmissionIds = routeGroup.Select(item => item.Value.AdmissionId).ToList(),
                     }),
                 };
-                request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+                request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
                 using (request)
                 using (var response = _http.Send(request))
                 {
@@ -640,7 +824,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
             {
                 Content = JsonContent.Create(new FieldRenewRequest { GatewayInstanceId = _gatewayInstanceId, AdmissionIds = [command.AdmissionId] }),
             };
-            request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+            request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
             using var response = _http.Send(request);
             if (!response.IsSuccessStatusCode) return false;
             var result = response.Content.ReadFromJsonAsync<FieldRenewResponse>().GetAwaiter().GetResult();
@@ -663,7 +848,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private async Task<bool> PostOkAsync(Uri uri, object payload, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(payload) };
-        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
         using var response = await _http.SendAsync(request, token);
         return response.IsSuccessStatusCode;
     }
@@ -671,7 +857,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private async Task<T> PostAsync<T>(Uri uri, object payload, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(payload) };
-        request.Headers.Add("X-Internal-Key", _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.KeyHeader, _options.FieldInternalKey);
+        request.Headers.Add(InternalSecurity.CallerHeader, "gateway");
         using var response = await _http.SendAsync(request, token);
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<T>(cancellationToken: token) : default;
     }

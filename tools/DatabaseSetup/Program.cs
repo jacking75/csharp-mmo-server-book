@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using DatabaseMigrator;
 using DataPipeline;
 using Microsoft.Extensions.Options;
@@ -26,7 +26,9 @@ var migrations = new MigrationRunner(connections, dialect, repositoryRoot);
 foreach (var (connectionName, database, _) in DevelopmentDatabaseMap.All)
 {
     await PrepareSqliteAsync(connections, connectionName);
-    var executed = await migrations.UpAsync(connectionName, database);
+    // 개발용 DB 를 처음부터 만드는 도구다. 옛 모양을 쓰는 프로세스가 없으므로 축소도 그대로 올린다(P08).
+    // 상용 경로는 tools/deploy/Invoke-Migrations.ps1 이고, 그쪽은 축소에 명시적인 허락을 요구한다.
+    var executed = await migrations.UpAsync(connectionName, database, allowContract: true);
     Console.WriteLine(executed.Count == 0
         ? $"{connectionName}: 스키마가 이미 최신이다."
         : $"{connectionName}: 마이그레이션 적용 — {string.Join(", ", executed)}");

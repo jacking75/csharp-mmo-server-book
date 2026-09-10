@@ -1,4 +1,4 @@
-using GatewayServer.Field;
+﻿using GatewayServer.Field;
 using GatewayServer.Networking;
 using SharedProtocol;
 using System.Threading;
@@ -30,6 +30,8 @@ public sealed class FieldRequestHandler(FieldAdmissionProcessor admissions, Fiel
         dispatcher.Map(PacketId.MailClaimRequest, Handle);
         dispatcher.Map(PacketId.QuestCommandRequest, Handle);
         dispatcher.Map(PacketId.TradeCommandRequest, Handle);
+        // 채널 변경(P14)도 Field 를 지난다 — 지금 서 있는 좌표를 아는 것은 Field 뿐이다.
+        dispatcher.Map(PacketId.ChannelChangeRequest, Handle);
     }
 
     private void Handle(NetworkPacket packet)

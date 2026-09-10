@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
@@ -19,15 +20,19 @@ public class OpsService
     private readonly IAccountSanctionRepository _sanctions;
     private readonly IOpsAuditLog _audit;
     private readonly IGmClient _gm;
+    private readonly IAnomalyReview _anomalies;
+    private readonly IGameEventLookup _gameEvents;
     private readonly ILogger<OpsService> _logger;
 
     public OpsService(IOpsStore ops, IAccountSanctionRepository sanctions, IOpsAuditLog audit, IGmClient gm,
-        ILogger<OpsService> logger)
+        IAnomalyReview anomalies, IGameEventLookup gameEvents, ILogger<OpsService> logger)
     {
         _ops = ops;
         _sanctions = sanctions;
         _audit = audit;
         _gm = gm;
+        _anomalies = anomalies;
+        _gameEvents = gameEvents;
         _logger = logger;
     }
 
@@ -117,6 +122,101 @@ public class OpsService
             result, 0, request.CharacterId);
     }
 
+    /// <summary>
+    /// 잃은 아이템을 되돌려 준다(P12).
+    ///
+    /// <b>근거가 있어야만 복구한다.</b> 게임 로그(O06)의 "잃음" 한 줄을 찾아 그 아이템과 수량을 그대로
+    /// 지급한다 — 운영자가 부르는 대로 지급하면 그 경로가 시간이 지나 아이템 복사 통로가 된다.
+    /// 지급 자체는 GM 지급(<see cref="GrantItemAsync"/>)과 같은 길을 탄다. 같은 RequestId 로 두 번
+    /// 눌러도 한 번만 들어가고, 인벤토리 상한도 그대로 지켜진다.
+    /// </summary>
+    public async Task<OpsResult> RestoreItemAsync(String actor, OpsItemRestore request, String reason)
+    {
+        if (request.WorldId <= 0 || request.CharacterId <= 0 || request.EventId <= 0
+            || !Guid.TryParseExact(request.RequestId, "N", out _))
+            return OpsResult.InvalidRequest;
+
+        var lost = await _gameEvents.FindAsync(request.EventId);
+        if (lost is null || lost.EventType != GameEventType.ItemLoss
+            || lost.CharacterId != request.CharacterId || lost.WorldId != request.WorldId)
+            return await AuditAsync(actor, "item-restore", reason, $"event={request.EventId} — no matching loss record",
+                OpsResult.NotFound, 0, request.CharacterId);
+
+        var itemCode = (Int32)lost.IntA;
+        var quantity = (Int32)lost.IntB;
+        if (itemCode <= 0 || quantity is < 1 or > 100)
+            return await AuditAsync(actor, "item-restore", reason, $"event={request.EventId} item={itemCode} quantity={quantity} — out of range",
+                OpsResult.InvalidRequest, 0, request.CharacterId);
+
+        var response = await _gm.GrantItemAsync(new GmItemGrantRequest
+        {
+            WorldId = request.WorldId, RequestId = request.RequestId, CharacterId = request.CharacterId,
+            ItemCode = itemCode, Quantity = quantity, Reason = $"restore:{request.EventId}",
+        });
+        var result = Map(response.Result);
+        if (result == OpsResult.Ok)
+            await _ops.PublishAsync(new OpsCommand { Kind = OpsCommandKind.Refresh, WorldId = request.WorldId, CharacterId = request.CharacterId });
+        return await AuditAsync(actor, "item-restore", reason,
+            $"event={request.EventId} item={itemCode} quantity={quantity} requestId={request.RequestId}",
+            result, 0, request.CharacterId);
+    }
+
+    /// <summary>
+    /// 캐릭터를 다른 계정으로 옮긴다(P12).
+    ///
+    /// 접속 중이면 거절된다. 그 판정은 DBWorker 가 writer lease 로 하고, 여기서는 그 결과를 그대로 옮긴다 —
+    /// 접속 여부를 이쪽에서 따로 물으면 물어본 순간과 바꾸는 순간 사이에 틈이 생긴다.
+    /// </summary>
+    public async Task<OpsResult> TransferCharacterAsync(String actor, GmCharacterTransferRequest request, String reason)
+    {
+        if (request.WorldId <= 0 || request.CharacterId <= 0 || request.TargetAccountId <= 0
+            || !Guid.TryParseExact(request.RequestId, "N", out _))
+            return OpsResult.InvalidRequest;
+
+        var response = await _gm.TransferCharacterAsync(request);
+        var result = Map(response.Result);
+        return await AuditAsync(actor, "character-transfer", reason,
+            $"world={request.WorldId} target={request.TargetAccountId} requestId={request.RequestId}",
+            result, request.TargetAccountId, request.CharacterId);
+    }
+
+    /// <summary>검토를 기다리는 관찰 기록(P11). 기본은 아직 아무도 보지 않은 것들이다.</summary>
+    public Task<IReadOnlyList<AnomalyReportEntry>> AnomalyListAsync(String status, Int32 limit)
+        => _anomalies.ListAsync(String.IsNullOrWhiteSpace(status) ? "pending" : status, limit <= 0 ? 50 : limit);
+
+    /// <summary>
+    /// 관찰 기록 하나를 검토한다(P11). <b>제재는 여기서만 일어난다</b> —
+    /// 탐지는 여전히 아무것도 막지 않고, 사람이 이 호출을 해야 계정이 정지된다.
+    ///
+    /// 제재를 고르면 계정 정지(<see cref="BanAsync"/>)와 같은 길을 탄다. 따로 만들지 않는 이유는
+    /// 제재의 결과가 한 곳에만 남아야 나중에 "왜 막혔나"를 한 번에 볼 수 있기 때문이다.
+    /// </summary>
+    public async Task<OpsResult> AnomalyReviewAsync(String actor, AnomalyReviewRequest request)
+    {
+        if (request.ReportId <= 0 || request.BanMinutes < 0 || (request.Note?.Length ?? 0) > 200) return OpsResult.InvalidRequest;
+        var isSanction = String.Equals(request.Decision, AnomalyReviewDecision.Sanction, StringComparison.Ordinal);
+        if (!isSanction && !String.Equals(request.Decision, AnomalyReviewDecision.Dismiss, StringComparison.Ordinal))
+            return OpsResult.InvalidRequest;
+
+        var report = await _anomalies.FindAsync(request.ReportId);
+        if (report is null) return OpsResult.NotFound;
+
+        var note = request.Note ?? String.Empty;
+        var status = isSanction ? "sanctioned" : "dismissed";
+        if (!await _anomalies.ReviewAsync(request.ReportId, status, actor, note)) return OpsResult.NotFound;
+
+        if (isSanction)
+        {
+            // 제재의 사유에는 어떤 신호를 보고 내린 결정인지를 남긴다. 나중에 임계값을 다시 정할 때의 재료다.
+            var reason = String.IsNullOrWhiteSpace(note) ? $"anomaly:{report.Kind}" : $"anomaly:{report.Kind} {note}";
+            await BanAsync(actor, report.AccountId, request.BanMinutes, reason);
+        }
+
+        return await AuditAsync(actor, "anomaly-review", note,
+            $"report={request.ReportId} kind={report.Kind} occurrences={report.Occurrences} decision={status} banMinutes={request.BanMinutes}",
+            OpsResult.Ok, report.AccountId, report.CharacterId);
+    }
+
     private static String MaintenanceNotice(MaintenanceState state)
         => String.IsNullOrWhiteSpace(state.Message) ? "서버 점검이 시작됩니다." : state.Message;
 
@@ -125,6 +225,8 @@ public class OpsService
         CharacterServiceResult.None => OpsResult.Ok,
         CharacterServiceResult.NotFound => OpsResult.NotFound,
         CharacterServiceResult.InvalidRequest => OpsResult.InvalidRequest,
+        // 접속 중이라 지금은 옮길 수 없다(P12). "안 됨"이 아니라 "지금은 안 됨"이라 따로 구분한다.
+        CharacterServiceResult.Busy => OpsResult.Busy,
         _ => OpsResult.Unavailable,
     };
 
@@ -154,4 +256,19 @@ public enum OpsResult
     InvalidRequest = 1,
     NotFound = 2,
     Unavailable = 3,
+
+    /// <summary>지금은 할 수 없다. 캐릭터가 접속 중이라 계정 이관이 거절된 경우다(P12).</summary>
+    Busy = 4,
+}
+
+/// <summary>잃은 아이템을 되돌려 달라는 요청(P12). 근거가 되는 게임 로그 줄 번호를 함께 받는다.</summary>
+public sealed class OpsItemRestore
+{
+    public Int32 WorldId { get; set; }
+    public Int64 CharacterId { get; set; }
+
+    /// <summary>게임 로그(GameEvent)의 줄 번호. 그 줄이 이 캐릭터의 "잃음"이어야 복구한다.</summary>
+    public Int64 EventId { get; set; }
+
+    public String RequestId { get; set; } = String.Empty;
 }

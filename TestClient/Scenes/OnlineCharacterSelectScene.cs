@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
@@ -94,14 +94,15 @@ public sealed class OnlineCharacterSelectScene : SceneBase
         var selected = Ctx.Online.Characters[_selectedIndex];
         Start(async token =>
         {
-            // 정원이 찼으면 서버가 순번을 돌려준다(X05). 그것은 실패가 아니라 "기다려라"이므로 순번을 보여 주고 다시 묻는다.
+            // 정원이 찼으면 줄을 선다(X05). 순번은 서버가 밀어 준다(P16) — 되묻지 않는다.
+            // 서버가 시한을 넘겨 스트림을 닫으면 LoginQueued 로 돌아오므로 그때만 다시 연다.
             ApiCall<EnterFieldResponse> issued;
             while (true)
             {
-                issued = await Ctx.LoginApi.EnterFieldAsync(Ctx.Online.AccountId, Ctx.Online.AuthToken, Ctx.Online.SelectedWorldId!.Value, Ctx.Online.SelectedChannelId, selected.NickName, token);
+                issued = await Ctx.LoginApi.WaitInEnterFieldQueueAsync(Ctx.Online.AccountId, Ctx.Online.AuthToken,
+                    Ctx.Online.SelectedWorldId!.Value, Ctx.Online.SelectedChannelId, selected.NickName,
+                    position => _message = $"접속 대기열 {position}번. 순서를 기다리는 중이다.", token);
                 if (issued.ErrorCode != SharedProtocol.LoginApiErrorCode.LoginQueued) break;
-                _message = $"접속 대기열 {issued.Value?.QueuePosition ?? 0}번. 순서를 기다리는 중이다.";
-                await Task.Delay(TimeSpan.FromSeconds(3), token);
             }
             if (!issued.IsSuccess || !int.TryParse(issued.Value.WorldAddressPort, out var port)) throw new InvalidOperationException(issued.IsSuccess ? "Gateway 주소가 올바르지 않습니다." : issued.Message);
             _message = string.Empty;

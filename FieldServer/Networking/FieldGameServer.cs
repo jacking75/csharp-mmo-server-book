@@ -1,3 +1,4 @@
+﻿using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
@@ -9,12 +10,13 @@ using FieldServer.World;
 
 namespace FieldServer.Networking;
 
-public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, InternalTlsOptions tls, IConfiguration configuration, ILogger<FieldGameServer> logger) : BackgroundService
+public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, InternalTlsOptions tls, InternalKeyRing acceptedKeys, ILogger<FieldGameServer> logger) : BackgroundService
 {
     private readonly FieldOptions _options = options;
     private readonly FieldRuntime _runtime = runtime;
     private readonly InternalTlsOptions _tls = tls;
-    private readonly string _internalKey = configuration["Field:InternalKey"] ?? string.Empty;
+    // 게임 링크로 붙는 것은 Gateway 뿐이다(P02). HTTP 경로와 같은 꾸러미를 본다.
+    private readonly InternalKeyRing _acceptedKeys = acceptedKeys;
     private readonly ILogger<FieldGameServer> _logger = logger;
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
     private X509Certificate2? _certificate;
@@ -51,7 +53,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 var hello = PacketHeader.ReadId(session.Receive.Frame.Span) != (ushort)InternalFieldPacketId.GatewayHello
                     ? null : MemoryPackSerializer.Deserialize<GatewayHello>(session.Receive.Frame.Span);
                 if (hello is null || hello.ProtocolVersion != 1 || hello.WorldId != _options.WorldId || hello.MapDataVersion != MapCatalog.MapDataVersion
-                    || !InternalSecurity.KeyMatches(hello.InternalKey, _internalKey) || !Guid.TryParseExact(hello.GatewayInstanceId, "N", out _)) return;
+                    || !_acceptedKeys.Matches("gateway", hello.InternalKey) || !Guid.TryParseExact(hello.GatewayInstanceId, "N", out _)) return;
                 session.Attach(hello.GatewayInstanceId);
                 await session.SendAsync(new FieldHello { Result = 0, FieldInstanceId = _instanceId, WorldId = _options.WorldId, ChannelId = _options.ChannelId, ServedMapIds = ServedMaps() }, InternalFieldPacketId.FieldHello, token);
                 using var snapshotCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -135,13 +137,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
             foreach (var transfer in outbound.Transfers)
                 await session.SendAsync(transfer, InternalFieldPacketId.FieldTransferRequest, token);
             foreach (var routed in outbound.Packets)
-                await session.SendAsync(new ForwardPublicPacket
-                {
-                    SessionId = routed.SessionId,
-                    AdmissionId = routed.AdmissionId,
-                    RouteEpoch = routed.RouteEpoch,
-                    PublicPacket = routed.Packet,
-                }, InternalFieldPacketId.ForwardPublicPacket, token);
+                await session.SendForwardAsync(routed, token);
         }
     }
 
@@ -162,6 +158,27 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
             // 직렬화를 자물쇠 안에서 한다. 버퍼가 하나뿐이라 만드는 동안 남이 끼어들면 안 된다.
             await _sendLock.WaitAsync(token);
             try { await Stream.WriteAsync(_send.Write(message, (ushort)id), token); } finally { _sendLock.Release(); }
+        }
+
+        /// <summary>
+        /// 클라이언트 패킷을 Gateway 로 넘긴다(P15). 프레임을 손으로 짜므로 빌린 버퍼의 남는 부분이 나가지 않는다.
+        /// 프레임을 다 쓴 뒤 버퍼를 곧바로 풀에 돌려준다 — 여기가 그 버퍼의 마지막 사용처다.
+        /// </summary>
+        public async Task SendForwardAsync(RoutedPublicPacket routed, CancellationToken token)
+        {
+            await _sendLock.WaitAsync(token);
+            try
+            {
+                var size = ForwardPublicFrame.FrameSize(ForwardPublicFrame.SessionIdByteCount(routed.SessionId), routed.Length);
+                ForwardPublicFrame.Write(_send.Reserve(size), routed.SessionId, routed.AdmissionId, routed.RouteEpoch,
+                    routed.Buffer.AsSpan(0, routed.Length));
+                await Stream.WriteAsync(_send.Frame, token);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(routed.Buffer);
+                _sendLock.Release();
+            }
         }
     }
 }

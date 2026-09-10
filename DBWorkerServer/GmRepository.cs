@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -27,7 +27,8 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
     [
         "CompletedAtUnixMs", "CharacterRuntime", "OperationReceipt", "CharacterItem", "CharacterId", "PayloadHash",
         "ResponseJson", "PositionX", "PositionY", "RequestId", "Operation", "Character", "Nickname", "IsDelete",
-        "MaxStack", "Quantity", "OwnerId", "MapId", "Status", "Level", "Gold", "Code", "Item", "Exp", "Hp"
+        "MaxStack", "Quantity", "OwnerId", "MapId", "Status", "Level", "Gold", "Code", "Item", "Exp", "Hp",
+        "AccountId"
     ];
 
     public async Task<CharacterServiceResponse<GmCharacterData>> CharacterAsync(GmCharacterRequest request, CancellationToken token)
@@ -125,6 +126,58 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) { return FailFromDatabase<object>(exception, nameof(GrantItemAsync), request.RequestId); }
+    }
+
+    /// <summary>
+    /// 캐릭터의 주인 계정을 바꾼다(P12).
+    ///
+    /// <b>운영 도구 중에서 가장 조심스러운 것</b>이라 지급과 같은 규칙을 그대로 지킨다 —
+    /// 한 트랜잭션, 멱등 영수증, 그리고 조건 검사. 조건은 셋이다.
+    ///   * 캐릭터가 있고 지워지지 않았을 것.
+    ///   * 지금 주인과 받는 계정이 다를 것.
+    ///   * <b>접속 중이 아닐 것.</b> 접속 중에 주인을 바꾸면 Field 가 들고 있는 사본과 DB 가 갈라지고,
+    ///     그 캐릭터가 나갈 때 옛 계정으로 저장된다. 판정은 writer lease 로 한다 —
+    ///     그 lease 를 쥔 프로세스가 있다는 것이 곧 "지금 누군가 들고 있다"이다.
+    /// </summary>
+    public async Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request, CancellationToken token)
+    {
+        if (!Guid.TryParseExact(request.RequestId, "N", out _) || request.CharacterId <= 0 || request.TargetAccountId <= 0)
+            return Fail<object>(CharacterServiceResult.InvalidRequest, request.RequestId);
+        try
+        {
+            using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
+            await using var connection = await connections.OpenAsync("Game", token);
+            await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
+            var payloadHash = Hash(request);
+            var existing = await ReceiptAsync<object>(connection, transaction, request.RequestId, "gm-transfer", payloadHash, token);
+            if (existing is not null) return existing;
+            if (!await ReserveReceiptAsync(connection, transaction, request.RequestId, "gm-transfer", payloadHash, token))
+            { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.DatabaseFailure, request.RequestId); }
+
+            var owner = await ScalarAsync(connection, transaction,
+                "SELECT AccountId FROM Character WHERE CharacterId=@id AND IsDelete=0", token, ("@id", request.CharacterId));
+            if (owner is null)
+            { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.NotFound, request.RequestId); }
+            if (Convert.ToInt64(owner) == request.TargetAccountId)
+            { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.InvalidRequest, request.RequestId); }
+
+            var heldBy = await ScalarAsync(connection, transaction,
+                "SELECT OwnerId FROM CharacterRuntime WHERE CharacterId=@id", token, ("@id", request.CharacterId));
+            if (heldBy is not null and not DBNull && !string.IsNullOrEmpty(heldBy.ToString()))
+            { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.Busy, request.RequestId); }
+
+            await ExecuteAsync(connection, transaction, "UPDATE Character SET AccountId=@account WHERE CharacterId=@id", token,
+                ("@account", request.TargetAccountId), ("@id", request.CharacterId));
+
+            var response = Ok<object>(new(), request.RequestId);
+            await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token);
+            await transaction.CommitAsync(token);
+            _logger.LogInformation("GM character transferred. Character={CharacterId} From={FromAccountId} To={ToAccountId} Reason={Reason}",
+                request.CharacterId, Convert.ToInt64(owner), request.TargetAccountId, request.Reason);
+            return response;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { return FailFromDatabase<object>(exception, nameof(TransferCharacterAsync), request.RequestId); }
     }
 
     /// <summary>수량을 스택 상한으로 나눠 몇 칸을 차지하는지 센다.</summary>

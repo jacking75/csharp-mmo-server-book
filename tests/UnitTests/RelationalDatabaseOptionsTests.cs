@@ -1,3 +1,4 @@
+﻿using System;
 using System.Collections.Generic;
 using SharedPersistence;
 using Xunit;
@@ -5,7 +6,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 읽기 복제본과 커넥션 풀 상한(X03). 둘 다 연결 문자열을 만드는 한 곳에서 결정된다.
+/// 읽기 복제본과 커넥션 풀 상한(X03·P05). 둘 다 연결 문자열을 만드는 한 곳에서 결정된다.
 /// </summary>
 public class RelationalDatabaseOptionsTests
 {
@@ -51,6 +52,22 @@ public class RelationalDatabaseOptionsTests
     {
         var options = MySql("Server=primary;Database=master");
         Assert.Equal("Server=primary;Database=master", options.GetConnectionString("Master"));
+    }
+
+    [Fact]
+    public void 복제_지연을_견디지_못하는_DB에_복제본을_걸면_거절한다()
+    {
+        // 복제본을 쓸 수 있는 것은 Master 뿐이다(P05). 이 검사가 없으면 실수가 조용하다 —
+        // 에러가 아니라 옛 값이 오고, 그것은 "방금 산 아이템이 없다"로 나타난다.
+        var options = new RelationalDatabaseOptions
+        {
+            Provider = "MySql",
+            Connections = new Dictionary<string, string> { ["Game1"] = "Server=primary;Database=game1" },
+        };
+        options.ReadReplicas["Game1"] = "Server=replica;Database=game1";
+
+        var failure = Assert.Throws<InvalidOperationException>(() => options.GetReadConnectionString("Game1"));
+        Assert.Contains("Game1", failure.Message);
     }
 
     [Fact]

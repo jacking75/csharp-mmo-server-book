@@ -1,4 +1,4 @@
-// 여기는 외부 의존(DB·Redis·HTTP·자식 프로세스)이 필요한 통합 검증을 둔다.
+﻿// 여기는 외부 의존(DB·Redis·HTTP·자식 프로세스)이 필요한 통합 검증을 둔다.
 // 외부 의존 없이 도는 순수 로직은 tests/UnitTests에 있으므로 새 순수 로직 검증은 그쪽에 추가한다.
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
@@ -46,6 +46,8 @@ try
     VerifyInjectedClock();
     VerifyServerConfigurationContracts();
     await VerifyBoundedQueuesAndTransferCancellationAsync();
+    VerifyInstanceSlotLifecycle();
+    VerifyServiceRegistryRedundancy();
 
     var invalidProviderRejected = false;
     try
@@ -200,6 +202,7 @@ try
         }
 
         await VerifyDbWorkerReplayAndOwnershipAsync(developmentDirectory);
+        await VerifyOperationReceiptRetentionAsync(developmentDirectory);
         await VerifyCharacterCacheFailureAndRaceAsync();
         await VerifyDbWorkerTimeoutAsync();
     }
@@ -219,6 +222,125 @@ finally
     {
         File.Delete(databasePath);
     }
+}
+
+/// <summary>
+/// 인스턴스 자리가 마지막 한 명이 나갈 때 풀리는가(P13).
+///
+/// 예전에는 TTL(60초)만 자리를 걷어갔다. 그래서 파티가 나온 직후 그 자리는 비어 있는데도 잠겨 있었고,
+/// 자리 수가 적은 인스턴스에서는 그 시간이 그대로 "자리 없음"이 됐다. 여기서 보는 것은 셋이다.
+///   1. 같은 주인(파티)의 두 사람이 같은 자리를 받는가.
+///   2. 한 명이 나가도 자리가 남아 있는가 — 남은 사람이 그 안에 있기 때문이다.
+///   3. 마지막 한 명이 나가면 곧바로 풀려 다음 주인이 그 자리를 받는가.
+/// </summary>
+static void VerifyInstanceSlotLifecycle()
+{
+    using var redis = ConnectionMultiplexer.Connect(LocalRedis.Endpoint);
+    var store = new GatewayServer.Redis.InstanceStore(redis, LoggerFactory.Create(builder => { }).CreateLogger<GatewayServer.Redis.InstanceStore>());
+    // 실제 월드와 겹치지 않는 번호를 쓴다. 검사가 남의 자리를 지우면 안 된다.
+    var worldId = 90_000 + Random.Shared.Next(1000);
+    const int mapId = 90;
+    int[] channels = [1, 2];
+    var party = GatewayServer.Redis.InstanceStore.OwnerOf("party-a", 0);
+    var solo = GatewayServer.Redis.InstanceStore.OwnerOf(string.Empty, 77);
+
+    try
+    {
+        var first = store.Acquire(worldId, mapId, party, 11, channels);
+        var second = store.Acquire(worldId, mapId, party, 12, channels);
+        if (first != 1 || second != 1) throw new InvalidOperationException($"같은 주인이 다른 자리를 받았다. {first} != {second}");
+
+        if (store.Release(worldId, mapId, first, party, 11)) throw new InvalidOperationException("아직 한 명이 남아 있는데 자리가 풀렸다.");
+        if (redis.GetDatabase().StringGet($"instance-slot:{worldId}:{mapId}:{first}") != party)
+            throw new InvalidOperationException("남은 사람이 있는데 자리 주인이 사라졌다.");
+
+        if (!store.Release(worldId, mapId, first, party, 12)) throw new InvalidOperationException("마지막 한 명이 나갔는데 자리가 풀리지 않았다.");
+        if (redis.GetDatabase().KeyExists($"instance-slot:{worldId}:{mapId}:{first}"))
+            throw new InvalidOperationException("자리를 반납했는데 Redis 키가 남았다.");
+
+        var reused = store.Acquire(worldId, mapId, solo, 77, channels);
+        if (reused != first) throw new InvalidOperationException($"풀린 자리를 다음 주인이 받지 못했다. {reused}");
+    }
+    finally
+    {
+        var database = redis.GetDatabase();
+        foreach (var channelId in channels)
+        {
+            database.KeyDelete($"instance-slot:{worldId}:{mapId}:{channelId}");
+            database.KeyDelete($"instance-members:{worldId}:{mapId}:{channelId}");
+        }
+        database.KeyDelete($"instance-of:{worldId}:{mapId}:{party}");
+        database.KeyDelete($"instance-of:{worldId}:{mapId}:{solo}");
+    }
+
+    Console.WriteLine("Instance slot lifecycle check passed (P13).");
+}
+
+/// <summary>검증용 키 꾸러미(P02). 부르는 쪽마다 서로 다른 키를 준다.</summary>
+static InternalKeyRing TestKeyRing(params string[] callers)
+    => InternalKeyRing.FromPairs(callers.Select(caller => new KeyValuePair<string, string>(caller, $"key-{caller}")));
+
+/// <summary>
+/// 등록소가 Redis 한 대에 걸려 있지 않은가(P04).
+///
+/// 예전에는 그 한 대가 죽으면 새 Gateway 가 라우트를 배우지 못해 <b>증설을 할 수 없었다</b>.
+/// 지금은 등록소 주소를 여러 개 줄 수 있고, 전부에 쓰고 아무 데서나 읽는다.
+///
+/// 여기서 보는 것은 셋이다.
+///   1. 한 대가 죽어 있어도 등록과 조회가 된다 — 순서와 상관없이.
+///   2. 두 대가 모두 살아 있으면 <b>양쪽 모두에</b> 쓰인다(둘째 주소를 주면 함께 확인한다).
+///   3. 전부 죽으면 빈 목록이다 — 부르는 쪽이 "모른다"로 다룰 수 있어야 한다.
+/// </summary>
+static void VerifyServiceRegistryRedundancy()
+{
+    // 아무도 듣지 않는 포트. 등록소 한 대가 죽어 있는 상황을 이것으로 만든다.
+    const string DeadEndpoint = "127.0.0.1:6399";
+    var secondary = Environment.GetEnvironmentVariable("MMORPG_REDIS_SECONDARY");
+    var worldId = 91_000 + Random.Shared.Next(1000);
+    var registration = new SharedDiscovery.ServiceRegistration
+    {
+        Role = "field", ServiceId = $"registry-check-{worldId}", WorldId = worldId, ChannelId = 1,
+        MapIds = [1], HttpBaseUrl = "http://127.0.0.1:1/", TcpHost = "127.0.0.1", TcpPort = 1,
+    };
+    var loggers = LoggerFactory.Create(builder => { });
+
+    void RunWith(string endpoints, string description, bool expectFound)
+    {
+        using var connections = SharedDiscovery.ServiceRegistryConnections.Create(endpoints, null!, loggers.CreateLogger("discovery"));
+        var registry = new SharedDiscovery.ServiceRegistry(connections, loggers.CreateLogger<SharedDiscovery.ServiceRegistry>());
+        registry.Announce(registration);
+        var found = registry.Lookup(worldId, "field").Any(entry => entry.ServiceId == registration.ServiceId);
+        if (found != expectFound) throw new InvalidOperationException($"{description}: expected found={expectFound}, got {found}.");
+        registry.Withdraw(registration);
+        if (expectFound && registry.Lookup(worldId, "field").Any(entry => entry.ServiceId == registration.ServiceId))
+            throw new InvalidOperationException($"{description}: withdraw did not remove the registration.");
+    }
+
+    RunWith($"{LocalRedis.Endpoint},{DeadEndpoint}", "live endpoint first", expectFound: true);
+    RunWith($"{DeadEndpoint},{LocalRedis.Endpoint}", "dead endpoint first", expectFound: true);
+    RunWith(DeadEndpoint, "every endpoint down", expectFound: false);
+
+    if (string.IsNullOrWhiteSpace(secondary))
+    {
+        Console.WriteLine("Service registry redundancy check passed (P04). Set MMORPG_REDIS_SECONDARY to also verify two live endpoints.");
+        return;
+    }
+
+    // 두 대가 모두 살아 있으면 양쪽에 쓰여야 한다. 한쪽만 읽어도 찾아지는지 각각 확인한다.
+    using (var both = SharedDiscovery.ServiceRegistryConnections.Create($"{LocalRedis.Endpoint},{secondary}", null!, loggers.CreateLogger("discovery")))
+    {
+        new SharedDiscovery.ServiceRegistry(both, loggers.CreateLogger<SharedDiscovery.ServiceRegistry>()).Announce(registration);
+    }
+    foreach (var endpoint in new[] { LocalRedis.Endpoint, secondary })
+    {
+        using var single = SharedDiscovery.ServiceRegistryConnections.Create(endpoint, null!, loggers.CreateLogger("discovery"));
+        var registry = new SharedDiscovery.ServiceRegistry(single, loggers.CreateLogger<SharedDiscovery.ServiceRegistry>());
+        if (!registry.Lookup(worldId, "field").Any(entry => entry.ServiceId == registration.ServiceId))
+            throw new InvalidOperationException($"The registration did not reach {endpoint}.");
+        registry.Withdraw(registration);
+    }
+
+    Console.WriteLine($"Service registry redundancy check passed (P04). Two live endpoints verified: {LocalRedis.Endpoint}, {secondary}.");
 }
 
 static void VerifySharedProtocol()
@@ -443,6 +565,73 @@ static void VerifyMapScopedSnapshot()
     }
 }
 
+/// <summary>
+/// 멱등 영수증이 보관 기간을 넘기면 지워지는가(P06).
+///
+/// 예전에는 이 표가 무한히 쌓였다. 지우는 절차가 없으면 표가 커지고, 커진 표에서 영수증을 찾는
+/// 질의가 느려지고, 그 질의는 게임 트랜잭션 <b>안</b>에 있다 — 방치의 대가가 그대로 게임에 온다.
+///
+/// 보는 것은 둘이다. 기간을 넘긴 것은 사라지는가, 그리고 <b>기간 안의 것은 남는가</b>.
+/// 둘째가 없으면 "다 지운다"와 구분되지 않는다.
+/// </summary>
+static async Task VerifyOperationReceiptRetentionAsync(string dataDirectory)
+{
+    var options = new RelationalDatabaseOptions
+    {
+        Provider = "Sqlite",
+        DataDirectory = dataDirectory,
+        Connections = new Dictionary<string, string> { ["Game"] = "Data Source=game-world-1.db;Mode=ReadWrite;Foreign Keys=True;Pooling=False" },
+    };
+    var connections = new RelationalConnectionFactory(Options.Create(options));
+    var now = DateTimeOffset.Parse("2026-09-10T00:00:00Z");
+    var time = new FakeTimeProvider(now);
+    var dbOptions = new DbWorkerOptions
+    {
+        WorldId = 1, WriterLeaseSeconds = 20, Redis = LocalRedis.Endpoint,
+        AcceptedKeys = TestKeyRing("gateway", "field", "npc", "character-info"),
+        OperationReceiptRetentionDays = 14,
+    };
+
+    var expired = $"expired-{Guid.NewGuid():N}"[..32];
+    var recent = $"recent-{Guid.NewGuid():N}"[..32];
+    await using (var connection = await connections.OpenAsync("Game", CancellationToken.None))
+    {
+        await InsertReceiptAsync(connection, expired, now.AddDays(-30).ToUnixTimeMilliseconds());
+        await InsertReceiptAsync(connection, recent, now.AddDays(-1).ToUnixTimeMilliseconds());
+    }
+
+    var cleanup = new OperationReceiptCleanup(connections, new SqliteDatabaseDialect(), dbOptions, time,
+        LoggerFactory.Create(builder => { }).CreateLogger<OperationReceiptCleanup>());
+    // 배경 루프가 주기마다 부르는 것과 같은 경로다. 타이머를 기다리지 않고 한 번만 돌린다.
+    await cleanup.PruneAsync(CancellationToken.None);
+
+    await using (var connection = await connections.OpenAsync("Game", CancellationToken.None))
+    {
+        if (await ReceiptExistsAsync(connection, expired)) throw new InvalidOperationException("보관 기간이 지난 영수증이 남아 있다.");
+        if (!await ReceiptExistsAsync(connection, recent)) throw new InvalidOperationException("보관 기간 안의 영수증이 지워졌다.");
+    }
+
+    Console.WriteLine("Operation receipt retention check passed (P06).");
+}
+
+static async Task InsertReceiptAsync(System.Data.Common.DbConnection connection, string requestId, long completedAtUnixMs)
+{
+    await using var command = connection.CreateCommand();
+    command.CommandText = "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs) VALUES ($id,'check',$hash,'{}',$time)";
+    command.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$id", requestId));
+    command.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$hash", new string('0', 64)));
+    command.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$time", completedAtUnixMs));
+    await command.ExecuteNonQueryAsync();
+}
+
+static async Task<bool> ReceiptExistsAsync(System.Data.Common.DbConnection connection, string requestId)
+{
+    await using var command = connection.CreateCommand();
+    command.CommandText = "SELECT COUNT(*) FROM OperationReceipt WHERE RequestId = $id";
+    command.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$id", requestId));
+    return Convert.ToInt64(await command.ExecuteScalarAsync()) > 0;
+}
+
 static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
 {
     var options = new RelationalDatabaseOptions
@@ -456,7 +645,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
         }
     };
     var connections = new RelationalConnectionFactory(Options.Create(options));
-    var characters = new CharacterRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 5 });
+    var characters = new CharacterRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 });
     var defaults = await characters.DefaultsAsync(CancellationToken.None);
     if (defaults.Result != 0 || defaults.Data is null) throw new InvalidOperationException("Character defaults verification failed.");
 
@@ -550,7 +739,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     if ((await characters.SaveAsync(staleSave, CancellationToken.None)).Result != (int)CharacterServiceResult.VersionConflict)
         throw new InvalidOperationException("Stale writer save verification failed.");
 
-    var npcs = new NpcRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 5 });
+    var npcs = new NpcRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 });
     // NPC 소유권은 맵 단위다(X02). 같은 맵은 하나만 잡을 수 있고, 다른 맵은 동시에 잡힌다 —
     // 이 두 가지가 함께 성립해야 NPCServer 여러 대가 맵을 나눠 맡을 수 있다.
     var npcFirst = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, MapId = 1, OwnerId = "npc:first", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
@@ -577,7 +766,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     if (spawns.Result != 0 || spawns.Data is null || spawns.Data.Npcs.Count == 0 || spawns.Data.Npcs.Any(npc => npc.MapId != 1 || npc.NpcTypeId <= 0))
         throw new InvalidOperationException("NPC spawn catalog verification failed.");
 
-    var combatOptions = new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", InventoryCapacity = 64, Redis = LocalRedis.Endpoint };
+    var combatOptions = new DbWorkerOptions { WorldId = 1, InventoryCapacity = 64, Redis = LocalRedis.Endpoint };
     var combat = new CombatRepository(connections, new SqliteDatabaseDialect(), combatOptions,
         new QuestRepository(connections, new SqliteDatabaseDialect(), combatOptions));
     var catalog = await combat.CatalogAsync(CancellationToken.None);
@@ -641,7 +830,7 @@ static async Task VerifyCharacterCacheFailureAndRaceAsync()
 {
     var options = new CharacterInfoOptions
     {
-        LoginInternalKey = "test-key",
+        AcceptedKeys = TestKeyRing("login"),
         CacheSeconds = 3,
         Worlds = [new CharacterInfoWorldOptions { WorldId = 1, DbWorkerBaseUrl = "http://worker.test/", InternalKey = "test-key" }]
     };
@@ -743,10 +932,10 @@ static void VerifyServerConfigurationContracts()
     };
     field.Validate();
 
-    new DbWorkerOptions { WorldId = 1, InternalKey = "test-key", WriterLeaseSeconds = 20, Redis = LocalRedis.Endpoint }.Validate();
+    new DbWorkerOptions { WorldId = 1, AcceptedKeys = TestKeyRing("gateway", "field", "npc", "character-info"), WriterLeaseSeconds = 20, Redis = LocalRedis.Endpoint }.Validate();
     new CharacterInfoOptions
     {
-        LoginInternalKey = "test-key",
+        AcceptedKeys = TestKeyRing("login"),
         Worlds = [new CharacterInfoWorldOptions { WorldId = 1, DbWorkerBaseUrl = "http://127.0.0.1:11801/", InternalKey = "test-key" }]
     }.Validate();
     new NpcOptions
@@ -880,7 +1069,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
 
 // 시야 패킷은 게임 루프가 주기마다 만들어 넣는다. 큐 소유권 검증에서 세고 싶은 것은 요청에 대한 응답뿐이다.
 static int CountResponses(FieldOutbound outbound) => outbound.Packets.Count(packet =>
-    (PacketId)PacketHeader.ReadId(packet.Packet) is not (PacketId.EntityEnter or PacketId.EntityDelta or PacketId.EntityLeave));
+    (PacketId)PacketHeader.ReadId(packet.Buffer.AsSpan(0, packet.Length)) is not (PacketId.EntityEnter or PacketId.EntityDelta or PacketId.EntityLeave));
 
 static async Task RunDatabaseSetupAsync(string dataDirectory)
 {

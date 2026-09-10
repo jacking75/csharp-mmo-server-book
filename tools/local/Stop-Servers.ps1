@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string[]]$Name,
     # 정상 종료를 기다리지 않고 바로 죽인다. 종료 절차 자체를 시험할 때만 쓴다.
     [switch]$Force,
@@ -32,6 +32,8 @@ $drainOrder = @("gateway-world-1", "gateway-world-1-b", "gateway-world-2",
 function Invoke-GracefulShutdown {
     param([object[]]$Records, [int]$TimeoutSeconds)
 
+    # 종료 명령은 ops 쌍의 키를 쓴다(P02). 기본 키에서 유도하므로 이 스크립트만 따로 띄워도 값이 같다.
+    $opsKey = (& (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY)["Field__InternalKeys__ops"]
     $draining = @()
     foreach ($name in $drainOrder) {
         $record = $Records | Where-Object { $_.Name -eq $name } | Select-Object -First 1
@@ -40,7 +42,7 @@ function Invoke-GracefulShutdown {
         if ($null -eq $process) { continue }
         try {
             Invoke-WebRequest -Uri "$($shutdownUrls[$name])/internal/shutdown" -Method Post `
-                -Headers @{ "X-Internal-Key" = $env:MMORPG_INTERNAL_KEY } -UseBasicParsing -TimeoutSec 5 | Out-Null
+                -Headers @{ "X-Internal-Key" = $opsKey; "X-Internal-Caller" = "ops" } -UseBasicParsing -TimeoutSec 5 | Out-Null
             $draining += [pscustomobject]@{ Name = $name; Process = $process }
         }
         catch {

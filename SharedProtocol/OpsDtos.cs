@@ -1,4 +1,4 @@
-namespace SharedProtocol;
+﻿namespace SharedProtocol;
 
 /// <summary>
 /// 운영 명령을 서버 사이로 나르는 통로(O05). LoginServer의 운영 API가 발행하고 Gateway가 받는다.
@@ -56,6 +56,22 @@ public sealed class GmItemGrantRequest
     public string Reason { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// 캐릭터를 다른 계정으로 옮긴다(P12). 계정 이관은 CS 문의 중에서도 되돌리기 어려운 축이라
+/// 요청에 <see cref="RequestId"/> 를 둔다 — 같은 이관을 두 번 눌러도 한 번만 일어난다.
+/// </summary>
+public sealed class GmCharacterTransferRequest
+{
+    public int WorldId { get; set; }
+    public string RequestId { get; set; } = string.Empty;
+    public long CharacterId { get; set; }
+
+    /// <summary>받는 계정. 지금 주인과 같으면 거절한다.</summary>
+    public long TargetAccountId { get; set; }
+
+    public string Reason { get; set; } = string.Empty;
+}
+
 public sealed class GmCharacterRequest
 {
     public int WorldId { get; set; }
@@ -79,4 +95,59 @@ public sealed class GmCharacterData
     /// <summary>지금 어느 Field가 이 캐릭터의 writer lease를 쥐고 있는가. 비어 있으면 접속 중이 아니다.</summary>
     public string OwnerId { get; set; } = string.Empty;
     public int ItemCount { get; set; }
+}
+
+/// <summary>
+/// 사람답지 않은 조작을 봤다(P11). Field 가 올리고 DBWorker 가 Log DB 에 쌓는다.
+///
+/// 이것은 <b>제재가 아니라 관찰</b>이다. 같은 캐릭터의 같은 신호는 새 줄이 아니라 횟수가 는다 —
+/// 검토할 목록이 같은 이야기로 가득 차면 목록으로서 쓸모가 없어진다.
+/// </summary>
+public sealed class AnomalyReportRequest
+{
+    public int WorldId { get; set; }
+    public long AccountId { get; set; }
+    public long CharacterId { get; set; }
+
+    /// <summary>신호의 종류. <c>input-cadence</c>·<c>kill-rate</c>·<c>invalid-attack</c>(S05).</summary>
+    public string Kind { get; set; } = string.Empty;
+}
+
+/// <summary>검토 목록의 한 줄(P11).</summary>
+public sealed class AnomalyReportEntry
+{
+    public long ReportId { get; set; }
+    public int WorldId { get; set; }
+    public long AccountId { get; set; }
+    public long CharacterId { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public int Occurrences { get; set; }
+    public long FirstSeenAtUnixMs { get; set; }
+    public long LastSeenAtUnixMs { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string ReviewedBy { get; set; } = string.Empty;
+    public long ReviewedAtUnixMs { get; set; }
+    public string ReviewNote { get; set; } = string.Empty;
+}
+
+/// <summary>검토 결과(P11). 사람이 내리는 결정이고, 그 결정만이 제재로 이어진다.</summary>
+public static class AnomalyReviewDecision
+{
+    /// <summary>보고 넘긴다. 오탐이거나 아직 판단할 자료가 모자란 경우다.</summary>
+    public const string Dismiss = "dismiss";
+
+    /// <summary>제재한다. 계정 정지로 이어지고, 접속 중이면 그 자리에서 끊긴다.</summary>
+    public const string Sanction = "sanction";
+}
+
+/// <summary>검토 한 건을 처리한다(P11).</summary>
+public sealed class AnomalyReviewRequest
+{
+    public long ReportId { get; set; }
+    public string Decision { get; set; } = string.Empty;
+
+    /// <summary>제재할 때의 정지 기간(분). 0이면 무기한이다.</summary>
+    public int BanMinutes { get; set; }
+
+    public string Note { get; set; } = string.Empty;
 }

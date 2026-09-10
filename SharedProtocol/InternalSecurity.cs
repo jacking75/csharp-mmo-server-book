@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Net.Security;
 using System.Security.Authentication;
@@ -15,6 +15,18 @@ namespace SharedProtocol;
 /// </summary>
 public static class InternalSecurity
 {
+    /// <summary>부르는 쪽이 내미는 키.</summary>
+    public const string KeyHeader = "X-Internal-Key";
+
+    /// <summary>
+    /// 부르는 쪽이 밝히는 자기 역할(P02). 받는 쪽은 이 값으로 어느 키 꾸러미를 볼지 정한다.
+    /// 값은 <see cref="ServerIdentityOptions.Role"/> 과 같은 문자열이다 — <c>gateway</c>, <c>field</c> 처럼.
+    /// </summary>
+    public const string CallerHeader = "X-Internal-Caller";
+
+    /// <summary>배포·운영 도구가 서버의 종료 엔드포인트를 부를 때 쓰는 역할 이름(P02).</summary>
+    public const string OperatorRole = "ops";
+
     /// <summary>
     /// 내부 서비스 키를 상수 시간으로 비교한다.
     ///

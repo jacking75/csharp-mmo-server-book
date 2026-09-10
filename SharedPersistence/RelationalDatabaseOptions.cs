@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 
 namespace SharedPersistence;
 
@@ -50,11 +50,30 @@ public sealed class RelationalDatabaseOptions
         return Normalize(logicalName, connectionString);
     }
 
-    /// <summary>읽기 전용 경로가 쓸 주소. 복제본이 없으면 원본과 같다(X03).</summary>
+    /// <summary>
+    /// 복제본으로 읽어도 되는 논리 DB(P05).
+    ///
+    /// 복제는 <b>항상 늦는다</b>. 그래서 "복제본을 쓸 수 있는가"는 성능이 아니라 자료의 성질이 정한다 —
+    /// 기획 자료(Master)는 기동 중에 바뀌지 않으므로 몇 초 늦어도 답이 같다. 반대로 캐릭터 상태(Game)와
+    /// 계정(Account)은 쓰고 바로 읽는 경로가 있어, 한 번이라도 늦으면 "방금 산 아이템이 없다"가 된다.
+    ///
+    /// 목록을 <b>코드에 둔 이유</b>는 설정으로 두면 언젠가 누가 Game 을 넣기 때문이다. 그 실수는
+    /// 조용하고(에러가 아니라 옛 값이 온다) 재현이 어렵다. 범위를 넓히려면 이 줄을 고치고,
+    /// 그때 왜 안전한지를 함께 적는다.
+    /// </summary>
+    private static readonly HashSet<string> ReplicaSafeDatabases = new(StringComparer.OrdinalIgnoreCase) { "Master" };
+
+    /// <summary>읽기 전용 경로가 쓸 주소. 복제본이 없으면 원본과 같다(X03·P05).</summary>
     public string GetReadConnectionString(string logicalName)
-        => ReadReplicas.TryGetValue(logicalName, out var replica) && !string.IsNullOrWhiteSpace(replica)
-            ? Normalize(logicalName, replica)
-            : GetConnectionString(logicalName);
+    {
+        if (!ReadReplicas.TryGetValue(logicalName, out var replica) || string.IsNullOrWhiteSpace(replica))
+            return GetConnectionString(logicalName);
+        if (!ReplicaSafeDatabases.Contains(logicalName))
+            throw new InvalidOperationException(
+                $"복제 지연을 견디지 못하는 논리 DB에 읽기 복제본이 설정됐다: {logicalName}. "
+                + $"복제본으로 읽어도 되는 것은 {string.Join(", ", ReplicaSafeDatabases)} 뿐이다(P05).");
+        return Normalize(logicalName, replica);
+    }
 
     private string Normalize(string logicalName, string connectionString)
     {
