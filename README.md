@@ -112,5 +112,5 @@
 - 게임 로그 적재 구조와 BI 질의 예시는 [게임 로그](docs/game-log.md)에서 확인한다.
 - 채널·인스턴스, 서비스 디스커버리, DB 확장, 대기열은 [확장](docs/scale-out.md)에서 확인한다.
 - 이 프로젝트에서 틀렸던 것과 그 원인은 [겪은 실패와 그 원인](docs/lessons-learned.md)에 있다.
-- 상용 서버와 여전히 다른 점은 [상용과의 차이](docs/production-gap.md)에 있다.
+- 상용 서버와 여전히 다른 점과 **남은 작업 목록(P01~P18)** 은 [상용과의 차이](docs/production-gap.md)에 있다.
 - 서버별 상세 설정은 각 프로젝트 README, 구현 검증 근거는 [작업 로그](working_log.md)에서 확인한다.
