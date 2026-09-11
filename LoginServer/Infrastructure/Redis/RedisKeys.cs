@@ -12,6 +12,7 @@ public static class RedisKeyDefs
     public static String FieldTicket(String tokenHash) => $"field-ticket:{tokenHash}";
     public static String OnlineAccount(Int64 accountId) => $"online-account:{accountId}";
     public static String HttpRequest(Int64 accountId) => $"http-request:{accountId}";
+    public static String QueueStream(Int64 accountId) => $"login-queue-stream:{accountId}";
     public static String LoginFailures(String email) => $"login-failures:{email}";
     public static String LoginLock(String email) => $"login-lock:{email}";
 }

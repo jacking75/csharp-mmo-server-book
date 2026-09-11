@@ -31,6 +31,7 @@ public enum QuestResult : short
     NotCompletable = 5,
     InventoryFull = 6,
     Unavailable = 7,
+    RequestConflict = 8,
 }
 
 /// <summary>퀘스트 정의(C05). Master DB의 Quest 표를 그대로 읽어 온다.</summary>

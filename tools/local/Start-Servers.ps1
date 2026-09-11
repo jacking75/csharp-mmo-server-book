@@ -64,6 +64,15 @@ try {
     $env:MMORPG_GATEWAY_THUMBPRINT = $clientCertificateThumbprint
     Write-Host "Client link certificate: $clientCertificatePath ($clientCertificateThumbprint)"
 
+    # Login HTTPS(R04)는 바깥 HTTP용 인증서로 분리한다. Gateway TCP 인증서가 새면 Login까지 교체할 필요가 없다.
+    $loginCertificatePath = Join-Path $repositoryRoot ".local-data\certs\login-dev.pfx"
+    $loginCertificateThumbprint = & (Join-Path $PSScriptRoot "New-DevCertificate.ps1") -Path $loginCertificatePath -Password $certificatePassword -Subject "CN=mmorpg-login-dev"
+    if ([string]::IsNullOrWhiteSpace($loginCertificateThumbprint)) { throw "Failed to prepare the Login HTTPS certificate." }
+    Set-Content -LiteralPath (Join-Path $repositoryRoot ".local-data\certs\login.thumbprint") -Value $loginCertificateThumbprint -Encoding ascii
+    $env:MMORPG_LOGIN_THUMBPRINT = $loginCertificateThumbprint
+    . (Join-Path $PSScriptRoot "Use-PinnedCertificate.ps1") -Thumbprint $loginCertificateThumbprint
+    Write-Host "Login HTTPS certificate: $loginCertificatePath ($loginCertificateThumbprint)"
+
     # 등록소는 게임 Redis 와 나눌 수 있고 여러 대에 이중으로 쓸 수도 있다(P04).
     # MMORPG_REDIS_SECONDARY 를 주면 두 대에 함께 쓴다 — 한 대가 죽어도 증설이 멈추지 않는다.
     $discoveryEndpoints = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS_SECONDARY)) { $redisEndpoint } else { "$redisEndpoint,$($env:MMORPG_REDIS_SECONDARY)" }
@@ -86,6 +95,9 @@ try {
         # 클라이언트 구간 암호화(P01). Gateway 만 쓰지만 공통 환경에 두어도 다른 서버는 이 이름을 읽지 않는다.
         "ClientLink__CertificatePath" = $clientCertificatePath
         "ClientLink__CertificatePassword" = $certificatePassword
+        "LoginTls__CertificatePath" = $loginCertificatePath
+        "LoginTls__CertificatePassword" = $certificatePassword
+        "ServerAddress" = "https://0.0.0.0:25211"
         # 부하 클라이언트는 봇마다 계정을 새로 만들면서 전부 같은 IP에서 들어온다. 상용 기본값(분당 30회)으로는
         # 부하 시험 자체가 돌지 않으므로 개발 실행에서만 올린다(S03).
         "RateLimit__AuthPermitPerMinute" = "20000"
@@ -174,7 +186,7 @@ try {
     }
 
     # 준비 확인 주소는 서비스 포트의 /health/ready다. 웹 호스트가 아닌 Gateway만 운영 리스너 포트(Gateway:Port + 1000)를 쓴다.
-    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/net10.0/LoginServer.dll" "http://127.0.0.1:25211/health/ready"
+    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/net10.0/LoginServer.dll" "https://127.0.0.1:25211/health/ready"
     Start-ServerProcess "character-info" "CharacterInfoServer/CharacterInfoServer.csproj" "CharacterInfoServer/bin/Debug/net10.0/CharacterInfoServer.dll" "http://127.0.0.1:25212/health/ready"
     Start-ServerProcess "db-worker-world-1" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll" "http://127.0.0.1:25213/health/ready"
     Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25218/health/ready"

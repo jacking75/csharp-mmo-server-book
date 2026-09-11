@@ -123,14 +123,7 @@ try
     bool Authorized(HttpRequest request) => acceptedKeys.Matches(
         request.Headers[InternalSecurity.CallerHeader], request.Headers[InternalSecurity.KeyHeader]);
 
-    // 배포 스크립트가 정상 종료를 시작시키는 자리(O01). 응답을 먼저 돌려주고 나서 종료를 건다 —
-    // 종료가 먼저면 이 요청 자체가 끊겨 호출한 쪽이 성공했는지 알 수 없다.
-    app.MapPost(ServiceDrainExtensions.ShutdownPath, (HttpRequest request, IHostApplicationLifetime lifetime) =>
-    {
-        if (!Authorized(request)) return Results.Unauthorized();
-        _ = Task.Run(async () => { await Task.Delay(100); lifetime.StopApplication(); });
-        return Results.Ok(new { result = 0 });
-    });
+    app.MapServiceShutdown(acceptedKeys);
     app.MapPost("/internal/field/join", async (HttpRequest request, FieldJoinRequest join, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request)) return Results.Unauthorized();

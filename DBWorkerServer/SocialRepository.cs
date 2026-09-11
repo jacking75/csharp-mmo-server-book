@@ -76,12 +76,14 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
         try
         {
             // 친구는 서로 등록한다. 한쪽만 걸어 두면 "내 목록에는 있는데 상대 목록에는 없는" 상태가 생긴다.
+            await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            await ExecuteAsync(connection, null, "INSERT INTO Friend (CharacterId,FriendCharacterId,CreatedAtUnixMs) VALUES (@a,@b,@now)", token,
+            await ExecuteAsync(connection, transaction, "INSERT INTO Friend (CharacterId,FriendCharacterId,CreatedAtUnixMs) VALUES (@a,@b,@now)", token,
                 ("@a", request.CharacterId), ("@b", target.Value), ("@now", now));
-            await ExecuteAsync(connection, null,
-                "INSERT INTO Friend (CharacterId,FriendCharacterId,CreatedAtUnixMs) SELECT @b,@a,@now WHERE NOT EXISTS (SELECT 1 FROM Friend WHERE CharacterId=@b AND FriendCharacterId=@a)", token,
+            await ExecuteAsync(connection, transaction,
+                "INSERT INTO Friend (CharacterId,FriendCharacterId,CreatedAtUnixMs) VALUES (@b,@a,@now)", token,
                 ("@a", request.CharacterId), ("@b", target.Value), ("@now", now));
+            await transaction.CommitAsync(token);
             return SocialResult.None;
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
@@ -94,10 +96,12 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
     {
         var target = await FindCharacterAsync(connection, request.Target, token);
         if (target is null) return SocialResult.NotFound;
-        var rows = await ExecuteAsync(connection, null, "DELETE FROM Friend WHERE CharacterId=@a AND FriendCharacterId=@b", token,
+        await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
+        var rows = await ExecuteAsync(connection, transaction, "DELETE FROM Friend WHERE CharacterId=@a AND FriendCharacterId=@b", token,
             ("@a", request.CharacterId), ("@b", target.Value));
-        await ExecuteAsync(connection, null, "DELETE FROM Friend WHERE CharacterId=@b AND FriendCharacterId=@a", token,
+        await ExecuteAsync(connection, transaction, "DELETE FROM Friend WHERE CharacterId=@b AND FriendCharacterId=@a", token,
             ("@a", request.CharacterId), ("@b", target.Value));
+        await transaction.CommitAsync(token);
         return rows == 1 ? SocialResult.None : SocialResult.NotFound;
     }
 
@@ -136,6 +140,7 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
         if (Convert.ToInt32(await ScalarAsync(connection, null, "SELECT COUNT(*) FROM GuildMember WHERE GuildId=@guild", token, ("@guild", guildId))) >= MaxGuildMembers)
             return SocialResult.Full;
 
+        // 멤버 행 하나만 쓰며 PK/UNIQUE 제약이 동시 가입을 막으므로 다중 문장 트랜잭션이 필요 없다.
         await ExecuteAsync(connection, null, "INSERT INTO GuildMember (CharacterId,GuildId,MemberRank,JoinedAtUnixMs) VALUES (@id,@guild,0,@now)", token,
             ("@id", request.CharacterId), ("@guild", guildId), ("@now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         return SocialResult.None;
@@ -177,6 +182,7 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
         if (guild is null) return SocialResult.NotLeader;
         var target = await FindCharacterAsync(connection, request.Target, token);
         if (target is null || target == request.CharacterId) return SocialResult.NotFound;
+        // 추방은 멤버 행 하나의 조건부 DELETE라 부분 반영될 두 번째 쓰기가 없다.
         var rows = await ExecuteAsync(connection, null, "DELETE FROM GuildMember WHERE CharacterId=@id AND GuildId=@guild", token,
             ("@id", target.Value), ("@guild", Convert.ToInt64(guild)));
         return rows == 1 ? SocialResult.None : SocialResult.NotFound;

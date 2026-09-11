@@ -140,19 +140,36 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
 
     private void OnConnected(ClientSession session)
     {
-        _connections.Register(session);
-        _logger.LogInformation("세션 {SessionId} 접속", session.SessionID);
+        try
+        {
+            _connections.Register(session);
+            _logger.LogInformation("세션 {SessionId} 접속", session.SessionID);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "세션 {SessionId} 접속 처리 실패", session.SessionID);
+            session.Close();
+        }
     }
 
     private void OnClosed(ClientSession session, CloseReason reason)
     {
-        _connections.Unregister(session.SessionID);
-        _dispatcher.Enqueue(NetworkPacket.ClientDisconnected(session.SessionID));
-        _logger.LogInformation("세션 {SessionId} 접속 해제: {Reason}", session.SessionID, reason);
+        try
+        {
+            _connections.Unregister(session.SessionID);
+            _dispatcher.Enqueue(NetworkPacket.ClientDisconnected(session.SessionID));
+            _logger.LogInformation("세션 {SessionId} 접속 해제: {Reason}", session.SessionID, reason);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "세션 {SessionId} 접속 해제 처리 실패", session.SessionID);
+        }
     }
 
     private void OnPacketReceived(ClientSession session, NetworkPacket packet)
     {
+        try
+        {
         // 손교환이 끝난 연결은 봉인된 프레임만 보낸다(P01). 봉인을 여기서 풀어 안쪽 프레임을 그대로 태운다 —
         // 그 아래(처리기·유입 제한·위조 검사)는 암호화가 있는지조차 알 필요가 없다.
         if (session.Cipher is { } cipher)
@@ -187,5 +204,11 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
 
         packet.SessionId = session.SessionID;
         _dispatcher.Enqueue(packet);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "세션 {SessionId} 패킷 처리 실패", session.SessionID);
+            session.Close();
+        }
     }
 }

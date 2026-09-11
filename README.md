@@ -103,7 +103,7 @@
 - 스킬 창에서 1~9 키로 스킬을 사용하고 쿨다운과 버프 잔여 시간을 확인한다.
 - 캐릭터별 체형·직업·장비 레이어를 렌더링하고 원격 사용자의 외형 변경을 반영한다.
 - 서버 없이 다섯 장비 슬롯의 그래픽과 로컬 저장·복원을 확인하는 ClientOnly 모드를 제공한다.
-- SQLite·MySQL·PostgreSQL 공통 DB 계약 검사와 13개 로컬 프로세스 종단 검사를 제공한다.
+- SQLite·MySQL·PostgreSQL 공통 DB 계약 검사와 15개 로컬 프로세스 종단 검사를 제공한다.
 
 ## 현재 범위의 경계
 
@@ -111,7 +111,7 @@
 
 관심 영역(AOI) 기반 delta 동기화와 세션 재개, 채팅·파티·친구·길드·상점·우편·거래·퀘스트·랭킹, 채널·인스턴스 던전, 서비스 디스커버리와 동적 라우팅, 읽기 복제, 접속 대기열은 구현되어 있다.
 
-검증은 xUnit 단위 테스트, 콘솔 실행형 DB 계약 검사, 로컬 종단 검사와 헤드리스 봇 부하 클라이언트로 한다. 구조화 로그·메트릭·추적·헬스체크는 `SharedObservability`에 있고 CI 파이프라인은 의도적으로 두지 않았다. **클라이언트 ↔ Gateway 구간은 ECDHE + AES-GCM으로 암호화하지만 Login HTTP는 아직 평문**이고, **컨테이너 실행은 검증하지 않았다.** Prometheus·Grafana·Jaeger 표시도 작업 환경에 Docker가 없어 미검증이다.
+검증은 xUnit 단위 테스트, 콘솔 실행형 DB 계약 검사, 로컬 종단 검사와 헤드리스 봇 부하 클라이언트로 한다. 구조화 로그·메트릭·추적·헬스체크는 `SharedObservability`에 있고 CI 파이프라인은 의도적으로 두지 않았다. **클라이언트 ↔ Gateway 구간은 ECDHE + AES-GCM, Login 구간은 HTTPS와 인증서 지문 고정으로 암호화한다.** **컨테이너 실행은 검증하지 않았다.** Prometheus·Grafana·Jaeger 표시도 작업 환경에 Docker가 없어 미검증이다.
 
 **캐릭터 단위 샤딩은 없다.** 월드가 샤드 키이고, 그 다음 벽을 넘는 범위는 [캐릭터 단위 샤딩 — 범위](docs/character-sharding-scope.md)에 정리해 두었다.
 
@@ -126,6 +126,14 @@
 
 ## 문서
 
+- 처음 읽는 순서와 코드·테스트 지도는 [학습 경로](docs/learning-path.md)에서 시작한다.
+- 낯선 운영·일관성 용어는 [용어집](docs/glossary.md)에서 확인한다.
+- 50ms 권위 루프와 actor형 커맨드 처리는 [게임 루프](docs/game-loop.md)를 본다.
+- 로그인부터 재개·인계·drain까지는 [세션 수명](docs/session-lifecycle.md)을 본다.
+- lease·epoch·version·영수증·트랜잭션은 [단일 writer와 일관성](docs/single-writer-and-consistency.md)을 본다.
+- 예측·보정·보간의 역할과 현재 경계는 [클라이언트 예측](docs/client-prediction.md)을 본다.
+- Lua·Pub/Sub·TTL·Sorted Set 선택은 [Redis 패턴](docs/redis-patterns.md)을 본다.
+- 큐별 상한·거절·폐기 정책은 [배압](docs/backpressure.md)을 본다.
 - 설치, 실행, TestClient, Login API와 로컬 검증은 [프로젝트 사용 안내](docs/usage.md)를 따른다.
 - 서버 구성, 데이터 소유권과 주요 요청 흐름은 [서버 아키텍처](docs/architecture.md)에서 확인한다.
 - 전투 수치·능력치 합산·사망·성장·드롭 규칙은 [전투와 성장 시스템](docs/combat-system.md)에서 확인한다.

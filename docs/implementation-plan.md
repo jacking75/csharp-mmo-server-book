@@ -1,3 +1,5 @@
+> **역사 기록이다.** 이 문서는 A단계 이전 계획을 보존하며 현행 작업 목록이 아니다. 현행 기준은 [상용 로드맵](production-roadmap.md)과 [다음 로드맵](next-roadmap.md)을 본다.
+
 # 전체 MMORPG 서버 구현 Task와 상세 명세
 
 ## 전체 Task 목록과 완료 관리

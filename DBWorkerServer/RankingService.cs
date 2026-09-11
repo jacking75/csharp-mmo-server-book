@@ -174,8 +174,13 @@ public sealed class RankingSnapshotService(RankingService ranking, ILogger<Ranki
         {
             try { await timer.WaitForNextTickAsync(token); }
             catch (OperationCanceledException) { return; }
-            await ranking.TakeSnapshotAsync(token);
-            logger.LogDebug("Ranking snapshot taken.");
+            try
+            {
+                await ranking.TakeSnapshotAsync(token);
+                logger.LogDebug("Ranking snapshot taken.");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+            catch (Exception exception) { logger.LogError(exception, "Ranking snapshot failed."); }
         }
     }
 }

@@ -2,6 +2,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using SharedProtocol;
 
 namespace SharedObservability;
 
@@ -87,4 +91,25 @@ public static class ServiceDrainExtensions
             host.GetRequiredService<ILogger<ServiceDrainService>>(),
             drain?.Invoke(host),
             readinessGrace));
+
+    /// <summary>
+    /// 배포 도구가 정상 종료를 시작하는 공통 내부 엔드포인트다.
+    /// 응답을 먼저 보낸 뒤 종료해야 호출자가 요청 수락 여부를 알 수 있다.
+    /// </summary>
+    public static IEndpointConventionBuilder MapServiceShutdown(this IEndpointRouteBuilder endpoints, InternalKeyRing acceptedKeys)
+        => endpoints.MapPost(ShutdownPath, async (HttpContext context, IHostApplicationLifetime lifetime) =>
+        {
+            if (!acceptedKeys.Matches(context.Request.Headers[InternalSecurity.CallerHeader], context.Request.Headers[InternalSecurity.KeyHeader]))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.CompleteAsync();
+                return;
+            }
+
+            // 호출자가 종료 요청 수락을 확실히 받은 뒤 호스트를 멈춘다.
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            await context.Response.WriteAsJsonAsync(new { result = 0 });
+            await context.Response.CompleteAsync();
+            lifetime.StopApplication();
+        });
 }

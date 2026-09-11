@@ -70,5 +70,8 @@ public class CheckAuthenticatedUserTests
         public Task<bool> RecordLoginFailureAsync(string email) => Task.FromResult(false);
         public Task ClearLoginFailuresAsync(string email) => Task.CompletedTask;
         public Task<QueueAdmission> TryAdmitAsync(int worldId, long accountId, int capacity) => Task.FromResult(new QueueAdmission(true, 0));
+        public Task<bool> TryAcquireQueueStreamAsync(long accountId, string owner) => Task.FromResult(true);
+        public Task<bool> RenewQueueStreamAsync(long accountId, string owner) => Task.FromResult(true);
+        public Task ReleaseQueueStreamAsync(long accountId, string owner) => Task.CompletedTask;
     }
 }

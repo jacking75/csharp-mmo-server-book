@@ -17,7 +17,7 @@
 #>
 param(
     [switch]$Apply,
-    [string]$LoginUrl = "http://127.0.0.1:25211",
+    [string]$LoginUrl = "https://127.0.0.1:25211",
     [int]$WorldId = 1
 )
 
@@ -32,6 +32,11 @@ if ([string]::IsNullOrWhiteSpace($env:MMORPG_INTERNAL_KEY)) {
 }
 $keyEnvironment = & (Join-Path $repositoryRoot "tools\local\Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY
 $redisEndpoint = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS)) { "127.0.0.1:6379" } else { $env:MMORPG_REDIS }
+
+if ($LoginUrl.StartsWith("https://", [StringComparison]::OrdinalIgnoreCase)) {
+    if ([string]::IsNullOrWhiteSpace($env:MMORPG_LOGIN_THUMBPRINT)) { throw "Set MMORPG_LOGIN_THUMBPRINT for the local Login HTTPS certificate." }
+    . (Join-Path $repositoryRoot "tools\local\Use-PinnedCertificate.ps1") -Thumbprint $env:MMORPG_LOGIN_THUMBPRINT
+}
 
 $response = Invoke-RestMethod -Uri "$LoginUrl/ops/scaling" -Method Get -Headers @{
     "X-Ops-Key" = $keyEnvironment["Ops__ApiKey"]

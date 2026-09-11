@@ -231,6 +231,20 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
                     ("@id", request.CharacterId), ("@item", request.CharacterItemId)) is not null)
             { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.InvalidRequest, request.CommandId); }
 
+            int itemCode;
+            int quantity;
+            await using (var item = Command(connection, transaction,
+                "SELECT Code,Quantity FROM CharacterItem WHERE CharacterItemId=@item AND CharacterId=@id AND Status=0"))
+            {
+                Add(item, "@item", request.CharacterItemId);
+                Add(item, "@id", request.CharacterId);
+                await using var reader = await item.ExecuteReaderAsync(token);
+                if (!await reader.ReadAsync(token))
+                { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.NotFound, request.CommandId); }
+                itemCode = Convert.ToInt32(reader.GetValue(0));
+                quantity = Convert.ToInt32(reader.GetValue(1));
+            }
+
             // Status=2가 "버렸음"이다. 삭제하지 않는 이유는 장비 이력·수치 추적을 남기기 위해서다.
             var rows = await ExecuteAsync(connection, transaction,
                 "UPDATE CharacterItem SET Status=2 WHERE CharacterItemId=@item AND CharacterId=@id AND Status=0", token,
@@ -243,7 +257,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
             gameLog?.Enqueue(new GameEventRecord
             {
                 EventType = GameEventType.ItemLoss, OccurredAtUnixMs = now, WorldId = options.WorldId,
-                CharacterId = request.CharacterId, IntA = request.CharacterItemId, IntB = 1, Detail = "discard",
+                CharacterId = request.CharacterId, IntA = itemCode, IntB = quantity, Detail = "discard",
             });
             return response;
         }

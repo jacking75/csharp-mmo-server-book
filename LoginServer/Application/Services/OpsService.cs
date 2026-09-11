@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
@@ -132,8 +134,7 @@ public class OpsService
     /// </summary>
     public async Task<OpsResult> RestoreItemAsync(String actor, OpsItemRestore request, String reason)
     {
-        if (request.WorldId <= 0 || request.CharacterId <= 0 || request.EventId <= 0
-            || !Guid.TryParseExact(request.RequestId, "N", out _))
+        if (request.WorldId <= 0 || request.CharacterId <= 0 || request.EventId <= 0)
             return OpsResult.InvalidRequest;
 
         var lost = await _gameEvents.FindAsync(request.EventId);
@@ -148,17 +149,24 @@ public class OpsService
             return await AuditAsync(actor, "item-restore", reason, $"event={request.EventId} item={itemCode} quantity={quantity} — out of range",
                 OpsResult.InvalidRequest, 0, request.CharacterId);
 
+        var restoreRequestId = RestoreRequestId(request.WorldId, request.EventId);
         var response = await _gm.GrantItemAsync(new GmItemGrantRequest
         {
-            WorldId = request.WorldId, RequestId = request.RequestId, CharacterId = request.CharacterId,
+            WorldId = request.WorldId, RequestId = restoreRequestId, CharacterId = request.CharacterId,
             ItemCode = itemCode, Quantity = quantity, Reason = $"restore:{request.EventId}",
         });
         var result = Map(response.Result);
         if (result == OpsResult.Ok)
             await _ops.PublishAsync(new OpsCommand { Kind = OpsCommandKind.Refresh, WorldId = request.WorldId, CharacterId = request.CharacterId });
         return await AuditAsync(actor, "item-restore", reason,
-            $"event={request.EventId} item={itemCode} quantity={quantity} requestId={request.RequestId}",
+            $"event={request.EventId} item={itemCode} quantity={quantity} requestId={restoreRequestId}",
             result, 0, request.CharacterId);
+    }
+
+    private static String RestoreRequestId(Int32 worldId, Int64 eventId)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"restore:{worldId}:{eventId}"));
+        return new Guid(hash.AsSpan(0, 16)).ToString("N");
     }
 
     /// <summary>

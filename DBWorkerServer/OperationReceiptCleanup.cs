@@ -58,10 +58,17 @@ public sealed class OperationReceiptCleanup(
         var interval = TimeSpan.FromMinutes(Math.Clamp(options.OperationReceiptCleanupIntervalMinutes, 1, 24 * 60));
         using var timer = new PeriodicTimer(interval, time);
         // 기동 직후에 한 번 돌린다. 오래 꺼져 있던 월드가 다시 뜨면 그동안 쌓인 것부터 줄여야 한다.
-        await PruneAsync(token);
+        try { await PruneAsync(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception exception) { logger.LogError(exception, "Initial operation receipt cleanup failed. World={WorldId}", options.WorldId); }
         try
         {
-            while (await timer.WaitForNextTickAsync(token)) await PruneAsync(token);
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                try { await PruneAsync(token); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception exception) { logger.LogError(exception, "Operation receipt cleanup iteration failed. World={WorldId}", options.WorldId); }
+            }
         }
         catch (OperationCanceledException) { }
     }

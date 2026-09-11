@@ -65,6 +65,7 @@ public class OpsItemGrantRequest
     public Int32 WorldId { get; set; }
     public Int64 CharacterId { get; set; }
     public Int32 ItemCode { get; set; }
+    [Range(1, 100)]
     public Int32 Quantity { get; set; }
 
     /// <summary>같은 지급을 두 번 눌러도 한 번만 들어가게 하는 키. 32자리 GUID(N 형식)다.</summary>

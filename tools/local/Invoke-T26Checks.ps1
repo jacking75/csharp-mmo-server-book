@@ -107,7 +107,7 @@ function Start-AllServers {
 
 function Stop-AllServers {
     if ($script:started -and (Test-Path -LiteralPath $serverPidFile)) {
-        & (Join-Path $PSScriptRoot "Stop-Servers.ps1")
+        & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -StrictDrain
     }
     $script:started = $false
 }
@@ -124,7 +124,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Baseline end-to-end checks failed." }
 
     $fieldDisconnect = Start-DisconnectClient "field-link"
-    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "field-world-1-map-1"
+    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "field-world-1-map-1" -StrictDrain
     Wait-Success $fieldDisconnect "Field link disconnect check"
     dotnet $endToEndAssembly --world2-only --gateway-port 25217
     if ($LASTEXITCODE -ne 0) { throw "Unaffected world check failed after Field link loss." }
@@ -133,7 +133,7 @@ try {
 
     Start-AllServers
     $forcedGateway = Start-DisconnectClient "forced-gateway"
-    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "gateway-world-1"
+    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "gateway-world-1" -StrictDrain
     Wait-Success $forcedGateway "Forced Gateway disconnect check"
     Start-Sleep -Seconds 21
     Stop-AllServers
@@ -144,7 +144,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Restart recovery and NPC restore checks failed." }
 
     # NPCServer는 DBWorker가 사라져도 조용히 멈추면 안 된다. 저장 주기(5초)보다 길게 내려 루프를 확실히 실패시킨다.
-    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "db-worker-world-1"
+    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "db-worker-world-1" -StrictDrain
     Start-Sleep -Seconds 12
     if (Test-NpcSimulationRunning) { throw "NPC simulation did not fail while its DBWorker was down." }
     $restartedDbWorker = Start-DbWorkerWorldOne

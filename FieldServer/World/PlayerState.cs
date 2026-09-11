@@ -251,9 +251,15 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         save = default!;
         if (Saving) return false;
         Saving = true;
+        UrgentSavePending = false;
         save = CreateSave();
         return true;
     }
+
+    /// <summary>진행 중인 저장이 끝난 뒤 한 번 더 저장해야 하는 사건 상태인가(R07).</summary>
+    public bool UrgentSavePending { get; private set; }
+
+    public void RequestUrgentSave() => UrgentSavePending = true;
 
     public bool IsSaveDue(long timestamp) => _time.GetElapsedTime(_saveAnchorTimestamp, timestamp) >= _saveDelay;
 

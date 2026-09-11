@@ -1,5 +1,7 @@
 # TestClient
 
+현재 온라인 클라이언트는 Login HTTPS와 Gateway 인증서 지문을 `MMORPG_LOGIN_THUMBPRINT`, `MMORPG_GATEWAY_THUMBPRINT`로 검증한다. 자기 캐릭터는 입력 즉시 예측한 뒤 `LastProcessedInputSequence`로 보정하고, 다른 엔티티는 AOI enter/delta/leave를 보간한다. 짧은 단절은 일회용 재개 토큰으로 로그인·입장 없이 복구한다.
+
 TestClient는 MonoGame WindowsDX 기반 개발 클라이언트다. `SaveData.ClientOnly=true`이면 기존 로컬 캐릭터·장비 모드로 동작하고, false이면 Login HTTP → Gateway TCP → Field snapshot 흐름을 사용한다.
 
 ## 실행
@@ -43,3 +45,4 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 dotnet run --project TestClient/tools/AssetGen
 dotnet run --project TestClient/tools/AssetGen -- --preview
 ```
+`MMORPG_LOGIN_THUMBPRINT`을 주면 Login URL은 HTTPS여야 하며 해당 인증서 지문만 신뢰한다(R04). Gateway 지문(`MMORPG_GATEWAY_THUMBPRINT`)과 Login 지문은 역할과 노출 범위가 달라 별도로 둔다.

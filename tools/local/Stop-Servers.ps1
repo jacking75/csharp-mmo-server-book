@@ -2,16 +2,22 @@
     [string[]]$Name,
     # 정상 종료를 기다리지 않고 바로 죽인다. 종료 절차 자체를 시험할 때만 쓴다.
     [switch]$Force,
+    [switch]$StrictDrain,
     [int]$DrainTimeoutSeconds = 30
 )
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
+$drainFailures = [System.Collections.Generic.List[string]]::new()
 
 # 정상 종료(O01)를 시작시키는 주소. Windows에는 밖에서 SIGTERM을 보낼 방법이 없어 HTTP로 건다.
 # Gateway만 운영 리스너(게임 포트 + 1000)를 쓰고, 나머지는 서비스 포트를 그대로 쓴다.
 $shutdownUrls = @{
+    "login"               = "https://127.0.0.1:25211"
+    "character-info"      = "http://127.0.0.1:25212"
+    "db-worker-world-1"   = "http://127.0.0.1:25213"
+    "db-worker-world-2"   = "http://127.0.0.1:25214"
     "field-world-1-map-1" = "http://127.0.0.1:25218"
     "field-world-1-map-2" = "http://127.0.0.1:25220"
     "field-world-1-map-1-ch2" = "http://127.0.0.1:25240"
@@ -21,19 +27,26 @@ $shutdownUrls = @{
     "gateway-world-1"     = "http://127.0.0.1:26215"
     "gateway-world-1-b"   = "http://127.0.0.1:26216"
     "gateway-world-2"     = "http://127.0.0.1:26217"
+    "npc-world-1"         = "http://127.0.0.1:25230"
+    "npc-world-2"         = "http://127.0.0.1:25231"
 }
 
 # Gateway가 먼저 접속자를 반납해야 Field가 저장할 것이 남지 않는다. 순서를 뒤집으면 Field가
 # 저장하는 사이에 Gateway가 계속 새 입장을 밀어 넣는다.
 $drainOrder = @("gateway-world-1", "gateway-world-1-b", "gateway-world-2",
                 "field-world-1-map-1", "field-world-1-map-2", "field-world-1-map-1-ch2", "field-world-1-map-2-ch2",
-                "field-world-2-map-1", "field-world-2-map-2")
+                "field-world-2-map-1", "field-world-2-map-2",
+                "npc-world-1", "npc-world-2", "db-worker-world-1", "db-worker-world-2", "character-info", "login")
 
 function Invoke-GracefulShutdown {
     param([object[]]$Records, [int]$TimeoutSeconds)
 
     # 종료 명령은 ops 쌍의 키를 쓴다(P02). 기본 키에서 유도하므로 이 스크립트만 따로 띄워도 값이 같다.
     $opsKey = (& (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY)["Field__InternalKeys__ops"]
+    $loginThumbprintFile = Join-Path $repositoryRoot ".local-data\certs\login.thumbprint"
+    if (Test-Path -LiteralPath $loginThumbprintFile) {
+        . (Join-Path $PSScriptRoot "Use-PinnedCertificate.ps1") -Thumbprint (Get-Content -LiteralPath $loginThumbprintFile -Raw).Trim()
+    }
     $draining = @()
     foreach ($name in $drainOrder) {
         $record = $Records | Where-Object { $_.Name -eq $name } | Select-Object -First 1
@@ -46,7 +59,9 @@ function Invoke-GracefulShutdown {
             $draining += [pscustomobject]@{ Name = $name; Process = $process }
         }
         catch {
-            Write-Warning "Graceful shutdown request failed for $name : $($_.Exception.Message)"
+            $message = "Graceful shutdown request failed for $name : $($_.Exception.Message)"
+            Write-Warning $message
+            $drainFailures.Add($message)
         }
     }
 
@@ -55,7 +70,9 @@ function Invoke-GracefulShutdown {
             Write-Host "$($entry.Name) drained and exited."
         }
         else {
-            Write-Warning "$($entry.Name) did not exit within $TimeoutSeconds seconds. It will be terminated."
+            $message = "$($entry.Name) did not exit within $TimeoutSeconds seconds. It will be terminated."
+            Write-Warning $message
+            $drainFailures.Add($message)
         }
     }
 }
@@ -79,6 +96,7 @@ if ($null -ne $Name -and $Name.Count -gt 0 -and $records.Count -eq 0) {
 if (-not $Force) {
     if ([string]::IsNullOrWhiteSpace($env:MMORPG_INTERNAL_KEY)) {
         Write-Warning "MMORPG_INTERNAL_KEY is not set. Skipping graceful shutdown."
+        if ($StrictDrain) { $drainFailures.Add("MMORPG_INTERNAL_KEY is not set; graceful shutdown was skipped.") }
     }
     else {
         Invoke-GracefulShutdown -Records $records -TimeoutSeconds $DrainTimeoutSeconds
@@ -113,3 +131,6 @@ else {
 }
 
 Write-Host "Stopped $stoppedCount recorded local server processes."
+if ($StrictDrain -and $drainFailures.Count -gt 0) {
+    throw "Strict drain failed: $($drainFailures -join ' | ')"
+}

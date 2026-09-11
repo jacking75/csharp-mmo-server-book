@@ -6,6 +6,7 @@
 param(
     [string]$PublishRoot = "",
     [int]$DrainTimeoutSeconds = 60,
+    [switch]$StrictDrain,
     [switch]$Force
 )
 
@@ -24,20 +25,26 @@ if (-not (Test-Path -LiteralPath $pidFile)) {
 $parsed = Get-Content -LiteralPath $pidFile -Raw -Encoding utf8 | ConvertFrom-Json
 $records = @($parsed)
 $internalKey = $env:MMORPG_INTERNAL_KEY
+$drainFailures = [System.Collections.Generic.List[string]]::new()
 
-# gateway -> field -> 나머지. 같은 종류 안에서는 기록된 순서를 따른다.
+# Field의 마지막 저장과 NPC의 lease 반납이 DBWorker보다 먼저 끝나야 한다(R09).
 function Get-DrainRank {
     param([string]$Service)
     switch ($Service) {
         "gateway" { 0 }
         "field"   { 1 }
-        default   { 2 }
+        "npc"     { 2 }
+        "db-worker" { 3 }
+        "character-info" { 4 }
+        "login" { 5 }
+        default { 6 }
     }
 }
 
 if (-not $Force) {
     if ([string]::IsNullOrWhiteSpace($internalKey)) {
         Write-Warning "MMORPG_INTERNAL_KEY is not set. Skipping graceful shutdown."
+        if ($StrictDrain) { $drainFailures.Add("MMORPG_INTERNAL_KEY is not set; graceful shutdown was skipped.") }
     }
     else {
         $draining = @()
@@ -50,13 +57,19 @@ if (-not $Force) {
                 $draining += [pscustomobject]@{ Name = $record.Name; Process = $process }
             }
             catch {
-                Write-Warning "Graceful shutdown request failed for $($record.Name): $($_.Exception.Message)"
+                $message = "Graceful shutdown request failed for $($record.Name): $($_.Exception.Message)"
+                Write-Warning $message
+                $drainFailures.Add($message)
             }
         }
 
         foreach ($entry in $draining) {
             if ($entry.Process.WaitForExit($DrainTimeoutSeconds * 1000)) { Write-Host "$($entry.Name) drained and exited." }
-            else { Write-Warning "$($entry.Name) did not exit within $DrainTimeoutSeconds seconds. It will be terminated." }
+            else {
+                $message = "$($entry.Name) did not exit within $DrainTimeoutSeconds seconds. It will be terminated."
+                Write-Warning $message
+                $drainFailures.Add($message)
+            }
         }
     }
 }
@@ -73,3 +86,6 @@ foreach ($record in $records) {
 
 Remove-Item -LiteralPath $pidFile
 Write-Host "Stopped $stopped deployed processes."
+if ($StrictDrain -and $drainFailures.Count -gt 0) {
+    throw "Strict drain failed: $($drainFailures -join ' | ')"
+}

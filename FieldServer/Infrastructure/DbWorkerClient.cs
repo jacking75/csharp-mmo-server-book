@@ -104,7 +104,7 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
             return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = (int)CharacterServiceResult.DatabaseFailure } : new() { Result = (int)CharacterServiceResult.DatabaseFailure };
         }
         catch (HttpRequestException) { return new() { Result = (int)CharacterServiceResult.DatabaseFailure }; }
-        catch (TaskCanceledException) when (!token.IsCancellationRequested) { return new() { Result = (int)CharacterServiceResult.DatabaseFailure }; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new() { Result = (int)CharacterServiceResult.DatabaseFailure }; }
     }
 }
 

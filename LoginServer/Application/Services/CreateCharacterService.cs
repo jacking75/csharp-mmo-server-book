@@ -29,11 +29,15 @@ public class CreateCharacterService
             return ErrorCode.CreateCharacterFailException;
         }
 
+        var lookError = _master.ValidateCharacterLook(info);
+        if (lookError != ErrorCode.None) return lookError;
+
         if (!_master.TryGetWorldInfo(worldId, out _))
         {
             return ErrorCode.InvalidWorld;
         }
 
+        // 닉네임 유일성이 현재의 재시도 안전망이다. 다음 Login API 프로토콜 개정에서 클라이언트 RequestId를 받는다.
         var response = await _characters.CreateAsync(worldId, accountId, info, Guid.NewGuid().ToString("N"));
         var errorCode = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);
         if (errorCode != ErrorCode.None)

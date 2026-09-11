@@ -39,6 +39,7 @@ public class CheckAuthenticatedUser
         if (string.Equals(path, "/Login", StringComparison.Ordinal)
             || string.Equals(path, "/CreateAccount", StringComparison.Ordinal)
             || context.Request.Path.StartsWithSegments("/ops", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, ServiceDrainExtensions.ShutdownPath, StringComparison.Ordinal)
             || string.Equals(path, GameServerMetrics.ScrapePath, StringComparison.Ordinal)
             || context.Request.Path.StartsWithSegments(GameServerHealthChecks.PathPrefix))
         {

@@ -15,6 +15,7 @@ public sealed class CharacterCreationDefaultsService
 
     public async Task<(ErrorCode ErrorCode, CharacterCreationDefaults Defaults)> GetAsync()
     {
+        // Master DB는 모든 월드가 같은 기본 외형을 쓴다. 월드별 Master가 생기면 요청 DTO에 WorldId를 추가한다.
         var response = await _characters.DefaultsAsync(1);
         var error = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);
         var defaults = response.Data;

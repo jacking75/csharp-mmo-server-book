@@ -1,6 +1,6 @@
 # 서버 아키텍처
 
-이 문서는 현재 구현된 MMORPG 서버의 구성 요소, 데이터 소유권과 주요 요청 흐름을 설명한다. 계획과 구현 이력은 [구현 계획](implementation-plan.md)과 [구현 검증](implementation-verification.md), 실제 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다.
+이 문서는 현재 구현된 MMORPG 서버의 구성 요소, 데이터 소유권과 주요 요청 흐름을 설명한다. 처음 읽는 순서는 [학습 경로](learning-path.md), 실제 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다. `implementation-plan.md`와 `implementation-verification.md`는 초기 단계의 역사 기록이며 현행 기준이 아니다.
 
 ## 전체 구성
 
@@ -43,8 +43,6 @@ flowchart LR
     Field1 --> DBWorker
     Field2 --> DBWorker
     NPC --> DBWorker
-    NPC -->|snapshot| Field1
-    NPC -->|snapshot| Field2
     DBWorker --> Master
     DBWorker --> Game
 ```
@@ -58,9 +56,9 @@ flowchart LR
 | TestClient | Login HTTP, Gateway TCP | 로그인·캐릭터 선택, 입력 전송, snapshot·외형 렌더링 | 온라인 세션은 저장하지 않으며 ClientOnly 세이브만 직접 관리한다. |
 | LoginServer | 공개 HTTP | 계정 인증, 월드 목록, 캐릭터 API 중계, 입장 ticket 발급 | Account·Master DB와 Token Redis에 접근한다. |
 | CharacterInfoServer | 내부 HTTP | 월드별 캐릭터 목록 캐시와 생성·삭제 뒤 캐시 무효화 | Character Redis를 사용하고 원본은 DBWorker에 요청한다. |
-| GatewayServer | 공개 게임 TCP, 내부 Field HTTP·TCP | 일회용 ticket 소비, 계정 임대, 세션 순서 보장, 현재 맵 Field로 패킷 중계 | Token Redis만 직접 사용하고 Game DB에는 접근하지 않는다. |
+| GatewayServer | 공개 게임 TCP, 내부 Field HTTP·TCP | 일회용 ticket 소비, 계정 임대, 세션 순서 보장, 현재 맵 Field로 패킷 중계 | Token·Party·Instance·Handover Redis와 Pub/Sub를 사용하며 Game DB에는 접근하지 않는다. |
 | FieldServer | 내부 HTTP·게임 TCP | 맵 입장, 50ms 권위 틱, 이동 검증, **맡은 맵의 NPC 전투·HP·사망·리스폰**, 장비 적용, snapshot, 맵 전이 | DBWorker를 통해 캐릭터 runtime·장비·밸런스 표·NPC 배치를 읽고 저장한다. |
-| NPCServer | (외부 노출 없음) | 월드 NPC owner 획득, **Field가 맡지 않은 맵**의 100ms 순찰과 저장 | DBWorker를 통해서만 NPC 상태를 읽고 저장한다. |
+| NPCServer | (외부 노출 없음) | 맵 단위 NPC owner 획득, **Field가 맡지 않은 맵**의 100ms 순찰과 저장 | DBWorker를 통해서만 NPC 상태를 읽고 저장한다. |
 | DBWorkerServer | 내부 HTTP | 캐릭터 원본 CRUD, runtime writer, 장비 변경, 전투 밸런스 표 조회, 처치 보상 트랜잭션, NPC owner와 batch 저장 | Master DB와 해당 월드 Game DB를 사용하며, Game DB에 직접 접근하는 유일한 게임 업무 서버다. |
 
 ## 데이터 소유권
@@ -278,6 +276,6 @@ sequenceDiagram
 - **컨테이너는 쓰지 않는다.** `docker/` 아래 파일은 작성만 했고 검증하지 않으며, 배포 경로는 `tools/deploy/*` 하나다.
 - 서비스 디스커버리, 채널·인스턴스 던전, 접속 대기열, 클라이언트 강제 업데이트, DB 색인·N+1·읽기 복제는 7단계에서 구현했다.
   결과와 트레이드오프는 [확장](scale-out.md)에 있다. 자동 재배치(오케스트레이터)는 여전히 범위 밖이다.
-- 클라이언트 구간 TLS는 아직 없다. [보안](security.md) 3.3 참고.
+- 클라이언트 공개 구간은 Login HTTPS 지문 고정과 Gateway ECDHE(P-256)+AES-GCM으로 봉인한다. [보안](security.md) 3.3을 본다.
 
 Gateway의 dispatcher와 큐 등 컴포넌트 내부 설계는 [Gateway 상세 아키텍처](../GatewayServer/ARCHITECTURE.md)를 참고한다.

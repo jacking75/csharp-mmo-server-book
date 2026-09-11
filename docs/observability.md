@@ -266,10 +266,10 @@ GET /health/ready → 503 {"status":"Unhealthy","checks":{"field-tick":"Healthy"
 
 ### 종료를 시작시키는 엔드포인트 (O01)
 
-Gateway와 Field는 `/internal/shutdown` 을 받으면 drain을 시작한다. 상태를 들고 있는 두 서버만 이 경로를 갖는다.
+여섯 서비스(Login·CharacterInfo·DBWorker·Field·Gateway·NPC)는 `/internal/shutdown`을 받으면 drain을 시작한다(R09). 종료 요청은 `ops` 내부 키가 필요하며, 배포 스크립트는 Gateway부터 Login까지 의존성 역순으로 이 경로를 호출한다.
 
 ```
-POST /internal/shutdown   → 202  (즉시 돌아온다. 마무리는 백그라운드)
+POST /internal/shutdown   → 200  (즉시 돌아온다. 마무리는 백그라운드)
 ```
 
 이 엔드포인트는 **관리 리스너**(`AdminEndpointHost`)에 붙어 있고, 게임 포트와 분리되어 있다. 관리 리스너는 자기 DI 컨테이너를 갖기 때문에, 종료를 요청할 때 **바깥 호스트의 `IHostApplicationLifetime`** 을 넘겨줘야 한다(`HostLifetime` 래퍼). 그러지 않으면 관리 리스너 자신만 멈추고 서버는 계속 돈다 — 실제로 처음에 그렇게 만들어서 Gateway가 종료되지 않았다.
@@ -305,6 +305,19 @@ docker compose -f tools/observability/docker-compose.yml up -d
 > ⚠️ **이 구성은 실행 검증되지 않았다.** 작업 환경에 Docker가 없어 구성 파일의 포트·엔드포인트·지표 이름이 코드와 일치하는지 **대조로만** 확인했다. 9절 참고.
 
 ---
+
+## 6.1 SLO와 경보
+
+| 목표 | 경보 조건 | 넘으면 먼저 볼 것 |
+| --- | --- | --- |
+| 틱 지연 p99 < 10ms | 5분 p99가 10ms 이상 | 아래 7절의 루프 지연→큐 깊이 순서 |
+| DB 큐 거절 0 | `field.db.queue.rejected`가 1 이상 | lane별 깊이와 DBWorker 503 |
+| 저장 실패 0 | `field.save.failed`가 1 이상 | DB 연결, owner epoch, version 충돌 |
+| 퇴장 저장 실패 0 | `field.leave.save_failed`가 1 이상 | drain 시한과 urgent lane |
+| 유휴 전달 폐기 0 | `gateway.forward.dropped`가 1 이상 | 세션 폭주와 샤드 큐 |
+| readiness 정상 | 한 번이라도 실패 | 의존 Redis·DB와 drain 시작 여부 |
+
+이 값은 로컬 기준 운영 계약이다. Prometheus 경보 규칙 파일은 관측 스택을 실제 배포하지 않은 상태에서 거짓 완성도를 만들기 때문에 두지 않는다. 상용에서는 오류 예산과 트래픽 패턴에 맞춰 지속 시간과 paging 수준을 정한다.
 
 ## 7. 장애가 났을 때 확인하는 순서
 

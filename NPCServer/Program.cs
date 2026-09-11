@@ -15,6 +15,8 @@ try
     var builder = WebApplication.CreateBuilder(args);
     var options = builder.Configuration.GetSection("NPC").Get<NpcOptions>() ?? new();
     options.InternalKey = builder.Configuration["NPC:InternalKey"] ?? options.InternalKey;
+    options.AcceptedKeys = InternalKeyRing.FromPairs(builder.Configuration.GetSection("NPC:InternalKeys").GetChildren()
+        .Select(child => new KeyValuePair<string, string>(child.Key, child.Value ?? string.Empty)));
     options.Validate();
     var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
     identity.Validate("npc", true);
@@ -68,6 +70,7 @@ try
     app.UseGameServerRequestLogging();
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
+    app.MapServiceShutdown(options.AcceptedKeys);
     app.Run();
 }
 catch (Exception exception)

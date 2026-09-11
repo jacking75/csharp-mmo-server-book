@@ -330,6 +330,7 @@ internal static class DatabaseContractVerification
         await VerifyRollbackAndConstraintsAsync(factory, dialect);
         await VerifyWriterAndReplayAsync(firstWorld, factory, dialect, first);
         await VerifyNpcContractAsync(options, dialect, factory);
+        await VerifyContentContractsAsync(options, dialect, factory, accountId + 300);
         await VerifyDatabaseFailureClassificationAsync(options, dialect, factory, accountId + 200);
 
         await using (var accountConnection = await factory.OpenAsync("Account"))
@@ -374,6 +375,168 @@ internal static class DatabaseContractVerification
             ["Game"] = source.Connections[gameLogicalName]
         }
     };
+
+    private static async Task VerifyContentContractsAsync(RelationalDatabaseOptions source, IDatabaseDialect dialect,
+        IRelationalConnectionFactory allConnections, long accountId)
+    {
+        var worldOptions = CreateWorldOptions(source, "Game1");
+        worldOptions.Connections["Log"] = source.Connections["Log"];
+        var connections = new RelationalConnectionFactory(Options.Create(worldOptions));
+        // PostgreSQL의 첫 연결·계획 수립까지 포함해도 계약 시나리오 중 lease가 우연히 만료되지 않게 한다.
+        var options = new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 60, InventoryCapacity = 64 };
+        var characters = new CharacterRepository(connections, dialect, options);
+        var leftId = await CreateCharacterAsync(characters, 1, accountId, $"L{Guid.NewGuid():N}"[..8]);
+        var rightId = await CreateCharacterAsync(characters, 1, accountId + 1, $"R{Guid.NewGuid():N}"[..8]);
+        Require(leftId > 0 && rightId > 0, "V07 content character setup failed.");
+
+        var q = dialect.QuoteIdentifier;
+        await using (var master = await allConnections.OpenAsync("Master"))
+        {
+            await ExecuteAsync(master, $"UPDATE {q("Item")} SET {q("Price")}=10,{q("Tradable")}=1 WHERE {q("Code")}=2101");
+            await ExecuteAsync(master,
+                $"INSERT INTO {q("Quest")} ({q("QuestId")},{q("Name")},{q("Kind")},{q("TargetId")},{q("TargetCount")},{q("RequiredLevel")},{q("RewardExp")},{q("RewardGold")},{q("RewardItemCode")},{q("Enabled")}) "
+                + $"SELECT 7001,'V07 Quest',0,1,1,1,1,1,0,1 WHERE NOT EXISTS (SELECT 1 FROM {q("Quest")} WHERE {q("QuestId")}=7001)");
+        }
+        long leftItemId;
+        long rightItemId;
+        await using (var game = await allConnections.OpenAsync("Game1"))
+        {
+            await ExecuteAsync(game, $"UPDATE {q("Character")} SET {q("Gold")}=10 WHERE {q("CharacterId")} IN (@left,@right)",
+                ("@left", leftId), ("@right", rightId));
+            await ExecuteAsync(game, $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2101,1)", ("@id", leftId));
+            await ExecuteAsync(game, $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2102,1)", ("@id", rightId));
+            leftItemId = Convert.ToInt64(await ScalarAsync(game,
+                $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2101 ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
+            rightItemId = Convert.ToInt64(await ScalarAsync(game,
+                $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2102 ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", rightId)));
+        }
+
+        using var contentLoggers = LoggerFactory.Create(builder => builder.AddConsole());
+        var economy = new EconomyRepository(connections, dialect, options, contentLoggers.CreateLogger<EconomyRepository>());
+        var tradeA = economy.TradeSettleAsync(new TradeSettleRequestData
+        {
+            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = leftId,
+            LeftCharacterItemId = leftItemId, RightCharacterId = rightId, RightCharacterItemId = rightItemId,
+        }, CancellationToken.None);
+        var tradeB = economy.TradeSettleAsync(new TradeSettleRequestData
+        {
+            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = rightId,
+            LeftCharacterItemId = rightItemId, RightCharacterId = leftId, RightCharacterItemId = leftItemId,
+        }, CancellationToken.None);
+        var trades = await Task.WhenAll(tradeA, tradeB);
+        Require(trades.Count(result => result.Result == 0) == 1
+            && trades.Count(result => result.Result == (int)EconomyResult.NotFound) == 1,
+            $"V07 trade lock/order contract failed: {string.Join(',', trades.Select(result => result.Result))}");
+
+        var owner = "field:v07";
+        var acquired = await characters.AcquireAsync(new RuntimeAcquireRequest
+        {
+            WorldId = 1, CharacterId = leftId, OwnerId = owner, RequestId = Guid.NewGuid().ToString("N"),
+        }, CancellationToken.None);
+        Require(acquired.Result == 0 && acquired.Data is not null, "V07 runtime acquire failed.");
+        var ownerEpoch = acquired.Data!.OwnerEpoch;
+
+        var purchases = await Task.WhenAll(
+            economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2101, Quantity = 1 }, CancellationToken.None),
+            economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2101, Quantity = 1 }, CancellationToken.None));
+        Require(purchases.Count(result => result.Result == 0) == 1
+            && purchases.Count(result => result.Result == (int)EconomyResult.NotEnoughGold) == 1,
+            $"V07 concurrent shop purchase spent gold more than once. Results={string.Join(',', purchases.Select(result => result.Result))}");
+
+        var sent = await economy.MailSendAsync(new MailSendRequestData
+        {
+            WorldId = 1, CharacterId = leftId, CommandId = Guid.NewGuid().ToString("N"), SenderName = "ops",
+            Title = "contract", Body = "v07", Gold = 5, ExpiresInDays = 1,
+        }, CancellationToken.None);
+        var mail = (await economy.MailListAsync(new MailListRequestData { WorldId = 1, CharacterId = leftId }, CancellationToken.None))
+            .Data!.Mails.Single(entry => entry.Title == "contract");
+        var claims = await Task.WhenAll(
+            economy.MailClaimAsync(new MailClaimRequestData { WorldId = 1, CharacterId = leftId, MailId = mail.MailId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N") }, CancellationToken.None),
+            economy.MailClaimAsync(new MailClaimRequestData { WorldId = 1, CharacterId = leftId, MailId = mail.MailId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N") }, CancellationToken.None));
+        Require(sent.Result == 0 && claims.Count(result => result.Result == 0) == 1
+            && claims.Count(result => result.Result == (int)EconomyResult.AlreadyClaimed) == 1,
+            $"V07 mail claim was not exactly once. Sent={sent.Result} Claims={string.Join(',', claims.Select(result => result.Result))}");
+
+        var social = new SocialRepository(connections, dialect);
+        var friend = await social.ExecuteAsync(new SocialCommandRequestData
+        {
+            WorldId = 1, CharacterId = leftId, Command = (byte)SocialCommand.FriendAdd,
+            Target = (await characters.ListAsync(accountId + 1, CancellationToken.None)).Data!.Characters.Single().Nickname,
+        }, CancellationToken.None);
+        Require(friend.Result == 0 && friend.Data!.Friends.Single().CharacterId == rightId,
+            "V07 symmetric friend transaction failed.");
+
+        var removedFriend = await social.ExecuteAsync(new SocialCommandRequestData
+        {
+            WorldId = 1, CharacterId = leftId, Command = (byte)SocialCommand.FriendRemove,
+            Target = (await characters.ListAsync(accountId + 1, CancellationToken.None)).Data!.Characters.Single().Nickname,
+        }, CancellationToken.None);
+        Require(removedFriend.Result == 0, "V07 friend rollback setup failed.");
+        await using (var game = await allConnections.OpenAsync("Game1"))
+        {
+            await ExecuteAsync(game,
+                $"INSERT INTO {q("Friend")} ({q("CharacterId")},{q("FriendCharacterId")},{q("CreatedAtUnixMs")}) VALUES (@right,@left,0)",
+                ("@right", rightId), ("@left", leftId));
+        }
+        var asymmetricDuplicate = await social.ExecuteAsync(new SocialCommandRequestData
+        {
+            WorldId = 1, CharacterId = leftId, Command = (byte)SocialCommand.FriendAdd,
+            Target = (await characters.ListAsync(accountId + 1, CancellationToken.None)).Data!.Characters.Single().Nickname,
+        }, CancellationToken.None);
+        await using (var game = await allConnections.OpenAsync("Game1"))
+        {
+            var forwardRows = await ScalarAsync(game,
+                $"SELECT COUNT(*) FROM {q("Friend")} WHERE {q("CharacterId")}=@left AND {q("FriendCharacterId")}=@right",
+                ("@left", leftId), ("@right", rightId));
+            Require(asymmetricDuplicate.Result == (int)SocialResult.AlreadyExists && Convert.ToInt32(forwardRows) == 0,
+                "V07 friend second-insert failure left a one-way friendship.");
+        }
+
+        await using (var game = await allConnections.OpenAsync("Game1"))
+        {
+            await ExecuteAsync(game,
+                $"UPDATE {q("CharacterRuntime")} SET {q("OwnerId")}='dead-field',{q("LeaseExpiresAtUnixMs")}=0 WHERE {q("CharacterId")}=@id",
+                ("@id", rightId));
+        }
+        var gm = new GmRepository(connections, dialect, options, contentLoggers.CreateLogger<GmRepository>());
+        var transfer = await gm.TransferCharacterAsync(new GmCharacterTransferRequest
+        {
+            WorldId = 1, CharacterId = rightId, TargetAccountId = accountId + 2,
+            RequestId = Guid.NewGuid().ToString("N"), Reason = "v07",
+        }, CancellationToken.None);
+        Require(transfer.Result == 0, $"V07 expired lease blocked GM transfer. Result={transfer.Result}");
+
+        var anomalies = new AnomalyRepository(connections, dialect, NullLogger<AnomalyRepository>.Instance);
+        var report = new AnomalyReportRequest { WorldId = 1, AccountId = accountId, CharacterId = leftId, Kind = "v07-race" };
+        var reported = await Task.WhenAll(anomalies.ReportAsync(report, CancellationToken.None), anomalies.ReportAsync(report, CancellationToken.None));
+        Require(reported.All(result => result), "V07 concurrent anomaly upsert failed.");
+        await using (var log = await allConnections.OpenAsync("Log"))
+        {
+            var occurrences = await ScalarAsync(log,
+                $"SELECT {q("Occurrences")} FROM {q("AnomalyReport")} WHERE {q("WorldId")}=1 AND {q("CharacterId")}=@id AND {q("Kind")}='v07-race'",
+                ("@id", leftId));
+            Require(Convert.ToInt32(occurrences) == 2, "V07 anomaly occurrences were not accumulated.");
+        }
+
+        var quests = new QuestRepository(connections, dialect, options);
+        var acceptedQuest = await quests.AcceptAsync(new QuestCommandRequestData
+        {
+            WorldId = 1, CharacterId = leftId, QuestId = 7001, CommandId = Guid.NewGuid().ToString("N"),
+        }, CancellationToken.None);
+        Require(acceptedQuest.Result == 0, "V07 quest accept contract failed.");
+        var combat = new CombatRepository(connections, dialect, options, quests);
+        Require((await combat.CatalogAsync(CancellationToken.None)).Result == 0, "V07 combat repository contract failed.");
+
+        var grantRequest = new GmItemGrantRequest
+        {
+            WorldId = 1, CharacterId = leftId, ItemCode = 2101, Quantity = 1,
+            RequestId = Guid.NewGuid().ToString("N"), Reason = "v07",
+        };
+        var firstGrant = await gm.GrantItemAsync(grantRequest, CancellationToken.None);
+        var replayedGrant = await gm.GrantItemAsync(grantRequest, CancellationToken.None);
+        Require(firstGrant.Result == 0 && replayedGrant.Result == 0 && firstGrant.RequestId == replayedGrant.RequestId,
+            "V07 GM grant receipt replay failed.");
+    }
 
     private static async Task<long> CreateCharacterAsync(CharacterRepository repository, int worldId, long accountId, string nickname,
         byte bodyType = (byte)CharacterBodyType.Male, byte classCode = (byte)CharacterClassCode.Warrior)

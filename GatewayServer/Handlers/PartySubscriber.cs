@@ -42,6 +42,18 @@ public sealed class PartySubscriber(
 
     private void Handle(ChannelMessage message)
     {
+        try
+        {
+            HandleCore(message);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Party broadcast handling failed.");
+        }
+    }
+
+    private void HandleCore(ChannelMessage message)
+    {
         PartyBroadcast broadcast;
         try { broadcast = JsonSerializer.Deserialize<PartyBroadcast>(message.Message.ToString()); }
         catch (JsonException exception) { logger.LogWarning(exception, "Party broadcast was not valid JSON."); return; }

@@ -44,6 +44,18 @@ public sealed class ChatSubscriber(
 
     private void Handle(ChannelMessage message)
     {
+        try
+        {
+            HandleCore(message);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Chat broadcast handling failed.");
+        }
+    }
+
+    private void HandleCore(ChannelMessage message)
+    {
         ChatBroadcast broadcast;
         try { broadcast = JsonSerializer.Deserialize<ChatBroadcast>(message.Message.ToString()); }
         catch (JsonException exception) { logger.LogWarning(exception, "Chat broadcast was not valid JSON."); return; }

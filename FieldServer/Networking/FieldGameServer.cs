@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using MemoryPack;
+using SharedObservability;
 using SharedProtocol;
 using SharedWorld;
 using FieldServer.Infrastructure;
@@ -33,7 +34,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
             while (!token.IsCancellationRequested)
             {
                 var client = await listener.AcceptTcpClientAsync(token);
-                _ = ServeAsync(client, token);
+                ServeAsync(client, token).Observe(_logger, "field game link");
             }
         }
         finally { listener.Stop(); }
@@ -66,6 +67,10 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 or OperationCanceledException or System.Security.Authentication.AuthenticationException)
             {
                 _logger.LogDebug(exception, "Field game link closed.");
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Field game link failed unexpectedly.");
             }
             finally
             {
@@ -102,7 +107,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 var forwarded = MemoryPackSerializer.Deserialize<ForwardClientPacket>(session.Receive.Frame.Span);
                 if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
                 // 전투·장비 요청은 DB 왕복이 섞여 있어 더더욱 수신 루프를 붙잡아서는 안 된다.
-                _ = HandleClientPacketAsync(session, forwarded, token);
+                HandleClientPacketAsync(session, forwarded, token).Observe(_logger, "field client packet");
                 continue;
             }
             return;

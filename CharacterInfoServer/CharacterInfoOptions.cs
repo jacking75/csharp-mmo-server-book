@@ -15,7 +15,7 @@ public sealed class CharacterInfoOptions
 
     public void Validate()
     {
-        AcceptedKeys.RequireCallers("CharacterInfo:InternalKeys", "login");
+        AcceptedKeys.RequireCallers("CharacterInfo:InternalKeys", "login", InternalSecurity.OperatorRole);
         if (CacheSeconds is < 1 or > 10 || Worlds.Count == 0
             || Worlds.Any(x => x.WorldId <= 0 || !Uri.TryCreate(x.DbWorkerBaseUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(x.InternalKey))
             || Worlds.Select(x => x.WorldId).Distinct().Count() != Worlds.Count)

@@ -56,7 +56,7 @@ DB에서 값을 직접 고쳐도 서버는 그 값을 읽는다. 다만 다음 �
 ./tools/local/Start-Servers.ps1 -DataDirectory ./.local-data/my-run
 ```
 
-`Start-Servers.ps1`은 기본적으로 로컬 검사와 DB 초기화를 수행한 뒤 다음 13개 프로세스를 숨김 창으로 시작한다.
+`Start-Servers.ps1`은 기본적으로 로컬 검사와 DB 초기화를 수행한 뒤 다음 15개 프로세스를 숨김 창으로 시작한다. `-Map1Channels`로 월드별 Map 1 채널 수를 바꿀 수 있다.
 
 - 공용 LoginServer와 CharacterInfoServer를 각각 1개 시작한다.
 - 월드 1과 2에 DBWorkerServer와 NPCServer를 각각 1개씩 시작한다.
@@ -102,7 +102,7 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 
 ## Login Server API
 
-개발 기본 주소는 `http://<host>:25211`이다. 모든 엔드포인트는 `POST`와 `application/json`을 사용하고, 요청·응답 필드는 camelCase다. 업무 성공 여부는 응답 본문의 정수 `result`로 판단하며 `0`이 성공이다. 업무 오류는 HTTP 200, 입력 모델 검증 오류는 HTTP 400으로 응답한다.
+설정 없는 개발 기본 주소는 `http://<host>:25211`이지만, 로컬 통합 실행(`Start-Servers.ps1`)과 배포에서는 `LoginTls`를 켜 `https://<host>:25211`만 연다. 이때 `MMORPG_LOGIN_THUMBPRINT`로 서버 인증서를 고정하며, 지문을 준 클라이언트는 HTTP 주소를 거절한다. 모든 엔드포인트는 `POST`와 `application/json`을 사용하고, 요청·응답 필드는 camelCase다. 업무 성공 여부는 응답 본문의 정수 `result`로 판단하며 `0`이 성공이다. 업무 오류는 HTTP 200, 입력 모델 검증 오류는 HTTP 400으로 응답한다.
 
 | 엔드포인트 | 인증 | 설명 |
 | --- | :---: | --- |
@@ -114,6 +114,9 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 | `POST /CreateCharacter` | 필요 | 캐릭터와 직업별 기본 장비를 생성한다. |
 | `POST /DeleteCharacter` | 필요 | 소유 캐릭터를 소프트 삭제한다. |
 | `POST /EnterField` | 필요 | 일회용 필드 입장 토큰과 Gateway 주소를 발급한다. |
+| `POST /EnterFieldQueue` | 필요 | 정원이 찼을 때 SSE로 대기 순번과 최종 입장 결과를 밀어 준다. |
+
+`/Login` 요청에는 호환성 판정을 위한 `clientVersion`이 필요하다. 운영 API는 `/ops/*` 아래에 있으며 `X-Ops-Key`와 `X-Ops-Actor` 헤더를 요구한다. 점검·공지·강제 종료·제재·텔레포트·아이템 지급/복구·캐릭터 이관·스케일링·이상 신고 검토를 제공하며 상세 계약은 [LoginServer HTTP API](../LoginServer/docs/http-api.md)를 본다.
 
 `/Login`과 `/CreateAccount`를 제외한 요청에는 `accountId`와 `authToken`이 필요하다. 일반적인 인증과 입장 순서는 다음과 같다.
 
@@ -141,7 +144,7 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 ./tools/local/Invoke-DB03Checks.ps1
 ```
 
-- `Invoke-EndToEndChecks.ps1`은 13개 프로세스에서 계정·캐릭터·입장·이동·장비·외형 전파·NPC·맵 전이·재접속 복원을 검증한다.
+- `Invoke-EndToEndChecks.ps1`은 15개 프로세스에서 계정·캐릭터·입장·이동·장비·외형 전파·NPC·맵 전이·재접속 복원을 검증한다.
 - `Invoke-T26Checks.ps1`은 격리된 SQLite 데이터로 Field와 Gateway 장애, 임대 만료, 전체 재기동, NPC와 Map 2 복구, ClientOnly 저장을 검증한다.
 - `Invoke-DB03Checks.ps1`은 SQLite·MySQL·PostgreSQL의 공통 저장 계약을 검증한다.
 

@@ -35,6 +35,11 @@ public interface IRedisStore
     /// 로그인 서버를 여러 대 띄워도 같은 줄을 본다.
     /// </summary>
     Task<QueueAdmission> TryAdmitAsync(Int32 worldId, Int64 accountId, Int32 capacity);
+
+    /// <summary>계정당 대기열 SSE 스트림 하나를 잡고, 연결이 살아 있는 동안 갱신한다(R10).</summary>
+    Task<Boolean> TryAcquireQueueStreamAsync(Int64 accountId, String owner);
+    Task<Boolean> RenewQueueStreamAsync(Int64 accountId, String owner);
+    Task ReleaseQueueStreamAsync(Int64 accountId, String owner);
 }
 
 /// <summary>대기열 판정 결과(X05). 통과했으면 <see cref="Position"/> 은 0이다.</summary>

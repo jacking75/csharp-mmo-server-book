@@ -14,6 +14,7 @@ using GatewayServer.Networking;
 using GatewayServer.Protocol;
 using GatewayServer.Redis;
 using GatewayServer.Field;
+using SharedObservability;
 using SharedProtocol;
 
 namespace GatewayServer.Handlers;
@@ -598,9 +599,9 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private void ReplyChannelChange(string sessionId, ChannelChangeResult result, int channelId, int mapId, FieldAdmissionCommand command)
     {
         if (result != ChannelChangeResult.None && _routes.TryGet(mapId, command.User.ChannelId, out var route))
-            _ = PostOkAsync(new Uri(new Uri(route.HttpBaseUrl), "internal/field/transfer/cancel"),
+            PostOkAsync(new Uri(new Uri(route.HttpBaseUrl), "internal/field/transfer/cancel"),
                 new FieldTransferCommitRequest { TransferId = Guid.NewGuid().ToString("N"), GatewayInstanceId = _gatewayInstanceId, SessionId = sessionId, AdmissionId = command.AdmissionId, RouteEpoch = command.RouteEpoch },
-                CancellationToken.None);
+                CancellationToken.None).Observe(_logger, "field transfer cancellation");
         var data = MemoryPack.MemoryPackSerializer.Serialize(new ChannelChangeResponse { Result = (short)result, ChannelId = channelId });
         PacketHeader.Write(data, PacketId.ChannelChangeResponse);
         _connections.Send(sessionId, data);

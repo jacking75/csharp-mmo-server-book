@@ -24,6 +24,8 @@ public sealed class FieldOptions
     public string DbWorkerInternalKey { get; set; } = string.Empty;
     /// <summary>캐릭터별 runtime 저장·writer lease 갱신 주기. 첫 저장 시각은 캐릭터마다 흩는다(R01).</summary>
     public int SaveIntervalSeconds { get; set; } = 5;
+    /// <summary>저장 레인의 동시 소비자 수. DBWorker의 전역 리미터보다 크게 키우지 않는다(R02).</summary>
+    public int SaveWorkers { get; set; } = 2;
     public int GameTcpPort { get; set; } = 25219;
 
     /// <summary>등록소가 쓰는 Redis 주소(X02). Field 는 게임 상태를 Redis 에 두지 않는다 — 자기 주소를 알리는 데만 쓴다.</summary>
@@ -69,6 +71,7 @@ public sealed class FieldOptions
         if (WorldId <= 0 || ChannelId <= 0 || MapId <= 0 || MaxCharacters is < 1 || MaxCharacters > MaxCharactersCeiling
             || LeaseSeconds <= 0 || CleanupIntervalSeconds <= 0
             || !float.IsFinite(SpawnX) || !float.IsFinite(SpawnY) || SaveIntervalSeconds is < 1 or > 30
+            || SaveWorkers is < 1 or > 8
             || DeferredItemLifetimeMs is < 1 or > 60_000 || ReviveWaitSeconds is < 0 or > 300
             || GameTcpPort is < 1 or > 65535 || ServedMapIds.Count == 0 || !ServedMapIds.Contains(MapId)
             || string.IsNullOrWhiteSpace(Redis) || string.IsNullOrWhiteSpace(AdvertiseHost)

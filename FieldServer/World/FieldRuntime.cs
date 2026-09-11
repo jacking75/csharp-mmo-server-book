@@ -293,7 +293,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             QueuePublic(viewer, new PlayerDied { CharacterId = player.Admission.CharacterId, KillerNpcId = killerNpcId, ReviveWaitMs = (int)ReviveWait.TotalMilliseconds }, PacketId.PlayerDied);
         _logger.LogInformation("Player died. Character={CharacterId} Npc={NpcId}", player.Admission.CharacterId, killerNpcId);
         gameLog?.Enqueue(GameEventType.Death, player.Admission.AccountId, player.Admission.CharacterId, killerNpcId);
-        if (player.TryBeginSave(out var save)) _ = PersistAsync(player, save, CancellationToken.None);
+        player.RequestUrgentSave();
+        if (player.TryBeginSave(out var save)) BeginPeriodicSave(player, save, CancellationToken.None);
     }
 
     /// <summary>
@@ -307,7 +308,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         var reward = await _dbWorker.RewardAsync(new CombatRewardRequest
         {
             WorldId = _options.WorldId,
-            RequestId = KillRequestId(_options.WorldId, kill.NpcId, kill.DeathSequence),
+            RequestId = KillRequestId(_options.WorldId, kill.NpcId, kill.DeathSequence,
+                player.Admission.CharacterId, player.OwnerEpoch),
             CharacterId = player.Admission.CharacterId,
             OwnerId = player.OwnerId,
             OwnerEpoch = player.OwnerEpoch,
@@ -373,7 +375,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// 그 자리에서 메모리에 반영하고 각자에게 알릴 수 있다. 조건을 풀면 다른 Field가 들고 있는
     /// 캐릭터의 레벨을 DB에서만 바꾸게 되고, 그쪽 메모리는 낡은 레벨로 계속 싸운다.
     /// </summary>
-    private List<long> ExpShareTargets(PlayerState player)
+    internal List<long> ExpShareTargets(PlayerState player)
     {
         if (player.PartyMemberIds.Count == 0) return [];
         var targets = new List<long>();
@@ -391,7 +393,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>DB에 반영된 파티원 몫을 메모리에도 반영하고 각자에게 알린다. Field 루프에서만 부른다.</summary>
-    private void ApplyPartyRewards(IReadOnlyList<PartyRewardData> rewards)
+    internal void ApplyPartyRewards(IReadOnlyList<PartyRewardData> rewards)
     {
         foreach (var reward in rewards)
         {
@@ -406,9 +408,13 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }
     }
 
-    /// <summary>처치 하나를 가리키는 32자리 멱등 키. 같은 NPC의 같은 죽음이면 언제 다시 보내도 같은 값이다.</summary>
+    /// <summary>처치 하나를 가리키는 32자리 멱등 키. 같은 writer lease 안의 같은 NPC 죽음이면 재시도해도 같은 값이다.</summary>
     public static string KillRequestId(int worldId, long npcId, long deathSequence)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"kill:{worldId}:{npcId}:{deathSequence}")).AsSpan(0, 16)).ToLowerInvariant();
+        => KillRequestId(worldId, npcId, deathSequence, 0, 0);
+
+    public static string KillRequestId(int worldId, long npcId, long deathSequence, long characterId, long ownerEpoch)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"kill:{worldId}:{npcId}:{deathSequence}:{characterId}:{ownerEpoch}")).AsSpan(0, 16)).ToLowerInvariant();
 
     // ---- 사망과 부활 (G03) ------------------------------------------------------------------
 
@@ -432,7 +438,12 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         if (revived.Accepted)
         {
             // 부활도 사망과 같이 즉시 저장한다. 그러지 않으면 부활 직후 프로세스가 죽었을 때 다시 시체가 된다.
-            if (await OnLoopAsync(() => player.TryBeginSave(out var save) ? save : null, token) is { } save) await PersistAsync(player, save, token);
+            await OnLoopAsync(() =>
+            {
+                player.RequestUrgentSave();
+                if (player.TryBeginSave(out var save)) BeginPeriodicSave(player, save, token);
+                return 0;
+            }, token);
             return;
         }
 
@@ -1072,7 +1083,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         if (player is null || !MapCatalog.IsWalkable(transfer.TargetMapId, transfer.TargetX, transfer.TargetY)) return false;
         if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
         var save = await OnLoopAsync(() => player.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY), token);
-        var saved = await _dbWorker.SaveAsync(save, token);
+        var saved = await _dbWorker.SaveAsync(save, DbLane.Admission, token);
         if (saved.Result != 0 || saved.Data is null) { await OnLoopAsync(() => { player.CancelTransfer(); return 0; }, token); return false; }
         await _dbWorker.ReleaseAsync(save, token);
         await OnLoopAsync(() => { _registry.Leave(transfer.GatewayInstanceId, transfer.AdmissionId); return 0; }, token);
@@ -1261,7 +1272,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     protected override async Task ExecuteAsync(CancellationToken token)
     {
         // 카탈로그는 배경에서 읽는다. 아직 못 읽었어도 이동·전투 tick은 그대로 돈다.
-        _ = LoadCatalogsAsync(token);
+        LoadCatalogsAsync(token).Observe(_logger, "catalog load");
         using var timer = new PeriodicTimer(TickPeriod);
         _runtimeCancellationToken = token;
         while (await timer.WaitForNextTickAsync(token))
@@ -1286,7 +1297,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _metrics.RecordWorldState(_world.Players.Count, _commands.Count, _publicPackets.Count);
 
         var processedCommands = 0;
-        while (_commands.TryDequeue(out var command)) { command(); processedCommands++; }
+        while (_commands.TryDequeue(out var command)) { RunCommand(command); processedCommands++; }
         _world.Tick(_time.GetTimestamp());
         foreach (var player in _world.Players)
         {
@@ -1308,35 +1319,47 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _metrics.RecordTick(_time.GetElapsedTime(tickStart), delay > TimeSpan.Zero ? delay : TimeSpan.Zero, processedCommands);
     }
 
-    private Task<bool> PersistInBackgroundAsync(PlayerState player, PlayerSave save, CancellationToken token)
-        => PersistAsync(player, save, token);
+    // 루프 경계의 예외 격리를 단위 테스트로 확인할 때도 실제 커맨드 큐를 사용한다(R06).
+    internal void EnqueueLoopCommand(Action command) => _commands.Enqueue(command);
 
     // 게임 루프에서만 부른다. 완료 결과의 적용·추적 제거도 같은 커맨드 큐에 넣어 순서를 보장한다(R03).
     private void BeginPeriodicSave(PlayerState player, PlayerSave save, CancellationToken token)
     {
         var admissionId = player.Admission.AdmissionId;
-        _savesInFlight[admissionId] = FinishPeriodicSaveAsync(player, save, admissionId, token);
+        _savesInFlight[admissionId] = PersistAsync(player, save, token, tracksInFlight: true);
     }
 
-    private async Task<bool> FinishPeriodicSaveAsync(PlayerState player, PlayerSave save, string admissionId, CancellationToken token)
+    private async Task<bool> PersistAsync(PlayerState player, PlayerSave save, CancellationToken token, bool tracksInFlight = false)
     {
-        var persisted = await PersistInBackgroundAsync(player, save, token);
-        _commands.Enqueue(() => _savesInFlight.Remove(admissionId));
-        return persisted;
-    }
-
-    private async Task<bool> PersistAsync(PlayerState player, PlayerSave save, CancellationToken token)
-    {
-        var saved = await _dbWorker.SaveAsync(save, token);
+        var saved = await _dbWorker.SaveAsync(save, tracksInFlight ? DbLane.Save : DbLane.Admission, token);
         if (saved.Result == 0 && saved.Data is not null)
         {
-            _commands.Enqueue(() => player.Saved(saved.Data, save));
+            _commands.Enqueue(() => CompleteSave(player, save, saved.Data, tracksInFlight, token));
             return true;
         }
-        _commands.Enqueue(() => player.SaveFailed());
+        _commands.Enqueue(() => CompleteSave(player, save, null, tracksInFlight, token));
         _metrics.SaveFailed(saved.Result);
         _logger.LogWarning("Player runtime save failed. Character={CharacterId} Result={Result}", player.Admission.CharacterId, saved.Result);
         return false;
+    }
+
+    private void CompleteSave(PlayerState player, PlayerSave save, RuntimeData? runtime, bool tracksInFlight, CancellationToken token)
+    {
+        if (runtime is not null) player.Saved(runtime, save);
+        else player.SaveFailed();
+        if (tracksInFlight) _savesInFlight.Remove(player.Admission.AdmissionId);
+        // 주기 저장 도중 사망·부활했다면 그 결과는 앞 저장에 없으므로, 바로 최신 상태를 한 번 더 보낸다(R07).
+        if (player.UrgentSavePending && player.TryBeginSave(out var urgent)) BeginPeriodicSave(player, urgent, token);
+    }
+
+    private void RunCommand(Action command)
+    {
+        try { command(); }
+        catch (Exception exception)
+        {
+            _metrics.CommandFailed();
+            _logger.LogError(exception, "Field command failed.");
+        }
     }
 
     /// <summary>
@@ -1419,12 +1442,12 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// 그 대신 조용히 사라지지 않도록 실패를 로그로 남긴다.
     /// </summary>
     private void ReportAnomalyToReviewQueue(int worldId, long accountId, long characterId, string kind)
-        => _ = Task.Run(async () =>
+        => Task.Run(async () =>
         {
             var request = new AnomalyReportRequest { WorldId = worldId, AccountId = accountId, CharacterId = characterId, Kind = kind };
             if (!await _dbWorker.ReportAnomalyAsync(request, CancellationToken.None))
                 _logger.LogWarning("Anomaly report was not stored. Character={CharacterId} Kind={Kind}", characterId, kind);
-        });
+        }).Observe(_logger, "anomaly report");
 
     void IAoiPacketSink.QueueAoiPacket<T>(PlayerState viewer, T message, PacketId id) => QueuePublic(viewer, message, id);
 

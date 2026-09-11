@@ -1,5 +1,7 @@
 # CharacterInfoServer
 
+현재 계약은 월드별 DBWorker를 원본으로 조회하고 Character Redis 캐시를 갱신하는 것이다. Login 호출은 `InternalKeys:login`, DBWorker 호출은 역할별 내부 키를 사용하며 겹침 기간에는 여러 키를 받을 수 있다. `/health/*`, 메트릭, 추적, 인증된 `/internal/shutdown`을 제공한다.
+
 CharacterInfoServer는 LoginServer와 월드별 DBWorker 사이의 내부 캐시 계층이다. 캐릭터 목록은 Character Redis에서 조회하고 cache miss일 때 해당 월드 DBWorker에서 원본을 읽는다. 생성·삭제 성공 뒤에는 generation을 증가시켜 느린 이전 조회가 삭제된 데이터를 캐시에 되살리지 못하게 한다.
 
 ## 내부 API
@@ -11,7 +13,7 @@ CharacterInfoServer는 LoginServer와 월드별 DBWorker 사이의 내부 캐시
 - `CharacterInfo:Redis`에 Character Redis 주소를 설정한다.
 - `CharacterInfo:CacheSeconds`에 목록 캐시 시간을 설정한다.
 - `CharacterInfo:Worlds`에 월드 ID, DBWorker URL, 내부 키를 등록한다.
-- `CharacterInfo:LoginInternalKey`에 LoginServer 호출용 키를 설정한다.
+- `CharacterInfo:InternalKeys:login`에 LoginServer 호출용 키를 설정한다.
 - `ServiceIdentity`는 role `character-info`, world `0`으로 설정한다.
 
 ## 단독 빌드·실행

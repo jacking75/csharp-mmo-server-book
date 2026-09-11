@@ -13,8 +13,7 @@ public class PkLoginRequest
     public String Email { get; set; }
 
     [Required]
-    [MinLength(1, ErrorMessage = "PASSWORD CANNOT BE EMPTY")]
-    [StringLength(30, ErrorMessage = "PASSWORD IS TOO LONG")]
+    [StringLength(64, MinimumLength = 8, ErrorMessage = "PASSWORD MUST BE 8-64 CHARACTERS")]
     [DataType(DataType.Password)]
     public String Password { get; set; }
 

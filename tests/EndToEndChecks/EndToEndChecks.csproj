@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\SharedProtocol\SharedProtocol.csproj" />
     <PackageReference Include="MemoryPack" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 </Project>

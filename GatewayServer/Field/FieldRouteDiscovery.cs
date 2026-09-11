@@ -30,13 +30,19 @@ public sealed class FieldRouteDiscovery(
     protected override async Task ExecuteAsync(CancellationToken token)
     {
         var interval = TimeSpan.FromSeconds(Math.Clamp(options.FieldDiscoveryIntervalSeconds, 1, 60));
-        Refresh();
+        TryRefresh();
         using var timer = new PeriodicTimer(interval);
         try
         {
-            while (await timer.WaitForNextTickAsync(token)) Refresh();
+            while (await timer.WaitForNextTickAsync(token)) TryRefresh();
         }
         catch (OperationCanceledException) { }
+    }
+
+    private void TryRefresh()
+    {
+        try { Refresh(); }
+        catch (Exception exception) { logger.LogError(exception, "Field route discovery refresh failed."); }
     }
 
     private void Refresh()

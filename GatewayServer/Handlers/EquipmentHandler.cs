@@ -1,11 +1,13 @@
 using GatewayServer.Field;
 using GatewayServer.Networking;
+using Microsoft.Extensions.Logging;
 using SharedProtocol;
+using SharedObservability;
 using System.Threading;
 
 namespace GatewayServer.Handlers;
 
-public sealed class EquipmentHandler(FieldAdmissionProcessor admissions, FieldGameConnectionManager field)
+public sealed class EquipmentHandler(FieldAdmissionProcessor admissions, FieldGameConnectionManager field, ILogger<EquipmentHandler> logger)
 {
     private readonly FieldAdmissionProcessor _admissions = admissions;
     private readonly FieldGameConnectionManager _field = field;
@@ -19,6 +21,7 @@ public sealed class EquipmentHandler(FieldAdmissionProcessor admissions, FieldGa
     private void Handle(NetworkPacket packet)
     {
         if (!_admissions.IsActive(packet.SessionId, out var admissionId)) return;
-        _ = _field.ForwardPublicAsync(packet.SessionId, admissionId, packet.Data, CancellationToken.None);
+        _field.ForwardPublicAsync(packet.SessionId, admissionId, packet.Data, CancellationToken.None)
+            .Observe(logger, "equipment request forwarding");
     }
 }

@@ -34,8 +34,8 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
     [
         "CompletedAtUnixMs", "CharacterEquipment", "ExpiresAtUnixMs", "ClaimedAtUnixMs", "CharacterItemId",
         "OperationReceipt", "ItemQuantity", "SentAtUnixMs", "CharacterItem", "SenderName", "PayloadHash",
-        "ResponseJson", "CharacterId", "Character", "RequestId", "Operation", "Tradable", "Quantity",
-        "IsDelete", "MaxStack", "ItemCode", "MailId", "Status", "Price", "Title", "Body", "Gold", "Mail",
+        "ResponseJson", "CharacterId", "CharacterRuntime", "Character", "RequestId", "Operation", "Tradable", "Quantity",
+        "LeaseExpiresAtUnixMs", "OwnerEpoch", "OwnerId", "IsDelete", "MaxStack", "ItemCode", "MailId", "Status", "Price", "Title", "Body", "Gold", "Mail",
         "Item", "Code", "Slot"
     ];
 
@@ -183,7 +183,10 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         catch (Exception exception) { return FailFromDatabase<MailListData>(exception, nameof(MailListAsync)); }
     }
 
-    public async Task<CharacterServiceResponse<object>> MailSendAsync(MailSendRequestData request, CancellationToken token)
+    public Task<CharacterServiceResponse<object>> MailSendAsync(MailSendRequestData request, CancellationToken token)
+        => RetryDatabaseFailureAsync(() => MailSendAttemptAsync(request, token), token);
+
+    private async Task<CharacterServiceResponse<object>> MailSendAttemptAsync(MailSendRequestData request, CancellationToken token)
     {
         if (!ValidId(request.CommandId) || request.CharacterId <= 0 || request.ExpiresInDays is < 1 or > 365
             || request.Gold < 0 || request.ItemQuantity < 0)
@@ -245,8 +248,11 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
             int itemCode;
             int itemQuantity;
             long mailGold;
+            var claimedAt = 0L;
+            var expiresAt = 0L;
+            var lockClause = dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE";
             await using (var command = Command(connection, transaction,
-                "SELECT ItemCode,ItemQuantity,Gold FROM Mail WHERE MailId=@mail AND CharacterId=@id AND ClaimedAtUnixMs=0 AND ExpiresAtUnixMs>@now"))
+                "SELECT ItemCode,ItemQuantity,Gold,ClaimedAtUnixMs,ExpiresAtUnixMs FROM Mail WHERE MailId=@mail AND CharacterId=@id" + lockClause))
             {
                 Add(command, "@mail", request.MailId);
                 Add(command, "@id", request.CharacterId);
@@ -257,7 +263,11 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
                 itemCode = Convert.ToInt32(reader.GetValue(0));
                 itemQuantity = Convert.ToInt32(reader.GetValue(1));
                 mailGold = Convert.ToInt64(reader.GetValue(2));
+                claimedAt = Convert.ToInt64(reader.GetValue(3));
+                expiresAt = Convert.ToInt64(reader.GetValue(4));
             }
+            if (claimedAt != 0) { await transaction.RollbackAsync(token); return Fail<ShopResultData>(EconomyResult.AlreadyClaimed, request.CommandId); }
+            if (expiresAt <= now) { await transaction.RollbackAsync(token); return Fail<ShopResultData>(EconomyResult.Expired, request.CommandId); }
 
             if (itemCode > 0 && itemQuantity > 0)
             {
@@ -330,17 +340,21 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
 
             // 소유권을 서로 옮긴다. 아이템 행을 지우고 새로 만들지 않는 것이 중요하다 —
             // 새로 만들면 그 순간 세상에 같은 아이템이 둘이 되고, 중간에 실패하면 둘 다 남는다.
-            if (request.LeftCharacterItemId > 0)
-                await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item", token,
-                    ("@to", request.RightCharacterId), ("@item", request.LeftCharacterItemId));
-            if (request.RightCharacterItemId > 0)
-                await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item", token,
-                    ("@to", request.LeftCharacterId), ("@item", request.RightCharacterItemId));
-
-            await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
-                ("@gold", left.Value - request.LeftGold + request.RightGold), ("@id", request.LeftCharacterId));
-            await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
-                ("@gold", right.Value - request.RightGold + request.LeftGold), ("@id", request.RightCharacterId));
+            // 교착을 피하려면 어느 요청에서든 같은 두 캐릭터를 같은 순서로 잠가야 한다.
+            if (request.LeftCharacterId < request.RightCharacterId)
+            {
+                await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId,
+                    request.LeftCharacterItemId, left.Value - request.LeftGold + request.RightGold, token);
+                await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId,
+                    request.RightCharacterItemId, right.Value - request.RightGold + request.LeftGold, token);
+            }
+            else
+            {
+                await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId,
+                    request.RightCharacterItemId, right.Value - request.RightGold + request.LeftGold, token);
+                await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId,
+                    request.LeftCharacterItemId, left.Value - request.LeftGold + request.RightGold, token);
+            }
 
             var response = Ok<object>(new(), request.CommandId);
             await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
@@ -380,6 +394,16 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         return owned;
     }
 
+    private async Task ApplyTradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId,
+        long receivingCharacterId, long characterItemId, long gold, CancellationToken token)
+    {
+        if (characterItemId > 0)
+            await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item", token,
+                ("@to", receivingCharacterId), ("@item", characterItemId));
+        await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
+            ("@gold", gold), ("@id", characterId));
+    }
+
     // ---- 공통 -------------------------------------------------------------------------------
 
     /// <summary>writer lease를 쥔 소유자에게만 현재 골드를 돌려준다. 아니면 null이다.</summary>
@@ -388,7 +412,8 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         await using var command = Command(connection, transaction,
             "SELECT Character.Gold FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
             + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner"
-            + " AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now");
+            + " AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now"
+            + (dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE"));
         Add(command, "@id", characterId); Add(command, "@owner", ownerId); Add(command, "@epoch", ownerEpoch); Add(command, "@now", now);
         await using var reader = await command.ExecuteReaderAsync(token);
         return await reader.ReadAsync(token) ? Convert.ToInt64(reader.GetValue(0)) : null;
@@ -410,7 +435,7 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         Add(command, "@id", id);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
-        if (reader.GetString(0) != operation || reader.GetString(1) != hash) return Fail<T>(EconomyResult.InvalidRequest, id);
+        if (reader.GetString(0) != operation || reader.GetString(1) != hash) return Fail<T>(EconomyResult.RequestConflict, id);
         return JsonSerializer.Deserialize<CharacterServiceResponse<T>>(reader.GetString(2));
     }
 

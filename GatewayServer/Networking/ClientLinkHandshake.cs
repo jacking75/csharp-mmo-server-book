@@ -39,7 +39,18 @@ public sealed class ClientLinkHandshake
     /// </summary>
     public bool TryComplete(ClientSession session, byte[] packet)
     {
-        var request = MemoryPackSerializer.Deserialize<SecureHandshakeRequest>(packet);
+        SecureHandshakeRequest request;
+        try
+        {
+            request = MemoryPackSerializer.Deserialize<SecureHandshakeRequest>(packet);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Client link handshake request was invalid. Session={SessionId}", session.SessionID);
+            Reply(session, new SecureHandshakeResponse { Result = (short)SecureHandshakeResult.InvalidRequest });
+            return false;
+        }
+
         if (request is null || request.PublicKey.Length == 0)
         {
             Reply(session, new SecureHandshakeResponse { Result = (short)SecureHandshakeResult.InvalidRequest });

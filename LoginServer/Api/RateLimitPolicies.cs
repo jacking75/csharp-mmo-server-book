@@ -5,4 +5,5 @@ public static class RateLimitPolicies
 {
     /// <summary>인증 전 경로 — 계정 생성과 로그인.</summary>
     public const string Auth = "auth";
+    public const string QueueStream = "queue-stream";
 }

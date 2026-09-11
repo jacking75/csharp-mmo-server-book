@@ -62,7 +62,10 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
         catch (Exception exception) { return FailFromDatabase<QuestListData>(exception, nameof(ListAsync)); }
     }
 
-    public async Task<CharacterServiceResponse<QuestCommandResultData>> AcceptAsync(QuestCommandRequestData request, CancellationToken token)
+    public Task<CharacterServiceResponse<QuestCommandResultData>> AcceptAsync(QuestCommandRequestData request, CancellationToken token)
+        => RetryDatabaseFailureAsync(() => AcceptAttemptAsync(request, token), token);
+
+    private async Task<CharacterServiceResponse<QuestCommandResultData>> AcceptAttemptAsync(QuestCommandRequestData request, CancellationToken token)
     {
         if (!ValidId(request.CommandId) || request.CharacterId <= 0 || request.QuestId <= 0)
             return Fail<QuestCommandResultData>(QuestResult.InvalidRequest, request.CommandId);
@@ -248,7 +251,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
         Add(command, "@id", id);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
-        if (reader.GetString(0) != operation || reader.GetString(1) != hash) return Fail<T>(QuestResult.InvalidRequest, id);
+        if (reader.GetString(0) != operation || reader.GetString(1) != hash) return Fail<T>(QuestResult.RequestConflict, id);
         return JsonSerializer.Deserialize<CharacterServiceResponse<T>>(reader.GetString(2));
     }
 

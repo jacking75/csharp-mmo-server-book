@@ -65,11 +65,14 @@ public sealed class GameLogWriter : BackgroundService
         {
             try { await timer.WaitForNextTickAsync(token); }
             catch (OperationCanceledException) { break; }
-            await DrainAsync(batch, token);
+            try { await DrainAsync(batch, token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+            catch (Exception exception) { _logger.LogError(exception, "Game log drain iteration failed."); }
         }
 
         // 종료 직전에 남은 것을 한 번 더 비운다(O01). 취소된 토큰으로는 쓸 수 없으므로 새 토큰을 쓴다.
-        await DrainAsync(batch, CancellationToken.None);
+        try { await DrainAsync(batch, CancellationToken.None); }
+        catch (Exception exception) { _logger.LogError(exception, "Final game log drain failed."); }
     }
 
     private async Task DrainAsync(List<GameEventRecord> batch, CancellationToken token)

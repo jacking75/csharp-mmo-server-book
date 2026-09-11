@@ -1,5 +1,7 @@
 # GatewayServer
 
+현재 계약은 공개 TCP의 ECDHE+AES-GCM 손교환, 패킷 유입 제한, 일회용 ticket 소비, 계정 임대와 Field 동적 라우팅이다. 세션 재개와 drain 인계, 채팅·파티·운영 Pub/Sub, 채널·인스턴스 선택을 지원한다. Field 주소는 정적 목록이 아니라 서비스 등록소와 route epoch에서 얻는다.
+
 GatewayServer는 공개 게임 TCP 접속점이다. Token Redis에서 일회용 입장 ticket과 계정 임대를 원자적으로 검증하고, Field 입장 결과를 받은 뒤에만 클라이언트에 성공을 보낸다. 인증된 패킷은 현재 `MapId`와 route epoch에 따라 담당 Field TCP 링크로 전달한다.
 
 ## 동작 경계
@@ -14,7 +16,7 @@ GatewayServer는 공개 게임 TCP 접속점이다. Token Redis에서 일회용 
 
 ## 설정
 
-`Gateway`에 TCP 포트, Token Redis, 패킷 워커와 큐 한도, 임대 시간, Field route 목록을 설정한다. `Gateway:FieldInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world는 `Gateway:WorldId`와 같아야 한다.
+`Gateway`에 TCP 포트, Redis, 패킷 워커와 큐 한도, 임대 시간, 인증서와 디스커버리를 설정한다. 역할별 `InternalKeys:*`와 `FieldInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world는 `Gateway:WorldId`와 같아야 한다.
 
 ## 단독 빌드·실행
 

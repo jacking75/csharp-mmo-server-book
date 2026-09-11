@@ -1,7 +1,9 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using System;
 using System.Net.Http;
+using SharedProtocol;
 using TestClient.Core;
 using TestClient.Model;
 using TestClient.Networking;
@@ -35,7 +37,8 @@ public class GameClient : Game
     protected override void LoadContent()
     {
         var networkOptions = ClientNetworkOptions.Load();
-        _httpClient = new HttpClient();
+        _httpClient = PinnedHttpClient.Create(new Uri(networkOptions.LoginServerBaseUrl),
+            networkOptions.LoginCertificateThumbprint, TimeSpan.FromSeconds(networkOptions.HttpTimeoutSeconds));
         _ctx = new GameContext
         {
             SpriteBatch = new SpriteBatch(GraphicsDevice),

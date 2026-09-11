@@ -1,3 +1,5 @@
+> **역사 기록이다.** 이 문서는 A단계까지의 당시 검증 결과를 보존한다. 현행 기준과 남은 경계는 [상용 로드맵](production-roadmap.md)과 [상용과의 차이](production-gap.md)를 본다.
+
 # 2026-09-07 23:17:29 KST T26·DB03·T27·T28 전체 완료
 
 - 전체 restore와 13개 프로젝트 빌드가 경고 0개·오류 0개로 성공했고 SQLite ImplementationChecks가 통과했다.

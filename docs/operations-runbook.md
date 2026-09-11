@@ -61,6 +61,8 @@ cd tools\deploy
 | `MMORPG_DISCOVERY_REDIS` | 등록소가 쓸 Redis(P04). 쉼표로 여러 대를 적으면 이중으로 쓴다. 나누지 않을 것이면 `MMORPG_REDIS` 와 같은 값 |
 | `MMORPG_DATA_DIR` | SQLite 데이터 디렉터리(관계형 provider가 Sqlite일 때) |
 | `MMORPG_CLIENT_LINK_CERT` / `..._PASSWORD` | 클라이언트 구간 암호화 인증서(P01) |
+| `MMORPG_LOGIN_CERT` / `..._PASSWORD` | Login HTTPS 인증서(R04) |
+| `MMORPG_LOGIN_THUMBPRINT` | Login 준비 확인과 개발 도구가 고정할 HTTPS 인증서 지문(R04) |
 | `MMORPG_KEY_LOGIN_TO_CHARACTER_INFO` 등 6종 | **쌍별** 내부 키(P02). 이름은 `deployment.json` 에 있다 |
 
 비밀 값은 `deployment.json`에도, 생성된 SQL에도, 로그에도 넣지 않는다.
@@ -103,7 +105,7 @@ cd tools\deploy
 **순서가 전부다.** `gateway → field → 나머지` 순으로 내린다. Gateway를 먼저 내려야 Field가 저장하는
 동안 새 입장이 들어오지 않는다.
 
-`ShutdownUrl`이 있는 프로세스(Gateway·Field)는 `/internal/shutdown` 을 받고 다음 순서로 움직인다.
+모든 배포 프로세스는 `ShutdownUrl`의 `/internal/shutdown`을 받고 `gateway → field → npc → db-worker → character-info → login` 순서로 움직인다. Field의 마지막 저장과 NPC lease 반납이 DBWorker보다 먼저 끝나야 하며, Login은 다른 서비스가 내려간 뒤에도 점검 상태를 답하기 위해 마지막에 내린다.
 
 1. **readiness를 먼저 false로 바꾼다.** 앞단(로드밸런서·오케스트레이터)이 이 프로세스를 후보에서
    빼는 데 시간이 걸리므로, 마무리를 시작하기 전에 유예(`readinessGrace`)를 준다.

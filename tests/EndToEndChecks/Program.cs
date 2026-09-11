@@ -2,9 +2,11 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using MemoryPack;
+using Microsoft.Data.Sqlite;
 using SharedProtocol;
 
-var loginUrl = new Uri(GetArgument(args, "--login-url", "http://127.0.0.1:25211/"));
+var loginThumbprint = GetArgument(args, "--login-thumbprint", Environment.GetEnvironmentVariable("MMORPG_LOGIN_THUMBPRINT") ?? string.Empty);
+var loginUrl = new Uri(GetArgument(args, "--login-url", loginThumbprint.Length > 0 ? "https://127.0.0.1:25211/" : "http://127.0.0.1:25211/"));
 var gatewayHost = GetArgument(args, "--gateway-host", "127.0.0.1");
 var gatewayPort = int.Parse(GetArgument(args, "--gateway-port", "25215"));
 var secondaryGatewayPort = int.Parse(GetArgument(args, "--gateway-secondary-port", "25216"));
@@ -17,6 +19,8 @@ var worldTwoTicketFile = GetArgument(args, "--world2-ticket-file", string.Empty)
 var ticketToConsume = GetArgument(args, "--ticket", string.Empty);
 var ticketAccountId = long.TryParse(GetArgument(args, "--account-id", string.Empty), out var parsedAccountId) ? parsedAccountId : 0;
 var disconnectReadyFile = GetArgument(args, "--disconnect-ready-file", string.Empty);
+var skipOps = args.Contains("--skip-ops", StringComparer.Ordinal);
+var logDatabasePath = GetArgument(args, "--log-db", string.Empty);
 // Gateway 인증서 지문(P01). 주면 손교환을 하고 봉인된 연결로 붙는다 — 실제 클라이언트와 같은 경로다.
 GatewayLink.ServerThumbprint = GetArgument(args, "--gateway-thumbprint", string.Empty);
 // 대기열 순번 밀어 주기(P16)만 따로 본다. 정원이 1인 로그인 서버가 필요해 실행 방식이 다르다.
@@ -27,7 +31,7 @@ var handoverReadyFile = GetArgument(args, "--handover-ready-file", string.Empty)
 // 여기서는 규약으로 값을 고정한다 — docs/network-protocol.md 참고.
 const short GatewayHandoverResult = 1012;
 
-using var http = new HttpClient { BaseAddress = loginUrl, Timeout = TimeSpan.FromSeconds(10) };
+using var http = PinnedHttpClient.Create(loginUrl, loginThumbprint, TimeSpan.FromSeconds(10));
 
 if (!string.IsNullOrWhiteSpace(ticketToConsume))
 {
@@ -117,7 +121,7 @@ if (!string.IsNullOrWhiteSpace(disconnectReadyFile))
 
 var enter = await RequireSuccessAsync("EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
 var ticket = ReadString(enter, "enterFieldToken");
-await VerifyGatewayEntryAndLeaveAsync(gatewayHost, gatewayPort, accountId, ticket);
+await VerifyLeaveAndImmediateReentryAsync(ticket);
 var concurrentEnter = await RequireSuccessAsync("EnterField for concurrent ticket check", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
 await VerifySingleTicketConsumptionAsync(gatewayHost, gatewayPort, secondaryGatewayPort, accountId, ReadString(concurrentEnter, "enterFieldToken"));
 var worldTwoEnter = await RequireSuccessAsync("EnterField world 2", await PostAsync("EnterField", new { accountId, authToken, worldId = 2, nickName = $"W{suffix}" }));
@@ -255,6 +259,35 @@ async Task VerifyQueuePositionPushAsync()
     if (positions.Count == 0) throw new InvalidOperationException("The server did not push a queue position.");
     if (positions[0] < 1) throw new InvalidOperationException($"The pushed queue position was {positions[0]}.");
 
+    // 같은 계정은 한 스트림만 가질 수 있다. 두 번째 연결은 입장 대기 대신 명시적인 오류 한 줄로 끝난다(R10).
+    var duplicate = await ReadQueueStreamAsync(secondAccount, secondToken, secondNick, []);
+    if (ReadInt32(duplicate, "result") != LoginApiErrorCode.QueueStreamBusy)
+        throw new InvalidOperationException("A duplicate queue stream was not rejected for the same account.");
+
+    // 한 IP는 세 스트림까지만 열 수 있다. 이미 열린 second 스트림에 서로 다른 두 계정을 더해 셋을 만들고,
+    // 네 번째는 HTTP 429로 즉시 거절되는지 확인한다.
+    var (thirdAccount, thirdToken, thirdNick) = await CreateQueueAccountAsync("c");
+    var (fourthAccount, fourthToken, fourthNick) = await CreateQueueAccountAsync("d");
+    var (fifthAccount, fifthToken, fifthNick) = await CreateQueueAccountAsync("e");
+    using var extraStreamsCancellation = new CancellationTokenSource();
+    var thirdPositions = new List<int>();
+    var fourthPositions = new List<int>();
+    var thirdStream = Task.Run(() => ReadQueueStreamAsync(thirdAccount, thirdToken, thirdNick, thirdPositions, extraStreamsCancellation.Token));
+    var fourthStream = Task.Run(() => ReadQueueStreamAsync(fourthAccount, fourthToken, fourthNick, fourthPositions, extraStreamsCancellation.Token));
+    var streamLimitDeadline = DateTimeOffset.UtcNow.AddSeconds(15);
+    while ((thirdPositions.Count == 0 || fourthPositions.Count == 0) && DateTimeOffset.UtcNow < streamLimitDeadline) await Task.Delay(100);
+    if (thirdPositions.Count == 0 || fourthPositions.Count == 0)
+        throw new InvalidOperationException("The additional queue streams did not stay open.");
+    using (var fourthRequest = QueueRequest(fifthAccount, fifthToken, fifthNick))
+    using (var fourthResponse = await http.SendAsync(fourthRequest, HttpCompletionOption.ResponseHeadersRead))
+    {
+        if ((int)fourthResponse.StatusCode != 429)
+            throw new InvalidOperationException($"The fourth queue stream returned {(int)fourthResponse.StatusCode} instead of 429.");
+    }
+    extraStreamsCancellation.Cancel();
+    try { await Task.WhenAll(thirdStream, fourthStream); }
+    catch (OperationCanceledException) { }
+
     // 앞사람이 나가면 자리가 비고, 열려 있던 스트림으로 입장 티켓이 내려온다.
     await holder.LeaveAsync();
     var result = await admitted.Task.WaitAsync(TimeSpan.FromSeconds(30));
@@ -267,20 +300,18 @@ async Task VerifyQueuePositionPushAsync()
 }
 
 /// <summary>대기열 스트림을 끝까지 읽는다. 순번은 모아 두고, 입장 응답이 오면 그것을 돌려준다(P16).</summary>
-async Task<JsonElement> ReadQueueStreamAsync(long queueAccountId, string queueAuthToken, string queueNickname, List<int> positions)
+async Task<JsonElement> ReadQueueStreamAsync(long queueAccountId, string queueAuthToken, string queueNickname, List<int> positions,
+    CancellationToken token = default)
 {
-    using var request = new HttpRequestMessage(HttpMethod.Post, "EnterFieldQueue")
-    {
-        Content = JsonContent.Create(new { accountId = queueAccountId, authToken = queueAuthToken, worldId = 1, nickName = queueNickname }),
-    };
-    using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+    using var request = QueueRequest(queueAccountId, queueAuthToken, queueNickname);
+    using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
     response.EnsureSuccessStatusCode();
     if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
         throw new InvalidOperationException("The queue endpoint did not answer with a server-sent event stream.");
 
     using var body = await response.Content.ReadAsStreamAsync();
     using var reader = new StreamReader(body);
-    while (await reader.ReadLineAsync() is { } line)
+    while (await reader.ReadLineAsync(token) is { } line)
     {
         if (!line.StartsWith("data: ", StringComparison.Ordinal)) continue;
         using var document = JsonDocument.Parse(line["data: ".Length..]);
@@ -291,6 +322,12 @@ async Task<JsonElement> ReadQueueStreamAsync(long queueAccountId, string queueAu
 
     throw new InvalidOperationException("The queue stream closed before a decision arrived.");
 }
+
+static HttpRequestMessage QueueRequest(long queueAccountId, string queueAuthToken, string queueNickname)
+    => new(HttpMethod.Post, "EnterFieldQueue")
+    {
+        Content = JsonContent.Create(new { accountId = queueAccountId, authToken = queueAuthToken, worldId = 1, nickName = queueNickname }),
+    };
 
 async Task<(long AccountId, string AuthToken, string Nickname)> CreateQueueAccountAsync(string tag)
 {
@@ -418,6 +455,7 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
     await RequireSuccessAsync("Create second world 1 character", await PostAsync("CreateCharacter", new { accountId = secondAccountId, authToken = secondAuthToken, worldId = 1, createCharacterInfo = secondCreateInfo }));
     var secondCharacters = await RequireSuccessAsync("CharacterList second account", await PostAsync("CharacterList", new { accountId = secondAccountId, authToken = secondAuthToken, worldId = 1 }));
     var secondCharacterId = FindCharacterId(secondCharacters, secondNickname);
+    await VerifyAccountBoundaryAsync(secondAccountId, secondAuthToken, secondNickname);
 
     var firstEnter = await RequireSuccessAsync("EnterField first multi-Gateway player", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
     var secondEnter = await RequireSuccessAsync("EnterField second multi-Gateway player", await PostAsync("EnterField", new { accountId = secondAccountId, authToken = secondAuthToken, worldId = 1, nickName = secondNickname }));
@@ -506,6 +544,17 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     }));
     var secondCharacters = await RequireSuccessAsync("CharacterList content-check", await PostAsync("CharacterList", new { accountId = secondAccountId, authToken = secondAuthToken, worldId = 1 }));
     var secondCharacterId = FindCharacterId(secondCharacters, secondNickname);
+    var opsKey = Environment.GetEnvironmentVariable("MMORPG_OPS_KEY") ?? Environment.GetEnvironmentVariable("MMORPG_INTERNAL_KEY");
+    var opsInternalKey = Environment.GetEnvironmentVariable("MMORPG_OPS_INTERNAL_KEY");
+    if (!skipOps && (string.IsNullOrWhiteSpace(opsKey) || string.IsNullOrWhiteSpace(opsInternalKey)))
+        throw new InvalidOperationException("Ops checks require MMORPG_OPS_KEY and MMORPG_OPS_INTERNAL_KEY. Use --skip-ops only for an intentional partial run.");
+    if (!skipOps)
+    {
+        await SendMailAsync(opsInternalKey!, secondCharacterId);
+        // 전투 검사는 NPC 순찰 타이밍에 흔들리지 않도록 두 캐릭터를 목표 순찰로 가까이에 둔 뒤 입장한다.
+        await PositionCharacterAsync(opsInternalKey!, firstCharacterId, 1600, 1248);
+        await PositionCharacterAsync(opsInternalKey!, secondCharacterId, 1600, 1184);
+    }
 
     var firstEnter = await RequireSuccessAsync("EnterField content-check first", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
     var secondEnter = await RequireSuccessAsync("EnterField content-check second", await PostAsync("EnterField", new { accountId = secondAccountId, authToken = secondAuthToken, worldId = 1, nickName = secondNickname }));
@@ -513,6 +562,17 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     await using var second = await OpenGatewayEntryAsync(gatewayHost, secondaryGatewayPort, secondAccountId, ReadString(secondEnter, "enterFieldToken"), 1, 1);
     await Task.WhenAll(first.WaitForSnapshotAsync([firstCharacterId, secondCharacterId], requireNpc: false),
         second.WaitForSnapshotAsync([firstCharacterId, secondCharacterId], requireNpc: false));
+
+    if (!skipOps)
+    {
+        var mails = await second.RequestMailAsync();
+        var offlineMail = mails.Single(mail => mail.Title.StartsWith("e2e-offline-", StringComparison.Ordinal));
+        var claimId = Guid.NewGuid().ToString("N");
+        var claimed = await second.ClaimMailAsync(offlineMail.MailId, claimId);
+        var replayed = await second.ClaimMailAsync(offlineMail.MailId, Guid.NewGuid().ToString("N"));
+        if (claimed.Result != 0 || replayed.Result != (short)EconomyResult.AlreadyClaimed)
+            throw new InvalidOperationException($"Offline mail claim contract failed: {claimed.Result}/{replayed.Result}.");
+    }
 
     // ---- 채팅(C01): 다른 Gateway 에 붙은 사람에게 닿아야 한다 ----
     var allText = $"hello-{secondSuffix}";
@@ -559,6 +619,34 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     var accepted = await first.WaitForQuestCommandAsync();
     if (accepted.Result != 0 || accepted.Status != (int)QuestStatus.Active)
         throw new InvalidOperationException($"Quest accept failed with result {accepted.Result}.");
+    if (firstQuest.TargetId == 1)
+    {
+        for (var kill = 0; kill < firstQuest.TargetCount; kill++)
+        {
+            if (kill > 0) await Task.Delay(TimeSpan.FromMilliseconds(5500));
+            var killed = await first.KillNpcAsync(107);
+            if (killed.KillerCharacterId != firstCharacterId)
+                throw new InvalidOperationException("Quest target was killed by an unexpected character.");
+        }
+        await first.SendQuestAsync(QuestCommand.List, 0, string.Empty);
+        var progressed = await first.WaitForQuestListAsync();
+        var questProgress = progressed.Quests.Single(progress => progress.QuestId == firstQuest.QuestId);
+        if (questProgress.Progress < firstQuest.TargetCount || questProgress.Status != (int)QuestStatus.Completable)
+            throw new InvalidOperationException("NPC kills did not make the accepted quest completable.");
+        var rewardQuantityBefore = (await first.RequestEquipmentAsync()).Items
+            .Where(item => item.Code == firstQuest.RewardItemCode).Sum(item => item.Quantity);
+        await first.SendQuestAsync(QuestCommand.Complete, firstQuest.QuestId, Guid.NewGuid().ToString("N"));
+        var completed = await first.WaitForQuestCommandAsync();
+        if (completed.Result != 0 || completed.Status != (int)QuestStatus.Rewarded)
+            throw new InvalidOperationException("Quest completion did not persist its reward.");
+        if (firstQuest.RewardItemCode > 0)
+        {
+            var rewardQuantityAfter = (await first.RequestEquipmentAsync()).Items
+                .Where(item => item.Code == firstQuest.RewardItemCode).Sum(item => item.Quantity);
+            if (rewardQuantityAfter <= rewardQuantityBefore)
+                throw new InvalidOperationException("Quest reward item was not added to inventory.");
+        }
+    }
 
     // ---- 랭킹(C06) ----
     await first.SendRankingAsync(RankingBoard.Level, snapshot: false);
@@ -568,16 +656,15 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     // ---- 상점·거래(C04) ----
     // 값이 오가는 것을 보려면 팔 물건이 있어야 한다. 운영 API(O05)로 재료 아이템을 지급해 그것을 쓴다.
     // 운영 키가 없는 환경에서는 이 구간만 건너뛴다.
-    var opsKey = Environment.GetEnvironmentVariable("MMORPG_OPS_KEY") ?? Environment.GetEnvironmentVariable("MMORPG_INTERNAL_KEY");
-    if (!string.IsNullOrWhiteSpace(opsKey))
+    if (!skipOps)
     {
-        await GrantItemAsync(opsKey, firstCharacterId, 3001, 2);
-        await VerifyOpsToolsAsync(opsKey, firstCharacterId);
+        await GrantItemAsync(opsKey!, firstCharacterId, 3001, 2);
         // 지급은 DB를 직접 바꾸므로 Field가 들고 있던 사본을 다시 읽어야 한다(O05).
         // 그 갱신이 인벤토리 응답으로 되돌아오는 것까지가 이 검증이다.
         var refreshed = await first.WaitForAsync<EquipmentInventoryResponse>(PacketId.EquipmentInventoryResponse,
             response => response.State is not null && response.State.Items.Any(item => item.Code == 3001));
         var granted = refreshed.State!.Items.Where(item => item.Code == 3001).ToArray();
+        await VerifyOpsToolsAsync(opsKey!, first, firstCharacterId);
 
         var sold = await first.ShopAsync(ShopCommand.Sell, 0, granted[0].CharacterItemId, 1);
         if (sold.Result != 0 || sold.Gold <= 0) throw new InvalidOperationException($"Shop sell failed with result {sold.Result}.");
@@ -603,10 +690,182 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
         var senderInventory = await first.RequestEquipmentAsync();
         if (senderInventory.Items.Any(item => item.CharacterItemId == tradable.CharacterItemId))
             throw new InvalidOperationException("Traded item stayed in the sender inventory.");
+
+        if (string.IsNullOrWhiteSpace(logDatabasePath))
+            throw new InvalidOperationException("Ops restore success check requires --log-db.");
+        var discardItem = senderInventory.Items.First(item => item.Code == 3001);
+        var quantityBeforeLoss = senderInventory.Items.Where(item => item.Code == 3001).Sum(item => item.Quantity);
+        var discarded = await first.DiscardItemAsync(discardItem.CharacterItemId);
+        if (discarded.Result != 0) throw new InvalidOperationException($"Item loss setup failed with result {discarded.Result}.");
+        var eventId = await WaitForItemLossEventAsync(logDatabasePath, firstCharacterId, 3001);
+        await RestoreAndRequireSuccessAsync(opsKey!, firstCharacterId, eventId);
+        await RestoreAndRequireSuccessAsync(opsKey!, firstCharacterId, eventId);
+        var restoredInventory = await first.WaitForAsync<EquipmentInventoryResponse>(PacketId.EquipmentInventoryResponse,
+            response => response.State.Items.Where(item => item.Code == 3001).Sum(item => item.Quantity) == quantityBeforeLoss);
+        await Task.Delay(250);
+        var afterReplay = await first.RequestEquipmentAsync();
+        if (afterReplay.Items.Where(item => item.Code == 3001).Sum(item => item.Quantity) != quantityBeforeLoss)
+            throw new InvalidOperationException("Replaying one loss event restored the item more than once.");
+
+        var receiverItem = (await second.RequestEquipmentAsync()).Items.First(item => item.CharacterItemId == tradable.CharacterItemId);
+        await second.SendTradeAsync(TradeCommand.Request, nickname, 0, 0);
+        await first.WaitForTradeAsync(state => state.PartnerName == secondNickname);
+        await first.SendTradeAsync(TradeCommand.Accept, string.Empty, 0, 0);
+        await second.WaitForTradeAsync(state => state.Accepted);
+        await second.SendTradeAsync(TradeCommand.Offer, string.Empty, receiverItem.CharacterItemId, 0);
+        await first.WaitForTradeAsync(state => state.PartnerItemId == receiverItem.CharacterItemId);
+        await second.SendTradeAsync(TradeCommand.Confirm, string.Empty, 0, 0);
+        await first.WaitForTradeAsync(state => state.PartnerConfirmed);
+        var secondResumeToken = second.Entry.ResumeToken;
+        second.AbortConnection();
+        await Task.Delay(500);
+        await using var resumedSecond = await ResumeGatewayEntryAsync(gatewayHost, secondaryGatewayPort,
+            secondAccountId, secondResumeToken, secondCharacterId);
+        var inventoryAfterCancel = await resumedSecond.RequestEquipmentAsync();
+        if (inventoryAfterCancel.Items.All(item => item.CharacterItemId != receiverItem.CharacterItemId))
+            throw new InvalidOperationException("Trade disconnect moved or lost the offered item.");
+        await resumedSecond.LeaveAsync();
+        var cancelled = await first.WaitForTradeAsync(state => state.Closed);
+        if (cancelled.Result != (short)EconomyResult.Unavailable)
+            throw new InvalidOperationException($"Trade disconnect was not cancelled when the resumed player left: {cancelled.Result}.");
+        await first.LeaveAsync();
     }
 
     await Task.WhenAll(first.LeaveAsync(), second.LeaveAsync());
+    if (!skipOps)
+    {
+        using var transfer = await SendOpsAsync(opsKey!, HttpMethod.Post, "ops/character/transfer", new
+        {
+            worldId = 1, characterId = secondCharacterId, targetAccountId = accountId,
+            requestId = Guid.NewGuid().ToString("N"), reason = "e2e offline transfer",
+        });
+        transfer.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await transfer.Content.ReadAsStringAsync());
+        if (ReadInt32(body.RootElement, "result") != 0)
+            throw new InvalidOperationException("Offline character transfer did not succeed.");
+        var transferred = await RequireSuccessAsync("CharacterList after offline transfer",
+            await PostAsync("CharacterList", new { accountId, authToken, worldId = 1 }));
+        if (!ContainsNickname(transferred, secondNickname))
+            throw new InvalidOperationException("Transferred character did not appear in the target account.");
+    }
     Console.WriteLine("Chat, party, friend/guild, shop, trade, quest, and ranking checks passed.");
+}
+
+async Task<long> WaitForItemLossEventAsync(string databasePath, long characterId, int itemCode)
+{
+    var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(10);
+    while (DateTimeOffset.UtcNow < deadline)
+    {
+        await using var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EventId FROM GameEvent WHERE EventType=@type AND CharacterId=@character AND IntA=@item ORDER BY EventId DESC LIMIT 1";
+        command.Parameters.AddWithValue("@type", GameEventType.ItemLoss);
+        command.Parameters.AddWithValue("@character", characterId);
+        command.Parameters.AddWithValue("@item", itemCode);
+        var value = await command.ExecuteScalarAsync();
+        if (value is not null) return Convert.ToInt64(value);
+        await Task.Delay(100);
+    }
+    throw new InvalidOperationException("The discarded item did not reach the game log.");
+}
+
+async Task RestoreAndRequireSuccessAsync(string opsKey, long characterId, long eventId)
+{
+    using var response = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/item/restore", new
+    {
+        worldId = 1, characterId, eventId, requestId = Guid.NewGuid().ToString("N"), reason = "e2e restore",
+    });
+    response.EnsureSuccessStatusCode();
+    using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    if (ReadInt32(body.RootElement, "result") != 0)
+        throw new InvalidOperationException("Item restore with a matching loss event failed.");
+}
+
+async Task VerifyAccountBoundaryAsync(long otherAccountId, string otherAuthToken, string otherNickname)
+{
+    var bodies = new[]
+    {
+        ("CharacterList", $"{{\"accountId\":{accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\",\"worldId\":1}}"),
+        ("DeleteCharacter", $"{{\"accountId\":{accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\",\"worldId\":1,\"nickName\":\"{otherNickname}\"}}"),
+        ("EnterField", $"{{\"accountId\":{accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\",\"worldId\":1,\"nickName\":\"{otherNickname}\"}}"),
+    };
+    foreach (var (path, json) in bodies)
+    {
+        using var response = await http.PostAsync(path, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+        if (response.IsSuccessStatusCode)
+        {
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (ReadInt32(document.RootElement, "result") == 0)
+                throw new InvalidOperationException($"Duplicate account boundary bypassed {path}.");
+        }
+    }
+}
+
+async Task SendMailAsync(string internalKey, long characterId)
+{
+    using var client = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:25213/"), Timeout = TimeSpan.FromSeconds(10) };
+    using var request = new HttpRequestMessage(HttpMethod.Post, "internal/mail/send")
+    {
+        Content = JsonContent.Create(new MailSendRequestData
+        {
+            WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), SenderName = "e2e",
+            Title = $"e2e-offline-{Guid.NewGuid():N}", Body = "offline delivery", Gold = 3, ExpiresInDays = 1,
+        }),
+    };
+    request.Headers.Add(InternalSecurity.CallerHeader, InternalSecurity.OperatorRole);
+    request.Headers.Add(InternalSecurity.KeyHeader, internalKey);
+    using var response = await client.SendAsync(request);
+    response.EnsureSuccessStatusCode();
+    var result = await response.Content.ReadFromJsonAsync<CharacterServiceResponse<object>>();
+    if (result?.Result != 0) throw new InvalidOperationException($"Offline mail send failed with result {result?.Result}.");
+}
+
+async Task PositionCharacterAsync(string internalKey, long characterId, float x, float y)
+{
+    using var client = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:25213/"), Timeout = TimeSpan.FromSeconds(10) };
+    var owner = $"e2e-position:{Guid.NewGuid():N}";
+
+    async Task<CharacterServiceResponse<T>> PostInternalAsync<T>(string path, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+        request.Headers.Add(InternalSecurity.CallerHeader, InternalSecurity.OperatorRole);
+        request.Headers.Add(InternalSecurity.KeyHeader, internalKey);
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>()
+            ?? throw new InvalidOperationException($"Invalid DBWorker response from {path}.");
+    }
+
+    var acquired = await PostInternalAsync<RuntimeData>("internal/runtime/acquire", new RuntimeAcquireRequest
+    {
+        WorldId = 1, CharacterId = characterId, OwnerId = owner, RequestId = Guid.NewGuid().ToString("N"),
+    });
+    if (acquired.Result != 0 || acquired.Data is null)
+        throw new InvalidOperationException($"Character positioning acquire failed with result {acquired.Result}.");
+
+    var runtime = acquired.Data;
+    try
+    {
+        var saved = await PostInternalAsync<RuntimeData>("internal/runtime/save", new RuntimeSaveRequest
+        {
+            WorldId = 1, CharacterId = characterId, OwnerId = owner, OwnerEpoch = runtime.OwnerEpoch,
+            ExpectedVersion = runtime.StateVersion, RequestId = Guid.NewGuid().ToString("N"), MapId = 1,
+            PositionX = x, PositionY = y, Hp = runtime.Hp, DeadAtUnixMs = runtime.DeadAtUnixMs,
+        });
+        if (saved.Result != 0)
+            throw new InvalidOperationException($"Character positioning save failed with result {saved.Result}.");
+    }
+    finally
+    {
+        var released = await PostInternalAsync<object>("internal/runtime/release", new RuntimeLeaseRequest
+        {
+            WorldId = 1, CharacterId = characterId, OwnerId = owner, OwnerEpoch = runtime.OwnerEpoch,
+            RequestId = Guid.NewGuid().ToString("N"),
+        });
+        if (released.Result != 0)
+            throw new InvalidOperationException($"Character positioning release failed with result {released.Result}.");
+    }
 }
 
 /// <summary>운영 API로 아이템을 지급한다(O05). 거래·상점 검증이 쓸 물건을 만드는 용도다.</summary>
@@ -620,8 +879,10 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
 ///
 /// 마지막 둘이 이 검증의 핵심이다. 운영 도구에서 위험한 것은 "안 되는 것"이 되는 순간이다.
 /// </summary>
-async Task VerifyOpsToolsAsync(string opsKey, long characterId)
+async Task VerifyOpsToolsAsync(string opsKey, GatewaySession session, long characterId)
 {
+    var maintenanceEmail = $"m-{Guid.NewGuid():N}@e.co";
+    await RequireSuccessAsync("Create maintenance-check account", await PostAsync("CreateAccount", new { email = maintenanceEmail, password }));
     using var scaling = await SendOpsAsync(opsKey, HttpMethod.Get, "ops/scaling", body: null);
     scaling.EnsureSuccessStatusCode();
     using var scalingBody = JsonDocument.Parse(await scaling.Content.ReadAsStringAsync());
@@ -653,6 +914,33 @@ async Task VerifyOpsToolsAsync(string opsKey, long characterId)
     using var transferBody = JsonDocument.Parse(await transfer.Content.ReadAsStringAsync());
     if (ReadInt32(transferBody.RootElement, "result") == 0)
         throw new InvalidOperationException("Character transfer accepted a character that is online.");
+
+    var noticeText = $"e2e-notice-{Guid.NewGuid():N}";
+    using (var notice = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/notice", new { worldId = 1, message = noticeText }))
+        notice.EnsureSuccessStatusCode();
+    var receivedNotice = await session.WaitForAsync<ServerNotice>(PacketId.ServerNotice, message => message.Message == noticeText);
+    if (receivedNotice.Message != noticeText) throw new InvalidOperationException("Ops notice was not delivered.");
+
+    using (var maintenance = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/maintenance",
+               new { enabled = true, message = "e2e maintenance", allowedAccountIds = Array.Empty<long>(), reason = "e2e" }))
+        maintenance.EnsureSuccessStatusCode();
+    var blockedLogin = await PostAsync("Login", new { email = maintenanceEmail, password, clientVersion = ClientBuild.Version });
+    if (ReadInt32(blockedLogin, "result") == 0) throw new InvalidOperationException("Maintenance accepted a normal login.");
+    using (var maintenance = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/maintenance",
+               new { enabled = false, message = string.Empty, allowedAccountIds = Array.Empty<long>(), reason = "e2e" }))
+        maintenance.EnsureSuccessStatusCode();
+
+    var maintenanceLogin = await RequireSuccessAsync("Login after maintenance", await PostAsync("Login",
+        new { email = maintenanceEmail, password, clientVersion = ClientBuild.Version }));
+    var sanctionAccountId = ReadInt64(maintenanceLogin, "accountId");
+    using (var ban = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/ban",
+               new { accountId = sanctionAccountId, minutes = 1, reason = "e2e" }))
+        ban.EnsureSuccessStatusCode();
+    var bannedLogin = await PostAsync("Login", new { email = maintenanceEmail, password, clientVersion = ClientBuild.Version });
+    if (ReadInt32(bannedLogin, "result") == 0) throw new InvalidOperationException("Banned account was able to log in.");
+    using (var unban = await SendOpsAsync(opsKey, HttpMethod.Post, "ops/unban",
+               new { accountId = sanctionAccountId, reason = "e2e cleanup" }))
+        unban.EnsureSuccessStatusCode();
 
     Console.WriteLine("Ops tool checks passed (scaling decisions, anomaly review list, item restore guard, transfer guard).");
 }
@@ -697,6 +985,30 @@ static async Task VerifyGatewayEntryAndLeaveAsync(string host, int port, long ac
 {
     await using var session = await OpenGatewayEntryAsync(host, port, accountId, ticket, expectedWorldId, expectedMapId);
     await session.LeaveAsync();
+}
+
+/// <summary>
+/// 퇴장 응답 뒤 기다리지 않고 같은 캐릭터를 다시 입장시킨다. writer lease가 실패 경로에 남으면 여기서 Busy가 된다(R03·V02).
+/// </summary>
+async Task VerifyLeaveAndImmediateReentryAsync(string ticket)
+{
+    await using (var session = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ticket, 1, 1))
+        await session.LeaveAsync();
+
+    var reenter = await RequireSuccessAsync("EnterField immediately after leave",
+        await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+    await VerifyGatewayEntryAndLeaveAsync(gatewayHost, gatewayPort, accountId, ReadString(reenter, "enterFieldToken"));
+
+    // 저장 주기(5초) 바로 앞까지 입력을 보내 퇴장과 주기 저장이 겹치는 경로를 다섯 번 확인한다.
+    // 이동하지 않는 입력이라 포털 전이 없이 저장 타이밍만 재현한다(V02).
+    for (var attempt = 1; attempt <= 5; attempt++)
+    {
+        var overlap = await RequireSuccessAsync($"EnterField for periodic-save leave {attempt}",
+            await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+        await using var session = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(overlap, "enterFieldToken"), 1, 1);
+        await session.MoveForAsync(0, 0, 0, TimeSpan.FromMilliseconds(4900));
+        await session.LeaveAsync();
+    }
 }
 
 static async Task VerifySingleTicketConsumptionAsync(string host, int firstPort, int secondPort, long accountId, string ticket)
@@ -1164,6 +1476,37 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
 
     public Task<QuestListResponse> WaitForQuestListAsync() => WaitForAsync<QuestListResponse>(PacketId.QuestListResponse, _ => true);
     public Task<QuestCommandResponse> WaitForQuestCommandAsync() => WaitForAsync<QuestCommandResponse>(PacketId.QuestCommandResponse, _ => true);
+
+    public async Task<NpcKilled> KillNpcAsync(long npcId)
+    {
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            await SendAsync(new AttackNpcRequest { NpcId = npcId }, PacketId.AttackNpcRequest);
+            await Task.Delay(850);
+        }
+        return await WaitForAsync<NpcKilled>(PacketId.NpcKilled, killed => killed.NpcId == npcId);
+    }
+
+    public async Task<MailEntry[]> RequestMailAsync()
+    {
+        await SendAsync(new MailListRequest(), PacketId.MailListRequest);
+        var response = await WaitForAsync<MailListResponse>(PacketId.MailListResponse, _ => true);
+        if (response.Result != 0) throw new InvalidOperationException($"Mail list failed with result {response.Result}.");
+        return response.Mails;
+    }
+
+    public async Task<MailClaimResponse> ClaimMailAsync(long mailId, string commandId)
+    {
+        await SendAsync(new MailClaimRequest { MailId = mailId, CommandId = commandId }, PacketId.MailClaimRequest);
+        return await WaitForAsync<MailClaimResponse>(PacketId.MailClaimResponse, response => response.CommandId == commandId);
+    }
+
+    public async Task<DiscardItemResponse> DiscardItemAsync(long characterItemId)
+    {
+        var commandId = Guid.NewGuid().ToString("N");
+        await SendAsync(new DiscardItemRequest { CharacterItemId = characterItemId, CommandId = commandId }, PacketId.DiscardItemRequest);
+        return await WaitForAsync<DiscardItemResponse>(PacketId.DiscardItemResponse, response => response.CommandId == commandId);
+    }
 
     public Task SendRankingAsync(RankingBoard board, bool snapshot)
         => SendAsync(new RankingRequest { Board = (byte)board, Snapshot = snapshot, Offset = 0, Count = 10 }, PacketId.RankingRequest);

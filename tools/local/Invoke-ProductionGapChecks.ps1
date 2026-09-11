@@ -36,11 +36,12 @@ try {
     $started = $true
 
     $thumbprint = (Get-Content -LiteralPath (Join-Path $repositoryRoot ".local-data\certs\client-link.thumbprint") -Raw).Trim()
+    $loginThumbprint = (Get-Content -LiteralPath (Join-Path $repositoryRoot ".local-data\certs\login.thumbprint") -Raw).Trim()
     $env:MMORPG_OPS_KEY = (& (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY)["Ops__ApiKey"]
     $checks = Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll"
 
     Write-Host "`n=== End-to-end checks over the encrypted client link (P01, P14) ==="
-    dotnet $checks --gateway-thumbprint $thumbprint
+    dotnet $checks --gateway-thumbprint $thumbprint --login-thumbprint $loginThumbprint
     if ($LASTEXITCODE -ne 0) { throw "End-to-end checks failed." }
 
     Write-Host "`n=== A plaintext client must be refused (P01) ==="
@@ -53,6 +54,18 @@ try {
     if ($LASTEXITCODE -eq 0) { throw "The Gateway accepted a client that skipped the secure handshake." }
     Write-Host "The Gateway refused the plaintext client, as it must."
 
+    Write-Host "`n=== A plaintext Login request must be refused (R04) ==="
+    $ErrorActionPreference = "Continue"
+    $loginPlaintextAccepted = $false
+    try {
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:25211/health/ready" -UseBasicParsing -TimeoutSec 2
+        $loginPlaintextAccepted = $response.StatusCode -eq 200
+    }
+    catch { }
+    $ErrorActionPreference = $previousPreference
+    if ($loginPlaintextAccepted) { throw "Login accepted a plaintext HTTP request on its HTTPS port." }
+    Write-Host "Login refused the plaintext HTTP request, as it must."
+
     Write-Host "`n=== Queue position push (P16) ==="
     & (Join-Path $PSScriptRoot "Invoke-QueuePushCheck.ps1")
 
@@ -63,7 +76,7 @@ try {
 }
 finally {
     if ($started) {
-        & (Join-Path $PSScriptRoot "Stop-Servers.ps1")
+        & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -StrictDrain
     }
     Pop-Location
 }

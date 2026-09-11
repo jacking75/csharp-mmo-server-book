@@ -20,6 +20,9 @@ public sealed class ClientNetworkOptions
     /// </summary>
     public string GatewayCertificateThumbprint { get; set; } = string.Empty;
 
+    /// <summary>Login HTTPS 인증서의 지문(R04). 비우면 기존 HTTP 또는 운영체제 신뢰 HTTPS를 쓴다.</summary>
+    public string LoginCertificateThumbprint { get; set; } = string.Empty;
+
     public static ClientNetworkOptions Load()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "clientsettings.json");
@@ -33,6 +36,8 @@ public sealed class ClientNetworkOptions
         // 로컬 실행 스크립트(tools/local/Start-Servers.ps1)가 이 값을 채운다.
         if (Environment.GetEnvironmentVariable("MMORPG_GATEWAY_THUMBPRINT") is { Length: > 0 } thumbprint)
             options.GatewayCertificateThumbprint = thumbprint;
+        if (Environment.GetEnvironmentVariable("MMORPG_LOGIN_THUMBPRINT") is { Length: > 0 } loginThumbprint)
+            options.LoginCertificateThumbprint = loginThumbprint;
         options.Validate();
         return options;
     }
@@ -49,5 +54,8 @@ public sealed class ClientNetworkOptions
         {
             throw new InvalidOperationException("clientsettings.json configuration is invalid.");
         }
+
+        if (!string.IsNullOrWhiteSpace(LoginCertificateThumbprint) && uri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("A Login certificate thumbprint requires an https LoginServerBaseUrl.");
     }
 }

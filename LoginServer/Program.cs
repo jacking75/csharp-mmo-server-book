@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.RateLimiting;
 using LoginServer.Api;
 using LoginServer.Api.Middleware;
@@ -11,6 +13,7 @@ using LoginServer.Infrastructure.MasterData;
 using LoginServer.Infrastructure.Ops;
 using LoginServer.Infrastructure.Redis;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
@@ -32,6 +35,19 @@ try
     var configuration = builder.Configuration;
     var identity = configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
     identity.Validate("login", false);
+    var shutdownKeys = InternalKeyRing.FromPairs(configuration.GetSection("Login:InternalKeys").GetChildren()
+        .Select(child => new KeyValuePair<string, string>(child.Key, child.Value ?? string.Empty)))
+        .RequireCallers("Login:InternalKeys", InternalSecurity.OperatorRole);
+    var tls = configuration.GetSection("LoginTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
+    tls.Validate();
+    var serverAddress = configuration["ServerAddress"] ?? throw new InvalidOperationException("ServerAddress is required.");
+    if (tls.Enabled != (new Uri(serverAddress).Scheme == Uri.UriSchemeHttps))
+        throw new InvalidOperationException("LoginTls and ServerAddress scheme disagree.");
+    if (tls.Enabled)
+    {
+        var certificate = InternalTls.LoadCertificate(tls);
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(https => https.ServerCertificate = certificate));
+    }
     if (string.IsNullOrWhiteSpace(configuration["CharacterInfo:InternalKey"]))
         throw new InvalidOperationException("CharacterInfo:InternalKey must be supplied by an environment variable.");
 
@@ -127,11 +143,15 @@ try
     // 이 값을 올린다(tools/local/Start-Servers.ps1).
     var authPermitPerMinute = configuration.GetValue("RateLimit:AuthPermitPerMinute", 30);
     var globalPermitPerMinute = configuration.GetValue("RateLimit:GlobalPermitPerMinute", 600);
+    var queueStreamsPerIp = configuration.GetValue("RateLimit:QueueStreamsPerIp", 3);
+    if (queueStreamsPerIp is < 1 or > 100) throw new InvalidOperationException("RateLimit:QueueStreamsPerIp must be 1-100.");
     builder.Services.AddRateLimiter(limiter =>
     {
         limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         limiter.AddPolicy(RateLimitPolicies.Auth, context => RateLimitPartition.GetFixedWindowLimiter(
             ClientKey(context), _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
+        limiter.AddPolicy(RateLimitPolicies.QueueStream, context => RateLimitPartition.GetConcurrencyLimiter(
+            ClientKey(context), _ => new ConcurrencyLimiterOptions { PermitLimit = queueStreamsPerIp, QueueLimit = 0 }));
         limiter.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             RateLimitPartition.GetFixedWindowLimiter(ClientKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = globalPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
@@ -143,17 +163,20 @@ try
     var app = builder.Build();
 
     app.UseGameServerRequestLogging();
-    app.UseRateLimiter();
-    app.UseMiddleware<CheckAuthenticatedUser>();
     app.UseRouting();
+    // 엔드포인트별 제한은 라우팅 뒤에서만 메타데이터를 볼 수 있다. 인증을 먼저 끝내야
+    // 잘못된 토큰이 정상 사용자의 SSE 동시 접속 슬롯을 소비하지 않는다(R09, R10).
+    app.UseMiddleware<CheckAuthenticatedUser>();
+    app.UseRateLimiter();
     app.MapControllers();
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
+    app.MapServiceShutdown(shutdownKeys);
 
     // 시작 시 마스터 데이터 적재
     app.Services.GetRequiredService<MasterDataProvider>().Init();
 
-    app.Run(configuration["ServerAddress"]);
+    app.Run(serverAddress);
 }
 catch (Exception ex)
 {

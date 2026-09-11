@@ -9,7 +9,7 @@ public class PkEnterFieldReq
     [Required] public Int64 AccountId { get; set; }
     [Required] public String AuthToken { get; set; }
     [Required] public Int32 WorldId { get; set; }
-    [Required] public String NickName { get; set; }
+    [Required, StringLength(8)] public String NickName { get; set; }
 
     /// <summary>들어갈 채널(X01). 0이면 서버가 고른다 — 예전 클라이언트도 그대로 동작한다.</summary>
     public Int32 ChannelId { get; set; }

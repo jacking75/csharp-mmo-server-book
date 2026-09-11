@@ -34,6 +34,7 @@ public sealed class FieldMetrics
     private readonly Counter<long> _dbQueueRejected;
     private readonly Counter<long> _saveFailed;
     private readonly Counter<long> _leaveSaveFailed;
+    private readonly Counter<long> _commandFailed;
     private readonly Counter<long> _aoiCycleSkipped;
     private readonly Counter<long> _packetOversized;
     private readonly Counter<long> _anomalyDetected;
@@ -41,6 +42,7 @@ public sealed class FieldMetrics
     private int _characters;
     private int _commandQueueDepth;
     private int _publicPacketQueueDepth;
+    private Func<IEnumerable<Measurement<int>>>? _dbQueueDepths;
 
     public FieldMetrics()
     {
@@ -56,12 +58,14 @@ public sealed class FieldMetrics
             "주인 Gateway가 가져가지 않아 수명이 지나 버린 큐 항목 수.");
         _queueRejected = _meter.CreateCounter<long>("field.queue.rejected", "{item}",
             "큐 상한을 넘겨 거절한 항목 수.");
-        _dbQueueRejected = _meter.CreateCounter<long>("field.db.queue.rejected", "{request}",
+        _dbQueueRejected = _meter.CreateCounter<long>("field.db.queue.rejected", "{lane}",
             "DBWorker 요청 큐가 가득 차 거절한 요청 수.");
         _saveFailed = _meter.CreateCounter<long>("field.save.failed", "{request}",
             "runtime 저장 실패 수. result 라벨로 DBWorker 응답 원인을 나눈다.");
         _leaveSaveFailed = _meter.CreateCounter<long>("field.leave.save_failed", "{character}",
             "퇴장 마지막 저장 실패 수. lease는 이 실패와 관계없이 반납한다(R03).");
+        _commandFailed = _meter.CreateCounter<long>("field.command.failed", "{command}",
+            "게임 루프 커맨드 예외 수. 하나의 실패가 루프 전체를 멈추면 안 된다(R06).");
         _aoiCycleSkipped = _meter.CreateCounter<long>("field.aoi.cycle.skipped", "{cycle}",
             "보내지 못한 패킷이 밀려 시야 갱신을 건너뛴 주기 수. 느린 세션이 몇 번이나 뒤처졌는가다(N02).");
         _packetOversized = _meter.CreateCounter<long>("field.packet.oversized", "{packet}",
@@ -107,15 +111,27 @@ public sealed class FieldMetrics
 
     public void QueueRejected(string queue) => _queueRejected.Add(1, new TagList { { "queue", queue } });
 
-    public void DbQueueRejected() => _dbQueueRejected.Add(1);
+    public void DbQueueRejected(DbLane lane) => _dbQueueRejected.Add(1, new TagList { { "lane", lane.ToString() } });
 
     public void SaveFailed(int result) => _saveFailed.Add(1, new TagList { { "result", ((CharacterServiceResult)result).ToString() } });
 
     public void LeaveSaveFailed() => _leaveSaveFailed.Add(1);
+
+    public void CommandFailed() => _commandFailed.Add(1);
+
+    public void SetDbQueueDepthProvider(Func<IEnumerable<Measurement<int>>> provider)
+    {
+        if (_dbQueueDepths is not null) return;
+        _dbQueueDepths = provider;
+        _meter.CreateObservableGauge("field.db.queue.depth", DbQueueDepths, "{lane}",
+            "DBWorker 요청 레인별 대기 항목 수(R02).");
+    }
 
     private IEnumerable<Measurement<int>> QueueDepths()
     {
         yield return new Measurement<int>(Volatile.Read(ref _commandQueueDepth), new TagList { { "queue", "command" } });
         yield return new Measurement<int>(Volatile.Read(ref _publicPacketQueueDepth), new TagList { { "queue", "public packet" } });
     }
+
+    public IEnumerable<Measurement<int>> DbQueueDepths() => _dbQueueDepths?.Invoke() ?? [];
 }

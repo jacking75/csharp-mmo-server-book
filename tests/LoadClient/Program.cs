@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Text.Json;
+using SharedProtocol;
 
 // 헤드리스 봇 부하 클라이언트다. 봇마다 계정 생성부터 퇴장까지를 그대로 밟으면서
 // 입장 성공률·이동 입력 왕복 지연·수신 스냅샷 크기와 주기·초당 수신 바이트·연결 끊김 수를 잰다.
@@ -7,7 +8,8 @@ using System.Text.Json;
 var botCount = int.Parse(GetArgument(args, "--bots", "32"));
 var durationSeconds = int.Parse(GetArgument(args, "--duration", "60"));
 var rampSeconds = int.Parse(GetArgument(args, "--ramp", "10"));
-var loginUrl = new Uri(GetArgument(args, "--login-url", "http://127.0.0.1:25211/"));
+var loginThumbprint = GetArgument(args, "--login-thumbprint", Environment.GetEnvironmentVariable("MMORPG_LOGIN_THUMBPRINT") ?? string.Empty);
+var loginUrl = new Uri(GetArgument(args, "--login-url", loginThumbprint.Length > 0 ? "https://127.0.0.1:25211/" : "http://127.0.0.1:25211/"));
 var gatewayHost = GetArgument(args, "--gateway-host", "127.0.0.1");
 var gatewayPort = int.Parse(GetArgument(args, "--gateway-port", "25215"));
 var worldId = int.Parse(GetArgument(args, "--world", "1"));
@@ -33,7 +35,7 @@ var deadline = measureFrom + (long)(durationSeconds * (double)Stopwatch.Frequenc
 // 예전에는 실행 ID 가 4자, 번호가 3자라 봇이 999명을 넘을 수 없었다(P09).
 var runSuffix = Guid.NewGuid().ToString("N")[..3];
 
-using var http = new HttpClient { BaseAddress = loginUrl, Timeout = TimeSpan.FromSeconds(30) };
+using var http = PinnedHttpClient.Create(loginUrl, loginThumbprint, TimeSpan.FromSeconds(30));
 Console.WriteLine($"Load run {runSuffix}: bots={botCount}, ramp={rampSeconds}s, measured duration={durationSeconds}s, world={worldId}, channels={channelCount}, gateway={gatewayHost}:{gatewayPort}, login={loginUrl}, spread={spread}px, wander={wanderRadius}px, encrypted={gatewayThumbprint.Length > 0}");
 
 var bots = Enumerable.Range(0, botCount)

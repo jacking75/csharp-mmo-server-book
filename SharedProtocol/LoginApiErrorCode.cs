@@ -15,4 +15,7 @@ public static class LoginApiErrorCode
 
     /// <summary>정원이 차서 대기열에 섰다. 순번이 응답에 함께 오고, 잠시 뒤 같은 요청을 다시 보내면 된다.</summary>
     public const int LoginQueued = 36;
+
+    /// <summary>같은 계정이 이미 대기열 SSE 스트림을 열고 있다(R10).</summary>
+    public const int QueueStreamBusy = 37;
 }

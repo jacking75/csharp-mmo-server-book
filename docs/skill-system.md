@@ -14,7 +14,7 @@
 
 ### Master DB `Skill` 표
 
-`database/schema/{sqlite,mysql,postgresql}/master.sql`에 동일한 컬럼으로 정의되어 있다(`database/schema/sqlite/master.sql:61-75`).
+`database/migrations/{sqlite,mysql,postgresql}/master/0003_skill.sql`에 동일한 컬럼으로 정의되어 있다.
 
 ```sql
 CREATE TABLE Skill (
@@ -34,7 +34,7 @@ CREATE TABLE Skill (
 );
 ```
 
-스키마 버전 3에서 추가되었고(`database/migrations/{sqlite,mysql,postgresql}/005-skill.sql`), 개발용 초기 데이터는 `database/fixtures/skills.json`에 10개 스킬로 들어 있다.
+스키마 버전 3에서 추가되었고(`database/migrations/{sqlite,mysql,postgresql}/master/0003_skill.sql`), 기획 원본은 `data/master/skill.csv`에 있다.
 
 | SkillId | 이름 | 직업 | Kind | Target | Power | Range | Cooldown | Duration | Buff | RequiredLevel |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -260,7 +260,7 @@ classDiagram
     }
     class FieldRuntime {
         -_skills : SkillCatalog
-        -_npcClient : NpcClient
+        -npcs : FieldNpc[]
         -_dbWorker : DbOperationProcessor
         +QueueClientPacketAsync(...)
         -UseSkillAsync(...)
@@ -271,8 +271,8 @@ classDiagram
     class SkillRepository {
         +ListAsync(token) SkillCatalogData
     }
-    class NpcClient {
-        +DamageAsync(npcId, attackerId, damage, worldId, token)
+    class FieldNpc {
+        +TakeDamage(damage)
     }
     class NpcState {
         +TakeDamage(damage) int
@@ -280,12 +280,12 @@ classDiagram
 
     FieldRuntime "1" o-- "1" SkillCatalog : 생성자 주입
     FieldRuntime "1" o-- "1" FieldWorld : 생성자 주입
-    FieldRuntime "1" o-- "1" NpcClient : 생성자 주입
+    FieldRuntime "1" o-- "*" FieldNpc : 맵에서 소유
     FieldWorld "1" *-- "*" PlayerState : 보유
     PlayerState ..> SkillData : 참조만 함
     SkillCatalog "1" o-- "*" SkillData : 소유(캐시)
     SkillRepository ..> SkillData : Master DB 행에서 생성
-    NpcClient ..> NpcState : HTTP 호출
+    FieldNpc ..> NpcState : 틱에서 직접 갱신
 ```
 
 `SkillCatalog`는 DB 원본을 그대로 미러링하는 읽기 전용 캐시이고, `PlayerState`는 스킬 데이터 자체를 소유하지 않고 ID와 버프값만 들고 있다. 상속 관계는 거의 없으며(`SkillListRequest`/`SkillListResponse`/`UseSkillRequest`/`SkillUsed`가 `PacketBase`를 상속하는 정도), 확장 지점은 상속이 아니라 `Kind`/`BuffKind` enum에 대한 `switch` 분기로 표현된다.
@@ -302,7 +302,7 @@ FieldServer/World/FieldRuntime.cs               — 요청 검증·효과 적용
 FieldServer/World/PlayerState.cs                — 캐릭터별 쿨다운·버프 상태
 FieldServer/World/FieldWorld.cs                 — tick에서 버프 만료·이동속도 버프 반영
 FieldServer/Infrastructure/DbOperationProcessor.cs, DbWorkerClient.cs — Field↔DBWorker 연동
-FieldServer/Infrastructure/NpcClient.cs         — Damage 스킬의 NPCServer 연동
+FieldServer/World/FieldNpc.cs                   — Damage 스킬을 Field 소유 NPC에 직접 적용
 GatewayServer/Handlers/CombatHandler.cs         — 패킷 포워딩(로직 없음)
 TestClient/Scenes/FieldScene.cs                 — 스킬 바 UI, 자동 타겟팅, 쿨다운/버프 표시
 database/{schema,migrations,fixtures}           — Skill 표 정의와 시드 데이터
@@ -312,7 +312,7 @@ database/{schema,migrations,fixtures}           — Skill 표 정의와 시드 �
 
 **값 확장 (코드 변경 불필요)**
 
-- 새 스킬 추가: `Skill` 표에 행을 INSERT하거나 `database/fixtures/skills.json`에 항목을 추가한 뒤 `tools/DatabaseSetup`을 재실행한다. 이미 있는 `SkillId`는 재시딩으로 덮어써지지 않는다.
+- 새 스킬 추가: `data/master/skill.csv`에 항목을 추가한 뒤 데이터 검증·반영 도구를 실행한다. 같은 `SkillId`의 기획 값은 재시딩으로 갱신한다.
 - 기존 스킬 값 조정: DB에서 `Power`/`CooldownMs`/`Range`/`RequiredLevel` 등을 직접 UPDATE한다.
 - 두 경우 모두 **해당 FieldServer 재시작**이 있어야 반영된다(`SkillCatalog`가 프로세스 수명 동안 불변이기 때문).
 

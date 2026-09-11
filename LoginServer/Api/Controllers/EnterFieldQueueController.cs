@@ -9,6 +9,7 @@ using LoginServer.Application.Services;
 using LoginServer.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LoginServer.Api.Controllers;
 
@@ -28,6 +29,7 @@ namespace LoginServer.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("[controller]")]
+[EnableRateLimiting(RateLimitPolicies.QueueStream)]
 public class EnterFieldQueueController : ControllerBase
 {
     /// <summary>줄을 다시 읽는 주기. 대기열 항목의 생존 신호(30초)로도 쓰인다.</summary>
@@ -57,51 +59,66 @@ public class EnterFieldQueueController : ControllerBase
         Response.ContentType = "text/event-stream";
         Response.Headers.CacheControl = "no-cache";
 
-        var deadline = DateTimeOffset.UtcNow + MaxWait;
-        var lastPosition = int.MinValue;
-        var lastSentAt = DateTimeOffset.MinValue;
-
-        while (!token.IsCancellationRequested)
+        var owner = Guid.NewGuid().ToString("N");
+        if (!await _redis.TryAcquireQueueStreamAsync(userInfo.AccountId, owner))
         {
-            var admission = await _redis.TryAdmitAsync(request.WorldId, userInfo.AccountId, _access.WorldCapacity);
-            if (admission.Admitted) break;
-
-            var now = DateTimeOffset.UtcNow;
-            if (admission.Position != lastPosition || now - lastSentAt >= KeepAliveInterval)
-            {
-                lastPosition = admission.Position;
-                lastSentAt = now;
-                await WriteAsync(new PkEnterFieldRes
-                {
-                    Result = ErrorCode.LoginQueued,
-                    QueuePosition = admission.Position,
-                    EnterFieldToken = string.Empty,
-                    WorldAddressIp = string.Empty,
-                    WorldAddressPort = string.Empty,
-                }, token);
-            }
-
-            // 시한을 넘겼으면 여기서 접는다. 줄에서 빠지는 것이 아니라 연결만 닫는 것이라,
-            // 클라이언트가 다시 열면 Redis 에 남아 있는 순번을 그대로 이어받는다.
-            if (now >= deadline) return;
-            try { await Task.Delay(PollInterval, token); }
-            catch (OperationCanceledException) { return; }
+            await WriteAsync(new PkEnterFieldRes { Result = ErrorCode.QueueStreamBusy }, token);
+            return;
         }
 
-        if (token.IsCancellationRequested) return;
-
-        // 자리가 났다. 여기서부터는 평소의 입장 경로 그대로다 — 정원 판정은 이미 통과했으므로
-        // 아래 호출 안의 대기열 검사는 곧바로 통과한다.
-        var result = await _service.EnterAsync(userInfo.AccountId, request.WorldId, request.ChannelId, request.NickName, userInfo);
-        await WriteAsync(new PkEnterFieldRes
+        try
         {
-            Result = result.Result,
-            ChannelId = result.ChannelId,
-            QueuePosition = result.QueuePosition,
-            EnterFieldToken = result.EnterFieldToken,
-            WorldAddressIp = result.WorldAddressIp,
-            WorldAddressPort = result.WorldAddressPort,
-        }, token);
+            var deadline = DateTimeOffset.UtcNow + MaxWait;
+            var lastPosition = int.MinValue;
+            var lastSentAt = DateTimeOffset.MinValue;
+
+            while (!token.IsCancellationRequested)
+            {
+                if (!await _redis.RenewQueueStreamAsync(userInfo.AccountId, owner)) return;
+                var admission = await _redis.TryAdmitAsync(request.WorldId, userInfo.AccountId, _access.WorldCapacity);
+                if (admission.Admitted) break;
+
+                var now = DateTimeOffset.UtcNow;
+                if (admission.Position != lastPosition || now - lastSentAt >= KeepAliveInterval)
+                {
+                    lastPosition = admission.Position;
+                    lastSentAt = now;
+                    await WriteAsync(new PkEnterFieldRes
+                    {
+                        Result = ErrorCode.LoginQueued,
+                        QueuePosition = admission.Position,
+                        EnterFieldToken = string.Empty,
+                        WorldAddressIp = string.Empty,
+                        WorldAddressPort = string.Empty,
+                    }, token);
+                }
+
+                // 시한을 넘겼으면 여기서 접는다. 줄에서 빠지는 것이 아니라 연결만 닫는 것이라,
+                // 클라이언트가 다시 열면 Redis 에 남아 있는 순번을 그대로 이어받는다.
+                if (now >= deadline) return;
+                try { await Task.Delay(PollInterval, token); }
+                catch (OperationCanceledException) { return; }
+            }
+
+            if (token.IsCancellationRequested) return;
+
+            // 자리가 났다. 여기서부터는 평소의 입장 경로 그대로다 — 정원 판정은 이미 통과했으므로
+            // 아래 호출 안의 대기열 검사는 곧바로 통과한다.
+            var result = await _service.EnterAsync(userInfo.AccountId, request.WorldId, request.ChannelId, request.NickName, userInfo);
+            await WriteAsync(new PkEnterFieldRes
+            {
+                Result = result.Result,
+                ChannelId = result.ChannelId,
+                QueuePosition = result.QueuePosition,
+                EnterFieldToken = result.EnterFieldToken,
+                WorldAddressIp = result.WorldAddressIp,
+                WorldAddressPort = result.WorldAddressPort,
+            }, token);
+        }
+        finally
+        {
+            await _redis.ReleaseQueueStreamAsync(userInfo.AccountId, owner);
+        }
     }
 
     private async Task WriteAsync(PkEnterFieldRes payload, CancellationToken token)

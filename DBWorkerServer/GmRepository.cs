@@ -27,7 +27,7 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
     [
         "CompletedAtUnixMs", "CharacterRuntime", "OperationReceipt", "CharacterItem", "CharacterId", "PayloadHash",
         "ResponseJson", "PositionX", "PositionY", "RequestId", "Operation", "Character", "Nickname", "IsDelete",
-        "MaxStack", "Quantity", "OwnerId", "MapId", "Status", "Level", "Gold", "Code", "Item", "Exp", "Hp",
+        "LeaseExpiresAtUnixMs", "MaxStack", "Quantity", "OwnerId", "MapId", "Status", "Level", "Gold", "Code", "Item", "Exp", "Hp",
         "AccountId"
     ];
 
@@ -71,7 +71,10 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
         catch (Exception exception) { return FailFromDatabase<GmCharacterData>(exception, nameof(CharacterAsync)); }
     }
 
-    public async Task<CharacterServiceResponse<object>> GrantItemAsync(GmItemGrantRequest request, CancellationToken token)
+    public Task<CharacterServiceResponse<object>> GrantItemAsync(GmItemGrantRequest request, CancellationToken token)
+        => RetryDatabaseFailureAsync(() => GrantItemAttemptAsync(request, token), token);
+
+    private async Task<CharacterServiceResponse<object>> GrantItemAttemptAsync(GmItemGrantRequest request, CancellationToken token)
     {
         if (!Guid.TryParseExact(request.RequestId, "N", out _) || request.CharacterId <= 0 || request.ItemCode <= 0
             || request.Quantity is < 1 or > 100)
@@ -139,7 +142,10 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
     ///     그 캐릭터가 나갈 때 옛 계정으로 저장된다. 판정은 writer lease 로 한다 —
     ///     그 lease 를 쥔 프로세스가 있다는 것이 곧 "지금 누군가 들고 있다"이다.
     /// </summary>
-    public async Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request, CancellationToken token)
+    public Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request, CancellationToken token)
+        => RetryDatabaseFailureAsync(() => TransferCharacterAttemptAsync(request, token), token);
+
+    private async Task<CharacterServiceResponse<object>> TransferCharacterAttemptAsync(GmCharacterTransferRequest request, CancellationToken token)
     {
         if (!Guid.TryParseExact(request.RequestId, "N", out _) || request.CharacterId <= 0 || request.TargetAccountId <= 0)
             return Fail<object>(CharacterServiceResult.InvalidRequest, request.RequestId);
@@ -161,8 +167,10 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
             if (Convert.ToInt64(owner) == request.TargetAccountId)
             { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.InvalidRequest, request.RequestId); }
 
+            var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
             var heldBy = await ScalarAsync(connection, transaction,
-                "SELECT OwnerId FROM CharacterRuntime WHERE CharacterId=@id", token, ("@id", request.CharacterId));
+                "SELECT OwnerId FROM CharacterRuntime WHERE CharacterId=@id AND LeaseExpiresAtUnixMs>=@now", token,
+                ("@id", request.CharacterId), ("@now", now));
             if (heldBy is not null and not DBNull && !string.IsNullOrEmpty(heldBy.ToString()))
             { await transaction.RollbackAsync(token); return Fail<object>(CharacterServiceResult.Busy, request.RequestId); }
 
@@ -247,6 +255,23 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
         parameter.ParameterName = name;
         parameter.Value = value;
         command.Parameters.Add(parameter);
+    }
+
+    // 각 리포지토리가 자기 결과 enum으로 일시 오류를 판정하므로 공통 기반 클래스로 억지로 묶지 않는다.
+    private async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(
+        Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token)
+    {
+        CharacterServiceResponse<T>? last = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            last = await action();
+            if (last.Result != (int)CharacterServiceResult.DatabaseFailure || attempt == 3) return last;
+            _metrics.TransactionRetried(RepositoryName);
+            await Task.Delay(TimeSpan.FromMilliseconds(20 * (1 << (attempt - 1)) + Random.Shared.Next(0, 20)), token);
+        }
+
+        return last!;
     }
 
     private CharacterServiceResponse<T> FailFromDatabase<T>(Exception exception, string operation, string id = "")

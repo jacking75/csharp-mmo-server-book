@@ -75,6 +75,9 @@
 | `POST /CreateCharacter` | ✓ | 캐릭터 생성 |
 | `POST /DeleteCharacter` | ✓ | 캐릭터 삭제 |
 | `POST /EnterField` | ✓ | 필드 입장 토큰 발급 |
+| `POST /EnterFieldQueue` | ✓ | SSE 대기 순번 push와 입장 토큰 발급 |
+
+운영자 API는 `/ops/*`이며 `X-Ops-Key`, `X-Ops-Actor` 헤더를 요구한다. `maintenance`, `notice`, `kick`, `ban`, `unban`, `teleport`, `item`, `character`, `account`, `scaling`, `item/restore`, `character/transfer`, `anomaly`, `anomaly/review`를 제공한다. 아이템 복구 요청의 `requestId`는 호환성을 위해 받지만 지급 영수증 ID는 `worldId`와 손실 `eventId`에서 서버가 결정하므로 입력값을 무시한다.
 
 > 같은 `authToken`으로 동시에 두 요청을 보내면 뒤 요청은 `result: 4`(AuthTokenFailSetNx)로 거절될 수 있다. 요청은 순차로 보낼 것.
 
@@ -91,7 +94,7 @@
 | 필드 | 타입 | 필수 | 제약 |
 | --- | --- | :---: | --- |
 | `email` | string | ✓ | 1~50자, 이메일 형식 |
-| `password` | string | ✓ | 1~30자 |
+| `password` | string | ✓ | 8~64자 |
 
 ```json
 { "email": "user@example.com", "password": "pass1234" }
@@ -116,7 +119,8 @@
 | 필드 | 타입 | 필수 | 제약 |
 | --- | --- | :---: | --- |
 | `email` | string | ✓ | 1~50자, 이메일 형식 |
-| `password` | string | ✓ | 1~30자 |
+| `password` | string | ✓ | 8~64자 |
+| `clientVersion` | string | ✓ | 서버의 `ClientBuild.Version`과 일치 |
 
 ```json
 { "email": "user@example.com", "password": "pass1234" }

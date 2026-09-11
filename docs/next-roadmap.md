@@ -34,56 +34,56 @@
 
 ### A. 코드 — 측정으로 드러났거나 정독에서 확인한 런타임 결함 (R)
 
-- [ ] **R01** — 주기 저장을 캐릭터마다 다른 시각에 흩는다. 5초마다 전원이 한 틱에 몰리는 것이 P09 병목의 원인이다. (2.1절)
-- [ ] **R02** — Field 의 DB 작업 큐를 입장·저장·콘텐츠 세 레인으로 나누고 저장 레인의 소비자를 늘린다. 저장이 밀려도 입장은 들어간다. (2.2절)
-- [ ] **R03** — 퇴장 경로를 깨끗하게 만든다. 진행 중인 주기 저장을 기다린 뒤 마지막 저장을 하고, 저장이 실패해도 writer lease 는 반납한다.
+- [x] **R01** — 주기 저장을 캐릭터마다 다른 시각에 흩는다. 5초마다 전원이 한 틱에 몰리는 것이 P09 병목의 원인이다. (2.1절) 완료: 2026-09-12 02:19 KST, 검증: `FieldRuntimeResilienceTests` 포함 단위 테스트 160건 통과
+- [x] **R02** — Field 의 DB 작업 큐를 입장·저장·콘텐츠 세 레인으로 나누고 저장 레인의 소비자를 늘린다. 저장이 밀려도 입장은 들어간다. (2.2절) 완료: 2026-09-11 22:00 KST, 검증: 레인별 깊이·거절 지표 추가, `DbOperationProcessorTests` 포함 단위 테스트 통과, 인증 없는 Redis(`127.0.0.1:6390`)에서 `ImplementationChecks.dll` 통과
+- [x] **R03** — 퇴장 경로를 깨끗하게 만든다. 진행 중인 주기 저장을 기다린 뒤 마지막 저장을 하고, 저장이 실패해도 writer lease 는 반납한다. 완료: 2026-09-12 02:19 KST, 검증: `FieldRuntimeLeaveTests`와 퇴장 직후 재입장 종단 검사 통과
   지금은 `VersionConflict` 로 퇴장이 503 이 되고 재입장이 최대 20초 동안 `Busy` 다. 루프 밖에서 `CreateSave()` 를 부르는 찢어진 읽기도 함께 없앤다. (2.3절)
-- [ ] **R04** — Login HTTP 를 HTTPS 로 닫는다(지문 고정). [보안](security.md) 3.3 이 "가장 높은 우선순위로 남는다"고 적은 그 한 구간이다. (2.4절)
+- [x] **R04** — Login HTTP 를 HTTPS 로 닫는다(지문 고정). [보안](security.md) 3.3 이 "가장 높은 우선순위로 남는다"고 적은 그 한 구간이다. (2.4절) 완료: 2026-09-11 22:17 KST, 검증: HTTPS 지문 고정 상태의 전체 종단 검사와 평문 Login 요청 거절(V04), 보안·운영·사용 문서 갱신
 - [x] **R05** — Login 의 계정 경계를 닫는다 ★. 인증 미들웨어는 본문의 **첫** `AccountId` 로 토큰을 검사하고 컨트롤러는 모델 바인더가 넣은 **마지막** `AccountId` 를 쓴다.
   키를 두 번 적은 본문 하나로 남의 계정 목록 조회·캐릭터 삭제·**남의 캐릭터로 입장**이 된다. 실행으로 확인했다. **이 한 줄이 남아 있으면 R04 를 해도 인터넷에 열 수 없다.** (2.5절) 완료: 2026-09-11 02:59 KST, 검증: `dotnet test tests/UnitTests/UnitTests.csproj --no-restore` (132 통과), `dotnet build MMORPG.slnx --no-restore` (경고 0, 오류 0)
-- [ ] **R06** — 게임 루프·배경 서비스·소켓 콜백의 예외를 격리한다. 지금은 루프 커맨드 하나의 예외가 Field 프로세스를 통째로 내린다. (2.6절)
-- [ ] **R07** — 사망·부활의 즉시 저장이 진행 중인 주기 저장에 막혀 조용히 건너뛰어지는 것을 고친다. (2.7절)
-- [ ] **R08** — DBWorker 쓰기 경로의 작은 결함 묶음: 거래 정산 잠금 순서, 빠진 재시도 래퍼, 친구 추가 트랜잭션, 만료 lease 를 못 보는 GM 이관, 이상 신고 upsert 경합, 같은 손실 기록의 반복 복구, `NpcRepository` 서식. (2.8절)
-- [ ] **R09** — 정상 종료 엔드포인트를 6종 전부에 두고 배포 토폴로지에 적는다. 지금 DBWorker·NPC·Login·CharacterInfo 는 `Stop-Process` 로 죽어 drain 코드가 배포 경로에서 실행되지 않는다. DBWorker readiness 에 Master DB 를 넣고 리미터보다 인증을 먼저 본다. (2.9절)
-- [ ] **R10** — 대기열 SSE 스트림에 계정당 하나·IP 당 상한을 둔다. 지금은 한 계정이 두 스트림을 열어 입장을 두 번 부를 수 있고 한 IP 가 스트림을 수천 개 열 수 있다. (2.10절)
-- [ ] **R11** — 캐릭터 생성이 이미 있는 외형 검증(`ValidateCharacterLook`)을 부르게 하고, Login DTO 의 길이·범위 규칙을 채운다. (2.11절)
+- [x] **R06** — 게임 루프·배경 서비스·소켓 콜백의 예외를 격리한다. 지금은 루프 커맨드 하나의 예외가 Field 프로세스를 통째로 내린다. (2.6절) 완료: 2026-09-11 21:51 KST, 검증: `dotnet test tests/UnitTests/UnitTests.csproj --no-restore` (144 통과), `dotnet build MMORPG.slnx --no-restore` (경고 0, 오류 0), `rg -n "_ = " FieldServer GatewayServer LoginServer` 결과 없음
+- [x] **R07** — 사망·부활의 즉시 저장이 진행 중인 주기 저장에 막혀 조용히 건너뛰어지는 것을 고친다. (2.7절) 완료: 2026-09-11 21:53 KST, 검증: `FieldRuntimeUrgentSaveTests` 포함 `dotnet test tests/UnitTests/UnitTests.csproj --no-restore` (145 통과), `dotnet build MMORPG.slnx --no-restore` (경고 0, 오류 0)
+- [x] **R08** — DBWorker 쓰기 경로의 작은 결함 묶음: 거래 정산 잠금 순서, 빠진 재시도 래퍼, 친구 추가 트랜잭션, 만료 lease 를 못 보는 GM 이관, 이상 신고 upsert 경합, 같은 손실 기록의 반복 복구, `NpcRepository` 서식. (2.8절) 완료: 2026-09-12 02:19 KST, 검증: SQLite·MySQL·PostgreSQL 확장 계약 검사와 전체 종단 검사 통과
+- [x] **R09** — 정상 종료 엔드포인트를 6종 전부에 두고 배포 토폴로지에 적는다. 지금 DBWorker·NPC·Login·CharacterInfo 는 `Stop-Process` 로 죽어 drain 코드가 배포 경로에서 실행되지 않는다. DBWorker readiness 에 Master DB 를 넣고 리미터보다 인증을 먼저 본다. (2.9절) 완료: 2026-09-11 19:17 KST, 검증: 인증 없는 Redis(`127.0.0.1:6390`)에서 15개 로컬 프로세스 기동 후 `Stop-Servers.ps1` 정상 종료 전부 확인
+- [x] **R10** — 대기열 SSE 스트림에 계정당 하나·IP 당 상한을 둔다. 지금은 한 계정이 두 스트림을 열어 입장을 두 번 부를 수 있고 한 IP 가 스트림을 수천 개 열 수 있다. (2.10절) 완료: 2026-09-12 02:19 KST, 검증: 계정 중복 스트림 거절·IP 네 번째 스트림 429·순번 push 종단 검사 통과
+- [x] **R11** — 캐릭터 생성이 이미 있는 외형 검증(`ValidateCharacterLook`)을 부르게 하고, Login DTO 의 길이·범위 규칙을 채운다. (2.11절) 완료: 2026-09-12 02:19 KST, 검증: `LoginInputValidationTests` 포함 단위 테스트 160건과 종단 검사 통과
 
 ### B. 이론 문서 — "무엇을 했나"가 아니라 "왜 그렇게 하나"를 설명하는 학습 문서 (W11~W19)
 
 W01~W10 은 태스크 단위 산출물이라 **개념 단위 공백**이 생겼다. 게임 루프·세션 수명·단일 writer 이론·클라이언트 예측·Redis 패턴 비교·배압 지도·SLO 가
 어느 문서에도 이론으로 설명되어 있지 않다(3절 도입부의 커버리지 표). 아래는 그 공백을 개념 단위로 메운다.
 
-- [ ] **W11** — `docs/learning-path.md` 학습 경로와 코드 지도. 입문자가 어디서 시작해 어떤 순서로 읽고 어느 파일을 여는지. (3.1절)
-- [ ] **W12** — `docs/glossary.md` 용어집. lease·epoch·admission·route epoch·drain·영수증·사가 등 정의 없이 쓰이는 말들. (3.2절)
-- [ ] **W13** — `docs/game-loop.md` 고정 틱 게임 루프의 이론. 왜 50ms 인가, 왜 단일 스레드 + 커맨드 큐인가, 대안은 무엇인가. (3.3절)
-- [ ] **W14** — `docs/session-lifecycle.md` 세션 수명 상태 기계. 로그인 → 티켓 → 입장 → 갱신 → 재개 → 인계 → drain. (3.4절)
-- [ ] **W15** — `docs/single-writer-and-consistency.md` 단일 writer 와 일관성의 이론. lease·epoch 가 펜싱 토큰인 이유, 낙관적 version, 영수증과 exactly-once, 격리 수준, 저장 주기와 유실 표. (3.5절)
-- [ ] **W16** — `docs/client-prediction.md` 클라이언트 예측·보정·보간(N06)의 설명. 로드맵에 `[x]`인데 문서가 없다. (3.6절)
-- [ ] **W17** — `docs/redis-patterns.md` 이 저장소가 Redis 를 쓰는 방식. Lua 로 원자화한 네 곳, Pub/Sub 과 Streams, TTL 안전망, Sorted Set. (3.7절)
-- [ ] **W18** — `docs/backpressure.md` 배압과 상한 큐의 지도. 모든 큐의 위치·크기·정책·지표 한 표, 거절/폐기/차단의 선택 기준. (3.8절)
-- [ ] **W19** — 기존 문서에 이론 절을 더한다. `network-protocol.md` "전송 선택(TCP·UDP·MemoryPack)", `aoi-implementation.md` "그리드 대신 쿼드트리를 안 쓴 이유와 512px 의 근거", `observability.md` "SLO 와 경보". (3.9절)
+- [x] **W11** — `docs/learning-path.md` 학습 경로와 코드 지도. 입문자가 어디서 시작해 어떤 순서로 읽고 어느 파일을 여는지. (3.1절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W12** — `docs/glossary.md` 용어집. lease·epoch·admission·route epoch·drain·영수증·사가 등 정의 없이 쓰이는 말들. (3.2절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W13** — `docs/game-loop.md` 고정 틱 게임 루프의 이론. 왜 50ms 인가, 왜 단일 스레드 + 커맨드 큐인가, 대안은 무엇인가. (3.3절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W14** — `docs/session-lifecycle.md` 세션 수명 상태 기계. 로그인 → 티켓 → 입장 → 갱신 → 재개 → 인계 → drain. (3.4절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W15** — `docs/single-writer-and-consistency.md` 단일 writer 와 일관성의 이론. lease·epoch 가 펜싱 토큰인 이유, 낙관적 version, 영수증과 exactly-once, 격리 수준, 저장 주기와 유실 표. (3.5절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W16** — `docs/client-prediction.md` 클라이언트 예측·보정·보간(N06)의 설명. 로드맵에 `[x]`인데 문서가 없다. (3.6절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W17** — `docs/redis-patterns.md` 이 저장소가 Redis 를 쓰는 방식. Lua 로 원자화한 네 곳, Pub/Sub 과 Streams, TTL 안전망, Sorted Set. (3.7절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W18** — `docs/backpressure.md` 배압과 상한 큐의 지도. 모든 큐의 위치·크기·정책·지표 한 표, 거절/폐기/차단의 선택 기준. (3.8절) 완료: 2026-09-12 02:19 KST, 검증: 문서 링크 검사 39개 파일 통과
+- [x] **W19** — 기존 문서에 이론 절을 더한다. `network-protocol.md` "전송 선택(TCP·UDP·MemoryPack)", `aoi-implementation.md` "그리드 대신 쿼드트리를 안 쓴 이유와 512px 의 근거", `observability.md` "SLO 와 경보". (3.9절) 완료: 2026-09-12 02:19 KST, 검증: 세 문서 이론 절 확인과 문서 링크 검사 39개 파일 통과
 
 ### C. 문서 정합성 — P 시리즈 이전에 쓰여 지금과 어긋나는 서술 (H)
 
-- [ ] **H01** — `security.md`·`architecture.md`·`production-roadmap.md` 에서 "클라이언트 구간은 여전히 평문", "쌍별 분리·회전은 아직" 같이 P01·P02 로 닫힌 뒤에도 남은 서술을 고친다. (4.1절)
-- [ ] **H02** — `skill-system.md`·`combat-system.md` 의 사라진 파일·클래스 참조(`NpcClient`, `database/schema`, `fixtures/skills.json`, `005-skill.sql`, `008-combat-game.sql`)와 시제를 고친다. (4.2절)
-- [ ] **H03** — `usage.md`·`LoginServer/docs/http-api.md` 의 프로세스 수(13 → 15)·환경변수·API 표(`EnterFieldQueue`, `ClientVersion`, `/ops/*`)를 현재에 맞춘다. (4.3절)
-- [ ] **H04** — 서버별 README 7종과 `GatewayServer/ARCHITECTURE.md` 를 P 시리즈 이후로 갱신하고 깨진 링크(`task.md` 3곳)를 없앤다. (4.4절)
-- [ ] **H05** — 과거 문서 3종(`final-verification-status.md`·`implementation-verification.md`·`implementation-plan.md`)에 "역사 기록" 배너를 달고, `architecture.md` 머리말이 그것들을 현행 문서처럼 링크하는 것을 끊는다. (4.5절)
-- [ ] **H06** — `README.md` 문서 절에 W11~W18 을 잇고, 범위 경계 문단에서 R04 로 닫히는 "Login HTTP 는 아직 평문"을 정리한다. (4.6절)
+- [x] **H01** — `security.md`·`architecture.md`·`production-roadmap.md` 에서 "클라이언트 구간은 여전히 평문", "쌍별 분리·회전은 아직" 같이 P01·P02 로 닫힌 뒤에도 남은 서술을 고친다. (4.1절) 완료: 2026-09-12 02:19 KST, 검증: 현행 보안 서술 대조와 문서 링크 검사 통과
+- [x] **H02** — `skill-system.md`·`combat-system.md` 의 사라진 파일·클래스 참조(`NpcClient`, `database/schema`, `fixtures/skills.json`, `005-skill.sql`, `008-combat-game.sql`)와 시제를 고친다. (4.2절) 완료: 2026-09-12 02:19 KST, 검증: 현행 코드·migration 경로 대조와 문서 링크 검사 통과
+- [x] **H03** — `usage.md`·`LoginServer/docs/http-api.md` 의 프로세스 수(13 → 15)·환경변수·API 표(`EnterFieldQueue`, `ClientVersion`, `/ops/*`)를 현재에 맞춘다. (4.3절) 완료: 2026-09-12 02:19 KST, 검증: 15프로세스 기동·엄격 drain과 문서 링크 검사 통과
+- [x] **H04** — 서버별 README 7종과 `GatewayServer/ARCHITECTURE.md` 를 P 시리즈 이후로 갱신하고 깨진 링크(`task.md` 3곳)를 없앤다. (4.4절) 완료: 2026-09-12 02:19 KST, 검증: 서버 README·Gateway 구조 문서 대조와 문서 링크 검사 통과
+- [x] **H05** — 과거 문서 3종(`final-verification-status.md`·`implementation-verification.md`·`implementation-plan.md`)에 "역사 기록" 배너를 달고, `architecture.md` 머리말이 그것들을 현행 문서처럼 링크하는 것을 끊는다. (4.5절) 완료: 2026-09-12 02:19 KST, 검증: 역사 기록 배너·현행 문서 링크 대조와 문서 링크 검사 통과
+- [x] **H06** — `README.md` 문서 절에 W11~W18 을 잇고, 범위 경계 문단에서 R04 로 닫히는 "Login HTTP 는 아직 평문"을 정리한다. (4.6절) 완료: 2026-09-12 02:19 KST, 검증: README 링크·HTTPS 현행 서술 대조와 문서 링크 검사 통과
 
 ### D. 검증 — 이번 결함이 다시 들어오지 못하게 (V)
 
-- [ ] **V01** — `FieldRuntime` 을 단위 테스트에서 돌릴 수 있게 한다. 틱 한 번을 도는 `RunTick` 을 분리하고 DBWorker 를 가짜 `HttpMessageHandler` 로 대신한다. R01~R03 의 테스트가 전부 여기에 얹힌다. (5.1절)
-- [ ] **V02** — `EndToEndChecks` 에 "퇴장 직후 즉시 재입장"과 "주기 저장과 겹친 퇴장"을 넣는다. (5.2절)
-- [ ] **V03** — `ImplementationChecks` 의 DB 큐 넘침 검사를 레인 단위로 바꾸고, "저장 레인이 가득 차도 입장은 통과한다"를 더한다. (5.3절)
-- [ ] **V04** — Login HTTPS 종단 검사. 봉인된 Login 으로 전체 `EndToEndChecks` 가 통과하고 평문 요청은 거절된다. (5.4절)
-- [ ] **V05** — 200명·3분 짧은 확인. `field.db.queue.rejected` 0, Gateway 로그 `Field leave was rejected` 0 을 일제 퇴장에서 확인한다. 대규모 시험이 아니다. (5.5절)
-- [ ] **V06** — 문서 링크 검사기. `docs/**/*.md` 와 서버별 README 의 상대 링크가 실제 파일을 가리키는지 `Run-Checks.ps1` 에서 확인한다. H 태스크가 다시 낡는 것을 잡는 장치다. (5.6절)
-- [ ] **V07** — 3-provider DB 계약 검사를 Economy·Combat·Quest·Social·Gm·Anomaly 리포지토리까지 넓힌다. 지금은 Account·Character·Npc 셋뿐이고, R08 의 결함이 전부 검사 밖에서 살았다. (5.7절)
-- [ ] **V08** — 종단 검사의 공백: 우편(검사 0건), 운영 도구의 **성공** 경로(복구·이관), 점검·공지·정지, 퀘스트 완료·보상, 거래 확정 중 끊김, 계정 경계(R05). 운영 키가 없으면 조용히 건너뛰던 구간을 명시적으로 만든다. (5.8절)
-- [ ] **V09** — 검증 스크립트가 drain 실패를 경고로 삼키지 않게 한다. `Stop-Servers.ps1`·`Stop-Deployment.ps1` 의 종료 요청 실패·시한 초과를 검사 안에서는 실패로 승격한다. (5.9절)
-- [ ] **V10** — 단위 테스트 공백: 입장 경계(정원·중복·만료), 로그인 잠금, 파티 경험치 분배, 전달 허용 목록과 `PacketId` 의 동기, 인증 미들웨어의 중복 키. (5.10절)
+- [x] **V01** — `FieldRuntime` 을 단위 테스트에서 돌릴 수 있게 한다. 틱 한 번을 도는 `RunTick` 을 분리하고 DBWorker 를 가짜 `HttpMessageHandler` 로 대신한다. R01~R03 의 테스트가 전부 여기에 얹힌다. (5.1절) 완료: 2026-09-12 02:19 KST, 검증: `FieldRuntimeFixture` 기반 단위 테스트 160건 통과
+- [x] **V02** — `EndToEndChecks` 에 "퇴장 직후 즉시 재입장"과 "주기 저장과 겹친 퇴장"을 넣는다. (5.2절) 완료: 2026-09-11 22:06 KST, 검증: Login HTTPS 지문 고정 상태의 전체 `EndToEndChecks.dll` 통과, 저장 주기 직전 퇴장 5회 포함
+- [x] **V03** — `ImplementationChecks` 의 DB 큐 넘침 검사를 레인 단위로 바꾸고, "저장 레인이 가득 차도 입장은 통과한다"를 더한다. (5.3절) 완료: 2026-09-11 22:00 KST, 검증: 인증 없는 Redis(`127.0.0.1:6390`)에서 `ImplementationChecks.dll` 통과
+- [x] **V04** — Login HTTPS 종단 검사. 봉인된 Login 으로 전체 `EndToEndChecks` 가 통과하고 평문 요청은 거절된다. (5.4절) 완료: 2026-09-11 19:17 KST, 검증: `EndToEndChecks.dll --gateway-thumbprint ... --login-thumbprint ...` 통과, `http://127.0.0.1:25211/health/ready` 거절 확인
+- [x] **V05** — 200명·3분 짧은 확인. `field.db.queue.rejected` 0, Gateway 로그 `Field leave was rejected` 0 을 일제 퇴장에서 확인한다. 대규모 시험이 아니다. (5.5절) 완료: 2026-09-11 22:13 KST, 검증: 1채널 200명·60초 램프업·180초 측정, 입장 200/200·끊김 0·저장 실패 0·퇴장 거절 0
+- [x] **V06** — 문서 링크 검사기. `docs/**/*.md` 와 서버별 README 의 상대 링크가 실제 파일을 가리키는지 `Run-Checks.ps1` 에서 확인한다. H 태스크가 다시 낡는 것을 잡는 장치다. (5.6절) 완료: 2026-09-12 02:19 KST, 검증: `Test-DocLinks.ps1` 39개 파일 통과와 `Run-Checks.ps1` 연결 확인
+- [x] **V07** — 3-provider DB 계약 검사를 Economy·Combat·Quest·Social·Gm·Anomaly 리포지토리까지 넓힌다. 지금은 Account·Character·Npc 셋뿐이고, R08 의 결함이 전부 검사 밖에서 살았다. (5.7절) 완료: 2026-09-12 02:19 KST, 검증: SQLite·MySQL·PostgreSQL DB03 R01~R12와 공통 계약 검사 통과
+- [x] **V08** — 종단 검사의 공백: 우편(검사 0건), 운영 도구의 **성공** 경로(복구·이관), 점검·공지·정지, 퀘스트 완료·보상, 거래 확정 중 끊김, 계정 경계(R05). 운영 키가 없으면 조용히 건너뛰던 구간을 명시적으로 만든다. (5.8절) 완료: 2026-09-12 02:19 KST, 검증: 운영 키를 명시한 15프로세스 전체 종단 검사 통과
+- [x] **V09** — 검증 스크립트가 drain 실패를 경고로 삼키지 않게 한다. `Stop-Servers.ps1`·`Stop-Deployment.ps1` 의 종료 요청 실패·시한 초과를 검사 안에서는 실패로 승격한다. (5.9절) 완료: 2026-09-12 02:19 KST, 검증: 전체 종단·대기열 검사 종료에서 15프로세스 엄격 drain 통과
+- [x] **V10** — 단위 테스트 공백: 입장 경계(정원·중복·만료), 로그인 잠금, 파티 경험치 분배, 전달 허용 목록과 `PacketId` 의 동기, 인증 미들웨어의 중복 키. (5.10절) 완료: 2026-09-12 02:19 KST, 검증: 관련 테스트를 포함한 단위 테스트 160건 통과
 
 ★ 는 **R05** 하나다 — 작고, 가장 먼저 한다. 그다음은 6절의 권장 진행 순서가 말한다. **V01→R01→R03→R07→R02→R06→V03·V02·V05 가 한 묶음**이고, 그 뒤가 R04·V04·R09·R10·R11·R08·V07~V10, 그다음이 H·W 다.
 

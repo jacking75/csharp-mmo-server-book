@@ -51,6 +51,7 @@ try
     app.UseGameServerRequestLogging();
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
+    app.MapServiceShutdown(options.AcceptedKeys);
     // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02).
     // 부르는 쪽이 자기 역할을 밝히고, 그 역할에 배정된 키로만 통과한다(P02).
     bool Authorized(HttpRequest request) => options.AcceptedKeys.Matches(

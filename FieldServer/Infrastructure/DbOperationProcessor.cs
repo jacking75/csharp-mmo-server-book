@@ -1,15 +1,20 @@
 ﻿using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
 using SharedProtocol;
 
 namespace FieldServer.Infrastructure;
 
 // Field 루프와 DBWorker HTTP 왕복을 분리한다. 완료 결과만 호출자에게 돌려준다.
-public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? metrics = null) : BackgroundService
+public sealed class DbOperationProcessor(DbWorkerClient client, FieldOptions options, ILogger<DbOperationProcessor> logger, FieldMetrics? metrics = null) : BackgroundService
 {
     private readonly DbWorkerClient _client = client;
+    private readonly FieldOptions _options = options;
     private readonly FieldMetrics _metrics = metrics ?? new FieldMetrics();
-    private readonly Channel<Func<CancellationToken, Task>> _operations = Channel.CreateBounded<Func<CancellationToken, Task>>(64);
+    private readonly Channel<Func<CancellationToken, Task>> _admission = Bounded(64);
+    private readonly Channel<Func<CancellationToken, Task>> _save = Bounded(256);
+    private readonly Channel<Func<CancellationToken, Task>> _content = Bounded(128);
 
     /// <summary>
     /// 치팅 관찰 기록을 올린다(P11). <b>이 큐를 지나지 않는다</b> —
@@ -20,70 +25,84 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? me
         => _client.ReportAnomalyAsync(request, token);
 
     public Task<CharacterServiceResponse<RuntimeData>> AcquireAsync(FieldJoinRequest request, string owner, CancellationToken token)
-        => EnqueueAsync(stop => _client.AcquireAsync(request, owner, stop), Overloaded<RuntimeData>(), token);
+        => EnqueueAsync(DbLane.Admission, stop => _client.AcquireAsync(request, owner, stop), Overloaded<RuntimeData>(), token);
 
-    public Task<CharacterServiceResponse<RuntimeData>> SaveAsync(PlayerSave state, CancellationToken token)
-        => EnqueueAsync(stop => _client.SaveAsync(state, stop), Overloaded<RuntimeData>(), token);
+    public Task<CharacterServiceResponse<RuntimeData>> SaveAsync(PlayerSave state, DbLane lane, CancellationToken token)
+        => EnqueueAsync(lane, stop => _client.SaveAsync(state, stop), Overloaded<RuntimeData>(), token);
 
     public Task<CharacterServiceResponse<object>> ReleaseAsync(PlayerSave state, CancellationToken token)
-        => EnqueueAsync(stop => _client.ReleaseAsync(state, stop), Overloaded<object>(), token);
+        => EnqueueAsync(DbLane.Admission, stop => _client.ReleaseAsync(state, stop), Overloaded<object>(), token);
 
     public Task<CharacterServiceResponse<EquipmentStateData>> LoadEquipmentAsync(int worldId, long characterId, CancellationToken token)
-        => EnqueueAsync(stop => _client.LoadEquipmentAsync(worldId, characterId, stop), Overloaded<EquipmentStateData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.LoadEquipmentAsync(worldId, characterId, stop), Overloaded<EquipmentStateData>(), token);
 
     public Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAsync(EquipmentSaveRequest request, CancellationToken token)
-        => EnqueueAsync(stop => _client.ChangeEquipmentAsync(request, stop), Overloaded<EquipmentStateData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.ChangeEquipmentAsync(request, stop), Overloaded<EquipmentStateData>(), token);
 
     public Task<CharacterServiceResponse<SkillCatalogData>> SkillsAsync(int worldId, CancellationToken token)
-        => EnqueueAsync(stop => _client.SkillsAsync(worldId, stop), Overloaded<SkillCatalogData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.SkillsAsync(worldId, stop), Overloaded<SkillCatalogData>(), token);
 
     public Task<CharacterServiceResponse<CombatCatalogData>> CombatCatalogAsync(int worldId, CancellationToken token)
-        => EnqueueAsync(stop => _client.CombatCatalogAsync(worldId, stop), Overloaded<CombatCatalogData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.CombatCatalogAsync(worldId, stop), Overloaded<CombatCatalogData>(), token);
 
     public Task<CharacterServiceResponse<NpcSpawnCatalogData>> NpcSpawnsAsync(int worldId, IEnumerable<int> mapIds, CancellationToken token)
-        => EnqueueAsync(stop => _client.NpcSpawnsAsync(worldId, mapIds, stop), Overloaded<NpcSpawnCatalogData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.NpcSpawnsAsync(worldId, mapIds, stop), Overloaded<NpcSpawnCatalogData>(), token);
 
     public Task<CharacterServiceResponse<CombatRewardData>> RewardAsync(CombatRewardRequest request, CancellationToken token)
-        => EnqueueAsync(stop => _client.RewardAsync(request, stop), Overloaded<CombatRewardData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.RewardAsync(request, stop), Overloaded<CombatRewardData>(), token);
 
     public Task<CharacterServiceResponse<object>> DiscardItemAsync(ItemDiscardRequest request, CancellationToken token)
-        => EnqueueAsync(stop => _client.DiscardItemAsync(request, stop), Overloaded<object>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.DiscardItemAsync(request, stop), Overloaded<object>(), token);
 
     // ---- 6단계 콘텐츠 (C04·C05) --------------------------------------------------------------
 
     public Task<CharacterServiceResponse<ShopResultData>> ShopAsync(ShopCommandRequestData request, CancellationToken token)
-        => EnqueueAsync(stop => _client.ShopAsync(request, stop), Overloaded<ShopResultData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.ShopAsync(request, stop), Overloaded<ShopResultData>(), token);
 
     public Task<CharacterServiceResponse<MailListData>> MailListAsync(MailListRequestData request, CancellationToken token)
-        => EnqueueAsync(stop => _client.MailListAsync(request, stop), Overloaded<MailListData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.MailListAsync(request, stop), Overloaded<MailListData>(), token);
 
     public Task<CharacterServiceResponse<ShopResultData>> MailClaimAsync(MailClaimRequestData request, CancellationToken token)
-        => EnqueueAsync(stop => _client.MailClaimAsync(request, stop), Overloaded<ShopResultData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.MailClaimAsync(request, stop), Overloaded<ShopResultData>(), token);
 
     public Task<CharacterServiceResponse<object>> TradeSettleAsync(TradeSettleRequestData request, CancellationToken token)
-        => EnqueueAsync(stop => _client.TradeSettleAsync(request, stop), Overloaded<object>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.TradeSettleAsync(request, stop), Overloaded<object>(), token);
 
     public Task<CharacterServiceResponse<QuestListData>> QuestListAsync(QuestListRequestData request, CancellationToken token)
-        => EnqueueAsync(stop => _client.QuestListAsync(request, stop), Overloaded<QuestListData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.QuestListAsync(request, stop), Overloaded<QuestListData>(), token);
 
     public Task<CharacterServiceResponse<QuestCommandResultData>> QuestAcceptAsync(QuestCommandRequestData request, CancellationToken token)
-        => EnqueueAsync(stop => _client.QuestAcceptAsync(request, stop), Overloaded<QuestCommandResultData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.QuestAcceptAsync(request, stop), Overloaded<QuestCommandResultData>(), token);
 
     public Task<CharacterServiceResponse<QuestCommandResultData>> QuestCompleteAsync(QuestCommandRequestData request, CancellationToken token)
-        => EnqueueAsync(stop => _client.QuestCompleteAsync(request, stop), Overloaded<QuestCommandResultData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.QuestCompleteAsync(request, stop), Overloaded<QuestCommandResultData>(), token);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var operation in _operations.Reader.ReadAllAsync(stoppingToken)) await operation(stoppingToken);
+        _metrics.SetDbQueueDepthProvider(DbQueueDepths);
+        var consumers = new List<Task> { ConsumeAsync(_admission.Reader, stoppingToken), ConsumeAsync(_content.Reader, stoppingToken) };
+        for (var worker = 0; worker < _options.SaveWorkers; worker++) consumers.Add(ConsumeAsync(_save.Reader, stoppingToken));
+        await Task.WhenAll(consumers);
     }
 
-    private async Task<T> EnqueueAsync<T>(Func<CancellationToken, Task<T>> operation, T overloaded, CancellationToken token)
+    // 각 작업의 예외는 EnqueueAsync가 TaskCompletionSource로 호출자에게 돌린다. 소비자 하나가 죽어 레인 전체가 멈추지 않는다.
+    private async Task ConsumeAsync(ChannelReader<Func<CancellationToken, Task>> reader, CancellationToken token)
+    {
+        await foreach (var operation in reader.ReadAllAsync(token))
+        {
+            try { await operation(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception exception) { logger.LogError(exception, "Field DB operation consumer failed."); }
+        }
+    }
+
+    private async Task<T> EnqueueAsync<T>(DbLane lane, Func<CancellationToken, Task<T>> operation, T overloaded, CancellationToken token)
     {
         // 큐를 건너면 호출자의 실행 흐름이 끊긴다. 추적 문맥을 여기서 캡처해 배경 루프에서 되살린다.
         // 이것이 없으면 DBWorker 호출이 새 트레이스로 시작해 입장 요청이 Gateway부터 이어지지 않고, 로그의 상관 ID도 끊긴다.
         var caller = Activity.Current;
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_operations.Writer.TryWrite(async stop =>
+        if (!Writer(lane).TryWrite(async stop =>
         {
             var previous = Activity.Current;
             Activity.Current = caller;
@@ -92,7 +111,7 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? me
             finally { Activity.Current = previous; }
         }))
         {
-            _metrics.DbQueueRejected();
+            _metrics.DbQueueRejected(lane);
             return overloaded;
         }
         return await completion.Task.WaitAsync(token);
@@ -100,4 +119,21 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldMetrics? me
 
     private static CharacterServiceResponse<T> Overloaded<T>()
         => new() { Result = (int)CharacterServiceResult.Overloaded };
+
+    private IEnumerable<Measurement<int>> DbQueueDepths()
+    {
+        yield return new Measurement<int>(_admission.Reader.Count, new TagList { { "lane", DbLane.Admission.ToString() } });
+        yield return new Measurement<int>(_save.Reader.Count, new TagList { { "lane", DbLane.Save.ToString() } });
+        yield return new Measurement<int>(_content.Reader.Count, new TagList { { "lane", DbLane.Content.ToString() } });
+    }
+
+    private ChannelWriter<Func<CancellationToken, Task>> Writer(DbLane lane) => lane switch
+    {
+        DbLane.Admission => _admission.Writer,
+        DbLane.Save => _save.Writer,
+        _ => _content.Writer,
+    };
+
+    private static Channel<Func<CancellationToken, Task>> Bounded(int capacity)
+        => Channel.CreateBounded<Func<CancellationToken, Task>>(new BoundedChannelOptions(capacity) { FullMode = BoundedChannelFullMode.Wait });
 }

@@ -22,6 +22,7 @@ public enum EconomyResult : short
     Unavailable = 9,
     PartnerBusy = 10,
     NotConfirmed = 11,
+    RequestConflict = 12,
 }
 
 // ---- 상점 (C04) -----------------------------------------------------------------------------

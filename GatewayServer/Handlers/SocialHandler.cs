@@ -10,6 +10,7 @@ using MemoryPack;
 using Microsoft.Extensions.Logging;
 
 using GatewayServer.Networking;
+using SharedObservability;
 using SharedProtocol;
 using StackExchange.Redis;
 
@@ -50,7 +51,7 @@ public sealed class SocialHandler(
         }
 
         // 패킷 스레드를 DB 왕복 동안 붙잡지 않는다. 결과는 준비되면 그 세션으로 보낸다.
-        _ = SocialAsync(packet.SessionId, user, request);
+        SocialAsync(packet.SessionId, user, request).Observe(logger, "social request handling");
     }
 
     private async Task SocialAsync(string sessionId, ConnectedUser user, SocialCommandRequest request)
@@ -95,7 +96,7 @@ public sealed class SocialHandler(
             return;
         }
 
-        _ = RankingAsync(packet.SessionId, user, request);
+        RankingAsync(packet.SessionId, user, request).Observe(logger, "ranking request handling");
     }
 
     private async Task RankingAsync(string sessionId, ConnectedUser user, RankingRequest request)

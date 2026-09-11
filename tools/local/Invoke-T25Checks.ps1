@@ -32,17 +32,17 @@ try {
     $started = $true
 
     $fieldIsolationTicket = New-WorldTwoTicket
-    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "field-world-1-map-1"
+    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "field-world-1-map-1" -StrictDrain
     Invoke-WorldTwoPreparedTicket $fieldIsolationTicket
 
     $dbWorkerIsolationTicket = New-WorldTwoTicket
-    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "db-worker-world-1"
+    & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "db-worker-world-1" -StrictDrain
     Invoke-WorldTwoPreparedTicket $dbWorkerIsolationTicket
     Write-Host "T25 world isolation checks passed."
 }
 finally {
     if ($started) {
-        & (Join-Path $PSScriptRoot "Stop-Servers.ps1")
+        & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -StrictDrain
     }
     foreach ($ticketFile in $ticketFiles) {
         Remove-Item -LiteralPath $ticketFile -Force -ErrorAction SilentlyContinue

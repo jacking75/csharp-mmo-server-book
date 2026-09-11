@@ -39,8 +39,10 @@ public static class ClientLinkClient
 
         using var certificate = X509CertificateLoader.LoadCertificate(response.Certificate);
         var transcript = ClientLinkSecurity.Transcript(clientPublicKey, response.PublicKey);
+        if (!string.Equals(certificate.Thumbprint, serverThumbprint, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"Gateway certificate thumbprint did not match the pin. Expected={serverThumbprint}, Actual={certificate.Thumbprint}.");
         if (!ClientLinkSecurity.Verify(certificate, serverThumbprint, transcript, response.Signature))
-            throw new InvalidDataException("Gateway certificate or handshake signature did not match the pinned thumbprint.");
+            throw new InvalidDataException("Gateway handshake signature was invalid.");
 
         return ClientLinkCipher.ForClient(
             ClientLinkSecurity.DeriveKeys(ephemeral, response.PublicKey, clientPublicKey, response.PublicKey));

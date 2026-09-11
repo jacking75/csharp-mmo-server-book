@@ -8,7 +8,7 @@ public class PkDeleteCharacterReq
 {
     [Required] public Int64 AccountId { get; set; }
     [Required] public String AuthToken { get; set; }
-    [Required] public String NickName { get; set; }
+    [Required, StringLength(8)] public String NickName { get; set; }
     [Required] public Int32 WorldId { get; set; }
 }
 

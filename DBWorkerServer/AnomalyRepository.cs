@@ -31,6 +31,16 @@ public sealed class AnomalyRepository(IRelationalConnectionFactory connections, 
         if (request.WorldId <= 0 || request.CharacterId <= 0 || string.IsNullOrWhiteSpace(request.Kind) || request.Kind.Length > 32)
             return false;
 
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            if (await ReportAttemptAsync(request, token)) return true;
+            if (attempt < 3) await Task.Delay(TimeSpan.FromMilliseconds(20 * attempt), token);
+        }
+        return false;
+    }
+
+    private async Task<bool> ReportAttemptAsync(AnomalyReportRequest request, CancellationToken token)
+    {
         try
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -48,13 +58,32 @@ public sealed class AnomalyRepository(IRelationalConnectionFactory connections, 
 
             if (updated == 0)
             {
-                await ExecuteAsync(connection, transaction, token,
-                    """
-                    INSERT INTO AnomalyReport (WorldId, AccountId, CharacterId, Kind, Occurrences, FirstSeenAtUnixMs, LastSeenAtUnixMs, Status)
-                    VALUES (@world, @account, @character, @kind, 1, @now, @now, 'pending')
-                    """,
-                    ("@now", now), ("@world", request.WorldId), ("@account", request.AccountId),
-                    ("@character", request.CharacterId), ("@kind", request.Kind));
+                try
+                {
+                    await ExecuteAsync(connection, transaction, token,
+                        """
+                        INSERT INTO AnomalyReport (WorldId, AccountId, CharacterId, Kind, Occurrences, FirstSeenAtUnixMs, LastSeenAtUnixMs, Status)
+                        VALUES (@world, @account, @character, @kind, 1, @now, @now, 'pending')
+                        """,
+                        ("@now", now), ("@world", request.WorldId), ("@account", request.AccountId),
+                        ("@character", request.CharacterId), ("@kind", request.Kind));
+                }
+                catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
+                {
+                    // 다른 writer가 같은 키를 먼저 INSERT했다. PostgreSQL은 오류 뒤 트랜잭션을
+                    // 재사용할 수 없으므로 되돌린 다음 새 트랜잭션에서 누적한다.
+                    await transaction.RollbackAsync(token);
+                    await using var retryTransaction = await dialect.BeginWriteTransactionAsync(connection, token);
+                    var retried = await ExecuteAsync(connection, retryTransaction, token,
+                        """
+                        UPDATE AnomalyReport
+                           SET Occurrences = Occurrences + 1, LastSeenAtUnixMs = @now, Status = 'pending'
+                         WHERE WorldId = @world AND CharacterId = @character AND Kind = @kind
+                        """,
+                        ("@now", now), ("@world", request.WorldId), ("@character", request.CharacterId), ("@kind", request.Kind));
+                    await retryTransaction.CommitAsync(token);
+                    return retried == 1;
+                }
             }
 
             await transaction.CommitAsync(token);

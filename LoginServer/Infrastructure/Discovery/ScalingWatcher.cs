@@ -41,7 +41,11 @@ public sealed class ScalingWatcher(
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(policy.IntervalSeconds), time);
         try
         {
-            while (await timer.WaitForNextTickAsync(token)) Evaluate();
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                try { Evaluate(); }
+                catch (Exception exception) { logger.LogError(exception, "Scaling evaluation failed."); }
+            }
         }
         catch (OperationCanceledException) { }
     }

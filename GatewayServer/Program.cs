@@ -57,6 +57,7 @@ try
             // 종료 상태와 수명주기는 바깥 호스트의 것을 그대로 본다. 리스너에 새로 만들면 종료를 알아차리지 못한다.
             admin.Services.AddSingleton(host.GetRequiredService<ServiceDrainState>());
             admin.Services.AddSingleton(new HostLifetime(host.GetRequiredService<IHostApplicationLifetime>()));
+            admin.Services.AddSingleton(host.GetRequiredService<IHostApplicationLifetime>());
             admin.Services.AddHealthChecks()
                 .AddServiceCheck<RedisTokenStore>("redis", tokens => tokens.IsConnected, GameServerHealthChecks.ReadyTag)
                 .AddServiceCheck<FieldGameConnectionManager>("field-links", fields => fields.AllLinksConnected,
@@ -68,15 +69,7 @@ try
         {
             admin.MapGameServerMetrics();
             admin.MapGameServerHealthChecks();
-            // 정상 종료를 밖에서 시작시키는 자리(O01). 이 리스너는 루프백에만 열리고, 내부 키도 요구한다.
-            admin.MapPost(ServiceDrainExtensions.ShutdownPath, (Microsoft.AspNetCore.Http.HttpRequest request, HostLifetime host) =>
-            {
-                // 종료를 시작시키는 것은 배포 도구다(P02). Gateway 를 부르는 유일한 쌍이라 꾸러미도 하나다.
-                if (!operatorKeys.Matches(request.Headers[InternalSecurity.CallerHeader], request.Headers[InternalSecurity.KeyHeader]))
-                    return Microsoft.AspNetCore.Http.Results.Unauthorized();
-                _ = Task.Run(async () => { await Task.Delay(100); host.Lifetime.StopApplication(); });
-                return Microsoft.AspNetCore.Http.Results.Ok(new { result = 0 });
-            });
+            admin.MapServiceShutdown(operatorKeys);
         });
     // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다(S02).
     var internalTls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();

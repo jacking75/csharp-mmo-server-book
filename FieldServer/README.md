@@ -1,5 +1,7 @@
 # FieldServer
 
+현재 계약은 채널·인스턴스별 맵을 50ms 단일 writer 루프로 소유하고 이동, AOI delta, 전투, 스킬, 파티 보상과 콘텐츠 명령을 처리하는 것이다. DB 큐는 urgent/save/content 레인으로 나뉘며 `SaveWorkers`가 주기 저장 소비자 수를 정한다. 재개·맵 전이·drain은 마지막 저장과 lease 반납까지 포함한다.
+
 FieldServer는 맵 단위 서버 권위 시뮬레이션을 담당한다. Gateway의 내부 입장·갱신·퇴장 요청을 관리하고, 게임 TCP 링크에서 이동 입력을 받아 50ms 틱으로 충돌·속도·순번을 검증한 위치를 계산한다. 캐릭터 runtime은 DBWorker를 통해서만 읽고 저장한다.
 
 ## 주요 동작
@@ -16,7 +18,7 @@ FieldServer는 맵 단위 서버 권위 시뮬레이션을 담당한다. Gateway
 
 ## 설정
 
-`Field`에 WorldId, ChannelId, MapId, ServedMapIds, DBWorker URL, HTTP·게임 TCP 포트, 입장·저장 시간, 부활 대기 시간(`ReviveWaitSeconds`)을 설정한다. `Field:InternalKey`와 `DbWorkerInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world와 인스턴스 이름은 route 설정과 일치해야 한다.
+`Field`에 WorldId, ChannelId, MapId, ServedMapIds, DBWorker URL, HTTP·게임 TCP 포트, 입장·저장 시간, `SaveWorkers`, 부활 대기 시간을 설정한다. `InternalKeys:{caller}`와 `DbWorkerInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world와 인스턴스 이름은 동적 등록 정보와 일치해야 한다.
 
 ## 단독 빌드·실행
 

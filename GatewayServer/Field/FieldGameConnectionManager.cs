@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using GatewayServer.Handlers;
 using GatewayServer.Networking;
+using SharedObservability;
 using SharedProtocol;
 using SharedWorld;
 
@@ -191,6 +192,8 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         (ushort)PacketId.QuestListResponse, (ushort)PacketId.QuestCommandResponse, (ushort)PacketId.TradeStateNotice,
     ];
 
+    internal static IReadOnlySet<ushort> ForwardablePacketIds => ForwardableToClient;
+
     private async Task ReceiveLoopAsync(Link link, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -206,7 +209,8 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
             if (packetId == (ushort)InternalFieldPacketId.FieldTransferRequest)
             {
                 var transfer = MemoryPackSerializer.Deserialize<FieldTransferRequest>(link.Receive.Frame.Span);
-                if (transfer is not null) _ = _admissions.TransferAsync(transfer, CancellationToken.None);
+                if (transfer is not null)
+                    _admissions.TransferAsync(transfer, CancellationToken.None).Observe(_logger, "field transfer request handling");
                 continue;
             }
             if (packetId != (ushort)InternalFieldPacketId.ForwardPublicPacket) continue;

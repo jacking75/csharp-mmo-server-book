@@ -28,12 +28,18 @@ if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot ".local-data\server-
 $redisEndpoint = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS)) { "127.0.0.1:6379" } else { $env:MMORPG_REDIS }
 $thumbprintFile = Join-Path $repositoryRoot ".local-data\certs\client-link.thumbprint"
 $thumbprint = if (Test-Path -LiteralPath $thumbprintFile) { (Get-Content -LiteralPath $thumbprintFile -Raw).Trim() } else { "" }
+$loginThumbprintFile = Join-Path $repositoryRoot ".local-data\certs\login.thumbprint"
+$loginThumbprint = if (Test-Path -LiteralPath $loginThumbprintFile) { (Get-Content -LiteralPath $loginThumbprintFile -Raw).Trim() } else { "" }
+if ([string]::IsNullOrWhiteSpace($loginThumbprint)) { throw "Login HTTPS thumbprint is missing. Run Start-Servers.ps1 first." }
+& (Join-Path $PSScriptRoot "Use-PinnedCertificate.ps1") -Thumbprint $loginThumbprint
 
 # 이미 떠 있는 서버들과 같은 키를 써야 CharacterInfo 를 부를 수 있다(P02).
 $overrides = @{
     "RelationalDatabase__DataDirectory" = (Join-Path $repositoryRoot ".local-data\sqlite")
     "DbConfig__Redis" = $redisEndpoint
-    "ServerAddress" = "http://127.0.0.1:$Port"
+    "ServerAddress" = "https://127.0.0.1:$Port"
+    "LoginTls__CertificatePath" = (Join-Path $repositoryRoot ".local-data\certs\login-dev.pfx")
+    "LoginTls__CertificatePassword" = "mmorpg-dev"
     "ServiceIdentity__ServiceId" = "login-queue-check"
     "ServiceIdentity__InstanceName" = "login-queue-check"
     # 정원 1 — 이 검사의 전부다. 한 명이 들어가 있으면 다음 사람은 줄을 선다.
@@ -65,7 +71,7 @@ try {
     while ((Get-Date) -lt $deadline -and -not $ready) {
         if ($process.HasExited) { throw "The capacity-limited login server exited during startup (exit code $($process.ExitCode))." }
         try {
-            if ((Invoke-WebRequest -Uri "http://127.0.0.1:$Port/health/ready" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { $ready = $true }
+            if ((Invoke-WebRequest -Uri "https://127.0.0.1:$Port/health/ready" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { $ready = $true }
         }
         catch { }
         if (-not $ready) { Start-Sleep -Milliseconds 500 }
@@ -74,7 +80,7 @@ try {
     Write-Host "Capacity-limited login server is ready on port $Port."
 
     dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll") `
-        --queue-push --login-url "http://127.0.0.1:$Port/" --gateway-thumbprint $thumbprint
+        --queue-push --login-url "https://127.0.0.1:$Port/" --login-thumbprint $loginThumbprint --gateway-thumbprint $thumbprint
     if ($LASTEXITCODE -ne 0) { throw "Queue position push check failed." }
 }
 finally {

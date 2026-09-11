@@ -114,6 +114,8 @@ public class ProgressionTests
         Assert.Equal(first, FieldRuntime.KillRequestId(1, 101, 1));
         Assert.NotEqual(first, FieldRuntime.KillRequestId(1, 101, 2));
         Assert.NotEqual(first, FieldRuntime.KillRequestId(2, 101, 1));
+        Assert.NotEqual(FieldRuntime.KillRequestId(1, 101, 1, 10, 1), FieldRuntime.KillRequestId(1, 101, 1, 11, 1));
+        Assert.NotEqual(FieldRuntime.KillRequestId(1, 101, 1, 10, 1), FieldRuntime.KillRequestId(1, 101, 1, 10, 2));
         // OperationReceipt.RequestId는 32자리다. 기존 영수증 구조를 그대로 재사용한다.
         Assert.True(Guid.TryParseExact(first, "N", out _));
     }

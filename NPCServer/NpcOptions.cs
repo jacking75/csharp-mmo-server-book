@@ -1,3 +1,5 @@
+using SharedProtocol;
+
 namespace NPCServer;
 
 public sealed class NpcOptions
@@ -5,6 +7,8 @@ public sealed class NpcOptions
     public int WorldId { get; set; }
     public string DbWorkerUrl { get; set; } = string.Empty;
     public string InternalKey { get; set; } = string.Empty;
+    /// <summary>배포 도구가 정상 종료를 요청할 때 수용할 키(R09).</summary>
+    public InternalKeyRing AcceptedKeys { get; set; } = InternalKeyRing.FromPairs([]);
 
     /// <summary>등록소가 쓰는 Redis 주소(X02). NPCServer 도 자기 주소를 알리고 DBWorker 주소를 여기서 찾는다.</summary>
     public string Redis { get; set; } = string.Empty;
@@ -20,6 +24,7 @@ public sealed class NpcOptions
 
     public void Validate()
     {
+        AcceptedKeys.RequireCallers("NPC:InternalKeys", InternalSecurity.OperatorRole);
         if (WorldId <= 0 || !Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(InternalKey)
             || string.IsNullOrWhiteSpace(Redis) || string.IsNullOrWhiteSpace(AdvertiseHost)
             || ActiveMapIds.Any(id => id <= 0) || ActiveMapIds.Distinct().Count() != ActiveMapIds.Count)

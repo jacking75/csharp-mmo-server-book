@@ -62,8 +62,8 @@
 ### 4단계 — 보안 (S)
 
 - [x] **S01** — 비밀번호 해시를 전환한다(F05 포함).  완료: 2026-09-09 22:21 KST, 검증: tests/UnitTests `PasswordHashTests` + migration 009를 기존 DB에 적용해 점진 이전 동작 확인
-- [x] **S02** — 전송 구간을 암호화한다. (클라이언트 구간은 미적용 — docs/security.md 3.3)  완료: 2026-09-09 22:21 KST, 검증: `Field game link listening. Tls=True` 실기동 + `InternalSecurityTests`
-- [x] **S03** — rate limit과 시크릿 관리를 적용한다. (시크릿 분리·회전은 O 단계로 — docs/security.md 4.5)  완료: 2026-09-09 22:21 KST, 검증: Gateway 세션 버킷 + Login 유입 제한 실기동, Redis 기반 계정 잠금
+- [x] **S02** — 전송 구간을 암호화한다. 당시 클라이언트 구간은 미적용이었고 P01에서 ECDHE + AES-GCM으로 닫았다. 완료: 2026-09-09 22:21 KST, 검증: `Field game link listening. Tls=True` 실기동 + `InternalSecurityTests`
+- [x] **S03** — rate limit과 시크릿 관리를 적용한다. 당시 남긴 쌍별 분리·회전은 P02에서 닫았다. 완료: 2026-09-09 22:21 KST, 검증: Gateway 세션 버킷 + Login 유입 제한 실기동, Redis 기반 계정 잠금
 - [x] **S04** — 프로토콜 버저닝과 패킷 무결성을 넣는다.  완료: 2026-09-09 22:21 KST, 검증: `ProtocolCompatibilityTests` + docs/network-protocol.md 할당표
 - [x] **S05** — 치팅 탐지의 기초를 넣는다.  완료: 2026-09-09 22:21 KST, 검증: tests/UnitTests `AnomalyWatchTests`(매크로 판정/사람 판정/중복 억제)
 
@@ -150,6 +150,8 @@
 - 따라서 **이 문서를 새 기준으로 삼고**, `server-completion-review.md`는 "A단계(장비) 완료 기록"까지만 유효한 과거 문서로 취급한다.
 
 ### 1.3 "실전과 같다"의 판정 기준
+
+아래 판정표는 로드맵을 시작한 2026-09-09 시점의 스냅샷이다. 현재 완료 상태는 문서 위쪽 체크 목록과 [상용과의 차이](production-gap.md)를 기준으로 판단한다.
 
 상용 게임 서버가 반드시 갖는 항목으로 현재 상태를 채점하면 다음과 같다. 이 표의 X를 O로 바꾸는 것이 이 로드맵의 전부다.
 
@@ -342,7 +344,7 @@
 
 ### G05 — NPC 전투 권위를 정리하고 드롭·인벤토리를 구현한다
 
-- **현재**: NPC HP는 NPCServer가 소유하고(`NpcState.TakeDamage`), Field는 HTTP로 피해를 요청한다(`NpcClient.DamageAsync`). **스킬/공격 한 번마다 서버 간 HTTP 왕복이 발생**하며, `AttackNpcRequest`에는 쿨다운조차 없어 무제한 연타가 가능하다(`FieldRuntime.cs:84-106`). 부하 시 이 경로가 먼저 무너진다.
+- **당시 상태(2026-09-09)**: NPC HP는 NPCServer가 소유하고(`NpcState.TakeDamage`), Field는 HTTP로 피해를 요청했다(`NpcClient.DamageAsync`). G05 완료 뒤 활성 맵의 NPC 전투 권위는 Field로 이동했고 이 HTTP 왕복과 `NpcClient`는 제거됐다.
 - **방법**: `docs/server-completion-review.md:123-127`이 제안한 분리를 실제로 적용한다 — **활성 맵의 NPC 전투·HP·사망은 FieldServer가 권위**를 갖고, NPCServer는 스폰 기준 자료와 비활성 맵 재생성 일정만 관리한다. 이렇게 하면 전투가 Field 틱 안에서 끝나 HTTP 왕복이 사라진다.
 - 이어서 인벤토리를 만든다: 용량 상한, 스택 가능 아이템(수량), 획득·버리기. 드롭은 `DropTable`(NpcTypeId → ItemCode·확률) 표로 데이터화한다.
 - **경계**: 아이템 등급별 연출·바닥 아이템 오브젝트까지 만들지 않는다. 처치 시 인벤토리에 직접 지급으로 시작한다.
@@ -415,7 +417,7 @@
 
 ### S02 — 전송 구간을 암호화한다
 
-- **현재**: **전 구간 평문**이다. `Aes`/`Ssl`/`TLS`/`UseHttpsRedirection` 0건. **LoginServer가 `0.0.0.0:25211` 평문 HTTP로 비밀번호를 JSON body로 받는다.** 내부 서비스 인증도 공유 대칭키를 `string.Equals(..., Ordinal)`로 비교한다(타이밍 세이프 아님).
+- **당시 상태(2026-09-09)**: 전 구간이 평문이었고 LoginServer도 평문 HTTP로 비밀번호를 받았다. S02·P01·R04 완료 뒤 내부 게임 링크는 TLS, 클라이언트 게임 링크는 ECDHE + AES-GCM, Login은 HTTPS 지문 고정을 사용한다. 내부 키 비교와 쌍별 키 분리·회전도 S02·P02에서 닫았다.
 - **방법**: Login HTTP에 TLS(개발은 dev-cert), 클라↔Gateway TCP에 `SslStream`을 적용한다. 내부 통신은 분리 네트워크 + mTLS 또는 회전 자격 증명으로 간다. 키 비교를 `CryptographicOperations.FixedTimeEquals`로 바꾼다.
 - **경계**: 자체 패킷 암호화 프로토콜을 설계하지 않는다. TLS를 쓴다.
 

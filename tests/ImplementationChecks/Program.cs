@@ -2,6 +2,7 @@
 // 외부 의존 없이 도는 순수 로직은 tests/UnitTests에 있으므로 새 순수 로직 검증은 그쪽에 추가한다.
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using MemoryPack;
 using LoginServer.Application;
@@ -22,8 +23,10 @@ using CharacterInfoServer;
 using NPCServer;
 using StackExchange.Redis;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using PlayerSave = FieldServer.Infrastructure.PlayerSave;
 
 var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.NewGuid():N}.db");
 var requestedProvider = GetArgument(args, "--provider", "Sqlite");
@@ -865,7 +868,7 @@ static async Task VerifyCharacterCacheFailureAndRaceAsync()
 
 static async Task VerifyDbWorkerTimeoutAsync()
 {
-    using var client = new HttpClient(new DelayedHttpHandler()) { BaseAddress = new Uri("http://worker.test/"), Timeout = TimeSpan.FromMilliseconds(100) };
+    using var client = new HttpClient(new NeverCompletingHttpHandler()) { BaseAddress = new Uri("http://worker.test/"), Timeout = TimeSpan.FromMilliseconds(100) };
     var worker = new FieldServer.Infrastructure.DbWorkerClient(client, new FieldOptions { DbWorkerInternalKey = "test-key" });
     var result = await worker.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = 1 }, "field:timeout", CancellationToken.None);
     if (result.Result != (int)CharacterServiceResult.DatabaseFailure)
@@ -932,10 +935,10 @@ static void VerifyServerConfigurationContracts()
     };
     field.Validate();
 
-    new DbWorkerOptions { WorldId = 1, AcceptedKeys = TestKeyRing("gateway", "field", "npc", "character-info"), WriterLeaseSeconds = 20, Redis = LocalRedis.Endpoint }.Validate();
+    new DbWorkerOptions { WorldId = 1, AcceptedKeys = TestKeyRing("gateway", "field", "npc", "character-info", "ops"), WriterLeaseSeconds = 20, Redis = LocalRedis.Endpoint }.Validate();
     new CharacterInfoOptions
     {
-        AcceptedKeys = TestKeyRing("login"),
+        AcceptedKeys = TestKeyRing("login", "ops"),
         Worlds = [new CharacterInfoWorldOptions { WorldId = 1, DbWorkerBaseUrl = "http://127.0.0.1:11801/", InternalKey = "test-key" }]
     }.Validate();
     new NpcOptions
@@ -943,6 +946,7 @@ static void VerifyServerConfigurationContracts()
         WorldId = 1,
         DbWorkerUrl = "http://127.0.0.1:11801/",
         InternalKey = "test-key",
+        AcceptedKeys = TestKeyRing("ops"),
         Redis = LocalRedis.Endpoint,
         ActiveMapIds = [1, 2]
     }.Validate();
@@ -982,24 +986,42 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         GameTcpPort = 33451,
     };
     using var http = new HttpClient(new DelayedHttpHandler()) { BaseAddress = new Uri(options.DbWorkerUrl) };
-    var processor = new FieldServer.Infrastructure.DbOperationProcessor(new FieldServer.Infrastructure.DbWorkerClient(http, options));
+    var processor = new FieldServer.Infrastructure.DbOperationProcessor(new FieldServer.Infrastructure.DbWorkerClient(http, options), options, NullLogger<FieldServer.Infrastructure.DbOperationProcessor>.Instance);
     using var pendingCancellation = new CancellationTokenSource();
-    var pending = Enumerable.Range(0, 64)
+    var pendingAdmission = Enumerable.Range(0, 64)
         .Select(index => processor.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = index + 1 }, $"queue:{index}", pendingCancellation.Token))
         .ToArray();
-    var overloaded = await processor.AcquireAsync(
+    var overloadedAdmission = await processor.AcquireAsync(
         new FieldJoinRequest { WorldId = 1, CharacterId = 999 },
         "queue:overflow",
         CancellationToken.None);
-    if (overloaded.Result != (int)CharacterServiceResult.Overloaded)
+    if (overloadedAdmission.Result != (int)CharacterServiceResult.Overloaded)
     {
-        throw new InvalidOperationException("Field DB queue overflow was not rejected immediately.");
+        throw new InvalidOperationException("Field admission lane overflow was not rejected immediately.");
     }
+    var pendingSave = Enumerable.Range(0, 256)
+        .Select(index => processor.SaveAsync(new PlayerSave(1, index + 1, $"save:{index}", 1, 1, 1, 1312, 896, 100, 0), FieldServer.Infrastructure.DbLane.Save, pendingCancellation.Token))
+        .ToArray();
+    var overloadedSave = await processor.SaveAsync(new PlayerSave(1, 999, "save:overflow", 1, 1, 1, 1312, 896, 100, 0), FieldServer.Infrastructure.DbLane.Save, CancellationToken.None);
+    if (overloadedSave.Result != (int)CharacterServiceResult.Overloaded)
+        throw new InvalidOperationException("Field save lane overflow was not rejected immediately.");
+    var pendingContent = Enumerable.Range(0, 128)
+        .Select(index => processor.LoadEquipmentAsync(1, index + 1, pendingCancellation.Token))
+        .ToArray();
+    var overloadedContent = await processor.LoadEquipmentAsync(1, 999, CancellationToken.None);
+    if (overloadedContent.Result != (int)CharacterServiceResult.Overloaded)
+        throw new InvalidOperationException("Field content lane overflow was not rejected immediately.");
+
+    await processor.StartAsync(CancellationToken.None);
+    var admissionPassed = processor.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = 1000 }, "queue:admission", CancellationToken.None);
+    if (await Task.WhenAny(admissionPassed, Task.Delay(TimeSpan.FromSeconds(1))) != admissionPassed)
+        throw new InvalidOperationException("Field admission did not pass while the save lane was full.");
     pendingCancellation.Cancel();
-    foreach (var task in pending)
+    foreach (var task in pendingAdmission.Cast<Task>().Concat(pendingSave).Concat(pendingContent))
     {
         try { await task; } catch (OperationCanceledException) { }
     }
+    await processor.StopAsync(CancellationToken.None);
 
     // 큐 항목 수명은 실전 기본값(5초) 그대로 두고, 기다리는 대신 시계를 민다.
     var time = new FakeTimeProvider();
@@ -1163,5 +1185,18 @@ sealed class CharacterInfoHandler(bool deferList = false) : HttpMessageHandler
 sealed class DelayedHttpHandler : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ContinueWith<HttpResponseMessage>(_ => throw new OperationCanceledException(), CancellationToken.None);
+    {
+        if (request.RequestUri?.AbsolutePath.EndsWith("/acquire", StringComparison.OrdinalIgnoreCase) == true)
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = JsonContent.Create(new CharacterServiceResponse<RuntimeData>()) });
+        return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ContinueWith<HttpResponseMessage>(_ => throw new OperationCanceledException(), CancellationToken.None);
+    }
+}
+
+sealed class NeverCompletingHttpHandler : HttpMessageHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        throw new InvalidOperationException("Unreachable after cancellation.");
+    }
 }

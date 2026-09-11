@@ -1,8 +1,7 @@
 # Gateway 서버 — 아키텍처
 
 이 문서는 게이트웨이 서버의 **스레딩·동시성 모델**, **데이터 흐름**, **방어 로직**, **수명주기**,
-**확장점**을 설명한다. 개요와 사용법은 [`README.md`](README.md)를, 스레딩 확장의 배경과 검증 계획은
-[`task.md`](task.md)를 참고한다.
+**확장점**을 설명한다. 개요와 사용법은 [`README.md`](README.md)를, 전체 학습 순서는 [학습 경로](../docs/learning-path.md)를 참고한다.
 
 ---
 
@@ -10,7 +9,7 @@
 
 게이트웨이는 클라이언트의 **TCP 접속을 가장 먼저 받는 경계 서버**다. 유일한 책임은 로그인 서버가
 발급한 **EnterFieldToken을 Token Redis에서 조회해 검증**하는 것이다. 검증에 성공한 세션만 이후
-필드 진입 대상이 된다(필드 라우팅은 아직 미구현 — [9절](#9-확장점과-후속-과제) 참고).
+필드 진입 대상이 된다. 현재는 서비스 등록소에서 MapId·ChannelId·route epoch에 맞는 Field를 찾아 입장과 패킷 전달을 수행한다.
 
 ```mermaid
 flowchart LR
@@ -318,7 +317,7 @@ StopAsync :  authTimeout.Stop → 네트워크 Stop → redis.Stop → dispatche
   측정되거나 필드 중계로 패킷량이 폭증하면 재검토.
 - **계정 단위 중복 로그인 킥**: 현재 세션 기준 관리. Field 연동 시 계정 정책(선/후 접속 우선)과 함께 설계.
 
-상세 근거는 [`task.md`](task.md) 8·10절 참고.
+스레딩 선택의 상세 근거는 이 문서의 3절, 현재 운영 계약은 [README](README.md)를 본다.
 
 ---
 
@@ -328,5 +327,4 @@ StopAsync :  authTimeout.Stop → 네트워크 Stop → redis.Stop → dispatche
 - **기능(원시 TCP 하네스)**: 손상 헤더·위조 내부 ID(8021)·미등록 ID → 세션 종료. 로그인 연사 →
   `AlreadyLoggedIn(1002)` 차단. Redis 장애 → `TokenLookupFailed(1005)` 구분 응답.
 - **동시성**: 동시 300세션 정상 종료, 서버 예외 0(샤딩 + 동시 레지스트리/디스패처/해제 처리 안전 확인).
-- **미검증(실 Redis 필요)**: 유효 토큰 + 실제 Redis의 **성공 로그인 경로**와 **`ServerFull` 정원
-  카운터 경계**. `MaxConnectionNumber`를 작게 두고 동시 로그인으로 수동 확인 필요([`task.md`](task.md) 6절).
+- **통합 검증**: 실제 Redis의 성공 입장, `ServerFull` 정원, 동적 Field 라우팅, 세션 재개·Gateway 인계, 암호화 손교환을 EndToEndChecks와 부하 검사에서 확인한다.

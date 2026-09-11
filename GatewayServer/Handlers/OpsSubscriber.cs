@@ -47,6 +47,18 @@ public sealed class OpsSubscriber(
 
     private void Handle(ChannelMessage message)
     {
+        try
+        {
+            HandleCore(message);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Ops command handling failed.");
+        }
+    }
+
+    private void HandleCore(ChannelMessage message)
+    {
         OpsCommand command;
         try { command = JsonSerializer.Deserialize<OpsCommand>(message.Message.ToString()); }
         catch (JsonException exception) { logger.LogWarning(exception, "Ops command was not valid JSON."); return; }

@@ -486,6 +486,10 @@ Field는 `InvalidRequest`를, 클라이언트는 `FieldEntryRejected`(1102)를 �
 
 **셋 중 1번이 먼저다.** 2·3번은 더 많이 받아 주는 것이고, 1번은 애초에 몰리지 않게 하는 것이다.
 
+**R01·R02 후속 조치(2026-09-11).** 주기 저장은 캐릭터별 위상으로 흩고, `DbOperationProcessor`는 입장·저장·콘텐츠 세 레인(64·256·128)으로 분리했다. 저장 레인에는 기본 두 소비자를 두며, `field.db.queue.rejected{lane}`와 `field.db.queue.depth{lane}`로 거절과 적체를 함께 본다. 저장 레인이 가득 찬 상태에서도 입장 레인이 먼저 처리되는 구현·단위·통합 검사를 추가했다. 이 문서의 1,000명 수치는 수정 전 기준선으로 보존한다.
+
+**V05 짧은 재확인(2026-09-11 22:13 KST).** 1채널 200명, 60초 램프업·180초 측정에서 입장 **200/200**, 끊김 **0**, 이동 RTT p50/p95 **122.06/171.56ms**였다. 종료 직후 Field 로그의 `Player runtime save failed`와 Gateway 로그의 `Field leave was rejected`는 모두 0건이었고, `field_db_queue_depth{lane}`는 Admission·Save·Content 모두 0으로 돌아왔다. 1,000명 재측정은 하지 않았다.
+
 ### 9.4 함께 드러난 것 — 일제 퇴장
 
 측정이 끝나 998명이 한꺼번에 나갈 때 Gateway 로그에 `Field leave was rejected`가 **441번** 찍혔다.

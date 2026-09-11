@@ -27,21 +27,22 @@ public sealed class PartyStore(IConnectionMultiplexer redis, ILogger<PartyStore>
     public const int MaxMembers = 4;
 
     private static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan PartyLifetime = TimeSpan.FromHours(24);
 
     // 파티 본문을 쓰고 "이 캐릭터의 파티" 색인을 함께 건다. 이미 다른 파티에 속해 있으면 아무것도 하지 않는다.
     private const string JoinScript = @"
 if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
 local raw = redis.call('GET', KEYS[1])
 if not raw then return -1 end
-redis.call('SET', KEYS[1], ARGV[1])
-redis.call('SET', KEYS[2], ARGV[2])
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3])
+redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
 return 1";
 
     // 본문과 색인을 함께 지운다. 남은 사람이 없으면 본문도 지운다.
     private const string LeaveScript = @"
 if redis.call('GET', KEYS[2]) ~= ARGV[2] then return 0 end
 redis.call('DEL', KEYS[2])
-if ARGV[1] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1], ARGV[1]) end
+if ARGV[1] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3]) end
 return 1";
 
     private static string PartyKey(string partyId) => $"party:{partyId}";
@@ -110,11 +111,11 @@ return 1";
         {
             var database = redis.GetDatabase();
             // 본문을 먼저 만들어야 Lua가 "없는 파티"로 보지 않는다. 색인이 걸리지 않으면 본문은 지운다.
-            database.StringSet(PartyKey(state.PartyId), JsonSerializer.Serialize(state));
+            database.StringSet(PartyKey(state.PartyId), JsonSerializer.Serialize(state), PartyLifetime);
             var result = (long)database.ScriptEvaluate(JoinScript,
                 [PartyKey(state.PartyId), MemberKey(worldId, leaderCharacterId)],
-                [JsonSerializer.Serialize(state), state.PartyId]);
-            if (result == 1) return state;
+                [JsonSerializer.Serialize(state), state.PartyId, (long)PartyLifetime.TotalSeconds]);
+            if (result == 1) { RefreshLifetime(state); return state; }
             database.KeyDelete(PartyKey(state.PartyId));
             return null;
         }
@@ -133,8 +134,10 @@ return 1";
         {
             var result = (long)redis.GetDatabase().ScriptEvaluate(JoinScript,
                 [PartyKey(partyId), MemberKey(worldId, characterId)],
-                [JsonSerializer.Serialize(state), partyId]);
-            return result == 1 ? state : null;
+                [JsonSerializer.Serialize(state), partyId, (long)PartyLifetime.TotalSeconds]);
+            if (result != 1) return null;
+            RefreshLifetime(state);
+            return state;
         }
         catch (RedisException exception) { logger.LogWarning(exception, "Party join failed. Character={CharacterId}", characterId); return null; }
     }
@@ -152,8 +155,8 @@ return 1";
         {
             redis.GetDatabase().ScriptEvaluate(LeaveScript,
                 [PartyKey(partyId), MemberKey(worldId, characterId)],
-                [survives ? JsonSerializer.Serialize(state) : string.Empty, partyId]);
-            if (survives) return state;
+                [survives ? JsonSerializer.Serialize(state) : string.Empty, partyId, (long)PartyLifetime.TotalSeconds]);
+            if (survives) { RefreshLifetime(state); return state; }
             // 마지막 한 명의 색인도 함께 걷는다. 그러지 않으면 사라진 파티를 가리키는 색인이 남는다.
             foreach (var member in state.Members) redis.GetDatabase().KeyDelete(MemberKey(worldId, member.CharacterId));
             return null;
@@ -181,4 +184,12 @@ return 1";
 
     public static IReadOnlyList<long> MemberIds(PartyStateData state)
         => state is null ? [] : [.. state.Members.Select(member => member.CharacterId)];
+
+    private void RefreshLifetime(PartyStateData state)
+    {
+        var database = redis.GetDatabase();
+        database.KeyExpire(PartyKey(state.PartyId), PartyLifetime);
+        foreach (var member in state.Members)
+            database.KeyExpire(MemberKey(state.WorldId, member.CharacterId), PartyLifetime);
+    }
 }

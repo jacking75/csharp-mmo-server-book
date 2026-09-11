@@ -36,6 +36,8 @@ try {
     dotnet test "tests/UnitTests/UnitTests.csproj" --no-build
     if ($LASTEXITCODE -ne 0) { throw "Unit tests failed." }
 
+    & (Join-Path $PSScriptRoot "Test-DocLinks.ps1")
+
     # 통합 검증은 Redis(127.0.0.1:6379)가 떠 있어야 한다.
     dotnet "tests/ImplementationChecks/bin/Debug/net10.0/ImplementationChecks.dll"
     if ($LASTEXITCODE -ne 0) { throw "Implementation checks failed." }

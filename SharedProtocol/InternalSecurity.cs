@@ -96,10 +96,17 @@ public static class InternalTls
             TargetHost = host,
             EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
             // 지문이 맞는 인증서 하나만 통과시킨다. 이름도 사슬도 보지 않는 대신 그 하나를 정확히 요구한다.
-            RemoteCertificateValidationCallback = (_, certificate, _, _) =>
-                certificate is X509Certificate2 presented
-                && string.Equals(presented.Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase),
+            RemoteCertificateValidationCallback = (_, certificate, _, _) => CertificatePin.Matches(certificate, thumbprint),
         }, token);
         return ssl;
     }
+}
+
+/// <summary>지문으로 인증서를 고정할 때 쓰는 비교 규칙이다.</summary>
+public static class CertificatePin
+{
+    public static bool Matches(X509Certificate? certificate, string thumbprint)
+        => certificate is not null
+        && !string.IsNullOrWhiteSpace(thumbprint)
+        && string.Equals(new X509Certificate2(certificate).Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase);
 }

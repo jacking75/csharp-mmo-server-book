@@ -13,6 +13,7 @@
 #   MMORPG_INTERNAL_KEY      — 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키(ops 쌍)
 #   MMORPG_OPS_KEY           — 운영 API(O05)의 키
 #   MMORPG_CLIENT_LINK_CERT, MMORPG_CLIENT_LINK_CERT_PASSWORD — 클라이언트 구간 암호화 인증서(P01)
+#   MMORPG_LOGIN_CERT, MMORPG_LOGIN_CERT_PASSWORD, MMORPG_LOGIN_THUMBPRINT — Login HTTPS 인증서와 준비 확인용 지문(R04)
 #   쌍별 내부 키(P02) — 저장소에서 읽어 환경변수로 넣는다. 이름은 deployment.json 에 있다:
 #     MMORPG_KEY_LOGIN_TO_CHARACTER_INFO, MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER,
 #     MMORPG_KEY_GATEWAY_TO_DB_WORKER, MMORPG_KEY_GATEWAY_TO_FIELD,
@@ -61,6 +62,12 @@ function ConvertTo-Hashtable {
 }
 
 $commonEnvironment = ConvertTo-Hashtable $deployment.Environment
+if (@($deployment.Processes | Where-Object { $_.ReadyUrl -like "https://*" }).Count -gt 0) {
+    if ([string]::IsNullOrWhiteSpace($env:MMORPG_LOGIN_THUMBPRINT)) {
+        throw "Required environment variable is not set: MMORPG_LOGIN_THUMBPRINT"
+    }
+    . (Join-Path $repositoryRoot "tools\local\Use-PinnedCertificate.ps1") -Thumbprint $env:MMORPG_LOGIN_THUMBPRINT
+}
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
 $started = @()
 

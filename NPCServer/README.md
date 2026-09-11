@@ -1,6 +1,8 @@
 # NPCServer
 
-NPCServer는 **FieldServer가 맡지 않은 맵**의 NPC 순찰을 담당한다. DBWorker에서 월드 owner 임대를 하나만 획득한 프로세스가 기준 배치와 저장 상태를 로드하고, `ActiveMapIds`에 없는 맵의 NPC만 100ms 순찰 틱으로 이동시키며 5초마다 저장한다.
+현재 계약은 Field가 맡지 않은 맵만 맵 단위 owner lease로 순찰·저장하는 것이다. 활성 맵의 NPC 전투 권위는 Field에 있으며, NPCServer는 정상 종료 때 보유한 각 맵 lease를 반납한다. DBWorker 호출은 역할별 내부 키로 인증하고 Redis 자체 인증은 사용하지 않는다.
+
+NPCServer는 **FieldServer가 맡지 않은 맵**의 NPC 순찰을 담당한다. DBWorker에서 맵별 owner lease를 획득한 프로세스가 기준 배치와 저장 상태를 로드하고, `ActiveMapIds`에 없는 맵의 NPC만 100ms 순찰 틱으로 이동시키며 5초마다 저장한다.
 
 활성 맵의 NPC 전투·HP·사망·리스폰은 그 맵을 맡은 FieldServer가 소유한다. 공격 한 번마다 서버 간 HTTP 왕복이 생기지 않도록 2단계(G05)에서 경계를 옮겼고, 그래서 이 서버에는 외부에 노출하는 게임 엔드포인트가 없다. 자세한 이유는 [전투와 성장 시스템](../docs/combat-system.md) 3절에 있다.
 

@@ -63,9 +63,13 @@ $env:MMORPG_OPS_INTERNAL_KEY = $opsToServers
     "DBWorker__InternalKeys__field" = $fieldToDbWorker
     "DBWorker__InternalKeys__npc" = $npcToDbWorker
     "DBWorker__InternalKeys__character-info" = $characterInfoToDbWorker
+    "DBWorker__InternalKeys__ops" = $opsToServers
+    "CharacterInfo__InternalKeys__ops" = $opsToServers
     "Field__InternalKeys__gateway" = $gatewayToField
     "Field__InternalKeys__ops" = $opsToServers
     "Gateway__InternalKeys__ops" = $opsToServers
+    "NPC__InternalKeys__ops" = $opsToServers
+    "Login__InternalKeys__ops" = $opsToServers
 
     # 운영 API(O05)는 사람이 쓰는 키다. 쉼표로 여러 개를 두면 회전 중 겹침 기간이 된다.
     "Ops__ApiKey" = $opsToLogin

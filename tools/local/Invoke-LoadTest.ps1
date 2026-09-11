@@ -34,6 +34,8 @@ New-Item -ItemType Directory -Force -Path (Split-Path $Output) | Out-Null
 
 $thumbprintFile = Join-Path $repositoryRoot ".local-data\certs\client-link.thumbprint"
 $thumbprint = if (Test-Path -LiteralPath $thumbprintFile) { (Get-Content -LiteralPath $thumbprintFile -Raw).Trim() } else { "" }
+$loginThumbprintFile = Join-Path $repositoryRoot ".local-data\certs\login.thumbprint"
+$loginThumbprint = if (Test-Path -LiteralPath $loginThumbprintFile) { (Get-Content -LiteralPath $loginThumbprintFile -Raw).Trim() } else { "" }
 
 # PowerShell 5.1 의 ConvertFrom-Json 은 JSON 배열을 <하나의 객체>로 파이프에 흘린다.
 # 그래서 @(...) 로 감싸면 "배열 하나를 담은 배열"이 되고, 그 안을 돌면 원소가 아니라 배열 전체가 나온다.
@@ -59,6 +61,7 @@ $arguments = @(
     "--bots", $Bots, "--duration", $DurationSeconds, "--ramp", $RampSeconds,
     "--channels", $Channels, "--spread", $Spread, "--output", $Output)
 if (-not [string]::IsNullOrWhiteSpace($thumbprint)) { $arguments += @("--gateway-thumbprint", $thumbprint) }
+if (-not [string]::IsNullOrWhiteSpace($loginThumbprint)) { $arguments += @("--login-thumbprint", $loginThumbprint) }
 
 Write-Host "Load run: $Bots bots, ramp ${RampSeconds}s, measured ${DurationSeconds}s, $Channels channels, $cores cores."
 $stdout = Join-Path $repositoryRoot "artifacts\load-client.stdout.log"

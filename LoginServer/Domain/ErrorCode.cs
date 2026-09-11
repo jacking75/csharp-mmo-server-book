@@ -66,4 +66,6 @@ public enum ErrorCode
 
     /// <summary>월드가 정원을 넘겨 대기열에 들어갔다(X05). 오류가 아니라 "기다리는 중"이다.</summary>
     LoginQueued = SharedProtocol.LoginApiErrorCode.LoginQueued,
+
+    QueueStreamBusy = SharedProtocol.LoginApiErrorCode.QueueStreamBusy,
 }

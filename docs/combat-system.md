@@ -89,7 +89,7 @@ ALTER TABLE Item ADD MaxStack INTEGER NOT NULL DEFAULT 1;  -- 1이면 스택 불
 
 ### 2.2 Game DB — 캐릭터가 들고 다니는 상태
 
-스키마 버전 4에서 추가되었다(`008-combat-game.sql`).
+스키마 버전 4에서 추가되었다(`database/migrations/{sqlite,mysql,postgresql}/game/0004_combat_game.sql`).
 
 ```sql
 ALTER TABLE CharacterRuntime ADD Hp           INTEGER NOT NULL DEFAULT 0;  -- 0 이하 + 살아 있음 = "아직 저장한 적 없음"
@@ -457,7 +457,7 @@ tests/UnitTests/{CombatStat,PlayerDeath,Progression,FieldNpc}Tests.cs — 계산
 
 - **NPC는 선공하지 않는다.** 반격만 한다. 추적 AI가 없으므로 플레이어는 때리고 물러나기를 반복해 안전하게 이길 수 있다.
 - **활성 맵 NPC의 위치·HP는 저장되지 않는다.** Field 재시작 시 전부 스폰 지점에서 만피로 다시 시작한다(3절의 트레이드오프).
-- **드롭이 파티/기여도를 모른다.** 마지막 타격을 넣은 한 명이 전부 가져간다. 파티는 6단계 C02다.
+- **드롭이 기여도를 모른다.** 파티 경험치 분배(C02)는 구현됐지만 아이템 드롭은 마지막 타격을 넣은 한 명이 전부 가져간다.
 - **스킬 쿨다운과 버프는 저장하지 않는다.** 재접속으로 스킬 한 번을 아낄 수 있다(5절의 트레이드오프).
-- **경험치·골드에 상한 검사가 없다.** `NpcType`의 값이 그대로 들어간다. 잘못된 표 값이 곧 경제 붕괴가 될 수 있으며, 데이터 검증은 6단계 C07(기획 데이터 파이프라인)에서 다룬다.
+- **경험치·골드 값은 기획 데이터 검증(C07)을 지난다.** 다만 런타임의 별도 경제 상한은 없으므로 승인된 `NpcType` 값이 그대로 보상에 들어간다.
 - **인벤토리 정렬·분할·합치기가 없다.** 스택은 지급할 때 자동으로 채우기만 한다.
