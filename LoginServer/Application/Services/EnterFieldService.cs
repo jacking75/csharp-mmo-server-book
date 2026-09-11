@@ -61,7 +61,7 @@ public class EnterFieldService
         }
 
         var charInfo = entry.Data;
-        if (charInfo.AccountId != accountId)
+        if (charInfo.AccountId != userInfo.AccountId)
         {
             _logger.LogError("[EnterField] ErrorCode: {ErrorCode}", ErrorCode.InvalidCharacterInfo);
             return new EnterFieldResult { Result = ErrorCode.InvalidCharacterInfo };

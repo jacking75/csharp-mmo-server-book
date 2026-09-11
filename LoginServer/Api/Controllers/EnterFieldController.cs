@@ -22,7 +22,7 @@ public class EnterFieldController : ControllerBase
     {
         var userInfo = (UserInfo)HttpContext.Items[nameof(UserInfo)];
 
-        var result = await _service.EnterAsync(request.AccountId, request.WorldId, request.ChannelId, request.NickName, userInfo);
+        var result = await _service.EnterAsync(userInfo.AccountId, request.WorldId, request.ChannelId, request.NickName, userInfo);
 
         return new PkEnterFieldRes
         {

@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using LoginServer.Api.Dto;
 using LoginServer.Application.Services;
+using LoginServer.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LoginServer.Api.Controllers;
@@ -19,7 +20,8 @@ public class DeleteCharacterController : ControllerBase
     [HttpPost]
     public async Task<PkDeleteCharacterRes> Delete(PkDeleteCharacterReq request)
     {
-        var result = await _service.DeleteAsync(request.AccountId, request.NickName, request.WorldId);
+        var userInfo = (UserInfo)HttpContext.Items[nameof(UserInfo)];
+        var result = await _service.DeleteAsync(userInfo.AccountId, request.NickName, request.WorldId);
         return new PkDeleteCharacterRes { Result = result };
     }
 }

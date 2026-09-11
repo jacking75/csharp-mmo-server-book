@@ -12,6 +12,11 @@ using SharedObservability;
 
 namespace LoginServer.Api.Middleware;
 
+/// <summary>
+/// 본문을 여기와 MVC 모델 바인더가 각각 읽는다. 여기서는 인증 재료만 읽고 스트림을 되감아
+/// 바인더가 DTO를 만들게 한다. 두 읽기가 서로 다른 값을 해석하면 인증한 계정과 실행 계정이
+/// 갈라질 수 있으므로, 중복 키는 두 단계 모두에서 거절한다(R05).
+/// </summary>
 public class CheckAuthenticatedUser
 {
     private readonly ILogger<CheckAuthenticatedUser> _logger;
@@ -126,15 +131,20 @@ public class CheckAuthenticatedUser
 
     private static JsonElement GetProperty(JsonElement root, String name)
     {
+        JsonElement value = default;
+        var found = false;
         foreach (var property in root.EnumerateObject())
         {
             if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
             {
-                return property.Value;
+                if (found) throw new JsonException($"Duplicate property: {name}");
+                value = property.Value;
+                found = true;
             }
         }
 
-        throw new KeyNotFoundException(name);
+        if (!found) throw new KeyNotFoundException(name);
+        return value;
     }
 
     private static async Task WriteError(HttpContext context, ErrorCode errorCode)

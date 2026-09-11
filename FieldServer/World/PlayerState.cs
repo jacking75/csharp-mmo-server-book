@@ -9,6 +9,9 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
 {
     private static readonly TimeSpan InputWindow = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SaveFailureLimit = TimeSpan.FromSeconds(10);
+    // 다음 주기 저장의 기준 시각과 그때까지의 간격. 첫 간격만 캐릭터마다 다르다(R01).
+    private long _saveAnchorTimestamp;
+    private TimeSpan _saveDelay;
 
     public FieldJoinRequest Admission { get; } = admission;
     public long RouteEpoch { get; } = admission.RouteEpoch;
@@ -252,6 +255,24 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         return true;
     }
 
+    public bool IsSaveDue(long timestamp) => _time.GetElapsedTime(_saveAnchorTimestamp, timestamp) >= _saveDelay;
+
+    public void ScheduleSave(long timestamp, TimeSpan delay)
+    {
+        _saveAnchorTimestamp = timestamp;
+        _saveDelay = delay;
+    }
+
+    /// <summary>
+    /// 첫 저장까지의 간격을 캐릭터 번호로 정한다. 연속 번호가 뭉치지 않도록 곱셈 해시를 쓴다(R01).
+    /// </summary>
+    public static TimeSpan SaveOffset(long characterId, TimeSpan interval)
+    {
+        var intervalMilliseconds = (ulong)interval.TotalMilliseconds;
+        var spread = ((ulong)characterId * 2654435761UL) % intervalMilliseconds;
+        return TimeSpan.FromMilliseconds(spread);
+    }
+
     public void Saved(RuntimeData runtimeData, PlayerSave saved)
     {
         StateVersion = runtimeData.StateVersion;
@@ -283,6 +304,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     /// </summary>
     public static string OwnerIdOf(string admissionId) => $"field:{admissionId}";
 
+    /// <summary>월드 상태를 한 묶음으로 읽으므로 게임 루프 스레드에서만 부른다(R03).</summary>
     public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, OwnerIdOf(Admission.AdmissionId), OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs);
     public PlayerSave CreateSave() => CreateSave(MapId, X, Y);
 

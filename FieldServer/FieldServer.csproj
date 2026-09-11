@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="UnitTests" />
     <ProjectReference Include="..\SharedObservability\SharedObservability.csproj" />
     <ProjectReference Include="..\SharedProtocol\SharedProtocol.csproj" />
     <PackageReference Include="StackExchange.Redis" />

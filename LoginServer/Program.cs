@@ -112,7 +112,10 @@ try
     builder.Services.AddScoped<ServiceGate>();
     builder.Services.AddScoped<OpsService>();
 
-    builder.Services.AddControllers();
+    // 인증 미들웨어와 모델 바인더가 본문을 각각 읽는다. 어느 한쪽만 중복 키를 허용하면
+    // 인증한 AccountId와 유스케이스가 쓰는 AccountId가 달라질 수 있다(R05).
+    builder.Services.AddControllers()
+        .AddJsonOptions(options => options.JsonSerializerOptions.AllowDuplicateProperties = false);
 
     // 유입 제한(S03). 계정 생성과 로그인은 인증 전 경로라 아무나 두드릴 수 있고,
     // 로그인 한 번에 PBKDF2 21만 회(S01)가 돌기 때문에 그대로 두면 그 자체가 부하 통로가 된다.

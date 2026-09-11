@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using LoginServer.Api.Dto;
 using LoginServer.Application.Services;
+using LoginServer.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LoginServer.Api.Controllers;
@@ -19,7 +20,8 @@ public class CreateCharacterController : ControllerBase
     [HttpPost]
     public async Task<PkCreateCharacterResp> Post(PkCreateCharacterReq request)
     {
-        var result = await _service.CreateAsync(request.AccountId, request.WorldId, request.CreateCharacterInfo);
+        var userInfo = (UserInfo)HttpContext.Items[nameof(UserInfo)];
+        var result = await _service.CreateAsync(userInfo.AccountId, request.WorldId, request.CreateCharacterInfo);
         return new PkCreateCharacterResp { Result = result };
     }
 }

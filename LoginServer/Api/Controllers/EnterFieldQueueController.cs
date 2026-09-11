@@ -63,7 +63,7 @@ public class EnterFieldQueueController : ControllerBase
 
         while (!token.IsCancellationRequested)
         {
-            var admission = await _redis.TryAdmitAsync(request.WorldId, request.AccountId, _access.WorldCapacity);
+            var admission = await _redis.TryAdmitAsync(request.WorldId, userInfo.AccountId, _access.WorldCapacity);
             if (admission.Admitted) break;
 
             var now = DateTimeOffset.UtcNow;
@@ -92,7 +92,7 @@ public class EnterFieldQueueController : ControllerBase
 
         // 자리가 났다. 여기서부터는 평소의 입장 경로 그대로다 — 정원 판정은 이미 통과했으므로
         // 아래 호출 안의 대기열 검사는 곧바로 통과한다.
-        var result = await _service.EnterAsync(request.AccountId, request.WorldId, request.ChannelId, request.NickName, userInfo);
+        var result = await _service.EnterAsync(userInfo.AccountId, request.WorldId, request.ChannelId, request.NickName, userInfo);
         await WriteAsync(new PkEnterFieldRes
         {
             Result = result.Result,

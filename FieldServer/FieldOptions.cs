@@ -22,6 +22,7 @@ public sealed class FieldOptions
     public List<int> ServedMapIds { get; set; } = [];
     public string DbWorkerUrl { get; set; } = string.Empty;
     public string DbWorkerInternalKey { get; set; } = string.Empty;
+    /// <summary>캐릭터별 runtime 저장·writer lease 갱신 주기. 첫 저장 시각은 캐릭터마다 흩는다(R01).</summary>
     public int SaveIntervalSeconds { get; set; } = 5;
     public int GameTcpPort { get; set; } = 25219;
 

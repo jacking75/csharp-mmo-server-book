@@ -1,5 +1,6 @@
 using SharedProtocol;
 using SharedWorld;
+using FieldServer.Infrastructure;
 
 namespace FieldServer.World;
 
@@ -14,6 +15,7 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     private readonly StatCatalog _stats = stats;
     private readonly NpcTypeCatalog _npcTypes = npcTypes;
     private readonly TimeProvider _time = time;
+    private readonly TimeSpan _saveInterval = TimeSpan.FromSeconds(options?.SaveIntervalSeconds ?? 5);
     private readonly Dictionary<string, PlayerState> _players = [];
     private readonly Dictionary<long, PlayerState> _playersByCharacter = [];
     private readonly Dictionary<long, FieldNpc> _npcs = [];
@@ -26,6 +28,7 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     {
         if (!_players.TryAdd(request.AdmissionId, new PlayerState(request, runtime, _stats, _time))) return false;
         var player = _players[request.AdmissionId];
+        player.ScheduleSave(_time.GetTimestamp(), PlayerState.SaveOffset(request.CharacterId, _saveInterval));
         _playersByCharacter[request.CharacterId] = player;
         _playerGrid.Place(request.CharacterId, player.MapId, player.X, player.Y);
         return true;
@@ -43,6 +46,19 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     }
 
     public IReadOnlyCollection<PlayerState> Players => _players.Values;
+
+    /// <summary>
+    /// 이번 틱에 저장할 차례인 캐릭터를 고른다. 차례를 먼저 다음 주기로 옮겨 DB가 느려도 주기가 밀리지 않는다(R01).
+    /// </summary>
+    public void CollectDueSaves(long timestamp, List<(PlayerState Player, PlayerSave Save)> due)
+    {
+        foreach (var player in _players.Values)
+        {
+            if (!player.IsSaveDue(timestamp)) continue;
+            player.ScheduleSave(timestamp, _saveInterval);
+            if (player.TryBeginSave(out var save)) due.Add((player, save));
+        }
+    }
 
     public void ApplyMove(string admissionId, MoveInput input, long timestamp)
     {

@@ -20,7 +20,8 @@ public class CharacterListController : ControllerBase
     [HttpPost]
     public async Task<PkCharacterListRes> Post(PkCharacterListReq request)
     {
-        var result = await _service.GetAsync(request.WorldId, request.AccountId);
+        var userInfo = (UserInfo)HttpContext.Items[nameof(UserInfo)];
+        var result = await _service.GetAsync(request.WorldId, userInfo.AccountId);
 
         var response = new PkCharacterListRes { Result = result.Result };
         if (result.Result != ErrorCode.None)

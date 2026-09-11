@@ -48,11 +48,16 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private readonly Dictionary<long, TradeSession> _trades = [];
     // 세션마다 아직 Gateway가 가져가지 않은 패킷 수. 밀린 세션의 시야 갱신을 건너뛰는 근거다.
     private readonly Dictionary<string, int> _pendingBySession = [];
+    private readonly List<(PlayerState Player, PlayerSave Save)> _dueSaves = [];
+    // 등록·해제 모두 게임 루프 커맨드에서 이뤄진다. 같은 캐릭터의 주기 저장과 마지막 저장을 직렬화한다(R03).
+    private readonly Dictionary<string, Task<bool>> _savesInFlight = [];
     private long _aoiCycle;
     private long _tick;
     private long _lastTickAt;
     private long _droppedQueueItems;
     private long _rejectedQueueItems;
+    private long _previousTickStart;
+    private CancellationToken _runtimeCancellationToken;
 
     private TimeSpan DeferredItemLifetime => TimeSpan.FromMilliseconds(_options.DeferredItemLifetimeMs);
     private TimeSpan ReviveWait => TimeSpan.FromSeconds(_options.ReviveWaitSeconds);
@@ -1057,11 +1062,19 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     public async Task<bool> CommitTransferAsync(FieldTransferCommitRequest transfer, CancellationToken token)
     {
-        var player = await OnLoopAsync(() => _world.TryGet(transfer.AdmissionId, out var value) && value.Admission.GatewayInstanceId == transfer.GatewayInstanceId && value.Admission.SessionId == transfer.SessionId && value.RouteEpoch == transfer.RouteEpoch && value.Transferring ? value : null, token);
+        var (player, inFlight) = await OnLoopAsync(() =>
+        {
+            var value = _world.TryGet(transfer.AdmissionId, out var found) && found.Admission.GatewayInstanceId == transfer.GatewayInstanceId
+                && found.Admission.SessionId == transfer.SessionId && found.RouteEpoch == transfer.RouteEpoch && found.Transferring ? found : null;
+            _savesInFlight.Remove(transfer.AdmissionId, out var saving);
+            return (value, saving);
+        }, token);
         if (player is null || !MapCatalog.IsWalkable(transfer.TargetMapId, transfer.TargetX, transfer.TargetY)) return false;
-        var saved = await _dbWorker.SaveAsync(player!.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY), token);
+        if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
+        var save = await OnLoopAsync(() => player.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY), token);
+        var saved = await _dbWorker.SaveAsync(save, token);
         if (saved.Result != 0 || saved.Data is null) { await OnLoopAsync(() => { player.CancelTransfer(); return 0; }, token); return false; }
-        await _dbWorker.ReleaseAsync(player.CreateSave(), token);
+        await _dbWorker.ReleaseAsync(save, token);
         await OnLoopAsync(() => { _registry.Leave(transfer.GatewayInstanceId, transfer.AdmissionId); return 0; }, token);
         return true;
     }
@@ -1192,17 +1205,17 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     public async Task<bool> LeaveAsync(string gatewayInstanceId, string admissionId, CancellationToken token)
     {
-        var player = await OnLoopAsync(() =>
+        var (player, inFlight) = await OnLoopAsync(() =>
         {
             _pendingBySession.Remove(admissionId);
             // 나가는 사람이 거래 중이었으면 그 자리에서 깬다. 남은 쪽이 영영 기다리지 않게.
             if (_world.TryGet(admissionId, out var leaving)) CancelTrade(leaving.Admission.CharacterId);
-            return _registry.Leave(gatewayInstanceId, admissionId);
+            var left = _registry.Leave(gatewayInstanceId, admissionId);
+            _savesInFlight.Remove(admissionId, out var saving);
+            return (left, saving);
         }, token);
         if (player is null) return true;
-        if (!await PersistAsync(player, token)) return false;
-        await _dbWorker.ReleaseAsync(player.CreateSave(), token);
-        return true;
+        return await SaveAndReleaseAsync(player, inFlight, () => player.CreateSave(), token);
     }
 
     /// <summary>
@@ -1229,12 +1242,20 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     public async Task CleanExpiredAsync(CancellationToken token)
     {
-        var expired = await OnLoopAsync(() => { RemoveExpiredReservations(); return _registry.TakeExpired(); }, token);
-        foreach (var player in expired)
+        var expired = await OnLoopAsync(() =>
         {
-            await PersistAsync(player, token);
-            await _dbWorker.ReleaseAsync(player.CreateSave(), token);
-        }
+            RemoveExpiredReservations();
+            var players = _registry.TakeExpired();
+            return players.Select(player =>
+            {
+                _pendingBySession.Remove(player.Admission.AdmissionId);
+                CancelTrade(player.Admission.CharacterId);
+                _savesInFlight.Remove(player.Admission.AdmissionId, out var saving);
+                return (Player: player, InFlight: saving);
+            }).ToArray();
+        }, token);
+        foreach (var (player, inFlight) in expired)
+            await SaveAndReleaseAsync(player, inFlight, () => player.CreateSave(), token);
     }
 
     protected override async Task ExecuteAsync(CancellationToken token)
@@ -1242,56 +1263,66 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         // 카탈로그는 배경에서 읽는다. 아직 못 읽었어도 이동·전투 tick은 그대로 돈다.
         _ = LoadCatalogsAsync(token);
         using var timer = new PeriodicTimer(TickPeriod);
-        // 저장 주기는 "몇 시에 저장했는가"라 벽시계로 잡고, 게임 tick은 경과 시간이라 단조 증가 눈금으로 잡는다.
-        var nextSave = _time.GetUtcNow().AddSeconds(_options.SaveIntervalSeconds);
-        var previousTickStart = 0L;
+        _runtimeCancellationToken = token;
         while (await timer.WaitForNextTickAsync(token))
         {
-            var tickStart = _time.GetTimestamp();
-            // 밀린 정도는 "직전 틱 시작부터 이번 틱 시작까지 - 주기"로 잰다.
-            // PeriodicTimer는 놓친 틱을 쌓아 두지 않으므로 절대 예정 시각을 따로 유지하면 한 번 밀린 뒤 영원히 어긋난다.
-            var delay = previousTickStart == 0 ? TimeSpan.Zero : _time.GetElapsedTime(previousTickStart, tickStart) - TickPeriod;
-            previousTickStart = tickStart;
-            // 헬스체크가 루프 밖에서 읽는다(M03). 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
-            Interlocked.Exchange(ref _lastTickAt, tickStart);
-            // 큐 깊이는 비우기 전에 읽어야 실제로 밀려 있던 양이 된다.
-            _metrics.RecordWorldState(_world.Players.Count, _commands.Count, _publicPackets.Count);
-
-            var processedCommands = 0;
-            while (_commands.TryDequeue(out var command)) { command(); processedCommands++; }
-            _world.Tick(_time.GetTimestamp());
-            foreach (var player in _world.Players)
-            {
-                if (player.Transferring || player.Dead || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal)) continue;
-                // 상한을 넘겼으면 전이를 시작하지 않는다. 시작해 두고 요청을 버리면 플레이어가 전이 상태에 갇힌다.
-                if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); continue; }
-                if (!player.BeginTransfer()) continue;
-                _transferRequests.Enqueue((new FieldTransferRequest { TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId, RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = portal.TargetMapId, TargetX = portal.TargetX, TargetY = portal.TargetY }, _time.GetTimestamp()));
-            }
-            Interlocked.Increment(ref _tick);
-            // 시야 계산과 직렬화를 게임 루프 안에서 한다. 월드 상태를 만지는 유일한 스레드라 잠금이 없고,
-            // Gateway 링크는 만들어진 바이트를 큐에서 가져가기만 하면 된다.
-            if (_tick % _options.AoiIntervalTicks == 0) PublishVision();
-            ReportAnomalies();
-            if (_time.GetUtcNow() >= nextSave)
-            {
-                nextSave = _time.GetUtcNow().AddSeconds(_options.SaveIntervalSeconds);
-                foreach (var player in _world.Players)
-                    if (player.TryBeginSave(out var save)) _ = PersistInBackgroundAsync(player, save, token);
-            }
-            // 음수 delay(타이머가 조금 일찍 깬 경우)는 밀린 것이 아니므로 0으로 본다.
-            _metrics.RecordTick(_time.GetElapsedTime(tickStart), delay > TimeSpan.Zero ? delay : TimeSpan.Zero, processedCommands);
+            RunTick(_time.GetTimestamp());
         }
     }
 
-    private async Task PersistInBackgroundAsync(PlayerState player, PlayerSave save, CancellationToken token)
+    /// <summary>
+    /// 게임 루프의 한 번의 전진이다. 타이머와 분리해 두면 테스트가 시간을 직접 움직이며 저장·퇴장처럼
+    /// 비동기 DB 왕복이 완료된 뒤의 다음 틱을 재현할 수 있다(V01).
+    /// </summary>
+    internal void RunTick(long tickStart)
     {
-        await PersistAsync(player, save, token);
+        // 밀린 정도는 "직전 틱 시작부터 이번 틱 시작까지 - 주기"로 잰다.
+        // PeriodicTimer는 놓친 틱을 쌓아 두지 않으므로 절대 예정 시각을 따로 유지하면 한 번 밀린 뒤 영원히 어긋난다.
+        var delay = _previousTickStart == 0 ? TimeSpan.Zero : _time.GetElapsedTime(_previousTickStart, tickStart) - TickPeriod;
+        _previousTickStart = tickStart;
+        // 헬스체크가 루프 밖에서 읽는다(M03). 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
+        Interlocked.Exchange(ref _lastTickAt, tickStart);
+        // 큐 깊이는 비우기 전에 읽어야 실제로 밀려 있던 양이 된다.
+        _metrics.RecordWorldState(_world.Players.Count, _commands.Count, _publicPackets.Count);
+
+        var processedCommands = 0;
+        while (_commands.TryDequeue(out var command)) { command(); processedCommands++; }
+        _world.Tick(_time.GetTimestamp());
+        foreach (var player in _world.Players)
+        {
+            if (player.Transferring || player.Dead || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal)) continue;
+            // 상한을 넘겼으면 전이를 시작하지 않는다. 시작해 두고 요청을 버리면 플레이어가 전이 상태에 갇힌다.
+            if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); continue; }
+            if (!player.BeginTransfer()) continue;
+            _transferRequests.Enqueue((new FieldTransferRequest { TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId, RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = portal.TargetMapId, TargetX = portal.TargetX, TargetY = portal.TargetY }, _time.GetTimestamp()));
+        }
+        Interlocked.Increment(ref _tick);
+        // 시야 계산과 직렬화를 게임 루프 안에서 한다. 월드 상태를 만지는 유일한 스레드라 잠금이 없고,
+        // Gateway 링크는 만들어진 바이트를 큐에서 가져가기만 하면 된다.
+        if (_tick % _options.AoiIntervalTicks == 0) PublishVision();
+        ReportAnomalies();
+        _dueSaves.Clear();
+        _world.CollectDueSaves(tickStart, _dueSaves);
+        foreach (var (player, save) in _dueSaves) BeginPeriodicSave(player, save, _runtimeCancellationToken);
+        // 음수 delay(타이머가 조금 일찍 깬 경우)는 밀린 것이 아니므로 0으로 본다.
+        _metrics.RecordTick(_time.GetElapsedTime(tickStart), delay > TimeSpan.Zero ? delay : TimeSpan.Zero, processedCommands);
     }
 
-    private async Task<bool> PersistAsync(PlayerState player, CancellationToken token)
+    private Task<bool> PersistInBackgroundAsync(PlayerState player, PlayerSave save, CancellationToken token)
+        => PersistAsync(player, save, token);
+
+    // 게임 루프에서만 부른다. 완료 결과의 적용·추적 제거도 같은 커맨드 큐에 넣어 순서를 보장한다(R03).
+    private void BeginPeriodicSave(PlayerState player, PlayerSave save, CancellationToken token)
     {
-        return await PersistAsync(player, player.CreateSave(), token);
+        var admissionId = player.Admission.AdmissionId;
+        _savesInFlight[admissionId] = FinishPeriodicSaveAsync(player, save, admissionId, token);
+    }
+
+    private async Task<bool> FinishPeriodicSaveAsync(PlayerState player, PlayerSave save, string admissionId, CancellationToken token)
+    {
+        var persisted = await PersistInBackgroundAsync(player, save, token);
+        _commands.Enqueue(() => _savesInFlight.Remove(admissionId));
+        return persisted;
     }
 
     private async Task<bool> PersistAsync(PlayerState player, PlayerSave save, CancellationToken token)
@@ -1303,8 +1334,26 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             return true;
         }
         _commands.Enqueue(() => player.SaveFailed());
+        _metrics.SaveFailed(saved.Result);
         _logger.LogWarning("Player runtime save failed. Character={CharacterId} Result={Result}", player.Admission.CharacterId, saved.Result);
         return false;
+    }
+
+    /// <summary>
+    /// 월드에서 이미 뺀 캐릭터의 마지막 저장과 lease 반납(R03). 진행 중인 저장을 기다리고 다음 루프에서
+    /// 저장본을 만들므로 version과 상태 묶음이 모두 최신이다. 마지막 저장이 실패해도 lease는 반드시 반납한다.
+    /// </summary>
+    private async Task<bool> SaveAndReleaseAsync(PlayerState player, Task<bool>? inFlight, Func<PlayerSave> createSave, CancellationToken token)
+    {
+        if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
+        var save = await OnLoopAsync(createSave, token);
+        if (!await PersistAsync(player, save, token))
+        {
+            _metrics.LeaveSaveFailed();
+            _logger.LogError("Final save failed before release. Character={CharacterId} progress since the last periodic save is lost.", player.Admission.CharacterId);
+        }
+        var released = await _dbWorker.ReleaseAsync(save, token);
+        return released.Result == 0;
     }
 
     // 외부 요청은 모두 이 길로 들어온다. 저장 완료 같은 내부 콜백은 여기를 거치지 않으므로 상한과 무관하게 항상 처리된다.
