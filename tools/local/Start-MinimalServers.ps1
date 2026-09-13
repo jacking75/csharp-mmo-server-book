@@ -1,5 +1,6 @@
 ﻿param(
     [switch]$SkipChecks,
+    [switch]$SkipDatabaseInitialization,
     [string]$DataDirectory = ""
 )
 
@@ -36,8 +37,10 @@ if (-not $SkipChecks) {
 
 Push-Location $repositoryRoot
 try {
-    & (Join-Path $PSScriptRoot "Initialize-Development.ps1") -DataDirectory $databaseDirectory
-    if ($LASTEXITCODE -ne 0) { throw "Development database initialization failed." }
+    if (-not $SkipDatabaseInitialization) {
+        & (Join-Path $PSScriptRoot "Initialize-Development.ps1") -DataDirectory $databaseDirectory
+        if ($LASTEXITCODE -ne 0) { throw "Development database initialization failed." }
+    }
 
     $commonEnvironment = @{
         "RelationalDatabase__DataDirectory" = $databaseDirectory

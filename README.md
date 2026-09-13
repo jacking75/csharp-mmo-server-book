@@ -1,6 +1,84 @@
 ﻿# C# MMORPG
 `.NET 10`과 C#으로 구현하는 다중 서버형 MMORPG 서버 프로젝트다. 로그인부터 월드 입장, 서버 권위 이동, 맵 전이, NPC 동기화, 온라인 장비 변경까지 실제 서버와 데이터베이스를 연결해 검증한다.
 
+## 서버 구조 한눈에 보기
+
+![C# MMORPG 서버 전체 구조](docs/assets/server-architecture-overview.png)
+
+초록색 서버는 현재 코드에서 수평 확장 또는 파티션 확장이 가능한 구성요소다. 월드는 독립된 샤드로 반복되며, 각 월드 안에서 FieldServer는 맵과 채널 단위로 늘어난다.
+
+### 상세 구조와 통신 경로
+
+```mermaid
+flowchart TB
+    Client["TestClient"]
+
+    subgraph Edge["공개 진입 계층"]
+        Login["LoginServer × N<br/>HTTPS API · SSE 대기열"]
+        Gateway["GatewayServer × N / 월드<br/>암호화 TCP · 세션 인계"]
+    end
+
+    subgraph Global["전역 서비스와 공유 상태"]
+        CharacterInfo["CharacterInfoServer<br/>캐릭터 조회 캐시 · 월드 라우팅"]
+        Account[("Account DB")]
+        Master[("Master DB<br/>+ 선택적 읽기 복제본")]
+        Redis[("Game Redis<br/>인증 · 계정 lease · 파티 · 랭킹 · Pub/Sub")]
+        Discovery[("Discovery Redis × N<br/>서비스 heartbeat · 동적 Field 라우트")]
+        LogDb[("Log DB")]
+    end
+
+    subgraph Worlds["월드 샤드 × N — 아래 묶음을 월드별로 반복"]
+        Field["FieldServer × (맵, 채널)<br/>50ms 권위 루프 · AOI · 전투"]
+        Npc["NPCServer × N<br/>맵 lease 분할 · 장애 시 인계"]
+        DbWorker["DBWorkerServer 1 / 월드<br/>트랜잭션 · 멱등 · 저장 경계"]
+        Game[("Game DB / 월드")]
+    end
+
+    Client -->|"계정 · 월드 · 캐릭터 HTTPS"| Login
+    Client <-->|"게임 세션 TCP"| Gateway
+
+    Login --> Account
+    Login --> Master
+    Login --> CharacterInfo
+    Login --> Redis
+    CharacterInfo --> Redis
+    CharacterInfo --> DbWorker
+
+    Gateway <-->|"현재 MapId + ChannelId 라우팅"| Field
+    Gateway --> Redis
+    Gateway --> DbWorker
+    Field --> Redis
+    Field --> DbWorker
+    Npc --> DbWorker
+    DbWorker --> Game
+    DbWorker --> Master
+    DbWorker --> Redis
+    DbWorker --> LogDb
+
+    Field -. "등록 · 점유율" .-> Discovery
+    Npc -. "등록" .-> Discovery
+    DbWorker -. "등록" .-> Discovery
+    Login -. "채널 조회" .-> Discovery
+    Gateway -. "Field 동적 발견" .-> Discovery
+    CharacterInfo -. "DBWorker 기동 시 발견" .-> Discovery
+
+    classDef scale fill:#d8f3dc,stroke:#2d6a4f,stroke-width:2px,color:#081c15;
+    class Login,Gateway,Field,Npc,Discovery scale;
+```
+
+초록색 노드가 현재 코드에서 수평 확장 또는 다중화 경계를 가진 구성요소다. `× N`이 모두 같은 의미는 아니다.
+
+| 구성요소 | 현재 확장 방식 | 일관성·장애 처리 경계 |
+| --- | --- | --- |
+| LoginServer | 공유 Account·Master DB와 Redis를 사용하는 다중 인스턴스형이다. | 인증 세션, 계정 잠금, 입장 대기열을 Redis 원자 연산으로 처리한다. 외부 HTTPS 로드 밸런서는 저장소 범위 밖이다. |
+| GatewayServer | 월드마다 여러 인스턴스를 둘 수 있다. | 일회용 입장 토큰과 계정 lease로 중복 접속을 막고, drain 시 Redis의 일회용 handover 기록으로 다른 Gateway가 세션을 이어받는다. 외부 TCP 분산기는 저장소 범위 밖이다. |
+| FieldServer | `(WorldId, MapId, ChannelId)` 파티션을 추가하는 방식으로 확장한다. 같은 맵도 채널을 늘려 여러 프로세스에 나눈다. | Redis 등록소의 15초 TTL과 Gateway의 동적 라우트 갱신으로 무재시작 증설·축소가 가능하다. 같은 `(맵, 채널)`을 둘이 주장하면 안전하게 둘 다 라우팅에서 제외한다. |
+| NPCServer | 여러 인스턴스가 맵별 DB lease를 경쟁해 미점유 맵을 나눠 맡는다. | Field가 활성화한 맵은 Field가 NPC를 소유한다. NPCServer가 죽으면 lease 만료 뒤 다른 인스턴스가 해당 맵만 인계한다. |
+| DBWorkerServer | 월드별 Game DB와 함께 반복되는 월드 샤드 경계다. | 현재는 **월드당 활성 1대**를 전제로 하며, 같은 월드의 active-active나 캐릭터 단위 샤딩은 구현하지 않았다. |
+| CharacterInfoServer | 모든 월드의 캐릭터 API를 중계하는 전역 서비스다. | Redis 캐시를 사용하고 월드별 DBWorker를 기동 시 발견한다. 현재 배포 토폴로지는 단일 인스턴스다. |
+
+Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, 히스테리시스와 쿨다운으로 계산한다. 실제 프로세스 생성·종료는 오케스트레이터의 책임이며, 이 저장소에서는 `tools/ops/Invoke-AutoScale.ps1`이 로컬 구현을 담당한다. 서비스 등록소만 여러 Redis에 함께 기록하며, 게임 상태를 가진 Redis 자체는 아직 단일 장애 지점이다. 자세한 동작과 검증 결과는 [확장 설계](docs/scale-out.md)에 있다.
+
 ## 프로젝트 목적
 
 이 프로젝트의 목적은 **온라인 게임 서버 개발 방법을 학습하는 것**이다.
@@ -93,7 +171,7 @@
 - CharacterInfoServer가 월드별 DBWorker를 원본으로 사용하고 Redis 캐시를 관리한다.
 - 캐릭터 runtime은 owner·epoch·lease와 낙관적 version으로 단일 writer를 보장한다.
 - 캐릭터 생성·삭제·runtime 저장·장비 변경에는 트랜잭션, 재시도와 멱등 영수증을 적용하고 NPC 상태는 version 기반 batch 트랜잭션으로 저장한다.
-- 기존 SQLite Game 스키마를 체형·직업·다섯 장비 슬롯이 있는 버전으로 전진 migration한다.
+- SQLite·MySQL·PostgreSQL에 같은 migration 사다리를 제공하며, 체형·직업·일곱 장비 슬롯을 포함한 현재 스키마까지 순서대로 올리고 내릴 수 있다.
 
 ### TestClient와 자동 검증
 
@@ -102,8 +180,8 @@
 - 미니맵으로 넓은 맵의 전체 지형과 카메라 범위, 다른 캐릭터·NPC 위치를 확인할 수 있다.
 - 스킬 창에서 1~9 키로 스킬을 사용하고 쿨다운과 버프 잔여 시간을 확인한다.
 - 캐릭터별 체형·직업·장비 레이어를 렌더링하고 원격 사용자의 외형 변경을 반영한다.
-- 서버 없이 다섯 장비 슬롯의 그래픽과 로컬 저장·복원을 확인하는 ClientOnly 모드를 제공한다.
-- SQLite·MySQL·PostgreSQL 공통 DB 계약 검사와 15개 로컬 프로세스 종단 검사를 제공한다.
+- 서버 없이 일곱 장비 슬롯의 그래픽과 로컬 저장·복원을 확인하는 ClientOnly 모드를 제공한다.
+- SQLite·MySQL·PostgreSQL 공통 DB 계약 검사와 15개 로컬 프로세스 종단 검사를 제공한다. 최근 전체 검증 기준 단위 테스트는 160건이다.
 
 ## 현재 범위의 경계
 
@@ -151,3 +229,159 @@
 - 패킷 규약과 호환성 규칙은 [패킷 규약](docs/network-protocol.md)에서 확인한다.
 - 부하 실측치와 병목 분석은 [성능 기준선](docs/performance-baseline.md)에서 확인한다.
 - 서버별 상세 설정은 각 프로젝트 README, 구현 검증 근거는 [작업 로그](working_log.md)에서 확인한다.
+
+## 서버와 클라이언트 빌드·실행
+
+아래 명령은 저장소 루트에서 실행한다. 서버는 .NET 10 SDK와 Redis가 필요하고, TestClient는 Windows 전용이다. 이 절에서는 `dotnet run`을 사용하지 않으며 먼저 빌드한 DLL 또는 실행 파일만 시작한다.
+
+### 개발 공통 빌드
+
+서버·공용 라이브러리·DB 도구를 빌드한 뒤 Windows용 TestClient를 별도로 빌드한다. `MMORPG.slnx`에는 Linux에서도 서버를 빌드할 수 있도록 Windows 전용 TestClient가 제외되어 있다.
+
+```powershell
+dotnet restore MMORPG.slnx
+dotnet build MMORPG.slnx -c Debug --no-restore
+
+dotnet restore TestClient/TestClient.csproj
+dotnet build TestClient/TestClient.csproj -c Debug --no-restore
+```
+
+#### 개발 A — SQLite로 간단히 실행
+
+Redis를 먼저 실행한 다음 아래 명령을 사용한다. `Start-Servers.ps1`은 빌드된 DLL로 SQLite DB 초기화와 15개 로컬 서버 프로세스 기동을 수행한다. `-SkipChecks`는 위에서 이미 빌드했다는 전제이며, 제거하면 기동 전에 로컬 검증도 수행한다.
+
+```powershell
+$env:MMORPG_REDIS = "127.0.0.1:6379"
+$env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
+
+./tools/local/Start-Servers.ps1 -SkipChecks
+& ./TestClient/bin/Debug/TestClient.exe
+```
+
+SQLite 파일은 `.local-data/sqlite`에 생성되고 서버 로그는 `.local-data/server-logs`에 기록된다. 종료할 때는 다른 `dotnet` 프로세스에 영향을 주지 않는 전용 종료 스크립트를 사용한다.
+
+```powershell
+./tools/local/Stop-Servers.ps1
+```
+
+월드 1만 빠르게 확인하려면 전체 기동 명령 대신 `./tools/local/Start-MinimalServers.ps1 -SkipChecks`를 사용한다.
+
+#### 개발 B — MySQL 8로 실제 DB를 사용해 실행
+
+아래 예시는 MySQL에 `mmorpg_account`, `mmorpg_master`, `mmorpg_game_world_1`, `mmorpg_log` 데이터베이스와 권한이 제한된 개발 계정이 이미 생성되어 있다고 가정한다. 비밀번호는 README나 설정 파일에 넣지 않고 환경변수로 전달한다.
+
+```powershell
+$env:MMORPG_DB_PASSWORD = "개발 환경의 MySQL 비밀번호"
+$dbPrefix = "Server=127.0.0.1;Port=3306;User ID=mmorpg;Password=$($env:MMORPG_DB_PASSWORD);SslMode=None;"
+$accountDb = $dbPrefix + "Database=mmorpg_account;"
+$masterDb = $dbPrefix + "Database=mmorpg_master;"
+$gameDb = $dbPrefix + "Database=mmorpg_game_world_1;"
+$logDb = $dbPrefix + "Database=mmorpg_log;"
+
+$migrator = "./tools/DatabaseMigrator/bin/Debug/net10.0/DatabaseMigrator.dll"
+dotnet $migrator --provider MySql --database account --connection $accountDb --up
+dotnet $migrator --provider MySql --database master  --connection $masterDb  --up
+dotnet $migrator --provider MySql --database game    --connection $gameDb    --up
+dotnet $migrator --provider MySql --database log     --connection $logDb     --up
+
+$pipeline = "./tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll"
+dotnet $pipeline --import --provider MySql --connection-master $masterDb --connection-world-1 $gameDb
+```
+
+마이그레이션과 기획 데이터 반영이 끝나면 같은 PowerShell 세션에서 provider와 논리 DB별 연결 문자열을 주입하고 월드 1 최소 토폴로지를 시작한다. `-SkipDatabaseInitialization`은 MySQL 실행에서 불필요한 SQLite 초기화를 생략한다.
+
+```powershell
+$env:RelationalDatabase__Provider = "MySql"
+$env:RelationalDatabase__Connections__Account = $accountDb
+$env:RelationalDatabase__Connections__Master = $masterDb
+$env:RelationalDatabase__Connections__Game = $gameDb
+$env:RelationalDatabase__Connections__Log = $logDb
+$env:MMORPG_REDIS = "127.0.0.1:6379"
+$env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
+
+./tools/local/Start-MinimalServers.ps1 -SkipChecks -SkipDatabaseInitialization
+& ./TestClient/bin/Debug/TestClient.exe
+```
+
+개발용 MySQL 연결의 `SslMode=None`은 로컬 머신 예시일 뿐이다. 원격 DB에서는 서버 인증서를 검증하는 TLS 연결 문자열을 사용해야 한다. PostgreSQL도 같은 계약을 지원하며 provider를 `PostgreSql`로 바꾸는 상세 절차는 [프로젝트 사용 안내](docs/usage.md)의 관계형 DB 전환 절을 따른다.
+
+### 라이브 — framework-dependent 단일 파일 빌드
+
+타깃 머신에 .NET 10이 설치되어 있다는 전제이므로 `--self-contained false`를 사용한다. 서버 머신에는 ASP.NET Core Runtime 10이 필요하고, Windows TestClient 머신에는 .NET Desktop Runtime 10이 필요하다. 여기서 단일 파일은 **서비스 프로세스 하나당 실행 파일 하나**라는 뜻이며 인증서, 비밀 값, `data/maps`와 데이터베이스는 실행 파일 밖에서 운영한다.
+
+#### Windows x64 서버와 클라이언트
+
+```powershell
+$serverProjects = @(
+    "LoginServer",
+    "CharacterInfoServer",
+    "DBWorkerServer",
+    "FieldServer",
+    "GatewayServer",
+    "NPCServer"
+)
+
+foreach ($name in $serverProjects) {
+    dotnet publish "./$name/$name.csproj" -c Release -r win-x64 --self-contained false `
+        -p:PublishSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:IncludeAllContentForSelfExtract=true `
+        -p:DebugType=None -p:DebugSymbols=false `
+        -o "./artifacts/single-file/win-x64/$name"
+}
+
+dotnet publish ./TestClient/TestClient.csproj -c Release -r win-x64 --self-contained false `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:IncludeAllContentForSelfExtract=true `
+    -p:DebugType=None -p:DebugSymbols=false `
+    -o ./artifacts/single-file/win-x64/TestClient
+
+Copy-Item ./data ./artifacts/single-file/win-x64/data -Recurse -Force
+```
+
+환경변수와 인증서를 먼저 주입한 뒤 각 서버 실행 파일을 Windows 서비스 또는 프로세스 관리자로 시작한다. 콘솔에서 직접 확인하는 실행 형식은 다음과 같다.
+
+```powershell
+$env:MMORPG_MAP_DIR = "C:\mmorpg\data\maps"
+& C:\mmorpg\servers\LoginServer\LoginServer.exe
+& C:\mmorpg\client\TestClient.exe
+```
+
+실제 배포에서는 위 두 프로세스를 같은 콘솔에서 차례로 실행하지 않는다. Login·CharacterInfo·DBWorker·Field·Gateway·NPC를 각각 별도 서비스로 기동하고, 월드·맵·채널별 인스턴스에는 고유한 `ServiceIdentity`, URL과 TCP 포트를 환경변수로 준다.
+
+#### Linux x64 서버
+
+서버 프로젝트는 Linux 단일 파일로 교차 publish할 수 있다. TestClient는 `net10.0-windows`, WinForms와 MonoGame WindowsDX를 사용하므로 Linux 빌드·실행 대상이 아니다.
+
+```powershell
+$serverProjects = @(
+    "LoginServer",
+    "CharacterInfoServer",
+    "DBWorkerServer",
+    "FieldServer",
+    "GatewayServer",
+    "NPCServer"
+)
+
+foreach ($name in $serverProjects) {
+    dotnet publish "./$name/$name.csproj" -c Release -r linux-x64 --self-contained false `
+        -p:PublishSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:IncludeAllContentForSelfExtract=true `
+        -p:DebugType=None -p:DebugSymbols=false `
+        -o "./artifacts/single-file/linux-x64/$name"
+}
+
+Copy-Item ./data ./artifacts/single-file/linux-x64/data -Recurse -Force
+```
+
+Linux 서버에서는 실행 권한을 부여하고 systemd 같은 프로세스 관리자로 각 인스턴스를 실행한다.
+
+```bash
+chmod +x /opt/mmorpg/servers/*/*Server
+export MMORPG_MAP_DIR=/opt/mmorpg/data/maps
+/opt/mmorpg/servers/LoginServer/LoginServer
+```
+
+라이브 DB는 서버 시작 전에 마이그레이션과 기획 데이터 반영을 완료해야 한다. 비밀 값, provider 연결 문자열, 인증서, 서비스별 주소와 내부 키 목록은 환경변수나 비밀 저장소로 주입하며 필요한 이름은 [`tools/deploy/deployment.json`](tools/deploy/deployment.json)을 기준으로 삼는다. 기동 순서, readiness 확인과 drain 종료는 [운영 런북](docs/operations-runbook.md)을 따른다.

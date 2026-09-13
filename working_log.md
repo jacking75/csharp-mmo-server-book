@@ -1,4 +1,24 @@
-﻿## 2026-09-12 02:24 KST 다음 로드맵 R01~R11·W11~W19·H01~H06·V01~V10 완료
+﻿## 2026-09-12 23:47 KST 개발·라이브 빌드 및 실행 안내 추가
+
+- README 하단에 dotnet run 없이 SQLite와 MySQL 8 개발 환경을 빌드·초기화·실행하는 절차를 추가했다.
+- Windows·Linux 서버의 framework-dependent 단일 파일 publish와 Windows 전용 TestClient 빌드·실행 방법을 정리했다.
+- SQLite 초기화는 빌드된 DatabaseSetup DLL을 실행하게 바꾸고, 실제 DB용 최소 기동에 DB 초기화 생략 옵션을 추가했다.
+- 서버 솔루션과 TestClient Debug 빌드를 각각 수행해 경고 0개·오류 0개를 확인했다.
+
+## 2026-09-12 18:45 KST README 상단 서버 구조 개요 이미지 추가
+
+- TestClient부터 진입 서버, 월드 샤드, 공유 저장소까지 단순화한 가로형 서버 구조 이미지를 생성했다.
+- Login·Gateway·Field·NPC는 초록색과 SCALE OUT 표식으로 확장 가능성을 강조하고 DBWorker는 월드당 1대로 구분했다.
+- 이미지를 `docs/assets/server-architecture-overview.png`에 저장하고 기존 Mermaid 상세 구조도 위에 배치했다.
+
+## 2026-09-12 18:35 KST README 서버 구조도와 구현 현황 동기화
+
+- README 상단에 공개 진입 계층, 전역 상태, 월드 샤드를 한눈에 보는 Mermaid 서버 구조도를 추가했다.
+- Login·Gateway 수평 확장, Field 맵·채널 파티션, NPC 맵 lease 인계, DBWorker 월드 샤드의 서로 다른 확장 방식을 구분했다.
+- 외부 로드 밸런서·게임 Redis 단일 장애점·DBWorker와 CharacterInfo의 현재 배포 한계를 명시했다.
+- 낡은 5슬롯·SQLite 전용 설명을 7슬롯·3-provider migration으로 바로잡고 최근 160건 단위 테스트 기록을 반영했다.
+
+## 2026-09-12 02:24 KST 다음 로드맵 R01~R11·W11~W19·H01~H06·V01~V10 완료
 
 - 저장 분산·DB 작업 레인·안전한 퇴장·예외 격리·즉시 저장·DB 쓰기 경합·정상 종료·SSE 제한·입력 검증을 구현하고, Redis는 인증 없이 `127.0.0.1:6390`을 사용했다.
 - 게임 루프·세션 수명·단일 writer·클라이언트 예측·Redis 패턴·배압 문서를 추가하고 기존 보안·아키텍처·서버 README의 낡은 설명을 현행 구조로 정리했다.
