@@ -10,6 +10,8 @@ namespace GatewayServer.Networking;
 public class ClientSession : AppSession<ClientSession, NetworkPacket>
 {
     private ClientLinkCipher _cipher;
+    private readonly object _sendGate = new();
+    private bool _closed;
 
     /// <summary>
     /// 이 연결의 봉인 상태(P01). 손교환이 끝나기 전에는 null 이고, 그 뒤로는 모든 프레임이 이것을 지난다.
@@ -24,10 +26,26 @@ public class ClientSession : AppSession<ClientSession, NetworkPacket>
         set => Volatile.Write(ref _cipher, value);
     }
 
+    // 암호문 순번과 실제 송신 큐 순서는 같아야 한다. Seal 안의 잠금만으로는 두 호출 사이의 추월을 막지 못한다.
+    internal void SendFrame(byte[] data)
+    {
+        lock (_sendGate)
+        {
+            if (_closed) return;
+            QueueFrame(Cipher is { } cipher ? cipher.Seal(data) : data);
+        }
+    }
+
+    protected virtual void QueueFrame(byte[] data) => Send(data, 0, data.Length);
+
     protected override void OnSessionClosed(CloseReason reason)
     {
-        Cipher?.Dispose();
-        Cipher = null;
+        lock (_sendGate)
+        {
+            _closed = true;
+            Cipher?.Dispose();
+            Cipher = null;
+        }
         base.OnSessionClosed(reason);
     }
 }

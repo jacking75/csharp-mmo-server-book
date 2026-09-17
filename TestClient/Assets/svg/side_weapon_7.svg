@@ -1,0 +1,4 @@
+<!-- weapon 7 측면 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<g transform="translate(49 0)"><rect x="47" y="149" width="8" height="88" rx="3" fill="#785434" stroke="#583C26" stroke-width="2"/><path d="M36 136Q26 116 51 111Q78 116 67 136L55 152H46Z" fill="#8F6FB3" stroke="#5E4B72" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="51" cy="126" rx="12" ry="12" fill="#DEA476" stroke="#366E71" stroke-width="2" opacity="1"/><ellipse cx="47" cy="122" rx="4" ry="4" fill="#D5F4DD" stroke="none" stroke-width="1.5" opacity="1"/></g>
+</svg>

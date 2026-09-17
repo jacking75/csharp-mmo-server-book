@@ -1,0 +1,4 @@
+<!-- 석벽 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="0" fill="#7C6C5C" stroke="none" stroke-width="1.5"/><path d="M0 14H64M32 0v14" fill="none" stroke="#514B43" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M0 30H64M16 16v14" fill="none" stroke="#514B43" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M0 46H64M32 32v14" fill="none" stroke="#514B43" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M0 62H64M16 48v14" fill="none" stroke="#514B43" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M2 2H62M2 18H62M2 34H62M2 50H62" fill="none" stroke="#998773" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

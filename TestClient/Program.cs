@@ -9,5 +9,6 @@ if (clientOnlySmoke)
     return;
 }
 var startScene = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal));
-using var game = new TestClient.GameClient(startScene);
+var capture = args.FirstOrDefault(argument => argument.StartsWith("--capture=", StringComparison.Ordinal))?[10..];
+using var game = new TestClient.GameClient(startScene, capture);
 game.Run();

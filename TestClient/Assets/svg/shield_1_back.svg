@@ -1,0 +1,4 @@
+<!-- shield 1 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<ellipse cx="152" cy="193" rx="29" ry="29" fill="#95A5A6" stroke="#566573" stroke-width="3" opacity="1"/><ellipse cx="152" cy="193" rx="21" ry="21" fill="#BDC3C7" stroke="#566573" stroke-width="2" opacity="1"/><path d="M146 181h12v29h-12Z" fill="none" stroke="#583C26" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

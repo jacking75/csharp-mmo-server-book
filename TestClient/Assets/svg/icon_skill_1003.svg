@@ -1,0 +1,4 @@
+<!-- 스킬 1003 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="2" y="2" width="60" height="60" rx="8" fill="#355C7C" stroke="#354750" stroke-width="2"/><rect x="5" y="5" width="54" height="54" rx="6" fill="none" stroke="#AF9971" stroke-width="1"/><g transform="translate(4 4) scale(.875)"><path d="M13 13Q32 5 51 13L47 40 32 56 17 40Z" fill="#7DA7BA" stroke="#354F66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M32 16V45M21 28H43" fill="none" stroke="#F2E6C6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="47,3 50,10 58,13 50,16 47,23 44,16 37,13 44,10" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/></g>
+</svg>

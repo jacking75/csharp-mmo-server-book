@@ -1,0 +1,4 @@
+<!-- 화염구 투사체 2프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<path d="M2 10L12 13Q13 3 23 8Q32 14 26 23Q18 29 11 21L2 25 7 16Z" fill="#EE9436" stroke="#B45932" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="22" cy="16" rx="6" ry="7" fill="#FCE28C" stroke="none" stroke-width="1.5" opacity="1"/>
+</svg>

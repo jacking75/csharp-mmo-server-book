@@ -1,0 +1,4 @@
+<!-- 다리 난간 w -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<g transform="rotate(270 32 32)"><rect x="0" y="3" width="64" height="5" rx="0" fill="#67472E" stroke="none" stroke-width="1.5"/><rect x="0" y="2" width="64" height="2" rx="0" fill="#C49A68" stroke="none" stroke-width="1.5"/><rect x="7" y="1" width="5" height="10" rx="0" fill="#A4784C" stroke="none" stroke-width="1.5"/><rect x="52" y="1" width="5" height="10" rx="0" fill="#A4784C" stroke="none" stroke-width="1.5"/></g>
+</svg>

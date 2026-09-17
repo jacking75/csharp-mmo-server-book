@@ -1,6 +1,7 @@
 ﻿param(
     [switch]$SkipChecks,
     [string]$DataDirectory = "",
+    [string]$LogDirectory = "",
 
     # 맵 1에 채널을 몇 개까지 띄울 것인가(P09). 기본 2는 평소 배치이고, 부하 시험은 5를 쓴다 —
     # 봇 1,000명을 채널로 나눠 Field 한 대당 200명씩 맡기기 위한 것이다.
@@ -14,7 +15,7 @@
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
-$logDirectory = Join-Path $repositoryRoot ".local-data\server-logs"
+$logDirectory = if ([string]::IsNullOrWhiteSpace($LogDirectory)) { Join-Path $repositoryRoot ".local-data\server-logs" } else { [IO.Path]::GetFullPath($LogDirectory) }
 $dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
 $InternalKey = $env:MMORPG_INTERNAL_KEY
 $databaseDirectory = if ([string]::IsNullOrWhiteSpace($DataDirectory)) {
@@ -189,7 +190,10 @@ try {
     Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/net10.0/LoginServer.dll" "https://127.0.0.1:25211/health/ready"
     Start-ServerProcess "character-info" "CharacterInfoServer/CharacterInfoServer.csproj" "CharacterInfoServer/bin/Debug/net10.0/CharacterInfoServer.dll" "http://127.0.0.1:25212/health/ready"
     Start-ServerProcess "db-worker-world-1" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll" "http://127.0.0.1:25213/health/ready"
-    Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25218/health/ready"
+    Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25218/health/ready" @{
+        "Field__ServedMapIds__1" = "3"
+        "Field__ServedMapIds__2" = "4"
+    }
     # 프로세스별 설정은 스크립트가 아니라 appsettings.Map2.json이 갖는다. 환경 이름만 지정한다.
     Start-ServerProcess "field-world-1-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25220/health/ready" @{
         "ASPNETCORE_ENVIRONMENT" = "Map2"
@@ -201,6 +205,8 @@ try {
         "ServiceIdentity__InstanceName" = "field-map-1-ch2"
         "Field__ChannelId" = "2"
         "Field__GameTcpPort" = "25241"
+        "Field__ServedMapIds__1" = "3"
+        "Field__ServedMapIds__2" = "4"
     }
     Start-ServerProcess "field-world-1-map-2-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25242/health/ready" @{
         "ASPNETCORE_ENVIRONMENT" = "Map2"
@@ -220,6 +226,8 @@ try {
             "ServiceIdentity__InstanceName" = "field-map-1-ch$channel"
             "Field__ChannelId" = "$channel"
             "Field__GameTcpPort" = "$($adminPort + 1)"
+            "Field__ServedMapIds__1" = "3"
+            "Field__ServedMapIds__2" = "4"
         }
         if ($FieldMaxCharacters -gt 0) { $overrides["Field__MaxCharacters"] = "$FieldMaxCharacters" }
         Start-ServerProcess "field-world-1-map-1-ch$channel" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:$adminPort/health/ready" $overrides
@@ -247,6 +255,8 @@ try {
         "Field__WorldId" = "2"
         "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Field__GameTcpPort" = "25223"
+        "Field__ServedMapIds__1" = "3"
+        "Field__ServedMapIds__2" = "4"
     }
     Start-ServerProcess "field-world-2-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25224/health/ready" @{
         "Urls" = "http://127.0.0.1:25224"

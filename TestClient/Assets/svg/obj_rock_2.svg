@@ -1,0 +1,4 @@
+<!-- 이끼 바위 2 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<polygon points="6,49 10,29 29,14 48,21 58,43 48,56 19,58" fill="#8C8A86" stroke="#605E5C" stroke-width="2" stroke-linejoin="round"/><polygon points="10,29 29,14 48,21 35,37" fill="#B0AEA8" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="35,37 48,21 58,43 48,56 34,54" fill="#74736F" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 48q4 -9 10 -4l5 5Z" fill="#5B8050" stroke="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

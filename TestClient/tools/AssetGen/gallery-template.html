@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>모험가의 어셋 도감</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#182126;color:#e5ddc6;font:15px system-ui}header{padding:28px;background:#222e32;border-bottom:2px solid #bda16a;position:sticky;top:0;z-index:2}h1{margin:0 0 8px;font-size:28px}input,select,button{background:#10191d;color:#f7e7ba;border:1px solid #687573;border-radius:5px;padding:10px;margin:8px 6px 0 0}main{padding:24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:16px}.card{border:1px solid #465456;border-radius:10px;overflow:hidden;background:#253237}.stage{height:220px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#28383c 0% 25%,#2d3f42 0% 50%) 0/24px 24px}.sprite{background-repeat:no-repeat;flex-shrink:0}article p{margin:12px;overflow-wrap:anywhere;font-size:13px}small{color:#afbfba}a{color:#ebc579}footer{padding:24px;color:#afbfba}[hidden]{display:none!important}
+</style>
+<header><h1>모험가의 어셋 도감</h1><div>SVG 원본 · 애니메이션 · 장비 / 지형 / 몬스터 / 인터페이스</div><input id="search" aria-label="어셋 검색" placeholder="이름으로 검색"><select id="group" aria-label="분류"><option value="">전체 분류</option></select><button id="pause">일시정지</button><span id="count"></span></header><main></main>
+<footer>미배치 P3 어셋의 서비스 활성화 여부는 docs/client-asset-production.md에 기록한다.</footer>
+<script>
+const assets=/*ASSETS*/[];
+const main=document.querySelector('main'),search=document.querySelector('#search'),group=document.querySelector('#group');
+for(const g of [...new Set(assets.map(a=>a.Key.split('_')[0]))].sort())group.add(new Option(g,g+'_'));
+for(const a of assets.sort((a,b)=>a.Key.localeCompare(b.Key))){const card=document.createElement('article');card.className='card';card.dataset.key=a.Key;const scale=Math.min(1.5,185/a.Width,205/a.Height);card.innerHTML=`<div class="stage"><div class="sprite" data-width="${a.Width}" data-frames="${a.Frames}" data-fps="${a.Fps}" style="width:${a.Width}px;height:${a.Height}px;transform:scale(${scale});background-image:url('../Textures/${a.Key}.png')"></div></div><p>${a.Key}<br><small>${a.Width} × ${a.Height} · ${a.Frames} frames · ${a.Fps} fps</small><br><a href="svg/${a.Fps?'sheets/'+a.Key+'/01':a.Key}.svg">SVG 원본</a> · <a href="../Textures/${a.Key}.png">PNG</a></p>`;main.append(card)}
+const cards=[...document.querySelectorAll('.card')],sprites=[...document.querySelectorAll('.sprite')];let paused=false,clock=0,last=0;
+function filter(){let n=0;cards.forEach(c=>{c.hidden=!(c.dataset.key.includes(search.value.toLowerCase())&&c.dataset.key.startsWith(group.value));if(!c.hidden)n++});document.querySelector('#count').textContent=` ${n} / ${cards.length}`}
+search.oninput=filter;group.onchange=filter;document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'재생':'일시정지'};
+function tick(t){if(!paused)clock+=Math.min(t-last,100);last=t;sprites.forEach(s=>{if(!s.closest('article').hidden)s.style.backgroundPosition=`${-(Math.floor(clock/1000*s.dataset.fps)%s.dataset.frames)*s.dataset.width}px 0`});requestAnimationFrame(tick)}filter();requestAnimationFrame(tick);
+</script></html>

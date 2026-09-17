@@ -222,7 +222,14 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         return _lastAttackTimestamp == 0 || _time.GetElapsedTime(_lastAttackTimestamp, timestamp) >= TimeSpan.FromMilliseconds(_base.AttackCooldownMs);
     }
 
-    public void StartAttackCooldown(long timestamp) => _lastAttackTimestamp = timestamp;
+    public long AttackSequence { get; private set; }
+
+    public void StartAttackCooldown(long timestamp)
+    {
+        _lastAttackTimestamp = timestamp;
+        AttackSequence++;
+        Touch();
+    }
     public int AttackCooldownMs { get { EnsureStats(); return _base.AttackCooldownMs; } }
 
     /// <summary>같은 종류의 버프는 덮어써서 지속 시간을 새로 시작한다.</summary>
@@ -342,6 +349,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         data.Level = Level;
         data.Dead = Dead;
         data.Buffs = BuffSnapshot(timestamp);
+        data.AttackSequence = AttackSequence;
     }
 
     /// <summary>이미 보이는 상대에게 보낼 변화를 채운다. 위치는 늘 싣고 나머지는 바뀌었을 때만 싣는다(N02·N04).</summary>
@@ -352,7 +360,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         data.Y = WorldCoordinate.Encode(Y);
         data.Facing = Facing;
         data.State = includeState
-            ? new PlayerStateDelta { Hp = Hp, Level = Level, Dead = Dead, Buffs = BuffSnapshot(timestamp) }
+            ? new PlayerStateDelta { Hp = Hp, Level = Level, Dead = Dead, Buffs = BuffSnapshot(timestamp), AttackSequence = AttackSequence }
             : null;
     }
 

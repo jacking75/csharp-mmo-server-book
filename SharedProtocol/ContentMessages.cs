@@ -49,11 +49,15 @@ public partial class ShopCommandRequest : PacketBase
     [MemoryPackOrder(5)] public int ItemCode { get; set; }
     [MemoryPackOrder(6)] public long CharacterItemId { get; set; }
     [MemoryPackOrder(7)] public int Quantity { get; set; }
+    [MemoryPackOrder(8)] public int ServiceId { get; set; }
 }
 
 [MemoryPackable]
 public partial class ShopCommandResponse : PacketBase
 {
+    [MemoryPackOrder(6)] public byte Command { get; set; }
+    [MemoryPackOrder(7)] public int ServiceId { get; set; }
+    [MemoryPackOrder(8)] public ShopEntry[] Entries { get; set; } = [];
     [MemoryPackOrder(3)] public short Result { get; set; }
     [MemoryPackOrder(4)] public string CommandId { get; set; } = string.Empty;
     [MemoryPackOrder(5)] public long Gold { get; set; }
@@ -134,6 +138,7 @@ public partial class QuestCommandRequest : PacketBase
     [MemoryPackOrder(3)] public string CommandId { get; set; } = string.Empty;
     [MemoryPackOrder(4)] public byte Command { get; set; }
     [MemoryPackOrder(5)] public int QuestId { get; set; }
+    [MemoryPackOrder(6)] public int ServiceId { get; set; }
 }
 
 [MemoryPackable]
@@ -151,6 +156,9 @@ public partial class QuestEntry
 
     /// <summary>0 = 진행 중, 1 = 완료 가능, 2 = 보상 받음, -1 = 아직 수락하지 않음.</summary>
     [MemoryPackOrder(9)] public int Status { get; set; }
+    [MemoryPackOrder(10)] public string RewardItemName { get; set; } = string.Empty;
+    [MemoryPackOrder(11)] public string RewardItemType { get; set; } = string.Empty;
+    [MemoryPackOrder(12)] public int RewardItemImage { get; set; }
 }
 
 [MemoryPackable]
@@ -200,4 +208,19 @@ public partial class RankingResponse : PacketBase
     [MemoryPackOrder(5)] public RankingEntry[] Entries { get; set; } = [];
     [MemoryPackOrder(6)] public long SnapshotAtUnixMs { get; set; }
     [MemoryPackOrder(7)] public int MyRank { get; set; }
+}
+
+[MemoryPackable]
+public partial class ShopEntry
+{
+    [MemoryPackOrder(0)] public int Code { get; set; }
+    [MemoryPackOrder(1)] public string Name { get; set; } = string.Empty;
+    [MemoryPackOrder(2)] public string Type { get; set; } = string.Empty;
+    [MemoryPackOrder(3)] public int ResourceVariant { get; set; }
+    [MemoryPackOrder(4)] public int Price { get; set; }
+    [MemoryPackOrder(5)] public int LimitLevel { get; set; }
+    [MemoryPackOrder(6)] public int Attack { get; set; }
+    [MemoryPackOrder(7)] public int Defence { get; set; }
+    [MemoryPackOrder(8)] public int Rarity { get; set; }
+    [MemoryPackOrder(9)] public bool CanBuy { get; set; }
 }

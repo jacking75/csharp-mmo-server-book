@@ -225,6 +225,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 - 상용 서버와 여전히 다른 점, 그리고 **P01~P17을 어떻게 닫았는지**는 [상용과의 차이](docs/production-gap.md)에 있다.
 - 캐릭터 단위 샤딩에 착수하기 전에 정한 범위는 [캐릭터 단위 샤딩 — 범위](docs/character-sharding-scope.md)에 있다.
 - P01~P17 뒤에 다시 조사해 찾은 **남은 결함·이론 문서 공백·검증 공백과 그 구현 방법**은 [다음 로드맵](docs/next-roadmap.md)에 있다. 다음 세션은 이 문서의 태스크 ID로 진행한다.
+- TestClient 그래픽 어셋의 현황, 부족한 어셋 목록과 SVG 제작 규약은 [클라이언트 어셋 제작 계획](docs/client-asset-plan.md)에 있다. 다음 세션은 이 문서의 어셋 ID로 진행한다.
 - 인증 흐름·신뢰 경계·위협 모델은 [보안](docs/security.md)에서 확인한다.
 - 패킷 규약과 호환성 규칙은 [패킷 규약](docs/network-protocol.md)에서 확인한다.
 - 부하 실측치와 병목 분석은 [성능 기준선](docs/performance-baseline.md)에서 확인한다.

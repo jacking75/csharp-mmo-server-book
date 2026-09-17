@@ -49,7 +49,7 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
         foreach (var item in data.Items)
             rows += await UpsertAsync(connection, transaction, "Item", ["Code"],
                 [("Code", item.Code), ("Type", item.Type), ("Name", item.Name), ("Hp", item.Hp), ("Mp", item.Mp),
-                 ("Tradable", item.Tradable), ("Price", Price(item)), ("LimitLevel", item.LimitLevel), ("Attack", item.Attack),
+                 ("Tradable", item.Tradable), ("Price", item.Price), ("LimitLevel", item.LimitLevel), ("Attack", item.Attack),
                  ("Defence", item.Defence), ("ImageNumber", item.ImageNumber), ("Rarity", item.Rarity), ("MaxStack", item.MaxStack)], token);
 
         foreach (var stat in data.ClassStats)
@@ -118,14 +118,6 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
     }
 
     private string Q(string identifier) => dialect.QuoteIdentifier(identifier);
-
-    /// <summary>
-    /// 상점 판매가. 아이템 표에 가격 칸을 따로 두지 않고 등급·능력치에서 만든다 —
-    /// 기획자가 아이템을 하나 더할 때마다 가격까지 손으로 정하지 않아도 되게.
-    /// 값 자체보다 "가격 규칙이 한 곳에 있다"가 중요하다.
-    /// </summary>
-    private static int Price(ItemRow item)
-        => item.Tradable == 0 ? 0 : Math.Max(1, (item.Attack + item.Defence) * 10 + item.Rarity * 50 + 10);
 
     // 세 provider 모두에서 도는 upsert. MERGE·ON CONFLICT 는 문법이 갈라지므로 UPDATE 후 없으면 INSERT 로 한다.
     // 파이프라인은 배포 때만 도는 도구라 왕복 두 번의 비용이 문제되지 않는다.

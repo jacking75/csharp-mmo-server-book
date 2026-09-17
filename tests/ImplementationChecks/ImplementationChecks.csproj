@@ -10,6 +10,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
     <ProjectReference Include="..\..\tools\DatabaseMigrator\DatabaseMigrator.csproj" />
+    <ProjectReference Include="..\..\tools\DataPipeline\DataPipeline.csproj" />
     <ProjectReference Include="..\..\SharedProtocol\SharedProtocol.csproj" />
     <ProjectReference Include="..\..\LoginServer\LoginServer.csproj" />
     <ProjectReference Include="..\..\FieldServer\FieldServer.csproj" />

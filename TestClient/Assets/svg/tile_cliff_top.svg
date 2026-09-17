@@ -1,0 +1,4 @@
+<!-- 절벽 윗면 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="0" fill="#6C6660" stroke="none" stroke-width="1.5"/><polygon points="2,8 23,4 37,17 23,30 5,23" fill="#817A72" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M46 5l-8 19 10 12 -7 23M6 47l17 -7 8 8" fill="none" stroke="#4D4B49" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

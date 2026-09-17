@@ -1,0 +1,4 @@
+<!-- 피해 숫자 0부터 9 빼기 더하기 12프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32">
+<path d="M5 16H19M12 8V24" fill="none" stroke="#223238" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M5 16H19M12 8V24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

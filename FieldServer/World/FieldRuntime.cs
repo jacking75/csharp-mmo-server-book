@@ -507,11 +507,17 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     // 그 writer lease를 쥐고 있는 곳이 Field이기 때문이다. Field만 OwnerId·OwnerEpoch를 안다.
     // 반대로 친구·길드·랭킹처럼 소유 상태를 건드리지 않는 것은 Gateway가 DBWorker에 바로 묻는다.
 
+    private Task<bool> CanUseServiceAsync(string admissionId, PlayerState player, int serviceId, bool quests, CancellationToken token)
+        => OnLoopAsync(() => _world.TryGet(admissionId, out var current) && current == player
+            && !current.Dead && !current.Transferring && MapCatalog.TryGet(current.MapId, out var map)
+            && map.Services.Any(service => service.Id == serviceId && service.GivesQuests == quests && service.InRange(current.X, current.Y)), token);
+
     private async Task ShopAsync(string admissionId, PlayerState player, ShopCommandRequest request, CancellationToken token)
     {
-        if (!Guid.TryParseExact(request.CommandId, "N", out _) || !Enum.IsDefined((ShopCommand)request.Command))
+        if (!Guid.TryParseExact(request.CommandId, "N", out _) || !Enum.IsDefined((ShopCommand)request.Command) || request.Quantity is < 1 or > 100
+            || !await CanUseServiceAsync(admissionId, player, request.ServiceId, false, token))
         {
-            await OnLoopAsync(() => { QueuePublic(player, new ShopCommandResponse { Result = (short)EconomyResult.InvalidRequest, CommandId = request.CommandId }, PacketId.ShopCommandResponse); return 0; }, token);
+            await OnLoopAsync(() => { QueuePublic(player, new ShopCommandResponse { Result = (short)EconomyResult.InvalidRequest, CommandId = request.CommandId, Command = request.Command, ServiceId = request.ServiceId }, PacketId.ShopCommandResponse); return 0; }, token);
             return;
         }
 
@@ -525,15 +531,16 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             Command = request.Command,
             ItemCode = request.ItemCode,
             CharacterItemId = request.CharacterItemId,
-            Quantity = Math.Max(1, request.Quantity),
+            Quantity = request.Quantity,
+            ServiceId = request.ServiceId,
         }, token);
 
         // 인벤토리는 바뀐 뒤에만 다시 읽는다. 실패한 요청까지 다시 읽으면 DB 왕복이 두 배가 된다.
-        var equipment = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
+        var equipment = result.Result == 0 && (ShopCommand)request.Command != ShopCommand.List ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
         await OnLoopAsync(() =>
         {
             if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-            if (result.Result == 0 && result.Data is not null) current.SetGold(result.Data.Gold);
+            if (result.Result == 0 && result.Data is not null && (ShopCommand)request.Command != ShopCommand.List) current.SetGold(result.Data.Gold);
             if (equipment is { Result: 0, Data: not null })
             {
                 current.ChangeEquipment(equipment.Data);
@@ -543,6 +550,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             QueuePublic(current, new ShopCommandResponse
             {
                 Result = (short)result.Result, CommandId = request.CommandId, Gold = current.Gold,
+                Command = request.Command, ServiceId = request.ServiceId, Entries = result.Data?.Entries ?? [],
             }, PacketId.ShopCommandResponse);
             if (result.Result == 0) QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
             return 0;
@@ -623,6 +631,12 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             return;
         }
 
+        if (!await CanUseServiceAsync(admissionId, player, request.ServiceId, true, token))
+        {
+            await OnLoopAsync(() => { QueuePublic(player, new QuestCommandResponse { Result = (short)QuestResult.InvalidRequest, CommandId = request.CommandId }, PacketId.QuestCommandResponse); return 0; }, token);
+            return;
+        }
+
         var command = new QuestCommandRequestData
         {
             WorldId = _options.WorldId, CommandId = request.CommandId, CharacterId = player.Admission.CharacterId,
@@ -641,7 +655,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
             if (rewarded && result.Data is not null)
             {
-                current.ApplyReward(new CombatRewardData { Level = result.Data.Level, Exp = result.Data.Exp, Gold = result.Data.Gold });
+                current.ApplyReward(new CombatRewardData { Level = result.Data.Level, Exp = result.Data.Exp, Gold = result.Data.Gold, LearnedSkillIds = result.Data.LearnedSkillIds });
+                QueueSkillList(current);
                 if (equipment is { Result: 0, Data: not null })
                 {
                     current.ChangeEquipment(equipment.Data);
@@ -671,7 +686,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             {
                 QuestId = quest.QuestId, Name = quest.Name, TargetId = quest.TargetId, TargetCount = quest.TargetCount,
                 RequiredLevel = quest.RequiredLevel, RewardExp = quest.RewardExp, RewardGold = quest.RewardGold,
-                RewardItemCode = quest.RewardItemCode,
+                RewardItemCode = quest.RewardItemCode, RewardItemName = quest.RewardItemName,
+                RewardItemType = quest.RewardItemType, RewardItemImage = quest.RewardItemImage,
                 Progress = progress.TryGetValue(quest.QuestId, out var current) ? current.Progress : 0,
                 // -1 은 "아직 수락하지 않음"이다. 진행도 행이 없다는 것과 같은 뜻이다.
                 Status = progress.TryGetValue(quest.QuestId, out var status) ? status.Status : -1,

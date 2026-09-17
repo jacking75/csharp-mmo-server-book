@@ -1,0 +1,4 @@
+<!-- top 2 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<path d="M68 94H132V188H68Z" fill="#2C3E50" stroke="#566573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><rect x="40" y="97" width="25" height="48" rx="9" fill="#2C3E50" stroke="#566573" stroke-width="2"/><rect x="135" y="97" width="25" height="48" rx="9" fill="#2C3E50" stroke="#566573" stroke-width="2"/><path d="M71 95L100 126 129 95M100 127v59" fill="none" stroke="#D0BB87" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M77 102L123 182M123 102L77 182" fill="none" stroke="#566573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

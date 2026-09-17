@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using SharedPersistence;
 using SharedProtocol;
+using SharedWorld;
 
 namespace DBWorkerServer;
 
@@ -36,7 +37,7 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         "OperationReceipt", "ItemQuantity", "SentAtUnixMs", "CharacterItem", "SenderName", "PayloadHash",
         "ResponseJson", "CharacterId", "CharacterRuntime", "Character", "RequestId", "Operation", "Tradable", "Quantity",
         "LeaseExpiresAtUnixMs", "OwnerEpoch", "OwnerId", "IsDelete", "MaxStack", "ItemCode", "MailId", "Status", "Price", "Title", "Body", "Gold", "Mail",
-        "Item", "Code", "Slot"
+        "Item", "Code", "Slot", "Name", "Type", "ImageNumber", "LimitLevel", "Attack", "Defence", "Rarity"
     ];
 
     // ---- 상점 -------------------------------------------------------------------------------
@@ -50,8 +51,26 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
             || !Enum.IsDefined((ShopCommand)request.Command) || request.Quantity is < 1 or > 100)
             return Fail<ShopResultData>(EconomyResult.InvalidRequest, request.CommandId);
 
+        var service = TownService.Find(request.ServiceId);
+        if (service is null || service.GivesQuests) return Fail<ShopResultData>(EconomyResult.InvalidRequest, request.CommandId);
         try
         {
+            if ((ShopCommand)request.Command == ShopCommand.List)
+            {
+                await using var master = await connections.OpenReadAsync("Master", token);
+                var entries = new List<ShopEntry>();
+                await ReadAsync(master, null,
+                    "SELECT Code,Name,Type,ImageNumber,Price,LimitLevel,Attack,Defence,Rarity FROM Item WHERE Tradable=1 AND Price>0 ORDER BY Code", token,
+                    reader => entries.Add(new ShopEntry
+                    {
+                        Code = Convert.ToInt32(reader.GetValue(0)), Name = reader.GetString(1), Type = reader.GetString(2),
+                        ResourceVariant = Convert.ToInt32(reader.GetValue(3)), Price = Convert.ToInt32(reader.GetValue(4)),
+                        LimitLevel = Convert.ToInt32(reader.GetValue(5)), Attack = Convert.ToInt32(reader.GetValue(6)),
+                        Defence = Convert.ToInt32(reader.GetValue(7)), Rarity = Convert.ToInt32(reader.GetValue(8)),
+                        CanBuy = service.Stock.Contains(Convert.ToInt32(reader.GetValue(0))),
+                    }));
+                return Ok(new ShopResultData { Entries = [.. entries] }, request.CommandId);
+            }
             using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
             await using var connection = await connections.OpenAsync("Game", token);
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
@@ -87,6 +106,8 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
     private async Task<CharacterServiceResponse<ShopResultData>> BuyAsync(DbConnection connection, DbTransaction transaction,
         ShopCommandRequestData request, long gold, CancellationToken token)
     {
+        if (TownService.Find(request.ServiceId)?.Stock.Contains(request.ItemCode) != true)
+            return Fail<ShopResultData>(EconomyResult.NotTradable, request.CommandId);
         var item = await ItemAsync(request.ItemCode, token);
         if (item is null) return Fail<ShopResultData>(EconomyResult.NotFound, request.CommandId);
         var (price, tradable, maxStack) = item.Value;

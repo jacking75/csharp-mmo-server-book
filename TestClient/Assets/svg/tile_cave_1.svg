@@ -1,0 +1,4 @@
+<!-- cave 지형 변형 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="0" fill="#555764" stroke="none" stroke-width="1.5"/><polygon points="4,9 25,3 38,13 30,26 8,24" fill="#606270" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="32,35 56,28 61,49 48,59 29,51" fill="#494B59" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 44l12 -9 10 5M42 7l-3 14 10 8" fill="none" stroke="#383C47" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="16" cy="15" rx="2" ry="2" fill="#777F7D" stroke="none" stroke-width="1.5" opacity="1"/>
+</svg>

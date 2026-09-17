@@ -1,0 +1,4 @@
+<!-- 부활 빛 기둥 2프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="160" viewBox="0 0 128 160">
+<polygon points="48,3 80,3 107,148 21,148" fill="#CDEAE5" stroke="none" stroke-width="1.5" stroke-linejoin="round" opacity="0.25"/><ellipse cx="64" cy="145" rx="30" ry="9" fill="none" stroke="#DDEDC7" stroke-width="2" opacity="1"/><polygon points="64,102 66.24,108 72,110 66.24,112 64,118 61.76,112 56,110 61.76,108" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

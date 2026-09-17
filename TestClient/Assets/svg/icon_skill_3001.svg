@@ -1,0 +1,4 @@
+<!-- 스킬 3001 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="2" y="2" width="60" height="60" rx="8" fill="#783F3F" stroke="#354750" stroke-width="2"/><rect x="5" y="5" width="54" height="54" rx="6" fill="none" stroke="#AF9971" stroke-width="1"/><g transform="translate(4 4) scale(.875)"><g transform="translate(-1 -4) scale(.85)"><path d="M11 49L48 12M38 12h10v10M13 37l10 1 1 10" fill="none" stroke="#F2E6C6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/></g><g transform="translate(9 4) scale(.85)"><path d="M11 49L48 12M38 12h10v10M13 37l10 1 1 10" fill="none" stroke="#F2E6C6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/></g><g transform="translate(18 12) scale(.8)"><path d="M11 49L48 12M38 12h10v10M13 37l10 1 1 10" fill="none" stroke="#F2E6C6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/></g></g>
+</svg>

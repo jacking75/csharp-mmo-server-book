@@ -1,0 +1,4 @@
+<!-- weapon 1 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<polygon points="45,83 51,68 57,83 57,186 51,195 45,186" fill="#AEBEC5" stroke="#566573" stroke-width="2" stroke-linejoin="round"/><path d="M51 81V187" fill="none" stroke="#E8ECE0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><rect x="32" y="186" width="38" height="7" rx="2" fill="#D9B86B" stroke="#8C6C34" stroke-width="2"/><rect x="47" y="194" width="8" height="28" rx="2" fill="#785434" stroke="#583C26" stroke-width="2"/><ellipse cx="51" cy="224" rx="5" ry="5" fill="#D9B86B" stroke="none" stroke-width="1.5" opacity="1"/><path d="M46 204h10" fill="none" stroke="#C49A68" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

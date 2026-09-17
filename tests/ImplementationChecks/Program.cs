@@ -31,7 +31,8 @@ using PlayerSave = FieldServer.Infrastructure.PlayerSave;
 var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.NewGuid():N}.db");
 var requestedProvider = GetArgument(args, "--provider", "Sqlite");
 
-await DatabaseContractVerification.RunAsync(requestedProvider);
+await DatabaseContractVerification.RunAsync(requestedProvider, includeRedis: !args.Contains("--database-only", StringComparer.Ordinal));
+if (args.Contains("--database-only", StringComparer.Ordinal)) return;
 
 if (!requestedProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
 {
@@ -120,7 +121,7 @@ try
             }
 
             command.CommandText = "SELECT COUNT(*) FROM CharacterBasicLook;";
-            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 7)
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 11)
             {
                 throw new InvalidOperationException("개발 기본 외형 fixture 검증에 실패했다.");
             }
@@ -157,9 +158,9 @@ try
             if (Convert.ToInt32(await command.ExecuteScalarAsync()) != expectedMigrations)
                 throw new InvalidOperationException("SQLite Game 스키마 버전 migration에 실패했다.");
 
-            // data/game/npc_spawn.csv의 월드 1 NPC는 Map 1에 7마리, Map 2에 2마리다.
+            // 월드 1: 마을 7마리, 수련장 2마리, 서리늪 4마리, 동굴 3마리다.
             command.CommandText = "SELECT COUNT(*) FROM NpcSpawn;";
-            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 9)
+            if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 16)
             {
                 throw new InvalidOperationException("개발 NPC 배치 자료 검증에 실패했다.");
             }

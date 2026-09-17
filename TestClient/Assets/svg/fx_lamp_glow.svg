@@ -1,0 +1,4 @@
+<!-- 따뜻한 빛 lamp -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<ellipse cx="48" cy="48" rx="46" ry="46" fill="#EE9436" stroke="none" stroke-width="1" opacity="0.1"/><ellipse cx="48" cy="48" rx="32" ry="32" fill="#FCE28C" stroke="none" stroke-width="1" opacity="0.2"/><ellipse cx="48" cy="48" rx="17" ry="17" fill="#FCE28C" stroke="none" stroke-width="1" opacity="0.35"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- hat 7 측면 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<g transform="translate(22 0) scale(.8 1)"><path d="M68 32Q100 47 132 32L130 40Q100 53 70 40Z" fill="#D9B86B" stroke="#8C6C34" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="100,27 108,38 100,49 92,38" fill="#63A9CE" stroke="#395A83" stroke-width="2" stroke-linejoin="round"/></g>
+</svg>

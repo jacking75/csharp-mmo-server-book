@@ -1,0 +1,4 @@
+<!-- bottom 5 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<rect x="72" y="198" width="24" height="96" rx="5" fill="#819397" stroke="#566573" stroke-width="2"/><rect x="71" y="285" width="27" height="22" rx="5" fill="#5D5044" stroke="#566573" stroke-width="2"/><rect x="104" y="198" width="24" height="96" rx="5" fill="#819397" stroke="#566573" stroke-width="2"/><rect x="103" y="285" width="27" height="22" rx="5" fill="#5D5044" stroke="#566573" stroke-width="2"/><path d="M74 240h21M105 240h21M74 268h21M105 268h21" fill="none" stroke="#D7DFDB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M79 207h12M110 207h12" fill="none" stroke="#566573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

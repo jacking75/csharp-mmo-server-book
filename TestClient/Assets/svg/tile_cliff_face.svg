@@ -1,0 +1,4 @@
+<!-- 절벽 층리 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="0" fill="#6C6660" stroke="none" stroke-width="1.5"/><rect x="0" y="0" width="64" height="8" rx="0" fill="#91877B" stroke="none" stroke-width="1.5"/><path d="M0 20l16 4 28 -4 20 3M0 39l21 -4 24 6 19 -3M0 56l13 3 26 -5 25 3" fill="none" stroke="#4B4846" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

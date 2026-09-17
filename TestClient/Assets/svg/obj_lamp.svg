@@ -1,0 +1,4 @@
+<!-- 가로등 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="128" viewBox="0 0 64 128">
+<rect x="27" y="34" width="10" height="86" rx="2" fill="#785434" stroke="#583C26" stroke-width="2"/><rect x="21" y="115" width="23" height="7" rx="2" fill="#605E5C" stroke="none" stroke-width="1.5"/><rect x="17" y="19" width="30" height="29" rx="4" fill="#FCE28C" stroke="#605E5C" stroke-width="3"/><polygon points="12,21 24,8 40,8 52,21" fill="#605E5C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M26 22v21M39 22v21M19 43h26" fill="none" stroke="#A4784C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

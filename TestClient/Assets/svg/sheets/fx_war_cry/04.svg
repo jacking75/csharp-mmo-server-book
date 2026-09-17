@@ -1,0 +1,4 @@
+<!-- 전투 함성 파동 4프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="64" viewBox="0 0 128 64">
+<ellipse cx="64" cy="32" rx="41" ry="16" fill="none" stroke="#EE9436" stroke-width="2.65" opacity="0.6"/><ellipse cx="64" cy="32" rx="31" ry="10" fill="none" stroke="#FCE28C" stroke-width="2" opacity="0.56"/>
+</svg>

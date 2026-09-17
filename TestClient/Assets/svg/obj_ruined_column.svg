@@ -1,0 +1,4 @@
+<!-- 무너진 석주 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="128" viewBox="0 0 64 128">
+<rect x="9" y="110" width="46" height="14" rx="2" fill="#8C8A86" stroke="#605E5C" stroke-width="2"/><polygon points="18,109 18,25 29,14 34,25 47,19 47,109" fill="#B0AEA8" stroke="#605E5C" stroke-width="2" stroke-linejoin="round"/><path d="M25 32v68M40 34v65M19 67l12 4 4 16" fill="none" stroke="#8C8A86" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

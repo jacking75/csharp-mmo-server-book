@@ -220,6 +220,20 @@ public sealed class GatewayClient : IDisposable
         await SendAsync(packet, cancellationToken);
     }
 
+    public async Task SendShopAsync(ShopCommandRequest request, CancellationToken token)
+    {
+        var packet = MemoryPackSerializer.Serialize(request);
+        PacketHeader.Write(packet, PacketId.ShopCommandRequest);
+        await SendAsync(packet, token);
+    }
+
+    public async Task SendQuestAsync(QuestCommandRequest request, CancellationToken token)
+    {
+        var packet = MemoryPackSerializer.Serialize(request);
+        PacketHeader.Write(packet, PacketId.QuestCommandRequest);
+        await SendAsync(packet, token);
+    }
+
     public async Task<LeaveFieldResponse> LeaveFieldAsync(CancellationToken cancellationToken)
     {
         if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
@@ -380,6 +394,18 @@ public sealed class GatewayClient : IDisposable
                     ?? throw new InvalidDataException("Map change is invalid.");
                 _events.Enqueue(new GatewayEvent(GatewayEventType.MapChanged, string.Empty, MapChanged: changed));
                 break;
+            case PacketId.ShopCommandResponse:
+                _events.Enqueue(new GatewayEvent(GatewayEventType.Shop, string.Empty,
+                    Shop: MemoryPackSerializer.Deserialize<ShopCommandResponse>(packet) ?? throw new InvalidDataException("상점 응답 오류")));
+                break;
+            case PacketId.QuestListResponse:
+                _events.Enqueue(new GatewayEvent(GatewayEventType.QuestList, string.Empty,
+                    Quests: MemoryPackSerializer.Deserialize<QuestListResponse>(packet) ?? throw new InvalidDataException("퀘스트 목록 오류")));
+                break;
+            case PacketId.QuestCommandResponse:
+                _events.Enqueue(new GatewayEvent(GatewayEventType.QuestCommand, string.Empty,
+                    Quest: MemoryPackSerializer.Deserialize<QuestCommandResponse>(packet) ?? throw new InvalidDataException("퀘스트 응답 오류")));
+                break;
             case PacketId.EquipmentInventoryResponse:
                 var inventory = MemoryPackSerializer.Deserialize<EquipmentInventoryResponse>(packet)
                     ?? throw new InvalidDataException("Equipment inventory response is invalid.");
@@ -451,11 +477,12 @@ public sealed class GatewayClient : IDisposable
     }
 }
 
-public enum GatewayEventType { Disconnected, ForceClosed, EntityEnter, EntityDelta, EntityLeave, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed, PlayerDied, PlayerRevived, CharacterProgress, NpcKilled, ItemDiscarded, ChannelChanged }
+public enum GatewayEventType { Disconnected, ForceClosed, EntityEnter, EntityDelta, EntityLeave, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed, PlayerDied, PlayerRevived, CharacterProgress, NpcKilled, ItemDiscarded, ChannelChanged, Shop, QuestList, QuestCommand }
 public readonly record struct GatewayEvent(GatewayEventType Type, string Message,
     EntityEnter Enter = null, EntityDelta Delta = null, EntityLeave Leave = null,
     MapChanged MapChanged = null, EquipmentInventoryResponse EquipmentInventory = null,
     ChangeEquipmentResponse EquipmentChanged = null, AppearanceChanged AppearanceChanged = null,
     SkillListResponse SkillList = null, SkillUsed SkillUsed = null, PlayerDied PlayerDied = null,
     PlayerRevived PlayerRevived = null, CharacterProgress Progress = null, NpcKilled NpcKilled = null,
-    DiscardItemResponse ItemDiscarded = null, ChannelChangeResponse ChannelChanged = null);
+    DiscardItemResponse ItemDiscarded = null, ChannelChangeResponse ChannelChanged = null, ShopCommandResponse Shop = null,
+    QuestListResponse Quests = null, QuestCommandResponse Quest = null);

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using SharedProtocol;
 using TestClient.Model;
+using TestClient.Rendering;
 
 namespace TestClient.Networking;
 
@@ -105,6 +106,8 @@ public sealed class OnlinePlayerView
         NickName = data.NickName;
         Position = Target = Decode(data.X, data.Y);
         Appearance = data.Appearance;
+        Facing = data.Facing;
+        AttackSequence = data.AttackSequence;
         Hp = data.Hp;
         MaxHp = data.MaxHp;
         Level = data.Level;
@@ -125,12 +128,31 @@ public sealed class OnlinePlayerView
     public int Level { get; private set; }
     public bool Dead { get; private set; }
     public PlayerBuffData[] Buffs { get; private set; }
+    public byte Facing { get; private set; }
+    public long AttackSequence { get; private set; }
+    public float Age { get; private set; }
+    public float HitAge { get; private set; } = 10;
+    public float AttackAge { get; private set; } = 10;
+    public float CastAge { get; private set; } = 10;
+    public bool Moving => Vector2.DistanceSquared(Position, Target) > .5f;
+    public Pose? ActionPose => Dead ? Pose.Idle : HitAge < .18f ? Pose.Hit(HitAge / .18f)
+        : CastAge < .55f ? Pose.Cast(CastAge / .55f) : AttackAge < .4f ? Pose.Attack(AttackAge / .4f) : null;
+
+    public void PlaySkill(int skillId)
+    {
+        if (skillId is 1001 or 3001) AttackAge = 0;
+        else CastAge = 0;
+    }
 
     public void Apply(PlayerDeltaData delta)
     {
         Target = Decode(delta.X, delta.Y);
+        Facing = delta.Facing;
         // State가 비어 있으면 위치만 바뀐 주기다. 나머지는 그대로 둔다(N04).
         if (delta.State is not { } state) return;
+        if (state.Hp < Hp) HitAge = 0;
+        if (state.AttackSequence > AttackSequence) AttackAge = 0;
+        AttackSequence = state.AttackSequence;
         Hp = state.Hp;
         Level = state.Level;
         Dead = state.Dead;
@@ -144,7 +166,13 @@ public sealed class OnlinePlayerView
     }
 
     public void Interpolate(float elapsedSeconds)
-        => Position = Vector2.Lerp(Position, Target, MathHelper.Clamp(elapsedSeconds / .1f, 0f, 1f));
+    {
+        Age += elapsedSeconds;
+        HitAge += elapsedSeconds;
+        AttackAge += elapsedSeconds;
+        CastAge += elapsedSeconds;
+        Position = Vector2.Lerp(Position, Target, MathHelper.Clamp(elapsedSeconds / .1f, 0f, 1f));
+    }
 
     private static Vector2 Decode(ushort x, ushort y) => new(WorldCoordinate.Decode(x), WorldCoordinate.Decode(y));
 }
@@ -154,12 +182,22 @@ public sealed class OnlineNpcView
     public OnlineNpcView(NpcEnterData data)
     {
         NpcId = data.NpcId;
+        NpcTypeId = data.NpcTypeId;
+        AttackSequence = data.AttackSequence;
+        Facing = data.Facing;
         Position = Target = new Vector2(WorldCoordinate.Decode(data.X), WorldCoordinate.Decode(data.Y));
         Hp = data.Hp;
         MaxHp = data.MaxHp;
     }
 
     public long NpcId { get; }
+    public int NpcTypeId { get; }
+    public long AttackSequence { get; private set; }
+    public float AttackAge { get; private set; } = 10;
+    public byte Facing { get; private set; }
+    public float Age { get; private set; }
+    public float HitAge { get; private set; } = 10;
+    public bool Moving => Vector2.DistanceSquared(Position, Target) > .5f;
     public Vector2 Position { get; private set; }
     public Vector2 Target { get; private set; }
     public int Hp { get; private set; }
@@ -168,9 +206,21 @@ public sealed class OnlineNpcView
     public void Apply(NpcDeltaData delta)
     {
         Target = new Vector2(WorldCoordinate.Decode(delta.X), WorldCoordinate.Decode(delta.Y));
-        if (delta.State is { } state) Hp = state.Hp;
+        Facing = delta.Facing;
+        if (delta.State is { } changed && changed.Hp < Hp) HitAge = 0;
+        if (delta.State is { } state)
+        {
+            if (state.AttackSequence > AttackSequence) AttackAge = 0;
+            AttackSequence = state.AttackSequence;
+            Hp = state.Hp;
+        }
     }
 
     public void Interpolate(float elapsedSeconds)
-        => Position = Vector2.Lerp(Position, Target, MathHelper.Clamp(elapsedSeconds / .1f, 0f, 1f));
+    {
+        Age += elapsedSeconds;
+        AttackAge += elapsedSeconds;
+        HitAge += elapsedSeconds;
+        Position = Vector2.Lerp(Position, Target, MathHelper.Clamp(elapsedSeconds / .1f, 0f, 1f));
+    }
 }

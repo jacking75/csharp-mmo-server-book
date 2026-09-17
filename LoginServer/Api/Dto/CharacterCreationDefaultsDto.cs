@@ -17,6 +17,7 @@ public class PkCharacterCreationDefaultsRes
 
 public class CharacterCreationDefaultsDto
 {
+    public SharedProtocol.HairStyleOption[] HairStyles { get; set; } = [];
     public Byte BodyType { get; set; }
     public Byte ClassCode { get; set; }
     public Int32 Eye { get; set; }

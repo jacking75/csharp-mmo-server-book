@@ -65,7 +65,7 @@ SuperSocketLite는 세션 수명과 프레이밍을 작게 유지하지만 TLS�
 이 자리는 원래 `Type`이라는 이름으로 있었고 **항상 0이었으며 읽는 코드가 어디에도 없었다.** S04에서 프로토콜 버전으로 쓰기로 했다.
 
 ```csharp
-public const byte ProtocolVersion = 1;   // SharedProtocol/PacketHeader.cs
+public const byte ProtocolVersion = 4;   // SharedProtocol/PacketHeader.cs
 ```
 
 **버전 협상은 로그인 한 번으로 끝낸다.** `LoginRequest`와 `ResumeRequest`의 헤더 버전이 서버와 다르면 Gateway가 `ProtocolVersionMismatch`(1008)로 응답하고 `ForceClose`를 보낸 뒤 연결을 끊는다. 이후 패킷은 같은 클라이언트가 보내므로 매번 볼 이유가 없다.
@@ -98,7 +98,7 @@ public partial class MoveInput : PacketBase
 
 | 변경 | 안전한가 | 이유 |
 | --- | --- | --- |
-| 필드를 **끝 번호로** 추가 | ✅ | 옛 수신자는 자기가 아는 멤버 수까지만 읽고 나머지를 무시한다 |
+| 필드를 **끝 번호로** 추가 | ❌ (기본 객체 형식) | 현재 일반 MemoryPack 객체는 더 많은 멤버를 가진 새 바이트를 옛 수신자가 읽지 못한다. 명시적 버전 허용 형식을 쓰기 전까지 프로토콜 버전을 올린다 |
 | 새 `PacketId` 추가 | ✅ | 클라이언트가 모르는 ID를 무시한다(4절) |
 | 필드 이름 변경 | ✅ | 배치는 번호로 정해진다 |
 | 필드 **번호** 변경 | ❌ | 그 자리부터 전부 어긋난다 |
@@ -108,6 +108,10 @@ public partial class MoveInput : PacketBase
 | `PacketId` 값 재사용 | ❌ | 옛 클라이언트가 다른 패킷으로 읽는다 |
 
 `tests/UnitTests/ProtocolCompatibilityTests.cs`가 이 규약 중 확인 가능한 것들(헤더 버전, 끝 필드 추가, 좌표·방향 표현, delta 크기 상한)을 붙잡고 있다.
+
+어셋 적용 빌드 `1.1.0`은 `NpcEnterData` 끝 번호 6에 `NpcTypeId`를 추가했다. 후속 빌드 `1.2.0`은 `PlayerAppearance` 끝 번호 8에 `HairStyle` 그림 번호를, 플레이어·NPC Enter 및 StateDelta 끝에 `AttackSequence`를 추가했다. 콘텐츠 확장 빌드 `1.3.0`은 상점 명령의 `List=2`, 요청의 `ServiceId`, 응답의 명령·NPC ID·서버 가격 목록, 퀘스트 요청의 `ServiceId` 및 목록의 보상 이름·타입·그림 번호를 끝 번호에 추가했다. 현재 프로토콜 버전은 4이며 DBWorker·Login·Gateway·Field·TestClient를 함께 배포한다. 구버전 로그인·재개는 기존 버전 검사에서 거절한다. `NpcVisualProtocolTests`는 실제 구형 6필드 DTO로 새 바이트를 읽는 실패와 Field의 종류 ID 전달을 검증한다. 기존 같은 타입 왕복 검사는 구버전 호환성의 증거가 아니다.
+
+공격 순번은 Field 단일 루프에서 성립한 공격에만 증가한다. Enter의 순번은 초기 기준으로 삼아 과거 공격을 재생하지 않고, StateDelta에서 더 큰 순번이 도착했을 때만 자세를 재생한다. 재접속·맵 전이는 새 Enter로 기준을 다시 잡는다. 머리 외형은 기존 `CharacterLook.HairStyle` 코드로 저장하며 DBWorker가 마스터의 `ImageNumber`로 해석하여 전송한다.
 
 ---
 
@@ -173,8 +177,8 @@ public partial class MoveInput : PacketBase
 | 1703 | `PartyInviteNotice` | G → C | 받은 초대 |
 | 1801 | `SocialCommandRequest` | C → G | 친구·길드 명령 |
 | 1802 | `SocialStateResponse` | G → C | 친구 목록 + 길드 상태(접속 여부 포함) |
-| 1901 | `ShopCommandRequest` | C → G → F | 구매·판매 |
-| 1902 | `ShopCommandResponse` | F → G → C | 결과 |
+| 1901 | `ShopCommandRequest` | C → G → F | 구매·판매·목록(List=2), 서비스 NPC ID |
+| 1902 | `ShopCommandResponse` | F → G → C | 결과·보유 골드·명령·NPC ID·가격 목록 |
 | 1903 | `MailListRequest` | C → G → F | 우편함 조회 |
 | 1904 | `MailListResponse` | F → G → C | 우편 목록 |
 | 1905 | `MailClaimRequest` | C → G → F | 우편 수령 |
@@ -311,3 +315,11 @@ public partial class PlayerDeltaData
 - [AOI 구현](aoi-implementation.md) — Enter/Delta/Leave가 왜 이 모양인지
 - [보안](security.md) — 버전 검사와 유입 제한이 막는 것
 - [서버 아키텍처](architecture.md) — 패킷이 지나는 경로
+
+## 콘텐츠 확장 상호작용 규칙
+
+- `ShopCommandRequest.ServiceId`는 맵의 비전투 NPC ID다. `Buy=0/Sell=1/List=2`이며 모든 상점 요청은 GUID N 형식 CommandId와 1~100 수량을 보낸다. 목록도 현재 맵·살아 있음·192픽셀 반경을 Field 루프에서 확인한다.
+- `ShopEntry.CanBuy`는 해당 NPC의 판매 품목 여부다. 목록에는 매입가를 표시할 거래 가능 전리품도 포함되므로 클라이언트는 CanBuy 품목만 구매 탭에 표시한다. 구매 가격·재고·골드·소유권은 DBWorker가 재확인한다.
+- `QuestCommandRequest.ServiceId`는 수락·완료에 필요하며 목록 조회에는 필요하지 않다. 수락과 완료 모두 명령 영수증과 유효한 writer lease로 보호한다. 완료 응답을 반영할 때 새 스킬 목록도 전송한다.
+- 통신 결과가 불확실하면 같은 요청 본문과 CommandId로 재전송한다. 성공한 작업의 중복 응답은 보상을 다시 지급하지 않는다. 명령 ID를 다른 본문에 재사용하면 충돌 결과다.
+- 서버·클라이언트·맵 파일을 함께 배포한다. 새 DTO를 구버전 수신자와 혼용하지 않는다.

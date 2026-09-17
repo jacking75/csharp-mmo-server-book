@@ -1,0 +1,4 @@
+<!-- 무기 6 공격 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<rect x="47" y="131" width="8" height="94" rx="3" fill="#785434" stroke="#583C26" stroke-width="2"/><polygon points="34,97 45,104 51,91 59,104 70,97 66,114 76,125 61,131 51,144 41,131 26,125 37,114" fill="#AEBEC5" stroke="#566573" stroke-width="2" stroke-linejoin="round"/><rect x="47" y="108" width="8" height="24" rx="2" fill="#D8E1DE" stroke="none" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- 상승 영혼 1프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
+<path d="M29 112V89Q29 67 48 67Q67 67 67 89V112L56 106 48 113 40 106Z" fill="#BCC8C5" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/><ellipse cx="41" cy="85" rx="3" ry="5" fill="#687F81" stroke="none" stroke-width="1.5" opacity="1"/><ellipse cx="56" cy="85" rx="3" ry="5" fill="#687F81" stroke="none" stroke-width="1.5" opacity="1"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- hat 6 정면 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<path d="M68 45Q67 17 100 17Q133 17 132 45Z" fill="#95A5A6" stroke="#566573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M72 32Q48 26 47 10L62 17 82 24Z" fill="#E5DDC7" stroke="#8C887C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M128 32Q152 26 153 10L138 17 118 24Z" fill="#E5DDC7" stroke="#8C887C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M71 41h58" fill="none" stroke="#CDD4D2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

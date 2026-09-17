@@ -1,0 +1,4 @@
+<!-- weapon 5 정면 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<rect x="47" y="95" width="8" height="134" rx="3" fill="#785434" stroke="#583C26" stroke-width="2"/><path d="M48 111Q29 118 15 99V155Q34 141 48 146L62 155V101Z" fill="#AEBEC5" stroke="#566573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M18 107v39" fill="none" stroke="#E4E8DE" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- sand 지형 변형 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="0" fill="#E0CE98" stroke="none" stroke-width="1.5"/><path d="M8 10Q24 6 40 10T57 11" fill="none" stroke="#C7B380" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M8 24Q24 20 40 24T57 25" fill="none" stroke="#C7B380" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M8 38Q24 34 40 38T57 39" fill="none" stroke="#C7B380" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M8 52Q24 48 40 52T57 53" fill="none" stroke="#C7B380" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M43 40Q39 30 48 32Q55 34 51 42Z" fill="#F7E7BB" stroke="#C7B380" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

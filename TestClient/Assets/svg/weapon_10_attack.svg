@@ -1,0 +1,4 @@
+<!-- 무기 10 공격 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<path d="M29 148Q51 110 74 148" fill="none" stroke="#785434" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M30 148h44" fill="none" stroke="#DAD5C2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><rect x="47" y="137" width="9" height="87" rx="3" fill="#785434" stroke="#583C26" stroke-width="2"/><path d="M51 118v72" fill="none" stroke="#AEBEC5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="51,113 45,123 57,123" fill="#AEBEC5" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

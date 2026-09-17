@@ -1,0 +1,4 @@
+<!-- 스킬 9002 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="2" y="2" width="60" height="60" rx="8" fill="#355C7C" stroke="#354750" stroke-width="2"/><rect x="5" y="5" width="54" height="54" rx="6" fill="none" stroke="#AF9971" stroke-width="1"/><g transform="translate(4 4) scale(.875)"><g transform="translate(12 0) scale(.82)"><path d="M25 11H45L41 39 53 45V54H18Q9 50 16 42L25 37Z" fill="#C9AB75" stroke="#735C3E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M30 20h12M28 28h13" fill="none" stroke="#F2E6C6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/></g><path d="M8 23h16M5 35h14M9 47h10" fill="none" stroke="#BDE0DF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/></g>
+</svg>

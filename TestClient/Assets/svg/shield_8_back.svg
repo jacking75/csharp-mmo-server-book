@@ -1,0 +1,4 @@
+<!-- shield 8 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<rect x="138" y="157" width="28" height="80" rx="5" fill="#A4784C" stroke="#583C26" stroke-width="3"/><polygon points="132,169 152,148 172,169 163,199 141,199" fill="#6CA493" stroke="#355D59" stroke-width="2" stroke-linejoin="round"/><path d="M142 178h6M156 178h6M147 190h10" fill="none" stroke="#E9D6A4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M146 181h12v29h-12Z" fill="none" stroke="#583C26" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

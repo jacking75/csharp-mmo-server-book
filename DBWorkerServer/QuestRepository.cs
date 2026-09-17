@@ -39,7 +39,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
         "RequiredLevel", "CharacterItem", "CharacterId", "TargetCount", "ResponseJson", "PayloadHash",
         "RewardGold", "RewardExp", "RequestId", "Operation", "Character", "TargetId", "MaxStack",
         "Progress", "Enabled", "QuestId", "Status", "Quest", "Level", "Gold", "Item", "Code", "Name",
-        "Kind", "Exp", "IsDelete", "Quantity"
+        "Kind", "Exp", "IsDelete", "Quantity", "CharacterRuntime", "OwnerId", "OwnerEpoch", "LeaseExpiresAtUnixMs", "ClassCode", "CharacterSkill", "SkillId", "SkillLevel", "LearnedAtUnixMs", "Type", "ImageNumber"
     ];
 
     public async Task<CharacterServiceResponse<QuestListData>> ListAsync(QuestListRequestData request, CancellationToken token)
@@ -67,7 +67,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
 
     private async Task<CharacterServiceResponse<QuestCommandResultData>> AcceptAttemptAsync(QuestCommandRequestData request, CancellationToken token)
     {
-        if (!ValidId(request.CommandId) || request.CharacterId <= 0 || request.QuestId <= 0)
+        if (!ValidId(request.CommandId) || request.CharacterId <= 0 || request.QuestId <= 0 || !ValidOwner(request.OwnerId) || request.OwnerEpoch <= 0)
             return Fail<QuestCommandResultData>(QuestResult.InvalidRequest, request.CommandId);
         try
         {
@@ -78,7 +78,18 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
             await using var connection = await connections.OpenAsync("Game", token);
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
 
-            var level = await ScalarAsync(connection, transaction, "SELECT Level FROM Character WHERE CharacterId=@id AND IsDelete=0", token, ("@id", request.CharacterId));
+            var payloadHash = Hash(request);
+            var existing = await ReceiptAsync<QuestCommandResultData>(connection, transaction, request.CommandId, "quest-accept", payloadHash, token);
+            if (existing is not null) return existing;
+            if (!await ReserveReceiptAsync(connection, transaction, request.CommandId, "quest-accept", payloadHash, token))
+            { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.Unavailable, request.CommandId); }
+            var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
+            var level = await ScalarAsync(connection, transaction,
+                "SELECT Character.Level FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
+                + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner"
+                + " AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now"
+                + (dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE"), token,
+                ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@now", now));
             if (level is null) { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.NotFound, request.CommandId); }
             if (Convert.ToInt32(level) < definition.RequiredLevel)
             { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.LevelTooLow, request.CommandId); }
@@ -91,11 +102,13 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
             var rows = await ExecuteAsync(connection, transaction,
                 "INSERT INTO CharacterQuest (CharacterId,QuestId,Progress,Status,AcceptedAtUnixMs)"
                 + " SELECT @id,@quest,0,0,@now WHERE NOT EXISTS (SELECT 1 FROM CharacterQuest WHERE CharacterId=@id AND QuestId=@quest)", token,
-                ("@id", request.CharacterId), ("@quest", request.QuestId), ("@now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                ("@id", request.CharacterId), ("@quest", request.QuestId), ("@now", now));
             if (rows != 1) { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.AlreadyAccepted, request.CommandId); }
 
+            var response = Ok(new QuestCommandResultData { QuestId = request.QuestId, Status = (int)QuestStatus.Active }, request.CommandId);
+            await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
             await transaction.CommitAsync(token);
-            return Ok(new QuestCommandResultData { QuestId = request.QuestId, Status = (int)QuestStatus.Active }, request.CommandId);
+            return response;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) { return FailFromDatabase<QuestCommandResultData>(exception, nameof(AcceptAsync), request.CommandId); }
@@ -113,6 +126,8 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
             var definition = (await DefinitionsAsync(token)).FirstOrDefault(quest => quest.QuestId == request.QuestId);
             if (definition is null) return Fail<QuestCommandResultData>(QuestResult.NotFound, request.CommandId);
             var levels = await LevelCurveAsync(token);
+            var skills = await new SkillRepository(connections, dialect).ListAsync(token);
+            if (skills.Result != 0 || skills.Data is null) return Fail<QuestCommandResultData>(QuestResult.Unavailable, request.CommandId);
             var maxStack = definition.RewardItemCode > 0 ? await MaxStackAsync(definition.RewardItemCode, token) : 1;
 
             using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
@@ -126,26 +141,32 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
 
             // 완료 표시를 조건부로 건다. 두 요청이 동시에 들어와도 여기서 하나만 통과한다.
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
-            var completed = await ExecuteAsync(connection, transaction,
-                "UPDATE CharacterQuest SET Status=2,CompletedAtUnixMs=@now WHERE CharacterId=@id AND QuestId=@quest AND Status=1", token,
-                ("@now", now), ("@id", request.CharacterId), ("@quest", request.QuestId));
-            if (completed != 1) { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.NotCompletable, request.CommandId); }
+
 
             int level;
+            int classCode;
             long exp;
             long gold;
             await using (var command = Command(connection, transaction,
-                "SELECT Character.Level,Character.Exp,Character.Gold FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
-                + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch"))
+                "SELECT Character.Level,Character.Exp,Character.Gold,Character.ClassCode FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
+                + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch"
+                + " AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now"
+                + (dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE")))
             {
-                Add(command, "@id", request.CharacterId); Add(command, "@owner", request.OwnerId); Add(command, "@epoch", request.OwnerEpoch);
+                Add(command, "@id", request.CharacterId); Add(command, "@owner", request.OwnerId); Add(command, "@epoch", request.OwnerEpoch); Add(command, "@now", now);
                 await using var reader = await command.ExecuteReaderAsync(token);
                 if (!await reader.ReadAsync(token))
                 { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.Unavailable, request.CommandId); }
                 level = Convert.ToInt32(reader.GetValue(0));
                 exp = Convert.ToInt64(reader.GetValue(1));
                 gold = Convert.ToInt64(reader.GetValue(2));
+                classCode = Convert.ToInt32(reader.GetValue(3));
             }
+
+            var completed = await ExecuteAsync(connection, transaction,
+                "UPDATE CharacterQuest SET Status=2,CompletedAtUnixMs=@now WHERE CharacterId=@id AND QuestId=@quest AND Status=1", token,
+                ("@now", now), ("@id", request.CharacterId), ("@quest", request.QuestId));
+            if (completed != 1) { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.NotCompletable, request.CommandId); }
 
             if (definition.RewardItemCode > 0)
             {
@@ -163,6 +184,16 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
             await ExecuteAsync(connection, transaction, "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
                 ("@exp", exp), ("@level", level), ("@gold", gold), ("@id", request.CharacterId));
 
+            var learned = new List<int>();
+            foreach (var skill in skills.Data.Skills.Where(skill => skill.RequiredLevel <= level && (skill.ClassCode == classCode || skill.ClassCode == 255)))
+            {
+                var inserted = await ExecuteAsync(connection, transaction,
+                    "INSERT INTO CharacterSkill (CharacterId,SkillId,SkillLevel,LearnedAtUnixMs)"
+                    + " SELECT @id,@skill,1,@now WHERE NOT EXISTS (SELECT 1 FROM CharacterSkill WHERE CharacterId=@id AND SkillId=@skill)", token,
+                    ("@id", request.CharacterId), ("@skill", skill.SkillId), ("@now", now));
+                if (inserted == 1) learned.Add(skill.SkillId);
+            }
+
             var response = Ok(new QuestCommandResultData
             {
                 QuestId = request.QuestId,
@@ -172,6 +203,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
                 Exp = exp,
                 Gold = gold,
                 RewardItemCode = definition.RewardItemCode,
+                LearnedSkillIds = learned,
             }, request.CommandId);
             await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
             await transaction.CommitAsync(token);
@@ -211,7 +243,8 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
         await using var connection = await connections.OpenReadAsync("Master", token);
         var quests = new List<QuestData>();
         await ReadAsync(connection, null,
-            "SELECT QuestId,Name,Kind,TargetId,TargetCount,RequiredLevel,RewardExp,RewardGold,RewardItemCode FROM Quest WHERE Enabled=1 ORDER BY QuestId", token,
+            "SELECT Quest.QuestId,Quest.Name,Quest.Kind,Quest.TargetId,Quest.TargetCount,Quest.RequiredLevel,Quest.RewardExp,Quest.RewardGold,Quest.RewardItemCode,Item.Name,Item.Type,Item.ImageNumber"
+            + " FROM Quest LEFT JOIN Item ON Quest.RewardItemCode=Item.Code WHERE Quest.Enabled=1 ORDER BY Quest.QuestId", token,
             reader => quests.Add(new QuestData
             {
                 QuestId = Convert.ToInt32(reader.GetValue(0)),
@@ -223,6 +256,9 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
                 RewardExp = Convert.ToInt32(reader.GetValue(6)),
                 RewardGold = Convert.ToInt32(reader.GetValue(7)),
                 RewardItemCode = Convert.ToInt32(reader.GetValue(8)),
+                RewardItemName = reader.IsDBNull(9) ? string.Empty : reader.GetString(9),
+                RewardItemType = reader.IsDBNull(10) ? string.Empty : reader.GetString(10),
+                RewardItemImage = reader.IsDBNull(11) ? 0 : Convert.ToInt32(reader.GetValue(11)),
             }));
         return quests;
     }

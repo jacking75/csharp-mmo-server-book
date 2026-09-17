@@ -1,0 +1,4 @@
+<!-- 장신구 4 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<path d="M12 10Q11 47 32 43Q53 47 52 10" fill="none" stroke="#D9B86B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="32,28 47,41 32,56 17,41" fill="#A17ECB" stroke="#8C6C34" stroke-width="2" stroke-linejoin="round"/><ellipse cx="32" cy="41" rx="6" ry="6" fill="#E4D9B8" stroke="none" stroke-width="1.5" opacity="1"/>
+</svg>

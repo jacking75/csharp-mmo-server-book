@@ -1,0 +1,4 @@
+<!-- 낡은 해골 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<path d="M15 38Q7 13 32 10Q58 13 49 38L42 44V54H22V44Z" fill="#DBD3BB" stroke="#9A9280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="23" cy="31" rx="6" ry="8" fill="#45454A" stroke="none" stroke-width="1.5" opacity="1"/><ellipse cx="41" cy="31" rx="6" ry="8" fill="#45454A" stroke="none" stroke-width="1.5" opacity="1"/><polygon points="32,36 27,43 36,43" fill="#45454A" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M27 48v6M35 48v6" fill="none" stroke="#9A9280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

@@ -13,7 +13,7 @@ using SqlKata.Compilers;
 using SqlKata.Execution;
 using StackExchange.Redis;
 
-internal static class DatabaseContractVerification
+internal static partial class DatabaseContractVerification
 {
     private static readonly string[] LogicalDatabases = ["Account", "Master", "Game1", "Game2", "Log"];
 
@@ -27,7 +27,7 @@ internal static class DatabaseContractVerification
         ["Log"] = "log",
     };
 
-    public static async Task RunAsync(string providerName)
+    public static async Task RunAsync(string providerName, bool includeRedis = true)
     {
         var provider = ParseProvider(providerName);
         var temporaryDirectory = Path.Combine(Path.GetTempPath(), $"db03-{provider}-{Guid.NewGuid():N}");
@@ -39,8 +39,8 @@ internal static class DatabaseContractVerification
             await VerifyInvalidConfigurationAsync(provider, temporaryDirectory);
             await InitializeSchemasAsync(options);
             await SeedAsync(options);
-            await VerifyContractsAsync(options);
-            Console.WriteLine($"DB03 R01-R12 contract checks passed for {provider}.");
+            await VerifyContractsAsync(options, includeRedis);
+            Console.WriteLine($"DB03 {(includeRedis ? "R01-R12" : "R01-R11 (Redis R12 skipped)")} contract checks passed for {provider}.");
         }
         finally
         {
@@ -224,6 +224,16 @@ internal static class DatabaseContractVerification
                     $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,@type,@name WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
                     ("@code", 1000 + type), ("@type", type), ("@name", $"Look{type}"));
             }
+            for (int variant = 0; variant <= 4; variant++)
+            {
+                int code = variant == 0 ? 1003 : 1007 + variant;
+                await ExecuteAsync(connection,
+                    $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,3,@name WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
+                    ("@code", code), ("@name", $"Hair{variant}"));
+                await ExecuteAsync(connection,
+                    $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")}) SELECT @code,'BasicLook',@name,0,0,0,0,1,0,0,@image WHERE NOT EXISTS (SELECT 1 FROM {q("Item")} WHERE {q("Code")}=@code)",
+                    ("@code", code), ("@name", $"Hair{variant}"), ("@image", variant));
+            }
             foreach (var (type, slot) in new[] { ("Hat", 0), ("Top", 1), ("Bottom", 2), ("Shield", 3), ("Weapon", 4), ("Accessory", 5), ("Gem", 6) })
             {
                 for (var variant = 1; variant <= 3; variant++)
@@ -248,7 +258,7 @@ internal static class DatabaseContractVerification
         }
     }
 
-    private static async Task VerifyContractsAsync(RelationalDatabaseOptions options)
+    private static async Task VerifyContractsAsync(RelationalDatabaseOptions options, bool includeRedis)
     {
         var provider = options.GetProvider();
         var dialect = CreateDialect(provider);
@@ -331,6 +341,8 @@ internal static class DatabaseContractVerification
         await VerifyWriterAndReplayAsync(firstWorld, factory, dialect, first);
         await VerifyNpcContractAsync(options, dialect, factory);
         await VerifyContentContractsAsync(options, dialect, factory, accountId + 300);
+        await VerifyHairStylesAsync(firstWorld, accountId + 500);
+        await VerifyExpansionContractsAsync(options, dialect, factory, accountId + 700);
         await VerifyDatabaseFailureClassificationAsync(options, dialect, factory, accountId + 200);
 
         await using (var accountConnection = await factory.OpenAsync("Account"))
@@ -345,6 +357,7 @@ internal static class DatabaseContractVerification
             Require(Convert.ToInt32(preserved) == 1, "R10 schema reapply did not preserve data.");
         }
 
+        if (!includeRedis) return;
         using var redis = await ConnectionMultiplexer.ConnectAsync($"{LocalRedis.Endpoint},abortConnect=false,connectTimeout=2000");
         var redisKey = $"db03:{provider}:{Guid.NewGuid():N}";
         var redisDatabase = redis.GetDatabase();
@@ -394,6 +407,8 @@ internal static class DatabaseContractVerification
         {
             await ExecuteAsync(master, $"UPDATE {q("Item")} SET {q("Price")}=10,{q("Tradable")}=1 WHERE {q("Code")}=2101");
             await ExecuteAsync(master,
+                $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")}) VALUES (2104,'Hat','Contract Hat',0,0,1,10,2,0,4,4)");
+            await ExecuteAsync(master,
                 $"INSERT INTO {q("Quest")} ({q("QuestId")},{q("Name")},{q("Kind")},{q("TargetId")},{q("TargetCount")},{q("RequiredLevel")},{q("RewardExp")},{q("RewardGold")},{q("RewardItemCode")},{q("Enabled")}) "
                 + $"SELECT 7001,'V07 Quest',0,1,1,1,1,1,0,1 WHERE NOT EXISTS (SELECT 1 FROM {q("Quest")} WHERE {q("QuestId")}=7001)");
         }
@@ -437,8 +452,8 @@ internal static class DatabaseContractVerification
         var ownerEpoch = acquired.Data!.OwnerEpoch;
 
         var purchases = await Task.WhenAll(
-            economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2101, Quantity = 1 }, CancellationToken.None),
-            economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2101, Quantity = 1 }, CancellationToken.None));
+            economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2104, Quantity = 1, ServiceId = 102 }, CancellationToken.None),
+            economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2104, Quantity = 1, ServiceId = 102 }, CancellationToken.None));
         Require(purchases.Count(result => result.Result == 0) == 1
             && purchases.Count(result => result.Result == (int)EconomyResult.NotEnoughGold) == 1,
             $"V07 concurrent shop purchase spent gold more than once. Results={string.Join(',', purchases.Select(result => result.Result))}");
@@ -522,6 +537,7 @@ internal static class DatabaseContractVerification
         var acceptedQuest = await quests.AcceptAsync(new QuestCommandRequestData
         {
             WorldId = 1, CharacterId = leftId, QuestId = 7001, CommandId = Guid.NewGuid().ToString("N"),
+            OwnerId = owner, OwnerEpoch = ownerEpoch,
         }, CancellationToken.None);
         Require(acceptedQuest.Result == 0, "V07 quest accept contract failed.");
         var combat = new CombatRepository(connections, dialect, options, quests);
@@ -536,6 +552,37 @@ internal static class DatabaseContractVerification
         var replayedGrant = await gm.GrantItemAsync(grantRequest, CancellationToken.None);
         Require(firstGrant.Result == 0 && replayedGrant.Result == 0 && firstGrant.RequestId == replayedGrant.RequestId,
             "V07 GM grant receipt replay failed.");
+    }
+
+    private static async Task VerifyHairStylesAsync(CharacterRepository repository, long accountId)
+    {
+        var defaults = (await repository.DefaultsAsync(CancellationToken.None)).Data!;
+        Require(defaults.HairStyles.Length == 5, "Hair style choices were not loaded.");
+        foreach (var hair in defaults.HairStyles)
+        {
+            var request = new CharacterCreateRequest
+            {
+                WorldId = 1, AccountId = accountId + hair.ImageNumber, RequestId = Guid.NewGuid().ToString("N"),
+                Character = new CharacterCreateData
+                {
+                    Nickname = $"Hair{hair.ImageNumber}", HairStyle = hair.Code, Eye = defaults.Eye,
+                    Armor = defaults.Armor, Helmet = defaults.Helmet, Cloak = defaults.Cloak,
+                    Dress = defaults.Dress, Pants = defaults.Pants, Mustache = defaults.Mustache,
+                },
+            };
+            var created = await repository.CreateAsync(request, CancellationToken.None);
+            Require(created.Result == 0, "Hair style character creation failed.");
+            var replay = await repository.CreateAsync(request, CancellationToken.None);
+            Require(replay.Result == 0 && replay.Data == created.Data, "Hair creation replay was not idempotent.");
+            var list = await repository.ListAsync(request.AccountId, CancellationToken.None);
+            Require(list.Data!.Looks.Single().HairStyle == hair.Code, "Saved hair code was not retained.");
+            var equipment = await repository.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = created.Data }, CancellationToken.None);
+            Require(equipment.Result == 0 && equipment.Data!.Appearance.HairStyle == hair.ImageNumber, "Hair appearance did not resolve the saved code.");
+            request.RequestId = Guid.NewGuid().ToString("N");
+            request.Character.HairStyle = 2101; // 모자는 존재하는 코드지만 머리 외형으로는 허용하지 않는다.
+            Require((await repository.CreateAsync(request, CancellationToken.None)).Result == (int)CharacterServiceResult.InvalidRequest,
+                "Non-hair item code was accepted as a hairstyle.");
+        }
     }
 
     private static async Task<long> CreateCharacterAsync(CharacterRepository repository, int worldId, long accountId, string nickname,

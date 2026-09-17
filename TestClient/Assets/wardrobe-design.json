@@ -1,0 +1,261 @@
+{
+  "Themes": [
+    {
+      "Variant": 9,
+      "Name": "항구 용병",
+      "Style": 0,
+      "Base": "#365F78",
+      "Trim": "#C99F58",
+      "Light": "#BBD5DD",
+      "Level": 2,
+      "Shop": true,
+      "WeaponName": "물결 커틀러스",
+      "WeaponStyle": 0
+    },
+    {
+      "Variant": 10,
+      "Name": "달빛 학자",
+      "Style": 1,
+      "Base": "#504279",
+      "Trim": "#C2ACF2",
+      "Light": "#E2D7FF",
+      "Level": 3,
+      "Shop": true,
+      "WeaponName": "초승달 지팡이",
+      "WeaponStyle": 1
+    },
+    {
+      "Variant": 11,
+      "Name": "여명 기사",
+      "Style": 2,
+      "Base": "#9B493E",
+      "Trim": "#E8C674",
+      "Light": "#F4DEAB",
+      "Level": 4,
+      "Shop": true,
+      "WeaponName": "여명 장검",
+      "WeaponStyle": 2
+    },
+    {
+      "Variant": 12,
+      "Name": "비취 파수꾼",
+      "Style": 3,
+      "Base": "#2D7365",
+      "Trim": "#D2C081",
+      "Light": "#A8E2B8",
+      "Level": 5,
+      "Shop": true,
+      "WeaponName": "비취 장창",
+      "WeaponStyle": 3
+    },
+    {
+      "Variant": 13,
+      "Name": "사막 유랑자",
+      "Style": 4,
+      "Base": "#B58654",
+      "Trim": "#54C8C2",
+      "Light": "#F4DDB0",
+      "Level": 2,
+      "Shop": false,
+      "WeaponName": "사막 쌍날단검",
+      "WeaponStyle": 4
+    },
+    {
+      "Variant": 14,
+      "Name": "설원 사냥꾼",
+      "Style": 5,
+      "Base": "#557887",
+      "Trim": "#E9E1C9",
+      "Light": "#B8E9F0",
+      "Level": 3,
+      "Shop": false,
+      "WeaponName": "순록 장궁",
+      "WeaponStyle": 5
+    },
+    {
+      "Variant": 15,
+      "Name": "황동 공병",
+      "Style": 6,
+      "Base": "#805938",
+      "Trim": "#E7B95E",
+      "Light": "#F7D998",
+      "Level": 4,
+      "Shop": false,
+      "WeaponName": "황동 전투곡괭이",
+      "WeaponStyle": 6
+    },
+    {
+      "Variant": 16,
+      "Name": "태양 성직자",
+      "Style": 7,
+      "Base": "#DDD2A8",
+      "Trim": "#D39539",
+      "Light": "#FFF1C7",
+      "Level": 5,
+      "Shop": false,
+      "WeaponName": "태양 철퇴",
+      "WeaponStyle": 7
+    },
+    {
+      "Variant": 17,
+      "Name": "황혼 마녀",
+      "Style": 8,
+      "Base": "#713D71",
+      "Trim": "#E598DA",
+      "Light": "#C5A7ED",
+      "Level": 6,
+      "Shop": false,
+      "WeaponName": "황혼 수정봉",
+      "WeaponStyle": 8
+    },
+    {
+      "Variant": 18,
+      "Name": "현무암 수호자",
+      "Style": 9,
+      "Base": "#474E5C",
+      "Trim": "#D58D49",
+      "Light": "#98A7B6",
+      "Level": 7,
+      "Shop": false,
+      "WeaponName": "현무암 대형도끼",
+      "WeaponStyle": 9
+    },
+    {
+      "Variant": 19,
+      "Name": "산호 해적",
+      "Style": 10,
+      "Base": "#9A4F57",
+      "Trim": "#60C4BB",
+      "Light": "#F4BAA9",
+      "Level": 8,
+      "Shop": false,
+      "WeaponName": "산호 톱날검",
+      "WeaponStyle": 10
+    },
+    {
+      "Variant": 20,
+      "Name": "폭풍 전령",
+      "Style": 11,
+      "Base": "#315976",
+      "Trim": "#DFC15F",
+      "Light": "#8DDEED",
+      "Level": 9,
+      "Shop": false,
+      "WeaponName": "폭풍 미늘창",
+      "WeaponStyle": 11
+    },
+    {
+      "Variant": 21,
+      "Name": "홍련 무사",
+      "Style": 12,
+      "Base": "#883B3B",
+      "Trim": "#DCB37B",
+      "Light": "#F1B27B",
+      "Level": 6,
+      "Shop": false,
+      "WeaponName": "홍련 태도",
+      "WeaponStyle": 12
+    },
+    {
+      "Variant": 22,
+      "Name": "수정 예언자",
+      "Style": 13,
+      "Base": "#6775A6",
+      "Trim": "#B0E9F2",
+      "Light": "#E1F9FC",
+      "Level": 7,
+      "Shop": false,
+      "WeaponName": "서리 수정창",
+      "WeaponStyle": 13
+    },
+    {
+      "Variant": 23,
+      "Name": "천공 근위대",
+      "Style": 14,
+      "Base": "#536B8C",
+      "Trim": "#E9D394",
+      "Light": "#D7EDFB",
+      "Level": 8,
+      "Shop": false,
+      "WeaponName": "천공 전투망치",
+      "WeaponStyle": 14
+    },
+    {
+      "Variant": 24,
+      "Name": "흑요석 추적자",
+      "Style": 15,
+      "Base": "#3F3854",
+      "Trim": "#AD85C7",
+      "Light": "#DAB0D6",
+      "Level": 9,
+      "Shop": false,
+      "WeaponName": "흑월 전투낫",
+      "WeaponStyle": 15
+    }
+  ],
+  "ExtraWeapons": [
+    {
+      "Variant": 28,
+      "Theme": 11,
+      "Name": "장미 결투검",
+      "Style": 16,
+      "Level": 5
+    },
+    {
+      "Variant": 29,
+      "Theme": 18,
+      "Name": "쌍날 분쇄도끼",
+      "Style": 17,
+      "Level": 6
+    },
+    {
+      "Variant": 30,
+      "Theme": 15,
+      "Name": "황동 손쇠뇌",
+      "Style": 18,
+      "Level": 6
+    },
+    {
+      "Variant": 31,
+      "Theme": 19,
+      "Name": "해신 삼지창",
+      "Style": 19,
+      "Level": 7
+    },
+    {
+      "Variant": 32,
+      "Theme": 17,
+      "Name": "영혼 등불지팡이",
+      "Style": 20,
+      "Level": 7
+    },
+    {
+      "Variant": 33,
+      "Theme": 18,
+      "Name": "사슬 파쇄추",
+      "Style": 21,
+      "Level": 8
+    },
+    {
+      "Variant": 34,
+      "Theme": 12,
+      "Name": "가시 수호검",
+      "Style": 22,
+      "Level": 8
+    },
+    {
+      "Variant": 35,
+      "Theme": 14,
+      "Name": "용각 대궁",
+      "Style": 23,
+      "Level": 9
+    },
+    {
+      "Variant": 36,
+      "Theme": 22,
+      "Name": "별무늬 룬대검",
+      "Style": 24,
+      "Level": 9
+    }
+  ]
+}

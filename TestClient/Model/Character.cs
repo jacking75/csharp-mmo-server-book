@@ -10,8 +10,10 @@ public sealed class Character
     public string Name { get; set; }
     public Gender Gender { get; set; }
     public CharacterClass Class { get; set; }
+    /// <summary>서버 외형 코드가 가리키는 그림 번호(0~4)다.</summary>
+    public int HairStyle { get; set; }
 
-    /// <summary>슬롯별 착용 장비 인덱스. 0 = 미착용, 1~3 = 장비 종류.</summary>
+    /// <summary>슬롯별 착용 외형 번호다. 0은 미착용이며 실제 범위는 장비 마스터와 리소스가 정한다.</summary>
     public Dictionary<EquipSlot, int> Equipment { get; set; } = new();
 
     /// <summary>JSON 역직렬화용.</summary>
@@ -44,6 +46,7 @@ public sealed class Character
     public void ApplyAppearance(PlayerAppearance appearance)
     {
         if (appearance is null) return;
+        HairStyle = Math.Clamp(appearance.HairStyle, 0, 4);
         if (Enum.IsDefined((CharacterBodyType)appearance.BodyType)) Gender = (Gender)appearance.BodyType;
         if (Enum.IsDefined((CharacterClassCode)appearance.ClassCode)) Class = (CharacterClass)appearance.ClassCode;
         Equipment[EquipSlot.Hat] = appearance.Hat;
@@ -56,6 +59,7 @@ public sealed class Character
     /// <summary>모든 슬롯이 존재하도록 보정한다(역직렬화 시 누락 방지).</summary>
     public void NormalizeEquipment()
     {
+        HairStyle = Math.Clamp(HairStyle, 0, 4);
         foreach (var slot in GameInfo.Slots)
             Equipment.TryAdd(slot, 0);
     }

@@ -21,10 +21,10 @@ public class ProtocolCompatibilityTests
     }
 
     [Fact]
-    public void 끝에_필드를_더해도_옛_수신자가_앞_필드를_그대로_읽는다()
+    public void 입장_패킷의_끝_필드까지_현재_규약으로_왕복한다()
     {
         // MemoryPackOrder를 명시했으므로 배치가 선언 순서가 아니라 번호로 정해진다.
-        // 새 필드를 끝 번호로만 추가하는 규약을 지키면 옛 수신자는 모르는 꼬리를 무시하고 읽는다.
+        // 같은 타입 왕복으로 구버전 호환성을 판단하지 않는다. 구형 DTO 검사는 NpcVisualProtocolTests에 있다.
         var sent = MemoryPackSerializer.Serialize(new FieldEnterResponse
         {
             Result = 0, CharacterId = 42, WorldId = 1, ChannelId = 1, MapId = 1,

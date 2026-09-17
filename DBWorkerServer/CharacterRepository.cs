@@ -50,9 +50,13 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         {
             await using var connection = await connections.OpenReadAsync("Master", token);
             using var db = connections.CreateQueryFactory(connection);
-            var codes = (await db.Query("CharacterBasicLook").Select("Code", "Type").GetAsync<BasicLook>()).ToDictionary(x => x.Type, x => x.Code);
+            var looks = (await db.Query("CharacterBasicLook").Select("Code", "Type").GetAsync<BasicLook>()).ToArray();
+            var codes = looks.GroupBy(x => x.Type).ToDictionary(group => group.Key, group => group.Min(x => x.Code));
+            var hairStyles = (await db.Query("Item").WhereIn("Code", looks.Where(x => x.Type == 3).Select(x => x.Code))
+                .Where("Type", "BasicLook").Select("Code", "Name", "ImageNumber").OrderBy("Code").GetAsync<HairStyleOption>()).ToArray();
+            if (hairStyles.Any(x => x.ImageNumber is < 0 or > 4)) throw new InvalidDataException("지원하지 않는 머리 어셋 번호다.");
             if (!Enumerable.Range(1, 7).All(codes.ContainsKey)) return Fail<CharacterDefaultsData>(CharacterServiceResult.NotFound, 26);
-            return Ok(new CharacterDefaultsData { BodyType = (byte)CharacterBodyType.Male, ClassCode = (byte)CharacterClassCode.Warrior, Eye = 0, Armor = codes[1], Helmet = codes[2], HairStyle = codes[3], Cloak = codes[4], Dress = codes[5], Pants = codes[6], Mustache = codes[7] });
+            return Ok(new CharacterDefaultsData { HairStyles = hairStyles, BodyType = (byte)CharacterBodyType.Male, ClassCode = (byte)CharacterClassCode.Warrior, Eye = 0, Armor = codes[1], Helmet = codes[2], HairStyle = codes[3], Cloak = codes[4], Dress = codes[5], Pants = codes[6], Mustache = codes[7] });
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) { return FailFromDatabase<CharacterDefaultsData>(exception, nameof(DefaultsAsync), 26); }
@@ -87,7 +91,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             // 캐릭터 하나를 만드는 데 왕복이 50회를 넘던 자리다(X03). 아이템 28줄을 한 줄씩 넣고
             // 그때마다 생성된 키를 따로 물었기 때문이다. 지금은 여러 줄 INSERT 한 번 + 키 조회 한 번이다.
             var appearanceCodes = new[] { fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor };
-            var equippable = Equippable(catalog).OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber).ToList();
+            var equippable = Equippable(catalog).Where(item => item.ImageNumber is >= 1 and <= 3).OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber).ToList();
             await InsertCharacterItemsAsync(connection, transaction, id, [.. appearanceCodes, .. equippable.Select(item => item.Code)], token);
             var itemIdByCode = await CharacterItemIdsByCodeAsync(connection, transaction, id, [.. equippable.Select(item => item.Code)], token);
             var equipmentRows = Enum.GetValues<EquipmentSlotCode>().Select(slot => ((byte)slot,
@@ -429,6 +433,18 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             identity = new CharacterIdentity(Convert.ToByte(reader.GetValue(0)), Convert.ToByte(reader.GetValue(1)), reader.GetInt64(2));
         }
 
+        // CharacterLook에는 기존처럼 외형 아이템 코드를 저장하고, 전송할 때만 그림 번호로 바꾼다.
+        int hairCode;
+        await using (var command = Command(connection, transaction, "SELECT HairStyle FROM CharacterLook WHERE CharacterId=@id AND IsDelete=0"))
+        {
+            Add(command, "@id", characterId);
+            hairCode = Convert.ToInt32(await command.ExecuteScalarAsync(token));
+        }
+        var defaults = await DefaultsAsync(token);
+        if (defaults.Result != 0) throw new InvalidDataException("외형 목록을 읽지 못했다.");
+        var hair = defaults.Data!.HairStyles.SingleOrDefault(item => item.Code == hairCode)
+            ?? throw new InvalidDataException("저장된 머리 외형 코드가 마스터에 없다.");
+
         var owned = new List<OwnedItem>();
         await using (var command = Command(connection, transaction,
                          "SELECT CharacterItemId,Code,EnhanceLevel,Quantity FROM CharacterItem WHERE CharacterId=@id AND Status=0"))
@@ -490,6 +506,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             Appearance = new PlayerAppearance
             {
                 BodyType = identity.BodyType,
+                HairStyle = hair.ImageNumber,
                 ClassCode = identity.ClassCode,
                 Hat = Variant(EquipmentSlotCode.Hat),
                 Top = Variant(EquipmentSlotCode.Top),
@@ -553,7 +570,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         _logger.LogError(exception, "[CharacterRepository.{Operation}] DB 예외 Kind: {Kind} RequestId: {RequestId}", operation, kind, id);
         return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure, error, id);
     }
-    private static CharacterServiceResponse<T> Ok<T>(T data,string requestId="")=>new(){Result=0,Data=data,RequestId=requestId}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result,int error=0,string id="")=>new(){Result=(int)result,CharacterErrorCode=error,RequestId=id}; private static bool ValidRequestId(string id)=>Guid.TryParseExact(id,"N",out _); private static bool ValidOwner(string id)=>!string.IsNullOrWhiteSpace(id)&&id.Length<=96; private static string Hash<T>(T value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant(); private static bool SameLook(CharacterDefaultsData d,CharacterCreateData c)=>d.Eye==c.Eye&&d.Armor==c.Armor&&d.Helmet==c.Helmet&&d.HairStyle==c.HairStyle&&d.Cloak==c.Cloak&&d.Dress==c.Dress&&d.Pants==c.Pants&&d.Mustache==c.Mustache;
+    private static CharacterServiceResponse<T> Ok<T>(T data,string requestId="")=>new(){Result=0,Data=data,RequestId=requestId}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result,int error=0,string id="")=>new(){Result=(int)result,CharacterErrorCode=error,RequestId=id}; private static bool ValidRequestId(string id)=>Guid.TryParseExact(id,"N",out _); private static bool ValidOwner(string id)=>!string.IsNullOrWhiteSpace(id)&&id.Length<=96; private static string Hash<T>(T value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant(); private static bool SameLook(CharacterDefaultsData d,CharacterCreateData c)=>d.Eye==c.Eye&&d.Armor==c.Armor&&d.Helmet==c.Helmet&&d.HairStyles.Any(hair => hair.Code == c.HairStyle)&&d.Cloak==c.Cloak&&d.Dress==c.Dress&&d.Pants==c.Pants&&d.Mustache==c.Mustache;
     private sealed class BasicLook { public int Code {get;set;} public int Type {get;set;} }
     private sealed class EquipmentMaster { public int Code { get; set; } public string Type { get; set; } = string.Empty; public string Name { get; set; } = string.Empty; public int LimitLevel { get; set; } public int ImageNumber { get; set; } public int Rarity { get; set; } public int Attack { get; set; } public int Defence { get; set; } public int MaxStack { get; set; } public byte Slot { get; set; } }
     private sealed record OwnedItem(long CharacterItemId, int Code, int EnhanceLevel, int Quantity);

@@ -1,0 +1,7 @@
+<!-- 기존 장비 도형을 옮긴 아이템 2401 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="translate(-42.73214285714286 -57.67857142857143) scale(0.48214285714285715)">
+  <!-- 왼손 방어구1: 라운드 실드 (캐릭터 왼손 = 화면 오른쪽) -->
+  <circle cx="152" cy="190" r="30" fill="#95A5A6" stroke="#566573" stroke-width="4"/>
+  <circle cx="152" cy="190" r="20" fill="none" stroke="#7F8C8D" stroke-width="3"/>
+  <circle cx="152" cy="190" r="7" fill="#566573"/>
+</g></svg>

@@ -1,0 +1,12 @@
+<!-- 외형 선택용 두피, 기존 원본은 보존한다. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+  <!-- 측면 남성 머리. 오른쪽을 바라봄. -->
+  
+  <circle cx="103" cy="58" r="25" fill="#F2C9A0"/>
+  
+  <circle cx="100" cy="62" r="4" fill="#E0B68C"/>
+  <circle cx="115" cy="56" r="3" fill="#333"/>
+  <path d="M110 49 Q116 47 120 50" stroke="#5A3A1E" stroke-width="2" fill="none"/>
+  <polygon points="127,58 132,63 127,65" fill="#F2C9A0"/>
+  <path d="M118 70 Q123 72 126 69" stroke="#9b4d3a" stroke-width="2" fill="none"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- 개발용 외형 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<path d="M13 13Q32 5 51 13L47 40 32 56 17 40Z" fill="#9A9D9B" stroke="#9A9D9B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M32 16V45M21 28H43" fill="none" stroke="#9A9D9B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

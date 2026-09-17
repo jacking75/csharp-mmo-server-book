@@ -37,6 +37,7 @@ public partial class PlayerAppearance
     [MemoryPackOrder(5)] public int Shield { get; set; }
     [MemoryPackOrder(6)] public int Weapon { get; set; }
     [MemoryPackOrder(7)] public long Version { get; set; }
+    [MemoryPackOrder(8)] public int HairStyle { get; set; }
 }
 
 [MemoryPackable]

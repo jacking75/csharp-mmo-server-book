@@ -1,0 +1,7 @@
+<!-- 기존 장비 도형을 옮긴 아이템 2402 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="translate(-42.73214285714286 -57.67857142857143) scale(0.48214285714285715)">
+  <!-- 왼손 방어구2: 마력 오브 -->
+  <circle cx="152" cy="192" r="23" fill="#3498DB" stroke="#21618C" stroke-width="3"/>
+  <circle cx="144" cy="184" r="7" fill="#AED6F1"/>
+  <circle cx="152" cy="192" r="23" fill="none" stroke="#85C1E9" stroke-width="1.5" opacity="0.8"/>
+</g></svg>

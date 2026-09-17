@@ -1,0 +1,173 @@
+{
+  "mapId": 4,
+  "name": "잿불 수호자의 동굴",
+  "tileSize": 64,
+  "spawnX": 352,
+  "spawnY": 352,
+  "tiles": [
+    "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVAAAVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVLLLLLLLLVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVC",
+    "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  ],
+  "objects": [
+    {
+      "type": "Stalagmite",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "type": "Stalagmite",
+      "x": 24,
+      "y": 6
+    },
+    {
+      "type": "Torch",
+      "x": 5,
+      "y": 2
+    },
+    {
+      "type": "Torch",
+      "x": 28,
+      "y": 12
+    },
+    {
+      "type": "RuinedColumn",
+      "x": 27,
+      "y": 21
+    },
+    {
+      "type": "Skull",
+      "x": 32,
+      "y": 22
+    },
+    {
+      "type": "TreasureChest",
+      "x": 33,
+      "y": 25
+    },
+    {
+      "type": "Rock",
+      "x": 2,
+      "y": 6
+    },
+    {
+      "type": "Rock",
+      "x": 3,
+      "y": 14
+    },
+    {
+      "type": "Rock",
+      "x": 3,
+      "y": 23
+    },
+    {
+      "type": "Rock",
+      "x": 11,
+      "y": 3
+    },
+    {
+      "type": "Rock",
+      "x": 12,
+      "y": 8
+    },
+    {
+      "type": "Rock",
+      "x": 13,
+      "y": 20
+    },
+    {
+      "type": "Rock",
+      "x": 21,
+      "y": 3
+    },
+    {
+      "type": "Rock",
+      "x": 23,
+      "y": 11
+    },
+    {
+      "type": "Rock",
+      "x": 30,
+      "y": 3
+    },
+    {
+      "type": "Rock",
+      "x": 35,
+      "y": 8
+    },
+    {
+      "type": "Rock",
+      "x": 36,
+      "y": 14
+    },
+    {
+      "type": "Stalagmite",
+      "x": 10,
+      "y": 17
+    },
+    {
+      "type": "Stalagmite",
+      "x": 24,
+      "y": 21
+    },
+    {
+      "type": "Stalagmite",
+      "x": 35,
+      "y": 25
+    },
+    {
+      "type": "Torch",
+      "x": 29,
+      "y": 14
+    },
+    {
+      "type": "Torch",
+      "x": 36,
+      "y": 22
+    },
+    {
+      "type": "Skull",
+      "x": 32,
+      "y": 18
+    }
+  ],
+  "portals": [
+    {
+      "x": 192,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "targetMapId": 3,
+      "targetX": 2528,
+      "targetY": 1760
+    }
+  ],
+  "instanced": false
+}

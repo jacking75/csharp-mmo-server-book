@@ -1,0 +1,4 @@
+<!-- 가방 탭 accessory -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<ellipse cx="32" cy="36" rx="19" ry="18" fill="none" stroke="#D9B86B" stroke-width="5" opacity="1"/><polygon points="32,8 41,20 32,31 23,20" fill="#C97D86" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

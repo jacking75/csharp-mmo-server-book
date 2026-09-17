@@ -1,0 +1,4 @@
+<!-- 나이테 그루터기 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<path d="M16 25H47L49 49 58 57 39 55 32 49 25 57 6 56 15 47Z" fill="#7A5434" stroke="#583C26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="32" cy="25" rx="19" ry="9" fill="#C49A68" stroke="#785434" stroke-width="2" opacity="1"/><ellipse cx="32" cy="25" rx="13" ry="6" fill="none" stroke="#A4784C" stroke-width="1.5" opacity="1"/><ellipse cx="32" cy="25" rx="6" ry="3" fill="none" stroke="#A4784C" stroke-width="1.5" opacity="1"/><path d="M22 37v12M41 35v12" fill="none" stroke="#583C26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

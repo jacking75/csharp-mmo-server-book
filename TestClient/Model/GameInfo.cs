@@ -11,7 +11,7 @@ public static class GameInfo
     public static readonly EquipSlot[] Slots = { EquipSlot.Hat, EquipSlot.Top, EquipSlot.Bottom, EquipSlot.Shield, EquipSlot.Weapon, EquipSlot.Accessory, EquipSlot.Gem };
     public static readonly ItemCategory[] Categories = { ItemCategory.All, ItemCategory.Weapon, ItemCategory.Armor, ItemCategory.Accessory, ItemCategory.Gem, ItemCategory.Material };
 
-    /// <summary>한 슬롯당 장비 종류 수 (1~3, 0은 미착용).</summary>
+    /// <summary>시작 보유 장비의 변형 수다. 전체 마스터·리소스 개수와는 다르다.</summary>
     public const int ItemsPerSlot = 3;
 
     public static string Name(Gender g) => g switch
@@ -112,7 +112,7 @@ public static class GameInfo
         _ => new(),
     };
 
-    /// <summary>텍스처 키 접두어. PNG 파일명 규칙과 일치. Accessory/Gem은 전용 파츠 자원이 없어 기존 텍스처를 재사용한다.</summary>
+    /// <summary>텍스처 키 접두어. 장신구·보석은 전용 64px 아이콘이다.</summary>
     public static string TexturePrefix(EquipSlot s) => s switch
     {
         EquipSlot.Hat => "hat",
@@ -120,8 +120,8 @@ public static class GameInfo
         EquipSlot.Bottom => "bottom",
         EquipSlot.Shield => "shield",
         EquipSlot.Weapon => "weapon",
-        EquipSlot.Accessory => "shield",
-        EquipSlot.Gem => "hat",
+        EquipSlot.Accessory => "icon_accessory",
+        EquipSlot.Gem => "icon_gem",
         _ => s.ToString().ToLowerInvariant(),
     };
 }

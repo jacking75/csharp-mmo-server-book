@@ -1,0 +1,4 @@
+<!-- lava 지형 변형 1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="0" fill="#532D33" stroke="none" stroke-width="1.5"/><path d="M0 22Q16 5 30 24T64 24L64 32Q46 44 28 31T0 31Z" fill="#EE9436" stroke="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M0 27Q16 10 31 27T64 27" fill="none" stroke="#FCE28C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="8,42 20,40 24,54 12,57" fill="#713F37" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><ellipse cx="47" cy="10" rx="3" ry="3" fill="#E9A34B" stroke="none" stroke-width="1.5" opacity="1"/>
+</svg>

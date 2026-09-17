@@ -1,0 +1,4 @@
+<!-- 물가 모서리 sw -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<g transform="rotate(270 32 32)"><path d="M3 20Q22 22 20 3" fill="none" stroke="#B2D8DF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/></g>
+</svg>

@@ -1,0 +1,4 @@
+<!-- 경계 탑 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="256" viewBox="0 0 128 256">
+<rect x="25" y="55" width="78" height="190" rx="4" fill="#9A9690" stroke="#605E5C" stroke-width="3"/><polygon points="14,67 64,4 114,67" fill="#547481" stroke="#354C57" stroke-width="3" stroke-linejoin="round"/><path d="M27 112h74M27 159h74M27 210h74M65 70v41M46 114v43M82 160v48" fill="none" stroke="#74706B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M53 245v-33a11 11 0 0 1 22 0v33Z" fill="#453E38" stroke="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><rect x="54" y="88" width="20" height="27" rx="8" fill="#354C57" stroke="none" stroke-width="1.5"/>
+</svg>

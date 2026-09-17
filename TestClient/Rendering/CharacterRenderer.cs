@@ -55,16 +55,19 @@ public static class CharacterRenderer
             Vector2 pivot = CharacterRig.Pivot(bone);
             float rot = pose.Rotation(bone);
 
-            DrawSlice(ctx, $"body_{g}{bodySuffix}", slice, pivot, origin, scale, rot, flip, Color.White);
+            DrawSlice(ctx, (ch.HairStyle > 0 ? "bald_" : "") + $"body_{g}{bodySuffix}", slice, pivot, origin, scale, rot, flip, Color.White);
             DrawSlice(ctx, $"tunic_{g}", slice, pivot, origin, scale, rot, flip, tunic);
 
             int bottom = ch.Equipment[EquipSlot.Bottom];
             if (bottom > 0)
-                DrawSlice(ctx, $"bottom_{bottom}", slice, pivot, origin, scale, rot, flip, Color.White);
+                DrawSlice(ctx, BackKey(ctx, $"bottom_{bottom}", flip), slice, pivot, origin, scale, rot, flip, Color.White);
 
             int top = ch.Equipment[EquipSlot.Top];
             if (top > 0)
-                DrawSlice(ctx, $"top_{top}", slice, pivot, origin, scale, rot, flip, Color.White);
+                DrawSlice(ctx, BackKey(ctx, $"top_{top}", flip), slice, pivot, origin, scale, rot, flip, Color.White);
+
+            if (ch.HairStyle is >= 1 and <= 4)
+                DrawSlice(ctx, $"hair_{ch.HairStyle}_{g}{bodySuffix}", slice, pivot, origin, scale, rot, flip, Color.White);
 
             switch (bone)
             {
@@ -75,7 +78,7 @@ public static class CharacterRenderer
                     DrawAttached(ctx, "hat", ch.Equipment[EquipSlot.Hat], pivot, origin, scale, rot, flip);
                     break;
                 case Bone.ArmR:
-                    DrawAttached(ctx, "weapon", ch.Equipment[EquipSlot.Weapon], pivot, origin, scale, rot, flip);
+                    DrawAttached(ctx, "weapon", ch.Equipment[EquipSlot.Weapon], pivot, origin, scale, rot, flip, pose.AttackWeapon);
                     break;
             }
         }
@@ -114,7 +117,9 @@ public static class CharacterRenderer
             DrawPart(ctx, $"side_top_{top}", hip, 0f, origin, scale, pose.Torso, flip, Color.White);
 
         // 머리 + 모자
-        DrawPart(ctx, $"side_head_{g}", neck, 0f, origin, scale, pose.Head, flip, Color.White);
+        DrawPart(ctx, (ch.HairStyle > 0 ? "bald_" : "") + $"side_head_{g}", neck, 0f, origin, scale, pose.Head, flip, Color.White);
+        if (ch.HairStyle is >= 1 and <= 4)
+            DrawPart(ctx, $"side_hair_{ch.HairStyle}_{g}", neck, 0f, origin, scale, pose.Head, flip, Color.White);
         if (hat > 0)
             DrawPart(ctx, $"side_hat_{hat}", neck, 0f, origin, scale, pose.Head, flip, Color.White);
 
@@ -133,6 +138,9 @@ public static class CharacterRenderer
 
     private static readonly Rectangle FullCanvas = new(0, 0, CharacterRig.CanvasW, CharacterRig.CanvasH);
 
+    private static string BackKey(GameContext ctx, string key, bool back)
+        => back && ctx.Assets.Contains(key + "_back") ? key + "_back" : key;
+
     // 본 영역(src)만 잘라 피벗을 중심으로 회전시켜 그린다.
     private static void DrawSlice(GameContext ctx, string key, Rectangle src, Vector2 pivot,
         Vector2 origin, float scale, float rot, bool flip, Color color)
@@ -145,12 +153,14 @@ public static class CharacterRenderer
 
     // 통짜 스프라이트를 본의 피벗/회전에 부착해 그린다(긴 무기/방패/모자).
     private static void DrawAttached(GameContext ctx, string prefix, int index, Vector2 pivot,
-        Vector2 origin, float scale, float rot, bool flip)
+        Vector2 origin, float scale, float rot, bool flip, bool attack = false)
     {
         if (index <= 0)
             return;
 
-        var tex = ctx.Assets.Get($"{prefix}_{index}");
+        string key = BackKey(ctx, $"{prefix}_{index}", flip);
+        if (attack && !flip && ctx.Assets.Contains(key + "_attack")) key += "_attack";
+        var tex = ctx.Assets.Get(key);
         ctx.SpriteBatch.Draw(tex, MapPivot(pivot, origin, scale, flip), FullCanvas, Color.White,
             flip ? -rot : rot, OriginIn(FullCanvas, pivot, flip), scale,
             flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0f);

@@ -21,6 +21,10 @@ public static class TilePalette
         TileType.Water => new Color(56, 102, 164),
         TileType.Cliff => new Color(108, 102, 96),
         TileType.Wall => new Color(124, 108, 92),
+        TileType.Cave => new Color(76, 78, 83),
+        TileType.Lava => new Color(199, 73, 40),
+        TileType.Snow => new Color(220, 235, 237),
+        TileType.Swamp => new Color(77, 101, 65),
         _ => Color.Magenta,
     };
 

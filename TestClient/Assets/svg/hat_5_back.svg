@@ -1,0 +1,4 @@
+<!-- hat 5 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<polygon points="69,42 65,17 84,29 99,7 115,29 135,17 130,42" fill="#D9B86B" stroke="#8C6C34" stroke-width="2" stroke-linejoin="round"/><rect x="69" y="38" width="61" height="7" rx="2" fill="#E6C879" stroke="#8C6C34" stroke-width="2"/><polygon points="100,22 106,29 100,37 94,29" fill="#C95858" stroke="#883F47" stroke-width="1.5" stroke-linejoin="round"/><ellipse cx="79" cy="34" rx="2" ry="2" fill="#8EC3CE" stroke="none" stroke-width="1.5" opacity="1"/><ellipse cx="121" cy="34" rx="2" ry="2" fill="#8EC3CE" stroke="none" stroke-width="1.5" opacity="1"/><path d="M77 48Q100 61 123 48" fill="none" stroke="#D9B86B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

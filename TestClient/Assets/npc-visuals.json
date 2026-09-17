@@ -1,0 +1,51 @@
+{
+  "1": {
+    "Name": "슬라임",
+    "Prefix": "npc_slime",
+    "HasBack": false,
+    "HasSide": true,
+    "Stationary": false
+  },
+  "2": {
+    "Name": "들개",
+    "Prefix": "npc_wild_dog",
+    "HasBack": true,
+    "HasSide": true,
+    "Stationary": false
+  },
+  "3": {
+    "Name": "훈련 허수아비",
+    "Prefix": "npc_training_dummy",
+    "HasBack": false,
+    "HasSide": false,
+    "Stationary": true
+  },
+  "4": {
+    "Name": "동굴 수호 골렘",
+    "Prefix": "npc_golem",
+    "HasBack": true,
+    "HasSide": true,
+    "Stationary": false
+  },
+  "5": {
+    "Name": "동굴 박쥐",
+    "Prefix": "npc_bat",
+    "HasBack": false,
+    "HasSide": true,
+    "Stationary": false
+  },
+  "6": {
+    "Name": "늪 고블린",
+    "Prefix": "npc_goblin",
+    "HasBack": true,
+    "HasSide": true,
+    "Stationary": false
+  },
+  "7": {
+    "Name": "오우거 군주",
+    "Prefix": "npc_ogre",
+    "HasBack": true,
+    "HasSide": true,
+    "Stationary": false
+  }
+}

@@ -4,6 +4,7 @@ using System.Text.Json;
 using MemoryPack;
 using Microsoft.Data.Sqlite;
 using SharedProtocol;
+using SharedWorld;
 
 var loginThumbprint = GetArgument(args, "--login-thumbprint", Environment.GetEnvironmentVariable("MMORPG_LOGIN_THUMBPRINT") ?? string.Empty);
 var loginUrl = new Uri(GetArgument(args, "--login-url", loginThumbprint.Length > 0 ? "https://127.0.0.1:25211/" : "http://127.0.0.1:25211/"));
@@ -20,6 +21,7 @@ var ticketToConsume = GetArgument(args, "--ticket", string.Empty);
 var ticketAccountId = long.TryParse(GetArgument(args, "--account-id", string.Empty), out var parsedAccountId) ? parsedAccountId : 0;
 var disconnectReadyFile = GetArgument(args, "--disconnect-ready-file", string.Empty);
 var skipOps = args.Contains("--skip-ops", StringComparer.Ordinal);
+var bossOnly = args.Contains("--boss-only", StringComparer.Ordinal);
 var logDatabasePath = GetArgument(args, "--log-db", string.Empty);
 // Gateway 인증서 지문(P01). 주면 손교환을 하고 봉인된 연결로 붙는다 — 실제 클라이언트와 같은 경로다.
 GatewayLink.ServerThumbprint = GetArgument(args, "--gateway-thumbprint", string.Empty);
@@ -69,7 +71,7 @@ var createInfo = new
 {
     nickname,
     bodyType = (byte)CharacterBodyType.Female,
-    classCode = (byte)CharacterClassCode.Archer,
+    classCode = (byte)(bossOnly ? CharacterClassCode.Warrior : CharacterClassCode.Archer),
     eye = ReadInt32(look, "eye"),
     hairStyle = ReadInt32(look, "hairStyle"),
     mustache = ReadInt32(look, "mustache"),
@@ -105,8 +107,25 @@ if (!ContainsNickname(worldOneCharacters, nickname) || ContainsNickname(worldTwo
 var worldOneCharacterId = FindCharacterId(worldOneCharacters, nickname);
 var worldOneCharacter = FindCharacter(worldOneCharacters, nickname);
 if (ReadInt32(worldOneCharacter, "bodyType") != (byte)CharacterBodyType.Female
-    || ReadInt32(worldOneCharacter, "classCode") != (byte)CharacterClassCode.Archer)
+    || ReadInt32(worldOneCharacter, "classCode") != createInfo.classCode)
     throw new InvalidOperationException("Character body type and class were not preserved by CharacterList.");
+
+if (bossOnly)
+{
+    await BossPlaythrough.PrepareAsync(GetArgument(args, "--game-db", string.Empty), worldOneCharacterId, accountId, nickname);
+    await BossPlaythrough.RunAsync(async () =>
+    {
+        var entered = await RequireSuccessAsync("Boss EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+        return await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(entered, "enterFieldToken"), 1, 1);
+    });
+    return;
+}
+
+if (args.Contains("--expansion-only", StringComparer.Ordinal))
+{
+    await VerifyExpansionOnlineAsync(worldOneCharacterId);
+    return;
+}
 
 if (!string.IsNullOrWhiteSpace(disconnectReadyFile))
 {
@@ -511,6 +530,53 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
 /// 두 세션을 서로 다른 Gateway 에 붙여 두는 것이 요점이다. 채팅과 파티는 "다른 프로세스에 붙어 있는
 /// 사람에게 닿는가"가 전부이고, 그것을 한 Gateway 안에서만 확인하면 아무것도 확인하지 않은 것과 같다.
 /// </summary>
+async Task VerifyExpansionOnlineAsync(long characterId)
+{
+    var entered = await RequireSuccessAsync("Expansion EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+    await using (var session = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(entered, "enterFieldToken"), 1, 1))
+    {
+        await session.VisitServiceAsync(102);
+        var catalog = await session.RequestShopAsync(new ShopCommandRequest
+        {
+            CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.List, ServiceId = 102, Quantity = 1,
+        });
+        if (catalog.Result != 0 || catalog.Entries.Count(item => item.CanBuy) != TownService.Find(102)!.Stock.Length
+            || catalog.Entries.Single(item => item.Code == 2104).Price != 180
+            || !catalog.Entries.Any(item => item.Code == 2515 && item.CanBuy && item.Price == 950))
+            throw new InvalidOperationException($"Expansion shop catalog failed: {catalog.Result}.");
+        var blocked = await session.RequestShopAsync(new ShopCommandRequest
+        {
+            CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ServiceId = 102, ItemCode = 2507, Quantity = 1,
+        });
+        if (blocked.Result != (short)EconomyResult.NotTradable) throw new InvalidOperationException("Drop-only gear was purchasable online.");
+        var questId = Guid.NewGuid().ToString("N");
+        await session.SendQuestAsync(QuestCommand.Accept, 1, questId);
+        if ((await session.WaitForQuestCommandAsync()).Result != 0) throw new InvalidOperationException("Online quest accept failed.");
+        await session.SendQuestAsync(QuestCommand.Accept, 1, questId);
+        if ((await session.WaitForQuestCommandAsync()).Result != 0) throw new InvalidOperationException("Online quest receipt replay failed.");
+        await session.MoveToPointAsync(1504, 864);
+        await session.CrossPortalAsync(1, 0, 3);
+        Console.WriteLine("Expansion village -> frostmarsh portal passed.");
+        await session.MoveToPointAsync(2528, 1824);
+        await session.CrossPortalAsync(1, 0, 4);
+        Console.WriteLine("Expansion frostmarsh -> cave portal passed.");
+        await session.MoveToPointAsync(736, 1184);
+        await session.MoveToPointAsync(1984, 1248);
+        if (!session.SeenNpcTypes.Contains(4) || !session.SeenNpcTypes.Contains(7))
+            throw new InvalidOperationException("Golem/ogre boss spawns did not enter AOI.");
+        var remote = await session.RequestShopAsync(new ShopCommandRequest
+        {
+            CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.List, ServiceId = 102, Quantity = 1,
+        });
+        if (remote.Result != (short)EconomyResult.InvalidRequest) throw new InvalidOperationException("Remote town service was accepted.");
+        await session.LeaveAsync();
+    }
+    var reentry = await RequireSuccessAsync("Expansion reentry", await PostAsync("EnterField", new { accountId, authToken, worldId = 1, nickName = nickname }));
+    await using var restored = await OpenGatewayEntryAsync(gatewayHost, gatewayPort, accountId, ReadString(reentry, "enterFieldToken"), 1, 4);
+    await restored.LeaveAsync();
+    Console.WriteLine("Expansion online: shop catalog/stock, quest replay, both portals, both boss AOI, range rejection and cave reentry passed.");
+}
+
 async Task VerifyContentFeaturesAsync(long firstCharacterId)
 {
     var secondSuffix = Guid.NewGuid().ToString("N")[..6];
@@ -1208,7 +1274,7 @@ readonly record struct AdmissionResult(bool Accepted, FieldEnterResponse? Field)
 sealed record VisionState(int MapId, PlayerEnterData[] Players);
 readonly record struct WorldTwoTicket(long AccountId, string Ticket);
 
-sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposable
+sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposable
 {
     private readonly TcpClient _client = client;
     private readonly GatewayLink _link = link;
@@ -1256,6 +1322,7 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
 
     private void ApplyVision(byte[] packet)
     {
+        RecordCombatState(packet);
         switch ((PacketId)PacketHeader.ReadId(packet))
         {
             case PacketId.EntityEnter:
@@ -1263,7 +1330,7 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
                     ?? throw new InvalidOperationException("Gateway returned an invalid entity enter packet.");
                 _mapId = enter.MapId;
                 foreach (var player in enter.Players) _visiblePlayers[player.CharacterId] = player;
-                foreach (var npc in enter.Npcs) _visibleNpcs.Add(npc.NpcId);
+                foreach (var npc in enter.Npcs) { _visibleNpcs.Add(npc.NpcId); SeenNpcTypes.Add(npc.NpcTypeId); }
                 break;
             case PacketId.EntityLeave:
                 var leave = MemoryPackSerializer.Deserialize<EntityLeave>(packet)
@@ -1310,6 +1377,7 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
         while (true)
         {
             var packet = await _link.ReceiveAsync(timeout.Token);
+            ApplyVision(packet);
             if ((PacketId)PacketHeader.ReadId(packet) != PacketId.EquipmentInventoryResponse) continue;
             var response = MemoryPackSerializer.Deserialize<EquipmentInventoryResponse>(packet)
                 ?? throw new InvalidOperationException("Gateway returned an invalid equipment inventory response.");
@@ -1332,6 +1400,7 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
         while (true)
         {
             var packet = await _link.ReceiveAsync(timeout.Token);
+            ApplyVision(packet);
             if ((PacketId)PacketHeader.ReadId(packet) != PacketId.ChangeEquipmentResponse) continue;
             var response = MemoryPackSerializer.Deserialize<ChangeEquipmentResponse>(packet)
                 ?? throw new InvalidOperationException("Gateway returned an invalid equipment change response.");
@@ -1471,11 +1540,24 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
     public Task<SocialStateResponse> WaitForSocialAsync(Func<SocialStateResponse, bool> match)
         => WaitForAsync(PacketId.SocialStateResponse, match);
 
-    public Task SendQuestAsync(QuestCommand command, int questId, string commandId)
-        => SendAsync(new QuestCommandRequest { Command = (byte)command, QuestId = questId, CommandId = commandId }, PacketId.QuestCommandRequest);
+    private QuestCommandResponse? _serviceQuestResponse;
+
+    public async Task SendQuestAsync(QuestCommand command, int questId, string commandId)
+    {
+        if (command == QuestCommand.List)
+        {
+            await SendAsync(new QuestCommandRequest { Command = (byte)command }, PacketId.QuestCommandRequest);
+            return;
+        }
+        var origin = await VisitServiceAsync(103);
+        await SendAsync(new QuestCommandRequest { Command = (byte)command, QuestId = questId, CommandId = commandId, ServiceId = 103 }, PacketId.QuestCommandRequest);
+        _serviceQuestResponse = await WaitForAsync<QuestCommandResponse>(PacketId.QuestCommandResponse, response => response.CommandId == commandId);
+        await MoveToPointAsync(origin.X, origin.Y);
+    }
 
     public Task<QuestListResponse> WaitForQuestListAsync() => WaitForAsync<QuestListResponse>(PacketId.QuestListResponse, _ => true);
-    public Task<QuestCommandResponse> WaitForQuestCommandAsync() => WaitForAsync<QuestCommandResponse>(PacketId.QuestCommandResponse, _ => true);
+    public Task<QuestCommandResponse> WaitForQuestCommandAsync() => _serviceQuestResponse is { } response
+        ? Task.FromResult(response) : WaitForAsync<QuestCommandResponse>(PacketId.QuestCommandResponse, _ => true);
 
     public async Task<NpcKilled> KillNpcAsync(long npcId)
     {
@@ -1516,12 +1598,15 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
     public async Task<ShopCommandResponse> ShopAsync(ShopCommand command, int itemCode, long characterItemId, int quantity)
     {
         var commandId = Guid.NewGuid().ToString("N");
+        var origin = await VisitServiceAsync(101);
         await SendAsync(new ShopCommandRequest
         {
             CommandId = commandId, Command = (byte)command, ItemCode = itemCode,
-            CharacterItemId = characterItemId, Quantity = quantity,
+            CharacterItemId = characterItemId, Quantity = quantity, ServiceId = 101,
         }, PacketId.ShopCommandRequest);
-        return await WaitForAsync<ShopCommandResponse>(PacketId.ShopCommandResponse, response => response.CommandId == commandId);
+        var response = await WaitForAsync<ShopCommandResponse>(PacketId.ShopCommandResponse, response => response.CommandId == commandId);
+        await MoveToPointAsync(origin.X, origin.Y);
+        return response;
     }
 
     public Task SendTradeAsync(TradeCommand command, string target, long characterItemId, long gold)
@@ -1541,6 +1626,7 @@ sealed class GatewaySession(TcpClient client, GatewayLink link) : IAsyncDisposab
             {
                 var packet = await _link.ReceiveAsync(timeout.Token);
                 var received = (PacketId)PacketHeader.ReadId(packet);
+                ApplyVision(packet);
                 if (seen.Count < 40) seen.Add(received);
                 if (received != packetId) continue;
                 var message = MemoryPackSerializer.Deserialize<T>(packet);

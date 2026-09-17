@@ -1,0 +1,4 @@
+<!-- 강타 호 베기 1프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<g transform="rotate(-30 48 48)"><path d="M12 72A53 53 0 0 1 78 11Q30 35 12 72Z" fill="#F4F3DA" stroke="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M18 72A48 48 0 0 1 78 18" fill="none" stroke="#E6C879" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="66,53 67.96,58.25 73,60 67.96,61.75 66,67 64.04,61.75 59,60 64.04,58.25" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="38,74 39.12,77 42,78 39.12,79 38,82 36.88,79 34,78 36.88,77" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/></g>
+</svg>

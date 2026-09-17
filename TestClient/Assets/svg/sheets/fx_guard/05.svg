@@ -1,0 +1,4 @@
+<!-- 방어 돔 마지막 프레임 지속 5프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
+<path d="M5 119V51A43 43 0 0 1 91 51V119Q48 131 5 119Z" fill="#73B9DB" stroke="#A5DAE5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.36"/><path d="M17 112V54Q17 21 48 15" fill="none" stroke="#CDE9EC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/><polygon points="48,36 66,44 63,67 48,82 33,67 30,44" fill="#92CCD9" stroke="#CEE9EA" stroke-width="2" stroke-linejoin="round"/>
+</svg>

@@ -52,7 +52,7 @@ public sealed class Minimap : IDisposable
         Rectangle panel = Panel(ctx);
         Ui.FillRect(ctx, new Rectangle(panel.X - 4, panel.Y - 4, panel.Width + 8, panel.Height + 8), Color.Black * 0.5f);
         ctx.SpriteBatch.Draw(_terrain, panel, Color.White * 0.92f);
-        Ui.Border(ctx, panel, 2, new Color(190, 200, 210));
+        Ui.NineSlice(ctx, "ui_minimap_frame", new Rectangle(panel.X - 6, panel.Y - 6, panel.Width + 12, panel.Height + 12), drawCenter: false);
 
         var view = new Rectangle(
             panel.X + (int)(camera.X / _map.TileSize * _pixelsPerTile),

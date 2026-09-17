@@ -1,42 +1,46 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
 using Microsoft.Xna.Framework;
-using SharedProtocol;
+using Microsoft.Xna.Framework.Graphics;
 using TestClient.Core;
 using TestClient.Networking;
 
 namespace TestClient.Rendering;
 
-/// <summary>필드 NPC를 발 위치 기준으로 그린다. 몸통 위에 이름과 HP 막대를 붙인다.</summary>
+public sealed record NpcVisual(string Name, string Prefix, bool HasBack, bool HasSide, bool Stationary);
+
 public static class NpcRenderer
 {
-    private const int BodyWidth = 48;
-    private const int BodyHeight = 40;
+    // 이름은 npc_type.csv와 대응하는 제작 메타데이터다. 서버 ID를 추측하지 않는다.
+    private static readonly Dictionary<int, NpcVisual> Visuals = JsonSerializer.Deserialize<Dictionary<int, NpcVisual>>(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "npc-visuals.json")));
 
-    private static readonly Color Body = new(214, 118, 62);
-    private static readonly Color BodyDark = new(160, 76, 40);
-    private static readonly Color BodyLight = new(244, 176, 108);
-
-    /// <param name="feet">NPC 발 위치(화면 좌표).</param>
-    public static void Draw(GameContext ctx, OnlineNpcView npc, Vector2 feet, float time)
+    public static string Key(OnlineNpcView npc, string state)
     {
-        // 제자리에서 살짝 위아래로 흔들려 살아 있는 것처럼 보이게 한다.
-        float bob = MathF.Sin(time * 3f + npc.NpcId) * 3f;
-        var body = new Rectangle((int)feet.X - BodyWidth / 2, (int)(feet.Y - BodyHeight + bob), BodyWidth, BodyHeight);
-
-        Ui.FillEllipse(ctx, new Rectangle(body.X + 4, (int)feet.Y - 7, BodyWidth - 8, 12), Color.Black * 0.25f);
-        Ui.FillEllipse(ctx, body, BodyDark);
-        Ui.FillEllipse(ctx, new Rectangle(body.X + 3, body.Y + 3, body.Width - 6, body.Height - 9), Body);
-        Ui.FillEllipse(ctx, new Rectangle(body.X + 8, body.Y + 6, body.Width / 3, body.Height / 4), BodyLight);
-
-        DrawEye(ctx, body.X + body.Width / 3 - 5, body.Y + body.Height / 2 - 4);
-        DrawEye(ctx, body.X + body.Width * 2 / 3 - 5, body.Y + body.Height / 2 - 4);
-
-        NameTagRenderer.Draw(ctx, $"NPC {npc.NpcId}", new Vector2(feet.X, body.Y - 8), npc.Hp, npc.MaxHp, new Color(255, 214, 120));
+        if (!Visuals.TryGetValue(npc.NpcTypeId, out var visual)) return null;
+        bool side = npc.Facing < 32 || npc.Facing >= 224 || npc.Facing is >= 96 and < 160;
+        string direction = side && visual.HasSide ? "side" : npc.Facing is >= 160 and < 224 && visual.HasBack ? "back" : "front";
+        if (visual.Stationary && state is "walk" or "attack") state = "idle";
+        return $"{visual.Prefix}_{direction}_{state}";
     }
 
-    private static void DrawEye(GameContext ctx, int x, int y)
+    public static void Draw(GameContext ctx, OnlineNpcView npc, Vector2 feet, float time)
     {
-        Ui.FillEllipse(ctx, new Rectangle(x, y, 10, 11), Color.White);
-        Ui.FillEllipse(ctx, new Rectangle(x + 3, y + 3, 5, 6), new Color(32, 26, 30));
+        string state = npc.Hp <= 0 ? "death" : npc.HitAge < .17f ? "hit" : npc.AttackAge < .4f ? "attack" : npc.Moving ? "walk" : "idle";
+        string key = Key(npc, state);
+        if (key is null)
+        {
+            ctx.Assets.Draw(ctx.SpriteBatch, "icon_item_1001", new Rectangle((int)feet.X - 24, (int)feet.Y - 48, 48, 48));
+            NameTagRenderer.Draw(ctx, $"알 수 없는 NPC {npc.NpcTypeId}", feet - new Vector2(0, 58), npc.Hp, npc.MaxHp, Color.Gray);
+            return;
+        }
+        var sheet = ctx.Assets.Sheet(key);
+        var body = new Rectangle((int)feet.X - sheet.FrameWidth / 2, (int)feet.Y - sheet.FrameHeight, sheet.FrameWidth, sheet.FrameHeight);
+        Ui.FillEllipse(ctx, new Rectangle((int)feet.X - sheet.FrameWidth / 3, (int)feet.Y - 8, sheet.FrameWidth * 2 / 3, 10), Color.Black * .25f);
+        ctx.Assets.Draw(ctx.SpriteBatch, key, body, state == "hit" ? npc.HitAge : state == "attack" ? npc.AttackAge : npc.Age,
+            loop: state is "idle" or "walk", effects: npc.Facing is >= 96 and < 160 ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        NameTagRenderer.Draw(ctx, Visuals[npc.NpcTypeId].Name, new Vector2(feet.X, body.Y - 8), npc.Hp, npc.MaxHp, new Color(255, 214, 120));
     }
 }

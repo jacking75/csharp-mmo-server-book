@@ -1,0 +1,203 @@
+{
+  "mapId": 3,
+  "name": "서리늪 원정지",
+  "tileSize": 64,
+  "spawnX": 352,
+  "spawnY": 352,
+  "tiles": [
+    "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNC",
+    "CRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNLLLLLNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNLLLLLNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNLLLLLNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNLLLLLNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNLLLLLNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNRNNNNNNC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMRMMMMMMC",
+    "CNNNNRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMMMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMMMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMMMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMMMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMMMMMMMMC",
+    "CNNNNRNNNNNNNNNNNNNMMMMMMMMMMMMMMMMMMMMMMMMMMMMC",
+    "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  ],
+  "objects": [
+    {
+      "type": "Inn",
+      "x": 8,
+      "y": 2
+    },
+    {
+      "type": "Shop",
+      "x": 13,
+      "y": 2
+    },
+    {
+      "type": "Blacksmith",
+      "x": 18,
+      "y": 2
+    },
+    {
+      "type": "Church",
+      "x": 24,
+      "y": 1
+    },
+    {
+      "type": "Tower",
+      "x": 30,
+      "y": 2
+    },
+    {
+      "type": "CastleWall",
+      "x": 35,
+      "y": 3
+    },
+    {
+      "type": "CastleGate",
+      "x": 38,
+      "y": 2
+    },
+    {
+      "type": "Statue",
+      "x": 10,
+      "y": 12
+    },
+    {
+      "type": "RuinedColumn",
+      "x": 26,
+      "y": 14
+    },
+    {
+      "type": "Torch",
+      "x": 27,
+      "y": 14
+    },
+    {
+      "type": "Skull",
+      "x": 30,
+      "y": 22
+    },
+    {
+      "type": "TreasureChest",
+      "x": 34,
+      "y": 26
+    },
+    {
+      "type": "PineTree",
+      "x": 2,
+      "y": 8
+    },
+    {
+      "type": "PineTree",
+      "x": 2,
+      "y": 15
+    },
+    {
+      "type": "PineTree",
+      "x": 2,
+      "y": 23
+    },
+    {
+      "type": "PineTree",
+      "x": 8,
+      "y": 20
+    },
+    {
+      "type": "PineTree",
+      "x": 12,
+      "y": 25
+    },
+    {
+      "type": "PineTree",
+      "x": 31,
+      "y": 7
+    },
+    {
+      "type": "PineTree",
+      "x": 39,
+      "y": 9
+    },
+    {
+      "type": "PineTree",
+      "x": 42,
+      "y": 17
+    },
+    {
+      "type": "Rock",
+      "x": 8,
+      "y": 14
+    },
+    {
+      "type": "Rock",
+      "x": 15,
+      "y": 14
+    },
+    {
+      "type": "Rock",
+      "x": 17,
+      "y": 27
+    },
+    {
+      "type": "Rock",
+      "x": 28,
+      "y": 28
+    },
+    {
+      "type": "Lamp",
+      "x": 5,
+      "y": 6
+    },
+    {
+      "type": "Crate",
+      "x": 16,
+      "y": 6
+    },
+    {
+      "type": "Signpost",
+      "x": 37,
+      "y": 25
+    }
+  ],
+  "portals": [
+    {
+      "x": 192,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "targetMapId": 1,
+      "targetX": 1472,
+      "targetY": 864
+    },
+    {
+      "x": 2560,
+      "y": 1792,
+      "width": 64,
+      "height": 64,
+      "targetMapId": 4,
+      "targetX": 352,
+      "targetY": 352
+    }
+  ],
+  "instanced": false
+}

@@ -1,0 +1,8 @@
+<!-- 기존 장비 도형을 옮긴 아이템 2502 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="translate(22.302816901408452 0.436619718309859) scale(0.19014084507042253)">
+  <!-- 오른손 무기2: 마법 지팡이 -->
+  <rect x="47" y="74" width="8" height="144" rx="3" fill="#8B5A2B" stroke="#4A3119" stroke-width="1.5"/>
+  <circle cx="51" cy="66" r="13" fill="#1ABC9C" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="47" cy="62" r="4" fill="#D1F2EB"/>
+  <path d="M40 74 Q51 84 62 74" stroke="#B7950B" stroke-width="3" fill="none"/>
+</g></svg>

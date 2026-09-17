@@ -19,10 +19,14 @@ public enum TileType : byte
     Water,    // 물
     Cliff,    // 절벽/산
     Wall,     // 벽
+    Cave,     // 동굴 바닥
+    Lava,     // 용암: 피해 규칙 없이 이동만 막는다.
+    Snow,     // 눈
+    Swamp,    // 늪: 별도 감속 규칙 없이 걸을 수 있다.
 }
 
 public static class TileTypeExtensions
 {
     /// <summary>이 타일이 캐릭터의 이동을 막는지 여부.</summary>
-    public static bool BlocksMovement(this TileType tile) => tile is TileType.Water or TileType.Cliff or TileType.Wall;
+    public static bool BlocksMovement(this TileType tile) => tile is TileType.Water or TileType.Cliff or TileType.Wall or TileType.Lava;
 }

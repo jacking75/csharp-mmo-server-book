@@ -1,0 +1,4 @@
+<!-- weapon 8 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<rect x="47" y="49" width="8" height="188" rx="3" fill="#785434" stroke="#583C26" stroke-width="2"/><path d="M36 36Q26 16 51 11Q78 16 67 36L55 52H46Z" fill="#D9B86B" stroke="#5E4B72" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="51" cy="26" rx="12" ry="12" fill="#67C1B5" stroke="#366E71" stroke-width="2" opacity="1"/><ellipse cx="47" cy="22" rx="4" ry="4" fill="#D5F4DD" stroke="none" stroke-width="1.5" opacity="1"/><path d="M46 204h10" fill="none" stroke="#C49A68" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- 판자 상자 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="8" y="18" width="48" height="39" rx="1" fill="#A4784C" stroke="#785434" stroke-width="2"/><polygon points="8,18 20,8 55,8 56,18" fill="#C49A68" stroke="#785434" stroke-width="2" stroke-linejoin="round"/><path d="M20 21v32M33 21v32M46 21v32M11 21l41 31M12 51l40 -28" fill="none" stroke="#785434" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

@@ -7,6 +7,23 @@ namespace TestClient.Core;
 /// <summary>즉시 모드(immediate-mode) 스타일의 간단한 UI 헬퍼.</summary>
 public static class Ui
 {
+    /// <summary>테두리 폭을 유지한 채 패널·등급 프레임을 늘린다.</summary>
+    public static void NineSlice(GameContext ctx, string key, Rectangle box, int border = 20, bool drawCenter = true)
+    {
+        var texture = ctx.Assets.Get(key);
+        border = Math.Min(border, Math.Min(texture.Width, texture.Height) / 3);
+        int b = Math.Min(border, Math.Min(box.Width, box.Height) / 2);
+        int[] sx = { 0, border, texture.Width - border, texture.Width };
+        int[] sy = { 0, border, texture.Height - border, texture.Height };
+        int[] dx = { box.Left, box.Left + b, box.Right - b, box.Right };
+        int[] dy = { box.Top, box.Top + b, box.Bottom - b, box.Bottom };
+        for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
+        {
+            if (!drawCenter && x == 1 && y == 1) continue;
+            ctx.SpriteBatch.Draw(texture, new Rectangle(dx[x], dy[y], dx[x + 1] - dx[x], dy[y + 1] - dy[y]),
+                new Rectangle(sx[x], sy[y], sx[x + 1] - sx[x], sy[y + 1] - sy[y]), Color.White);
+        }
+    }
     public static void FillRect(GameContext ctx, Rectangle rect, Color color)
         => ctx.SpriteBatch.Draw(ctx.Assets.Pixel, rect, color);
 
@@ -79,7 +96,7 @@ public static class Ui
     /// </summary>
     public static void DrawTextField(GameContext ctx, Rectangle box, string text, bool focused, GameTime time, bool mask = false)
     {
-        FillRect(ctx, box, new Color(35, 35, 45));
+        NineSlice(ctx, "ui_text_field", box);
         Border(ctx, box, 2, focused ? new Color(120, 220, 160) : new Color(90, 90, 110));
 
         string shown = mask ? new string('*', text.Length) : text;
@@ -116,13 +133,7 @@ public static class Ui
     {
         bool hover = enabled && rect.Contains(ctx.Input.MousePosition);
 
-        Color fill;
-        if (!enabled) fill = new Color(45, 45, 55);
-        else if (selected) fill = new Color(70, 110, 90);
-        else if (hover) fill = new Color(85, 85, 120);
-        else fill = new Color(55, 55, 80);
-
-        FillRect(ctx, rect, fill);
+        NineSlice(ctx, !enabled ? "ui_button_disabled" : selected ? "ui_button_pressed" : hover ? "ui_button_hover" : "ui_button_normal", rect);
         Border(ctx, rect, 2, selected ? new Color(120, 220, 160) : new Color(120, 120, 160));
         TextCentered(ctx, label, rect, enabled ? Color.White : new Color(120, 120, 130));
     }

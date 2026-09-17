@@ -1,0 +1,4 @@
+<!-- 스킬 9001 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="2" y="2" width="60" height="60" rx="8" fill="#3A674F" stroke="#354750" stroke-width="2"/><rect x="5" y="5" width="54" height="54" rx="6" fill="none" stroke="#AF9971" stroke-width="1"/><g transform="translate(4 4) scale(.875)"><g transform="rotate(-30 32 32)"><rect x="9" y="22" width="46" height="21" rx="7" fill="#E4D8BA" stroke="#A6997D" stroke-width="1.5"/><rect x="24" y="24" width="16" height="17" rx="3" fill="#C3B596" stroke="none" stroke-width="1.5"/><ellipse cx="29" cy="29" rx="1" ry="1" fill="#F2E6C6" stroke="none" stroke-width="1.5" opacity="1"/><ellipse cx="35" cy="35" rx="1" ry="1" fill="#F2E6C6" stroke="none" stroke-width="1.5" opacity="1"/></g></g>
+</svg>

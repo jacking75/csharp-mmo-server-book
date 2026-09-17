@@ -1,0 +1,4 @@
+<!-- 보물상자 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="6" y="26" width="52" height="31" rx="3" fill="#A4784C" stroke="#583C26" stroke-width="2"/><path d="M6 29V21Q6 9 20 9H44Q58 9 58 21V29Z" fill="#B24E3E" stroke="#583C26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M17 11v44M47 11v44M7 30h50" fill="none" stroke="#D9B86B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><rect x="27" y="27" width="10" height="13" rx="2" fill="#E6C879" stroke="#785434" stroke-width="1.5"/><ellipse cx="32" cy="33" rx="2" ry="2" fill="#583C26" stroke="none" stroke-width="1.5" opacity="1"/>
+</svg>

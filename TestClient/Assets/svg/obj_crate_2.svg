@@ -1,0 +1,4 @@
+<!-- 나무 통 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<path d="M16 12Q7 33 16 55Q32 64 48 55Q57 33 48 12Z" fill="#A4784C" stroke="#785434" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="32" cy="12" rx="16" ry="6" fill="#C49A68" stroke="#785434" stroke-width="2" opacity="1"/><path d="M23 20q-4 17 0 34M40 20q4 17 0 34" fill="none" stroke="#785434" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M13 24q19 6 38 0M13 45q19 6 38 0" fill="none" stroke="#606A6B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

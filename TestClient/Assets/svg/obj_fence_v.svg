@@ -1,0 +1,4 @@
+<!-- 연결 울타리 v -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="29" y="0" width="7" height="34" rx="0" fill="#A4784C" stroke="none" stroke-width="1.5"/><rect x="29" y="29" width="7" height="35" rx="0" fill="#A4784C" stroke="none" stroke-width="1.5"/><polygon points="27,53 27,15 32,10 38,15 38,53" fill="#A4784C" stroke="#785434" stroke-width="2" stroke-linejoin="round"/><ellipse cx="32" cy="23" rx="1.5" ry="1.5" fill="#D9BB87" stroke="none" stroke-width="1.5" opacity="1"/><ellipse cx="32" cy="42" rx="1.5" ry="1.5" fill="#D9BB87" stroke="none" stroke-width="1.5" opacity="1"/>
+</svg>

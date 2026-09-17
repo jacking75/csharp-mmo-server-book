@@ -1,0 +1,9 @@
+<!-- 기존 장비 도형을 옮긴 아이템 2302 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="translate(-13 -82.75) scale(0.45)">
+  <!-- 하의2: 마법사 로브 치마 -->
+  <polygon points="68,198 132,198 146,288 54,288" fill="#34495E" stroke="#1B2631" stroke-width="2"/>
+  <line x1="80" y1="210" x2="68" y2="286" stroke="#2C3E50" stroke-width="2"/>
+  <line x1="100" y1="210" x2="100" y2="288" stroke="#2C3E50" stroke-width="2"/>
+  <line x1="120" y1="210" x2="132" y2="286" stroke="#2C3E50" stroke-width="2"/>
+  <rect x="56" y="282" width="88" height="8" fill="#F1C40F"/>
+</g></svg>

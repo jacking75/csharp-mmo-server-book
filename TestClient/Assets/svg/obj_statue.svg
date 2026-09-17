@@ -1,0 +1,4 @@
+<!-- 수호자 석상 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="128" viewBox="0 0 64 128">
+<rect x="8" y="105" width="48" height="18" rx="2" fill="#8C8A86" stroke="#605E5C" stroke-width="2"/><rect x="14" y="93" width="36" height="12" rx="2" fill="#B0AEA8" stroke="#605E5C" stroke-width="2"/><path d="M22 40h20l8 52H15Z" fill="#9A9690" stroke="#605E5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><ellipse cx="32" cy="23" rx="13" ry="13" fill="#B0AEA8" stroke="#605E5C" stroke-width="2" opacity="1"/><path d="M19 47L8 73M44 47l10 26M30 54v31" fill="none" stroke="#B0AEA8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M48 21v67" fill="none" stroke="#605E5C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

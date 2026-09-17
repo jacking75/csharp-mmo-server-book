@@ -1,0 +1,4 @@
+<!-- shield 3 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<path d="M138 167h28l-4 62h-20Z" fill="#97643F" stroke="#583C26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M145 169v-28M152 169v-35M159 169v-27" fill="none" stroke="#C9B687" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M145 148l-7 -7M152 142l7 -7M159 147l7 -7" fill="none" stroke="#D3DADB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M146 181h12v29h-12Z" fill="none" stroke="#583C26" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

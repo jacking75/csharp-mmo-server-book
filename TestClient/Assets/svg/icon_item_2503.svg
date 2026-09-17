@@ -1,0 +1,8 @@
+<!-- 기존 장비 도형을 옮긴 아이템 2503 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="translate(22.302816901408452 0.436619718309859) scale(0.19014084507042253)">
+  <!-- 오른손 무기3: 활 -->
+  <path d="M54 108 Q22 200 54 292" stroke="#8B5A2B" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <line x1="54" y1="110" x2="54" y2="290" stroke="#ECF0F1" stroke-width="1.5"/>
+  <line x1="54" y1="200" x2="78" y2="200" stroke="#ECF0F1" stroke-width="1.5"/>
+  <polygon points="78,200 70,196 70,204" fill="#7F8C8D"/>
+</g></svg>

@@ -34,7 +34,7 @@ data/**/*.csv, data/maps/*.json   →   DataPipeline --validate   →   --import
 | 파일 | 헤더 | 비고 |
 | --- | --- | --- |
 | `world.csv` | `WorldId,WorldName,GatewayIp,GatewayPort` | 월드 목록. **여기 있는 월드 수만큼 Game DB에 반영한다** |
-| `item.csv` | `Code,Type,Name,Hp,Mp,LimitLevel,Attack,Defence,ImageNumber,Rarity,MaxStack,Tradable` | 판매가는 칸이 없다 — 3.3절 |
+| `item.csv` | `Code,Type,Name,Hp,Mp,LimitLevel,Attack,Defence,ImageNumber,Rarity,MaxStack,Tradable,Price` | 명시적 골드 가격 — 4.4절 |
 | `item_type.csv` | `Code,Type,Name` | |
 | `npc_type.csv` | `NpcTypeId,Name,MaxHp,Attack,Defence,ExpReward,GoldReward,RespawnMs,AttackCooldownMs` | |
 | `npc_drop.csv` | `NpcTypeId,ItemCode,Permille` | 확률은 천분율 |
@@ -164,17 +164,13 @@ NPC 임대 행은 파이프라인이 만들지 않는다 — 임대가 맵 단�
 `MERGE`도 `ON CONFLICT`도 쓰지 않는다. 문법이 provider마다 갈라지기 때문이다. `UPDATE` 한 번 → 0행이면
 `INSERT` 순서로 한다. 왕복이 두 번이지만 파이프라인은 배포 때만 도는 도구라 그 비용이 문제되지 않는다.
 
-### 4.4 판매가는 계산한다
+### 4.4 가격과 판매 품목을 분리한다
 
-`item.csv`에 가격 칸이 없다. 등급·능력치에서 만든다:
+`item.csv.Price`가 골드 구매가의 원본이며 수입 도구는 계산 없이 DB에 저장한다. 기존 재료 가격은 60골드로 보존했다. 신규 상점 장비는 180/360/650골드다. 드롭 전용 거래 가능 장비도 매입가 계산을 위해 가격이 있지만, 상점 판매 여부는 별개다.
 
-```
-Tradable == 0  → 0
-그 외          → max(1, (Attack + Defence) × 10 + Rarity × 50 + 10)
-```
+`data/maps/*.json`의 `services[].stock`에 등록된 코드만 해당 NPC가 판매한다. NPC ID·위치·상호작용 반경·대화도 맵 데이터에 포함되어 맵 버전으로 보호된다. 판매는 기존대로 스택 전체 가격 합계의 50%를 내림한다. 장착품·귀속품은 매입하지 않는다.
 
-기획자가 아이템을 하나 더할 때마다 가격까지 손으로 정하지 않아도 되게 한 것이다. 값 자체보다
-**가격 규칙이 한 곳에 있다**가 중요하다. 개별 가격이 필요해지면 그때 칸을 추가한다.
+가격·재고·참조 검증을 통과한 데이터만 배포한다. 예전 CSV에는 `Price` 열이 없으므로 새 수입 도구로 읽기 전에 열을 추가해야 한다. 상세 규칙은 [콘텐츠 확장 설계](content-expansion.md)를 따른다.
 
 ---
 

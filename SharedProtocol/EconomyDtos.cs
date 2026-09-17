@@ -6,6 +6,7 @@ public enum ShopCommand : byte
 {
     Buy = 0,
     Sell = 1,
+    List = 2,
 }
 
 public enum EconomyResult : short
@@ -47,10 +48,12 @@ public sealed class ShopCommandRequestData
     public long CharacterItemId { get; set; }
 
     public int Quantity { get; set; } = 1;
+    public int ServiceId { get; set; }
 }
 
 public sealed class ShopResultData
 {
+    public ShopEntry[] Entries { get; set; } = [];
     public long Gold { get; set; }
     public int ItemCode { get; set; }
     public int Quantity { get; set; }

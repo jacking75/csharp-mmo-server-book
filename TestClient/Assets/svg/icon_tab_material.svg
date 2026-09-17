@@ -1,0 +1,4 @@
+<!-- 가방 탭 material -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<path d="M10 24L42 10 55 38 22 55Z" fill="#A4784C" stroke="#583C26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M17 26l29 -8M24 40l23 -9" fill="none" stroke="#C49A68" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

@@ -27,6 +27,7 @@ public sealed class MapDataFile
     public List<string> Tiles { get; set; } = [];
 
     public List<MapObjectEntry> Objects { get; set; } = [];
+    public List<TownService> Services { get; set; } = [];
     public List<MapPortalEntry> Portals { get; set; } = [];
 
     /// <summary>
@@ -51,6 +52,10 @@ public sealed class MapDataFile
         ['W'] = TileType.Water,
         ['C'] = TileType.Cliff,
         ['X'] = TileType.Wall,
+        ['V'] = TileType.Cave,
+        ['A'] = TileType.Lava,
+        ['N'] = TileType.Snow,
+        ['M'] = TileType.Swamp,
     };
 
     private static readonly IReadOnlyDictionary<TileType, char> Symbols =
@@ -88,9 +93,18 @@ public sealed class MapDataFile
             }
 
         foreach (var entry in Objects) builder.Place(entry.Type, entry.X, entry.Y);
-        return builder.Build(MapId, Name, TileSize, SpawnX, SpawnY, Instanced,
+        var map = builder.Build(MapId, Name, TileSize, SpawnX, SpawnY, Instanced,
             [.. Portals.Select(portal => new PortalDefinition(portal.X, portal.Y, portal.Width, portal.Height,
                 portal.TargetMapId, portal.TargetX, portal.TargetY))]);
+        foreach (var service in Services)
+            if (service.Id <= 0 || string.IsNullOrWhiteSpace(service.Name) || string.IsNullOrWhiteSpace(service.Dialogue)
+                || !float.IsFinite(service.X) || !float.IsFinite(service.Y) || !float.IsFinite(service.Radius)
+                || service.Radius is <= 0 or > 256 || service.Stock.Distinct().Count() != service.Stock.Length
+                || !map.IsTileWalkable((int)MathF.Floor(service.X / TileSize), (int)MathF.Floor(service.Y / TileSize)))
+                throw new InvalidOperationException($"맵 {MapId}: 서비스 NPC {service.Id} 배치가 잘못되었다.");
+        if (Services.Select(service => service.Id).Distinct().Count() != Services.Count)
+            throw new InvalidOperationException($"맵 {MapId}: 서비스 NPC ID가 중복되었다.");
+        return map with { Services = Services.ToArray() };
     }
 
     /// <summary>이미 구워진 맵을 파일 형식으로 되돌린다. 코드로 만들던 맵을 파일로 옮길 때 한 번 쓴다.</summary>
@@ -102,6 +116,7 @@ public sealed class MapDataFile
         SpawnX = map.SpawnX,
         SpawnY = map.SpawnY,
         Instanced = map.Instanced,
+        Services = [.. map.Services],
         Tiles = [.. Enumerable.Range(0, map.Height).Select(y =>
             new string([.. Enumerable.Range(0, map.Width).Select(x => Symbols[map.Tiles[y * map.Width + x]])]))],
         Objects = [.. map.Objects.Select(item => new MapObjectEntry { Type = item.Type, X = item.TileX, Y = item.TileY })],

@@ -19,6 +19,19 @@ public enum MapObjectType : byte
     Campfire,     // 모닥불
     Crate,        // 나무 상자
     CaveEntrance, // 동굴 입구
+    Inn,
+    Shop,
+    Blacksmith,
+    Church,
+    Tower,
+    CastleWall,
+    CastleGate,
+    Statue,
+    RuinedColumn,
+    Torch,
+    Skull,
+    TreasureChest,
+    Stalagmite,
 }
 
 /// <summary>
@@ -54,6 +67,15 @@ public static class MapObjectCatalog
         MapObjectType.Crate => new(1, 1, 0, 0, 1, 1),
         // 동굴 입구: 윗줄(절벽면)만 막고 아랫줄(입구)은 지나갈 수 있다.
         MapObjectType.CaveEntrance => new(2, 2, 0, 0, 2, 1),
+        MapObjectType.Inn or MapObjectType.Shop or MapObjectType.Blacksmith => new(4, 4, 0, 1, 4, 3),
+        MapObjectType.Church => new(4, 5, 0, 2, 4, 3),
+        MapObjectType.Tower => new(2, 4, 0, 2, 2, 2),
+        MapObjectType.CastleWall => new(2, 2, 0, 1, 2, 1),
+        // 현재 그림은 닫힌 문이다. 개폐 기능이 생기기 전까지 아랫부분을 막는다.
+        MapObjectType.CastleGate => new(3, 3, 0, 1, 3, 2),
+        MapObjectType.Statue or MapObjectType.RuinedColumn or MapObjectType.Torch or MapObjectType.Stalagmite => new(1, 2, 0, 1, 1, 1),
+        MapObjectType.Skull => new(1, 1, 0, 0, 0, 0),
+        MapObjectType.TreasureChest => new(1, 1, 0, 0, 1, 1),
         _ => new(1, 1, 0, 0, 1, 1),
     };
 }

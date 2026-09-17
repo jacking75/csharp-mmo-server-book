@@ -1,0 +1,4 @@
+<!-- 스킬 2001 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<rect x="2" y="2" width="60" height="60" rx="8" fill="#783F3F" stroke="#354750" stroke-width="2"/><rect x="5" y="5" width="54" height="54" rx="6" fill="none" stroke="#AF9971" stroke-width="1"/><g transform="translate(4 4) scale(.875)"><path d="M17 51Q3 34 26 21L33 5Q34 22 48 26Q63 49 39 58Z" fill="#EE9436" stroke="#A75438" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M26 49Q17 39 34 25Q31 36 42 40Q47 56 26 49Z" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/></g>
+</svg>

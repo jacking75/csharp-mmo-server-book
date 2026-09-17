@@ -1,0 +1,4 @@
+<!-- 레벨업 황금 기둥 5프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="192" viewBox="0 0 128 192">
+<polygon points="49,3 79,3 111,173 17,173" fill="#E9C76A" stroke="none" stroke-width="1.5" stroke-linejoin="round" opacity="0.6"/><ellipse cx="64" cy="138" rx="43" ry="9" fill="none" stroke="#FCE28C" stroke-width="3" opacity="1"/><polygon points="24,85 25.12,88 28,89 25.12,90 24,93 22.88,90 20,89 22.88,88" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="51,62 52.12,65 55,66 52.12,67 51,70 49.88,67 47,66 49.88,65" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="78,39 79.12,42 82,43 79.12,44 78,47 76.88,44 74,43 76.88,42" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="105,16 106.12,19 109,20 106.12,21 105,24 103.88,21 101,20 103.88,19" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

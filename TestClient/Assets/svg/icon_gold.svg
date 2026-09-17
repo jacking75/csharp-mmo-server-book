@@ -1,0 +1,4 @@
+<!-- 금화 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<ellipse cx="32" cy="33" rx="25" ry="25" fill="#BA893F" stroke="#79562C" stroke-width="2" opacity="1"/><ellipse cx="32" cy="29" rx="24" ry="24" fill="#E0BD68" stroke="#9B7638" stroke-width="2" opacity="1"/><ellipse cx="32" cy="29" rx="18" ry="18" fill="none" stroke="#F5D993" stroke-width="2" opacity="1"/><path d="M34 15H26L21 29 28 42H38L43 29 38 19H29L26 29H37" fill="none" stroke="#A47A36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

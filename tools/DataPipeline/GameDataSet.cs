@@ -57,14 +57,14 @@ public sealed class GameDataSet
                 (int)table.Integer(row, "Code", line, report), (int)table.Integer(row, "Type", line, report), table.Text(row, "Name"))));
 
         Read(Path.Combine(master, "item.csv"), report,
-            ["Code", "Type", "Name", "Hp", "Mp", "LimitLevel", "Attack", "Defence", "ImageNumber", "Rarity", "MaxStack", "Tradable"],
+            ["Code", "Type", "Name", "Hp", "Mp", "LimitLevel", "Attack", "Defence", "ImageNumber", "Rarity", "MaxStack", "Tradable", "Price"],
             (table, row, line) => data.Items.Add(new ItemRow(
                 (int)table.Integer(row, "Code", line, report), table.Text(row, "Type"), table.Text(row, "Name"),
                 (int)table.Integer(row, "Hp", line, report), (int)table.Integer(row, "Mp", line, report),
                 (int)table.Integer(row, "LimitLevel", line, report), (int)table.Integer(row, "Attack", line, report),
                 (int)table.Integer(row, "Defence", line, report), (int)table.Integer(row, "ImageNumber", line, report),
                 (int)table.Integer(row, "Rarity", line, report), (int)table.Integer(row, "MaxStack", line, report),
-                (int)table.Integer(row, "Tradable", line, report), line)));
+                (int)table.Integer(row, "Tradable", line, report), line, (int)table.Integer(row, "Price", line, report))));
 
         Read(Path.Combine(master, "class_stat.csv"), report,
             ["ClassCode", "Level", "MaxHp", "Attack", "Defence", "MoveSpeed", "AttackRange", "AttackCooldownMs"],
@@ -139,8 +139,19 @@ public sealed class GameDataSet
         var items = Items.Select(row => row.Code).ToHashSet();
         var npcTypes = NpcTypes.Select(row => row.NpcTypeId).ToHashSet();
 
+        foreach (var look in BasicLooks.Where(look => look.Type == 3))
+        {
+            var item = Items.FirstOrDefault(item => item.Code == look.Code);
+            if (item is null || item.Type != "BasicLook" || item.ImageNumber is < 0 or > 4)
+                report.Error("basic_look.csv", 0, $"머리 외형 {look.Code}는 BasicLook 아이템과 0~4 그림 번호가 필요하다.");
+        }
+
         foreach (var item in Items.Where(item => item.MaxStack < 1))
             report.Error("item.csv", item.Line, $"MaxStack 은 1 이상이어야 한다: {item.MaxStack}");
+
+        foreach (var item in Items)
+            if (item.Price < 0 || item.Tradable is < 0 or > 1 || item.LimitLevel < 1 || item.Attack < 0 || item.Defence < 0)
+                report.Error("item.csv", item.Line, $"가격·레벨·능력치·거래 설정이 잘못되었다: {item.Code}");
 
         foreach (var drop in NpcDrops)
         {
@@ -149,13 +160,36 @@ public sealed class GameDataSet
             if (drop.Permille is < 1 or > 1000) report.Error("npc_drop.csv", drop.Line, $"Permille 은 1~1000 이어야 한다: {drop.Permille}");
         }
 
+        foreach (var npc in NpcTypes)
+            if (npc.MaxHp <= 0 || npc.Attack < 0 || npc.Defence < 0 || npc.ExpReward < 0 || npc.GoldReward < 0 || npc.RespawnMs <= 0 || npc.AttackCooldownMs <= 0)
+                report.Error("npc_type.csv", 0, $"몬스터 능력치·보상·재생성 시간이 잘못되었다: {npc.NpcTypeId}");
+
         foreach (var quest in Quests)
         {
+            if (quest.Kind != 0 || quest.RequiredLevel < 1 || quest.RewardExp < 0 || quest.RewardGold < 0 || quest.Enabled is < 0 or > 1)
+                report.Error("quest.csv", quest.Line, $"퀘스트 종류·레벨·보상·활성 설정이 잘못되었다: {quest.QuestId}");
             if (quest.Kind == 0 && !npcTypes.Contains(quest.TargetId))
                 report.Error("quest.csv", quest.Line, $"처치 대상 NpcTypeId 가 없다: {quest.TargetId}");
             if (quest.TargetCount < 1) report.Error("quest.csv", quest.Line, $"TargetCount 는 1 이상이어야 한다: {quest.TargetCount}");
             if (quest.RewardItemCode != 0 && !items.Contains(quest.RewardItemCode))
                 report.Error("quest.csv", quest.Line, $"없는 보상 ItemCode 다: {quest.RewardItemCode}");
+        }
+
+        var serviceIds = new HashSet<int>();
+        foreach (var mapId in MapCatalog.MapIds)
+        {
+            MapCatalog.TryGet(mapId, out var map);
+            foreach (var service in map.Services)
+            {
+                if (!serviceIds.Add(service.Id)) report.Error("maps", 0, $"서비스 NPC ID가 중복되었다: {service.Id}");
+                foreach (var code in service.Stock)
+                    if (!Items.Any(item => item.Code == code && item.Tradable == 1 && item.Price > 0))
+                        report.Error("maps", 0, $"NPC {service.Id}의 판매 품목 {code}가 없거나 판매 불가능하다.");
+            }
+            foreach (var portal in map.Portals)
+                if (!MapCatalog.IsWalkable(portal.TargetMapId, portal.TargetX, portal.TargetY)
+                    || !MapCatalog.IsWalkable(mapId, portal.X + portal.Width / 2, portal.Y + portal.Height / 2))
+                    report.Error("maps", 0, $"맵 {mapId}의 포털 출발/도착이 이동 불가능하다.");
         }
 
         // NPC 배치가 걸을 수 없는 칸이면 그 NPC는 게임에 나오지 않는다. 맵 자료로 여기서 확인한다.
@@ -194,7 +228,7 @@ public sealed record LevelRow(int Code, int Level, int Attack, int Defence, int 
 public sealed record BasicLookRow(int Code, int Type, string Name);
 public sealed record ItemTypeRow(int Code, int Type, string Name);
 public sealed record ItemRow(int Code, string Type, string Name, int Hp, int Mp, int LimitLevel, int Attack, int Defence,
-    int ImageNumber, int Rarity, int MaxStack, int Tradable, int Line);
+    int ImageNumber, int Rarity, int MaxStack, int Tradable, int Line, int Price = 0);
 public sealed record ClassStatRow(int ClassCode, int Level, int MaxHp, int Attack, int Defence, double MoveSpeed, double AttackRange, int AttackCooldownMs);
 public sealed record LevelExpRow(int Level, long NeedExp);
 public sealed record NpcTypeRow(int NpcTypeId, string Name, int MaxHp, int Attack, int Defence, int ExpReward, int GoldReward, int RespawnMs, int AttackCooldownMs);

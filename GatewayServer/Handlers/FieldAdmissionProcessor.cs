@@ -70,6 +70,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly TimeProvider _time;
     private readonly GatewayMetrics _metrics;
     private long _routeEpoch;
+    private int _disposed;
 
     /// <summary>끊긴 채로 돌아오기를 기다리는 입장 하나.</summary>
     private sealed record DetachedAdmission(FieldAdmissionCommand Command, long DetachedAtTimestamp);
@@ -877,6 +878,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
 
     public void Dispose()
     {
+        // 네트워크 StopAsync와 DI 컨테이너 해제가 같은 인스턴스를 정리한다.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _renewTimer.Dispose();
         _commands.CompleteAdding();
         foreach (var worker in _workers) worker.Join(TimeSpan.FromSeconds(3));

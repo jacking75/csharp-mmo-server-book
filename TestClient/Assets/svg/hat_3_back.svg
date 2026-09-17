@@ -1,0 +1,4 @@
+<!-- hat 3 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<path d="M65 55Q72 22 111 33L135 56Z" fill="#2D8C71" stroke="#225F50" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M74 35Q48 9 52 22L71 43" fill="#C95D50" stroke="#803F3C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><rect x="64" y="55" width="72" height="7" rx="3" fill="#276F59" stroke="none" stroke-width="1.5"/><path d="M77 48Q100 61 123 48" fill="none" stroke="#566573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

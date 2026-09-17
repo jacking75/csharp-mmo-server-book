@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
 using System.Net.Http;
+using System.IO;
 using SharedProtocol;
 using TestClient.Core;
 using TestClient.Model;
@@ -17,13 +18,16 @@ public class GameClient : Game
     private GameContext _ctx;
     private readonly string _startScene;
     private HttpClient _httpClient;
+    private readonly string _capturePath;
+    private int _captureFrames;
 
     private const int ScreenWidth = 1600;
     private const int ScreenHeight = 900;
 
-    public GameClient(string startScene = null)
+    public GameClient(string startScene = null, string capturePath = null)
     {
         _startScene = startScene;
+        _capturePath = capturePath;
 
         _graphics = new GraphicsDeviceManager(this)
         {
@@ -31,7 +35,7 @@ public class GameClient : Game
             PreferredBackBufferHeight = ScreenHeight,
         };
         Content.RootDirectory = "Content";
-        IsMouseVisible = true;
+        IsMouseVisible = false;
     }
 
     protected override void LoadContent()
@@ -68,7 +72,15 @@ public class GameClient : Game
         {
             "select" => new CharacterSelectScene(_ctx),
             "create" => new CharacterCreateScene(_ctx),
-            "field" when first != null => new FieldScene(_ctx, first),
+            "field" => new FieldScene(_ctx, first ?? Character.Create("필드 테스트", Gender.Male, CharacterClass.Warrior)),
+            "frost" => new FieldScene(_ctx, first ?? Character.Create("원정 검수", Gender.Male, CharacterClass.Warrior), 3),
+            "cave" => new FieldScene(_ctx, first ?? Character.Create("동굴 검수", Gender.Male, CharacterClass.Warrior), 4),
+            "dialogue" => new FieldScene(_ctx, first ?? Character.Create("대화 검수", Gender.Male, CharacterClass.Warrior), 1, 103),
+            "assets" => new AssetPreviewScene(_ctx),
+            "wardrobe" => new WardrobeScene(_ctx),
+            "wardrobe-back" => new WardrobeScene(_ctx, TestClient.Rendering.Facing.Up),
+            "wardrobe-side" => new WardrobeScene(_ctx, TestClient.Rendering.Facing.Right),
+            "weapons" => new WardrobeScene(_ctx, showWeapons: true),
             "equip" => new EquipmentScene(_ctx,
                 first ?? Character.Create("장비 테스트", Gender.Male, CharacterClass.Warrior)),
             _ => new LoginScene(_ctx),
@@ -99,8 +111,24 @@ public class GameClient : Game
             1f);
 
         _ctx.SpriteBatch.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: scale);
+        _ctx.CursorKey = "cursor_default";
         _ctx.Scenes.Draw(gameTime);
+        var mouse = _ctx.Input.MousePosition;
+        if (IsActive && mouse.X >= 0 && mouse.Y >= 0 && mouse.X < ScreenWidth && mouse.Y < ScreenHeight)
+            _ctx.Assets.Draw(_ctx.SpriteBatch, _ctx.CursorKey, new Rectangle(mouse.X, mouse.Y, 32, 32));
         _ctx.SpriteBatch.End();
+
+        if (_capturePath is not null && ++_captureFrames == 30)
+        {
+            var pixels = new Color[pp.BackBufferWidth * pp.BackBufferHeight];
+            GraphicsDevice.GetBackBufferData(pixels);
+            using var texture = new Texture2D(GraphicsDevice, pp.BackBufferWidth, pp.BackBufferHeight);
+            texture.SetData(pixels);
+            string path = Path.GetFullPath(_capturePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var stream = File.Create(path)) texture.SaveAsPng(stream, texture.Width, texture.Height);
+            Exit();
+        }
 
         base.Draw(gameTime);
     }
@@ -110,6 +138,7 @@ public class GameClient : Game
         if (disposing)
         {
             _ctx?.Gateway?.Dispose();
+            _ctx?.Assets?.Dispose();
             _httpClient?.Dispose();
         }
 

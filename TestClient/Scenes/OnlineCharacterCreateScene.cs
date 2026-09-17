@@ -16,6 +16,7 @@ public sealed class OnlineCharacterCreateScene : SceneBase
     private string _message = string.Empty;
     private Gender _gender = Gender.Male;
     private CharacterClass _class = CharacterClass.Warrior;
+    private int _hairIndex;
     private CancellationTokenSource _cancellation;
     private Task _pending;
 
@@ -30,6 +31,7 @@ public sealed class OnlineCharacterCreateScene : SceneBase
             Ctx.Online.CreationDefaults = response.Value.Defaults;
             _gender = (Gender)response.Value.Defaults.BodyType;
             _class = (CharacterClass)response.Value.Defaults.ClassCode;
+            _hairIndex = Math.Max(0, Array.FindIndex(response.Value.Defaults.HairStyles, hair => hair.Code == response.Value.Defaults.HairStyle));
         });
     }
     public override void Leave()
@@ -45,6 +47,8 @@ public sealed class OnlineCharacterCreateScene : SceneBase
                 if (Ui.Clicked(Ctx, GenderButton(i))) _gender = GameInfo.Genders[i];
             for (var i = 0; i < GameInfo.Classes.Length; i++)
                 if (Ui.Clicked(Ctx, ClassButton(i))) _class = GameInfo.Classes[i];
+            for (var i = 0; i < (Ctx.Online.CreationDefaults?.HairStyles.Length ?? 0); i++)
+                if (Ui.Clicked(Ctx, HairButton(i))) _hairIndex = i;
         }
         if (_pending is null && Ui.Clicked(Ctx, CreateButton) && Ctx.Online.CreationDefaults is not null) Create();
         if (_pending is null && Ui.Clicked(Ctx, CancelButton)) Ctx.Scenes.Change(new OnlineCharacterSelectScene(Ctx));
@@ -64,7 +68,13 @@ public sealed class OnlineCharacterCreateScene : SceneBase
         var preview = new Rectangle(950, 100, 450, 600);
         Ui.FillRect(Ctx, preview, new Color(30, 30, 42));
         Ui.Border(Ctx, preview, 2, new Color(90, 90, 110));
-        CharacterRenderer.Draw(Ctx, Character.Create("", _gender, _class), new Vector2(1035, 140), 1.4f);
+        var character = Character.Create("", _gender, _class);
+        var hairStyles = Ctx.Online.CreationDefaults?.HairStyles ?? [];
+        if (_hairIndex < hairStyles.Length) character.HairStyle = hairStyles[_hairIndex].ImageNumber;
+        CharacterRenderer.Draw(Ctx, character, new Vector2(1035, 140), 1.4f);
+        Ui.Text(Ctx, "머리 모양", new Vector2(50, 530), new Color(190, 190, 210));
+        for (int i = 0; i < hairStyles.Length; i++)
+            Ui.DrawButton(Ctx, HairButton(i), hairStyles[i].ImageNumber == 0 ? "기본" : hairStyles[i].Name, selected: _hairIndex == i);
         Ui.TextCentered(Ctx, $"{GameInfo.Name(_gender)} {GameInfo.Name(_class)}", new Rectangle(950, 640, 450, 40), Color.White);
         Ui.DrawButton(Ctx, CreateButton, _pending is null ? "생성" : "처리 중", _pending is null && Ctx.Online.CreationDefaults is not null);
         Ui.DrawButton(Ctx, CancelButton, "취소", _pending is null);
@@ -80,7 +90,7 @@ public sealed class OnlineCharacterCreateScene : SceneBase
     private void Create() => Start(async token =>
     {
         var value = Ctx.Online.CreationDefaults;
-        var info = new CharacterCreationInfo { Nickname = _name.Trim(), BodyType = (byte)_gender, ClassCode = (byte)_class, Eye = value.Eye, HairStyle = value.HairStyle, Mustache = value.Mustache, Cloak = value.Cloak, Pants = value.Pants, Dress = value.Dress, Armor = value.Armor, Helmet = value.Helmet };
+        var info = new CharacterCreationInfo { Nickname = _name.Trim(), BodyType = (byte)_gender, ClassCode = (byte)_class, Eye = value.Eye, HairStyle = value.HairStyles.Length == 0 ? value.HairStyle : value.HairStyles[_hairIndex].Code, Mustache = value.Mustache, Cloak = value.Cloak, Pants = value.Pants, Dress = value.Dress, Armor = value.Armor, Helmet = value.Helmet };
         var create = await Ctx.LoginApi.CreateCharacterAsync(Ctx.Online.AccountId, Ctx.Online.AuthToken, Ctx.Online.SelectedWorldId!.Value, info, token);
         if (!create.IsSuccess) throw new InvalidOperationException(create.Message);
         var list = await Ctx.LoginApi.GetCharacterListAsync(Ctx.Online.AccountId, Ctx.Online.AuthToken, Ctx.Online.SelectedWorldId!.Value, token);
@@ -97,5 +107,6 @@ public sealed class OnlineCharacterCreateScene : SceneBase
     private static Rectangle CreateButton => new(50, 800, 200, 65);
     private static Rectangle CancelButton => new(275, 800, 200, 65);
     private static Rectangle GenderButton(int index) => new(50 + index * 212, 305, 200, 60);
+    private static Rectangle HairButton(int index) => new(50 + index % 3 * 212, 570 + index / 3 * 60, 200, 50);
     private static Rectangle ClassButton(int index) => new(50 + index * 212, 435, 200, 60);
 }

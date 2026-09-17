@@ -42,6 +42,7 @@ public partial class PlayerEnterData
     [MemoryPackOrder(8)] public int Level { get; set; }
     [MemoryPackOrder(9)] public bool Dead { get; set; }
     [MemoryPackOrder(10)] public PlayerBuffData[] Buffs { get; set; } = [];
+    [MemoryPackOrder(11)] public long AttackSequence { get; set; }
 }
 
 [MemoryPackable]
@@ -53,6 +54,8 @@ public partial class NpcEnterData
     [MemoryPackOrder(3)] public byte Facing { get; set; }
     [MemoryPackOrder(4)] public int Hp { get; set; }
     [MemoryPackOrder(5)] public int MaxHp { get; set; }
+    [MemoryPackOrder(6)] public int NpcTypeId { get; set; }
+    [MemoryPackOrder(7)] public long AttackSequence { get; set; }
 }
 
 /// <summary>
@@ -103,6 +106,7 @@ public partial class PlayerStateDelta
     [MemoryPackOrder(1)] public int Level { get; set; }
     [MemoryPackOrder(2)] public bool Dead { get; set; }
     [MemoryPackOrder(3)] public PlayerBuffData[] Buffs { get; set; } = [];
+    [MemoryPackOrder(4)] public long AttackSequence { get; set; }
 }
 
 [MemoryPackable]
@@ -119,6 +123,7 @@ public partial class NpcDeltaData
 public partial class NpcStateDelta
 {
     [MemoryPackOrder(0)] public int Hp { get; set; }
+    [MemoryPackOrder(1)] public long AttackSequence { get; set; }
 }
 
 /// <summary>시야에서 사라졌다. 클라이언트는 이 ID를 화면에서 지운다.</summary>

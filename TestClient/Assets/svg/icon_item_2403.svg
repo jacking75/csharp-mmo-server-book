@@ -1,0 +1,10 @@
+<!-- 기존 장비 도형을 옮긴 아이템 2403 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="translate(-42.73214285714286 -57.67857142857143) scale(0.48214285714285715)">
+  <!-- 왼손 방어구3: 소형 버클러 -->
+  <circle cx="150" cy="192" r="19" fill="#8B5A2B" stroke="#4A3119" stroke-width="3"/>
+  <circle cx="150" cy="192" r="5" fill="#C8A165"/>
+  <circle cx="150" cy="177" r="2.5" fill="#C8A165"/>
+  <circle cx="150" cy="207" r="2.5" fill="#C8A165"/>
+  <circle cx="135" cy="192" r="2.5" fill="#C8A165"/>
+  <circle cx="165" cy="192" r="2.5" fill="#C8A165"/>
+</g></svg>

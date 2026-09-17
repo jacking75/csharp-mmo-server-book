@@ -1,0 +1,4 @@
+<!-- hat 8 정면 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<path d="M65 69V41Q63 10 100 13Q137 10 135 41V69L122 76V43Q100 27 78 43V76Z" fill="#40805C" stroke="#284C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M72 40Q100 16 128 40" fill="none" stroke="#6AA079" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

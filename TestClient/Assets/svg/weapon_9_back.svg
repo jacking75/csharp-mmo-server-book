@@ -1,0 +1,4 @@
+<!-- weapon 9 뒷모습 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320" viewBox="0 0 200 320">
+<path d="M42 35Q97 190 42 303" fill="none" stroke="#785434" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><path d="M42 35V303" fill="none" stroke="#DAD5C2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><rect x="43" y="189" width="17" height="13" rx="3" fill="#583C26" stroke="none" stroke-width="1.5"/><path d="M46 204h10" fill="none" stroke="#C49A68" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

@@ -22,6 +22,7 @@ public sealed class GameContext
     public GatewayClient Gateway;
     public OnlineSession Online;
     public ClientNetworkOptions NetworkOptions;
+    public string CursorKey = "cursor_default";
 
     public int ScreenWidth;
     public int ScreenHeight;

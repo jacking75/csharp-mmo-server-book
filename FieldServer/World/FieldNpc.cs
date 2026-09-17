@@ -23,6 +23,7 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
     public float Y { get; private set; } = spawn.PositionY;
     public int Hp { get; private set; } = type.MaxHp;
     public bool Alive => Hp > 0;
+    public long AttackSequence { get; private set; }
 
     /// <summary>바라보는 방향을 1바이트 각도로 담는다(N04).</summary>
     public byte Facing { get; private set; }
@@ -71,9 +72,11 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
     /// <summary>NPC는 맞았을 때만 반격한다. 쿨다운이 있어야 연타로 무한 반격을 유도할 수 없다.</summary>
     public bool TryBeginAttack(long timestamp)
     {
-        if (Type.Attack <= 0) return false;
+        if (!Alive || Type.Attack <= 0) return false;
         if (_lastAttackTimestamp != 0 && _time.GetElapsedTime(_lastAttackTimestamp, timestamp) < TimeSpan.FromMilliseconds(Type.AttackCooldownMs)) return false;
         _lastAttackTimestamp = timestamp;
+        AttackSequence++;
+        SnapshotVersion++;
         return true;
     }
 
@@ -90,11 +93,13 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
     public void FillEnter(NpcEnterData data)
     {
         data.NpcId = NpcId;
+        data.NpcTypeId = _spawn.NpcTypeId;
         data.X = WorldCoordinate.Encode(X);
         data.Y = WorldCoordinate.Encode(Y);
         data.Facing = Facing;
         data.Hp = Hp;
         data.MaxHp = Type.MaxHp;
+        data.AttackSequence = AttackSequence;
     }
 
     public void FillDelta(NpcDeltaData data, bool includeState)
@@ -103,6 +108,6 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
         data.X = WorldCoordinate.Encode(X);
         data.Y = WorldCoordinate.Encode(Y);
         data.Facing = Facing;
-        data.State = includeState ? new NpcStateDelta { Hp = Hp } : null;
+        data.State = includeState ? new NpcStateDelta { Hp = Hp, AttackSequence = AttackSequence } : null;
     }
 }

@@ -1,0 +1,4 @@
+<!-- 피격 파편 3프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<polygon points="24,5 29.32,19.25 43,24 29.32,28.75 24,43 18.68,28.75 5,24 18.68,19.25" fill="#FCE28C" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="6,7 6.84,9.25 9,10 6.84,10.75 6,13 5.16,10.75 3,10 5.16,9.25" fill="#EE9436" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="40,33 40.84,35.25 43,36 40.84,36.75 40,39 39.16,36.75 37,36 39.16,35.25" fill="#EE9436" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

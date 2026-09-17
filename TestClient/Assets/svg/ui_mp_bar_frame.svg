@@ -1,0 +1,4 @@
+<!-- mp 막대 프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="32" viewBox="0 0 96 32">
+<rect x="2" y="2" width="92" height="28" rx="5" fill="#1B292F" stroke="#AF9971" stroke-width="2"/><path d="M7 7h82" fill="none" stroke="#69A0C5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

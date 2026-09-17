@@ -14,12 +14,14 @@ internal sealed class FakeDbWorkerHandler : HttpMessageHandler
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
     private long _version = 1;
     private string? _owner;
+    private readonly object _saveMetricsGate = new();
+    private int _maxConcurrentSaves;
 
     public List<long> SaveVersions { get; } = [];
     public List<long> SaveDeadAtUnixMs { get; } = [];
     public int ReleaseCount { get; private set; }
     public int SaveCount { get; private set; }
-    public int MaxConcurrentSaves { get; private set; }
+    public int MaxConcurrentSaves => Volatile.Read(ref _maxConcurrentSaves);
     public int FailSaveNumber { get; set; }
     public bool HoldSaves { get; set; }
     public TaskCompletionSource<bool> SaveStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -43,11 +45,16 @@ internal sealed class FakeDbWorkerHandler : HttpMessageHandler
         if (path.EndsWith("/save", StringComparison.OrdinalIgnoreCase))
         {
             var save = await request.Content!.ReadFromJsonAsync<RuntimeSaveRequest>(_json, token);
-            SaveCount++;
-            SaveVersions.Add(save!.ExpectedVersion);
-            SaveDeadAtUnixMs.Add(save.DeadAtUnixMs);
             var concurrent = Interlocked.Increment(ref _activeSaves);
-            MaxConcurrentSaves = Math.Max(MaxConcurrentSaves, concurrent);
+            int saveNumber;
+            lock (_saveMetricsGate)
+            {
+                saveNumber = ++SaveCount;
+                SaveVersions.Add(save!.ExpectedVersion);
+                SaveDeadAtUnixMs.Add(save.DeadAtUnixMs);
+                // 최대값 2를 다른 스레드가 뒤늦게 1로 덮어쓰면 정상 워커도 실패로 판정된다.
+                Volatile.Write(ref _maxConcurrentSaves, Math.Max(_maxConcurrentSaves, concurrent));
+            }
             try
             {
                 if (HoldSaves)
@@ -55,7 +62,7 @@ internal sealed class FakeDbWorkerHandler : HttpMessageHandler
                     SaveStarted.TrySetResult(true);
                     await AllowSave.Task.WaitAsync(token);
                 }
-                if (SaveCount == FailSaveNumber)
+                if (saveNumber == FailSaveNumber)
                     return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.DatabaseFailure });
                 if (_owner != save.OwnerId || save.ExpectedVersion != _version)
                     return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.VersionConflict });

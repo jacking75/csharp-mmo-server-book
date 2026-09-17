@@ -51,6 +51,9 @@ public sealed class QuestData
     public int RewardExp { get; set; }
     public int RewardGold { get; set; }
     public int RewardItemCode { get; set; }
+    public string RewardItemName { get; set; } = string.Empty;
+    public string RewardItemType { get; set; } = string.Empty;
+    public int RewardItemImage { get; set; }
 }
 
 public sealed class QuestProgressData
@@ -86,6 +89,7 @@ public sealed class QuestCommandRequestData
 
 public sealed class QuestCommandResultData
 {
+    public List<int> LearnedSkillIds { get; set; } = [];
     public int QuestId { get; set; }
     public int Status { get; set; }
     public int Progress { get; set; }

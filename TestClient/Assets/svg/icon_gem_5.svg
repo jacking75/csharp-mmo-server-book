@@ -1,0 +1,4 @@
+<!-- 보석 5 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<polygon points="20,10 44,10 56,27 32,55 8,27" fill="#D1B16A" stroke="#425969" stroke-width="1.5" stroke-linejoin="round"/><polygon points="20,10 32,25 8,27" fill="#E0EEDB" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="44,10 32,25 56,27" fill="#D1B16A" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="32,25 32,55 56,27" fill="#425969" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 27h46M20 10L32 25 44 10" fill="none" stroke="#E0EEDB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

@@ -1,0 +1,7 @@
+<!-- 기존 장비 도형을 옮긴 아이템 2101 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="translate(-19.68571428571428 9.885714285714286) scale(0.5142857142857142)">
+  <!-- 모자1: 철제 투구 -->
+  <path d="M68 60 A33 32 0 0 1 132 60 Z" fill="#95A5A6" stroke="#566573" stroke-width="3"/>
+  <rect x="66" y="58" width="68" height="8" rx="3" fill="#7F8C8D" stroke="#566573" stroke-width="2"/>
+  <rect x="96" y="58" width="8" height="24" fill="#7F8C8D" stroke="#566573" stroke-width="2"/>
+</g></svg>

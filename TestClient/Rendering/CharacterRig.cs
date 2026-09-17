@@ -67,6 +67,7 @@ public static class CharacterRig
 public struct Pose
 {
     public float LegR, LegL, Torso, ArmL, Head, ArmR;
+    public bool AttackWeapon;
     public Vector2 Root; // 캔버스 단위 전체 이동(상하 bob 등)
 
     public readonly float Rotation(Bone b) => b switch
@@ -82,6 +83,27 @@ public struct Pose
 
     /// <summary>모든 관절이 0인 정지 자세(통짜 그림과 동일).</summary>
     public static Pose Idle => default;
+
+    public static Pose Attack(float progress)
+    {
+        float swing = MathF.Sin(Math.Clamp(progress, 0, 1) * MathF.PI);
+        return new() { ArmR = -1.1f * swing, ArmL = -.65f * swing, Torso = .08f * swing, Root = new(0, -4 * swing), AttackWeapon = true };
+    }
+
+    public static Pose Cast(float progress)
+    {
+        float lift = MathF.Sin(Math.Clamp(progress, 0, 1) * MathF.PI);
+        return new() { ArmR = .65f * lift, ArmL = -.65f * lift, Head = -.07f * lift };
+    }
+
+    public static Pose Hit(float progress)
+    {
+        float recoil = MathF.Sin(Math.Clamp(progress, 0, 1) * MathF.PI);
+        return new() { Torso = -.16f * recoil, Head = -.1f * recoil, Root = new(-5 * recoil, 2 * recoil) };
+    }
+
+    public static Facing Direction(byte angle) => angle < 32 || angle >= 224 ? Facing.Right
+        : angle < 96 ? Facing.Down : angle < 160 ? Facing.Left : Facing.Up;
 
     /// <summary>
     /// 정면/뒷모습 전용 걷기. 좌우 회전 없이 상하 bob만 준다.

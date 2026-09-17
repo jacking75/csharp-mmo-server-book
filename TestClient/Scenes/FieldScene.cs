@@ -15,10 +15,12 @@ using SharedWorld;
 namespace TestClient.Scenes;
 
 /// <summary>바람의나라 스타일 격자 타일맵 필드. 캐릭터는 화면 중앙에 두고 맵을 스크롤한다.</summary>
-public sealed class FieldScene : SceneBase
+public sealed partial class FieldScene : SceneBase
 {
     private readonly Character _character;
     private readonly FieldEnterResponse _onlineEntry;
+    private readonly int _previewMapId;
+    private readonly int _previewServiceId;
 
     private MapDefinition _map;           // 서버와 공유하는 현재 맵 자료
     private Minimap _minimap;
@@ -35,6 +37,9 @@ public sealed class FieldScene : SceneBase
     private TimeSpan _channelMessageUntil;
     private readonly bool _isOnline;
     private readonly OnlineVision _vision = new();
+    private readonly EffectPlayer _effects = new();
+    private Vector2 _dustPosition;
+    private float _nextDustAt;
     // 서버가 아직 반영했다고 알려 주지 않은 내 입력. 보정할 때 이 목록을 다시 적용한다(N06).
     private readonly List<(uint Sequence, sbyte X, sbyte Y)> _pendingInputs = [];
     private uint _moveSequence;
@@ -79,9 +84,11 @@ public sealed class FieldScene : SceneBase
     private const float CharScale = 0.35f; // 기존 0.5에서 30% 축소
     private const float FootCanvasY = 308f; // 캔버스에서 발이 닿는 y
 
-    public FieldScene(GameContext ctx, Character character) : base(ctx)
+    public FieldScene(GameContext ctx, Character character, int previewMapId = 1, int previewServiceId = 0) : base(ctx)
     {
         _character = character;
+        _previewMapId = previewMapId;
+        _previewServiceId = previewServiceId;
     }
 
     public FieldScene(GameContext ctx, Character character, FieldEnterResponse onlineEntry) : this(ctx, character)
@@ -92,7 +99,7 @@ public sealed class FieldScene : SceneBase
 
     public override void Enter()
     {
-        _mapId = _isOnline ? _onlineEntry.MapId : 1;
+        _mapId = _isOnline ? _onlineEntry.MapId : _previewMapId;
         _channelId = _isOnline ? _onlineEntry.ChannelId : 0;
         _map = MapFor(_mapId);
         // 오프라인에서는 맵이 정한 기본 Spawn(마을 광장 위)에서 시작한다.
@@ -100,7 +107,10 @@ public sealed class FieldScene : SceneBase
             ? new Vector2(_onlineEntry.SpawnX, _onlineEntry.SpawnY)
             : new Vector2(_map.SpawnX, _map.SpawnY);
         _phase = 0f;
+        _dustPosition = _worldPos;
+        _nextDustAt = 0;
         _vision.Reset(_mapId, 0);
+        _effects.Clear();
         _pendingInputs.Clear();
         _firstSnapshotDeadline = TimeSpan.Zero;
         _reconnecting = false;
@@ -118,6 +128,9 @@ public sealed class FieldScene : SceneBase
         _skillMessage = string.Empty;
         _nextSkillListRequest = TimeSpan.Zero;
         _channelMessage = string.Empty;
+        ResetServices();
+        if (!_isOnline && _previewServiceId > 0 && _map.Services.FirstOrDefault(npc => npc.Id == _previewServiceId) is { } service)
+            OpenService(service);
     }
 
     public override void Leave()
@@ -140,7 +153,7 @@ public sealed class FieldScene : SceneBase
 
         if (_isOnline)
         {
-            if (!_showOnlineEquipment && !_dead)
+            if (!_showOnlineEquipment && _service is null && !_dead)
             {
                 if (kb.IsKeyDown(Keys.Left) || kb.IsKeyDown(Keys.A)) dx -= 1f;
                 if (kb.IsKeyDown(Keys.Right) || kb.IsKeyDown(Keys.D)) dx += 1f;
@@ -195,6 +208,8 @@ public sealed class FieldScene : SceneBase
             }
         }
 
+        if (UpdateServices(kb)) return;
+
         if (_isOnline && _showOnlineEquipment)
         {
             UpdateOnlineEquipment();
@@ -213,6 +228,18 @@ public sealed class FieldScene : SceneBase
             if (CanStand(_worldPos.X, ny)) _worldPos.Y = ny;
         }
 
+        if (!_isOnline && MapCatalog.TryGetPortal(_mapId, _worldPos.X, _worldPos.Y, out var portal))
+        {
+            _mapId = portal.TargetMapId;
+            _map = MapFor(_mapId);
+            _worldPos = new Vector2(portal.TargetX, portal.TargetY);
+            _minimap?.Dispose();
+            _minimap = null;
+            _effects.Clear();
+            _service = null;
+            return;
+        }
+
         // 바라보는 방향(좌우가 상하보다 우선).
         if (dx != 0f)
             _facing = dx < 0f ? Facing.Left : Facing.Right;
@@ -222,6 +249,14 @@ public sealed class FieldScene : SceneBase
             _facing = Facing.Down;
 
         _phase = moving ? _phase + WalkSpeed * dt : 0f;
+        float now = (float)gameTime.TotalGameTime.TotalSeconds;
+        if (moving && Vector2.DistanceSquared(_worldPos, _dustPosition) is > 64 and < 16384 && now >= _nextDustAt)
+        {
+            _effects.Play(Ctx, "fx_dust", _worldPos, now);
+            _nextDustAt = now + .15f;
+            _dustPosition = _worldPos;
+        }
+        else if (!moving || Vector2.DistanceSquared(_worldPos, _dustPosition) >= 16384) _dustPosition = _worldPos;
 
         // F1: 콜리전 영역 표시 토글(눌린 순간만).
         bool f1 = kb.IsKeyDown(Keys.F1);
@@ -267,6 +302,10 @@ public sealed class FieldScene : SceneBase
         TileRenderer.Draw(Ctx, _map, camera, time);
         DrawTargetMarker(camera, time);
         DrawWorldEntities(camera, time);
+        _effects.Draw(Ctx, camera, time);
+        if (_isOnline)
+            foreach (var actor in _vision.Players.Values)
+                if (!actor.Dead) EffectPlayer.DrawBuffs(Ctx, (actor.CharacterId == _onlineEntry.CharacterId ? _worldPos : actor.Position) - camera, actor.Buffs, time);
         DrawMinimap(camera);
         DrawStatus();
         DrawSkillBar(gameTime);
@@ -275,6 +314,7 @@ public sealed class FieldScene : SceneBase
         Ui.DrawButton(Ctx, EquipBtn, "장비");
         Ui.DrawButton(Ctx, BackBtn, "캐릭터 선택");
         if (_showOnlineEquipment) DrawOnlineEquipment();
+        DrawServices();
     }
 
     /// <summary>
@@ -305,8 +345,7 @@ public sealed class FieldScene : SceneBase
         if (!_isOnline || !_vision.Npcs.TryGetValue(_targetNpcId, out var target)) return;
         var position = target.Position - camera;
         var pulse = 0.6f + 0.4f * MathF.Sin(time * 5f);
-        Ui.FillEllipse(Ctx, new Rectangle((int)position.X - 30, (int)position.Y - 12, 60, 24), new Color(255, 90, 80) * (0.35f * pulse));
-        Ui.FillEllipse(Ctx, new Rectangle((int)position.X - 20, (int)position.Y - 8, 40, 16), new Color(255, 150, 120) * (0.4f * pulse));
+        Ctx.Assets.Draw(Ctx.SpriteBatch, "icon_mark_target", new Rectangle((int)position.X - 32, (int)position.Y - 16, 64, 32), color: Color.White * (.7f + .3f * pulse));
     }
 
     /// <summary>스킬 창은 1~9 키에 대응하고 쿨다운을 아래에서 위로 채워 보여 준다.</summary>
@@ -322,9 +361,9 @@ public sealed class FieldScene : SceneBase
 
             Ui.FillRect(Ctx, slot, new Color(20, 22, 30) * 0.9f);
             Ui.Border(Ctx, slot, 3, SkillColor(skill));
+            Ctx.Assets.Draw(Ctx.SpriteBatch, $"icon_skill_{skill.SkillId}", new Rectangle(slot.Center.X - 26, slot.Y + 5, 52, 52));
             Ui.Text(Ctx, $"{index + 1}", new Vector2(slot.X + 6, slot.Y + 4), new Color(210, 210, 220));
-            Ui.TextCentered(Ctx, skill.Name, new Rectangle(slot.X, slot.Y + 26, slot.Width, 24), Color.White);
-            Ui.TextCentered(Ctx, SkillEffectText(skill), new Rectangle(slot.X, slot.Bottom - 26, slot.Width, 22), new Color(170, 180, 190));
+            Ui.TextCentered(Ctx, skill.Name, new Rectangle(slot.X, slot.Bottom - 29, slot.Width, 24), Color.White);
 
             if (remaining <= TimeSpan.Zero) continue;
             var ratio = (float)(remaining.TotalMilliseconds / Math.Max(1, skill.CooldownMs));
@@ -348,8 +387,10 @@ public sealed class FieldScene : SceneBase
             var box = new Rectangle(20, 150 + index * 34, 250, 30);
             Ui.FillRect(Ctx, box, new Color(30, 46, 40) * 0.85f);
             Ui.Border(Ctx, box, 2, new Color(120, 210, 160));
+            string buffIcon = (SkillBuffKind)buff.BuffKind switch { SkillBuffKind.AttackPower => "attack", SkillBuffKind.MoveSpeed => "speed", _ => "defense" };
+            Ctx.Assets.Draw(Ctx.SpriteBatch, "icon_buff_" + buffIcon, new Rectangle(box.X + 3, box.Y + 2, 26, 26));
             Ui.Text(Ctx, $"{BuffName((SkillBuffKind)buff.BuffKind)} +{buff.Value}%  {buff.RemainMs / 1000f:0.0}s",
-                new Vector2(box.X + 8, box.Y + 4), new Color(200, 240, 215));
+                new Vector2(box.X + 34, box.Y + 4), new Color(200, 240, 215));
         }
     }
 
@@ -390,6 +431,8 @@ public sealed class FieldScene : SceneBase
             foreach (var npc in _vision.Npcs.Values)
                 _actors.Add((npc.Position.Y, () => NpcRenderer.Draw(Ctx, npc, npc.Position - camera, time)));
         }
+        foreach (var service in _map.Services)
+            _actors.Add((service.Y, () => DrawServiceNpc(service, camera)));
         _actors.Sort((left, right) => left.FeetY.CompareTo(right.FeetY));
 
         int drawn = 0;
@@ -414,7 +457,9 @@ public sealed class FieldScene : SceneBase
     private void DrawOnlinePlayer(OnlinePlayerView player, Vector2 camera)
     {
         Vector2 feet = player.Position - camera;
-        DrawCharacter(player.Character, feet, Pose.Idle, Facing.Down);
+        var facing = Pose.Direction(player.Facing);
+        var pose = player.ActionPose ?? (!player.Moving ? Pose.Idle : facing is Facing.Left or Facing.Right ? Pose.Walk(player.Age * WalkSpeed) : Pose.WalkFront(player.Age * WalkSpeed));
+        DrawCharacter(player.Character, feet, pose, facing);
         NameTagRenderer.Draw(Ctx, player.NickName, new Vector2(feet.X, feet.Y - FootCanvasY * CharScale - 6),
             player.Hp, player.MaxHp, Color.White);
     }
@@ -422,6 +467,7 @@ public sealed class FieldScene : SceneBase
     // 측면은 회전 스윙, 정면/뒷모습은 상하 bob만(손발이 좌우로 벌어지지 않게).
     private Pose CurrentPose()
     {
+        if (_isOnline && _vision.Players.TryGetValue(_onlineEntry.CharacterId, out var self) && self.ActionPose is { } action) return action;
         if (_phase == 0f) return Pose.Idle;
         return _facing is Facing.Left or Facing.Right ? Pose.Walk(_phase) : Pose.WalkFront(_phase);
     }
@@ -447,6 +493,20 @@ public sealed class FieldScene : SceneBase
 
     private void DrawStatus()
     {
+        string gender = _character.Gender == Gender.Male ? "male" : "female";
+        Ctx.Assets.Draw(Ctx.SpriteBatch, $"portrait_{gender}_{_character.Class.ToString().ToLowerInvariant()}", new Rectangle(16, 180, 64, 64));
+        if (_isOnline && _vision.Players.TryGetValue(_onlineEntry.CharacterId, out var hpView))
+        {
+            var hpBar = new Rectangle(88, 193, 224, 28);
+            Ui.FillRect(Ctx, hpBar, new Color(36, 30, 30));
+            Ui.FillRect(Ctx, new Rectangle(hpBar.X + 5, hpBar.Y + 5, (int)(214 * Math.Clamp(hpView.Hp / (float)Math.Max(1, hpView.MaxHp), 0, 1)), 18), new Color(175, 63, 58));
+            Ui.NineSlice(Ctx, "ui_hp_bar_frame", hpBar, border: 8, drawCenter: false);
+        }
+        if (_isOnline && !_showOnlineEquipment && !_dead)
+        {
+            var mouseWorld = Ctx.Input.MousePosition.ToVector2() + CameraFor(_worldPos);
+            if (_vision.Npcs.Values.Any(npc => Vector2.DistanceSquared(mouseWorld, npc.Position - new Vector2(0, 25)) < 1600)) Ctx.CursorKey = "cursor_attack";
+        }
         Ui.FillRect(Ctx, new Rectangle(12, 8, 700, _isOnline ? 156 : 96), Color.Black * 0.4f);
         Ui.Text(Ctx, $"필드 - {_character.Name} ({GameInfo.Name(_character.Gender)} {GameInfo.Name(_character.Class)})",
             new Vector2(20, 16), Color.White);
@@ -563,6 +623,7 @@ public sealed class FieldScene : SceneBase
         _reconnectDeadline = gameTime.TotalGameTime + TimeSpan.FromSeconds(ResumeGraceSeconds);
         _pendingInputs.Clear();
         _vision.Clear();
+        _effects.Clear();
     }
 
     /// <summary>재접속을 계속할 수 있으면 false를 돌려 이번 프레임의 나머지 입력 처리를 건너뛴다.</summary>
@@ -692,6 +753,13 @@ public sealed class FieldScene : SceneBase
     // 서버가 승인한 시전만 쿨다운을 시작한다. 쿨다운의 원본은 언제나 서버다.
     private void ApplySkillUsed(SkillUsed used, GameTime gameTime)
     {
+        if (used.Result == (short)SkillUseResult.None && _vision.Players.TryGetValue(used.CharacterId, out var caster))
+        {
+            caster.PlaySkill(used.SkillId);
+            var from = used.CharacterId == _onlineEntry.CharacterId ? _worldPos : caster.Position;
+            var target = _vision.Npcs.TryGetValue(used.TargetNpcId, out var npc) ? npc.Position : from;
+            _effects.Skill(Ctx, used.SkillId, from, target, (float)gameTime.TotalGameTime.TotalSeconds);
+        }
         if (used.CharacterId != _onlineEntry.CharacterId) return;
 
         var skill = _skills.FirstOrDefault(value => value.SkillId == used.SkillId);
@@ -756,6 +824,7 @@ public sealed class FieldScene : SceneBase
     private void OpenOnlineEquipment()
     {
         _showOnlineEquipment = true;
+        _inventoryPage = 0;
         _equipmentState = null;
         _equipmentMessage = "인벤토리를 불러오는 중입니다.";
         _ = RequestEquipmentAsync();
@@ -778,9 +847,12 @@ public sealed class FieldScene : SceneBase
         {
             if (!Ui.Clicked(Ctx, CategoryTabButton(tabIndex))) continue;
             _selectedCategory = GameInfo.Categories[tabIndex];
+            _inventoryPage = 0;
             return;
         }
         if (_equipmentState is null || _equipmentSending) return;
+        if (Ui.Clicked(Ctx, InventoryPrev)) { _inventoryPage = Math.Max(0, _inventoryPage - 1); return; }
+        if (Ui.Clicked(Ctx, InventoryNext)) { _inventoryPage = Math.Min(Math.Max(0, (FilteredItemCount() - 1) / 30), _inventoryPage + 1); return; }
 
         var items = ItemsInSelectedCategory();
         for (var index = 0; index < items.Length; index++)
@@ -799,7 +871,7 @@ public sealed class FieldScene : SceneBase
     private EquipmentItemData[] ItemsInSelectedCategory()
         => _equipmentState is null ? []
             : _equipmentState.Items.Where(item => _selectedCategory == ItemCategory.All || CategoryOf(item) == _selectedCategory)
-                .OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ThenBy(item => item.Code).ToArray();
+                .OrderBy(item => item.Slot).ThenBy(item => item.ResourceVariant).ThenBy(item => item.Code).Skip(_inventoryPage * 30).Take(30).ToArray();
 
     private static ItemCategory CategoryOf(EquipmentItemData item)
         => item.Slot == EquipmentItemData.NoSlot ? ItemCategory.Material : GameInfo.CategoryOf((EquipSlot)item.Slot);
@@ -852,7 +924,10 @@ public sealed class FieldScene : SceneBase
         for (var tabIndex = 0; tabIndex < GameInfo.Categories.Length; tabIndex++)
         {
             var category = GameInfo.Categories[tabIndex];
-            Ui.DrawButton(Ctx, CategoryTabButton(tabIndex), GameInfo.Name(category), selected: category == _selectedCategory);
+            var tab = CategoryTabButton(tabIndex);
+            Ui.DrawButton(Ctx, tab, "", selected: category == _selectedCategory);
+            Ctx.Assets.Draw(Ctx.SpriteBatch, "icon_tab_" + category.ToString().ToLowerInvariant(), new Rectangle(tab.X + 4, tab.Y + 6, 24, 24));
+            Ui.TextCentered(Ctx, GameInfo.Name(category), new Rectangle(tab.X + 28, tab.Y, tab.Width - 30, tab.Height), Color.White);
         }
 
         var items = ItemsInSelectedCategory();
@@ -865,23 +940,27 @@ public sealed class FieldScene : SceneBase
         if (items.Length == 0)
             Ui.Text(Ctx, "이 분류에 아이템이 없습니다.", new Vector2(690, 210), new Color(160, 160, 170));
 
+        Ui.DrawButton(Ctx, InventoryPrev, "이전");
+        Ui.DrawButton(Ctx, InventoryNext, "다음");
         Ui.DrawButton(Ctx, EquipmentCloseButton, "닫기");
     }
 
     private void DrawItemCell(Rectangle cell, EquipmentItemData item, bool equipped)
     {
         Ui.FillRect(Ctx, cell, equipped ? new Color(55, 75, 60) : new Color(40, 40, 54));
-        Ui.Border(Ctx, cell, equipped ? 4 : 3, GameInfo.RarityColor(item.Rarity));
+        Ui.NineSlice(Ctx, $"ui_rarity_frame_{Math.Clamp((int)item.Rarity, 1, 5)}", cell);
+        string key = $"icon_item_{item.Code}";
+        if (Ctx.Assets.Contains(key)) Ctx.Assets.Draw(Ctx.SpriteBatch, key, new Rectangle(cell.Center.X - 28, cell.Y + 5, 56, 56));
         var material = item.Slot == EquipmentItemData.NoSlot;
         if (material)
         {
-            Ui.TextCentered(Ctx, item.Name, new Rectangle(cell.X, cell.Y + 24, cell.Width, 20), new Color(220, 210, 180));
+            Ui.TextCentered(Ctx, item.Name, new Rectangle(cell.X, cell.Y + 57, cell.Width, 20), new Color(220, 210, 180));
             Ui.TextCentered(Ctx, "클릭하면 버림", new Rectangle(cell.X, cell.Bottom - 22, cell.Width, 20), new Color(160, 160, 170));
         }
         else
         {
-            var icon = new Rectangle(cell.X + 8, cell.Y + 8, cell.Width - 16, cell.Height - 32);
-            Ctx.SpriteBatch.Draw(Ctx.Assets.Get(GameInfo.TexturePrefix((EquipSlot)item.Slot) + "_" + item.ResourceVariant), icon, Color.White);
+            if (!Ctx.Assets.Contains(key)) Ctx.Assets.Draw(Ctx.SpriteBatch, GameInfo.TexturePrefix((EquipSlot)item.Slot) + "_" + item.ResourceVariant,
+                new Rectangle(cell.X + 8, cell.Y + 8, cell.Width - 16, cell.Height - 32));
             Ui.TextCentered(Ctx, GameInfo.Name((EquipSlot)item.Slot), new Rectangle(cell.X, cell.Bottom - 22, cell.Width, 20), new Color(210, 210, 220));
         }
         if (item.EnhanceLevel > 0)
@@ -895,9 +974,14 @@ public sealed class FieldScene : SceneBase
     {
         while (Ctx.Gateway.TryDequeueEvent(out var networkEvent))
         {
+            if (HandleServiceEvent(networkEvent)) continue;
             if (networkEvent.Type == GatewayEventType.EntityEnter && networkEvent.Enter is not null)
             {
                 if (networkEvent.Enter.MapId != _mapId || networkEvent.Enter.MapDataVersion != MapCatalog.MapDataVersion) continue;
+                if (_vision.IsStale(networkEvent.Enter.RouteEpoch, networkEvent.Enter.ServerTick)) continue;
+                foreach (var npc in networkEvent.Enter.Npcs)
+                    if (!_vision.Npcs.ContainsKey(npc.NpcId))
+                        _effects.Play(Ctx, "fx_spawn", new Vector2(WorldCoordinate.Decode(npc.X), WorldCoordinate.Decode(npc.Y)), (float)_elapsed.TotalSeconds);
                 _vision.Apply(networkEvent.Enter);
                 if (_vision.Players.TryGetValue(_onlineEntry.CharacterId, out var entered))
                     _character.ApplyAppearance(entered.Appearance);
@@ -910,6 +994,8 @@ public sealed class FieldScene : SceneBase
             else if (networkEvent.Type == GatewayEventType.EntityDelta && networkEvent.Delta is not null)
             {
                 if (networkEvent.Delta.MapId != _mapId) continue;
+                if (_vision.IsStale(networkEvent.Delta.RouteEpoch, networkEvent.Delta.ServerTick)) continue;
+                ObserveHealth(networkEvent.Delta, (float)gameTime.TotalGameTime.TotalSeconds);
                 _vision.Apply(networkEvent.Delta);
                 Reconcile();
             }
@@ -923,7 +1009,9 @@ public sealed class FieldScene : SceneBase
                 _mapId = networkEvent.MapChanged.MapId;
                 if (networkEvent.MapChanged.ChannelId > 0) _channelId = networkEvent.MapChanged.ChannelId;
                 _map = MapFor(_mapId);
+                _service = null;
                 _vision.Reset(_mapId, networkEvent.MapChanged.RouteEpoch);
+                _effects.Clear();
                 _pendingInputs.Clear();
                 _worldPos = new Vector2(networkEvent.MapChanged.SpawnX, networkEvent.MapChanged.SpawnY);
             }
@@ -940,6 +1028,7 @@ public sealed class FieldScene : SceneBase
                 if (networkEvent.EquipmentInventory.Result == 0)
                 {
                     _equipmentState = networkEvent.EquipmentInventory.State;
+                    _inventoryPage = Math.Min(_inventoryPage, Math.Max(0, (FilteredItemCount() - 1) / 30));
                     _character.ApplyAppearance(_equipmentState.Appearance);
                     _equipmentMessage = "장비를 선택하면 서버에 즉시 저장됩니다.";
                 }
@@ -974,12 +1063,15 @@ public sealed class FieldScene : SceneBase
             }
             else if (networkEvent.Type == GatewayEventType.CharacterProgress && networkEvent.Progress is not null)
             {
+                if (_progress is not null && networkEvent.Progress.Level > _progress.Level)
+                    _effects.Play(Ctx, "fx_level_up", _worldPos, (float)_elapsed.TotalSeconds);
                 _progress = networkEvent.Progress;
             }
             else if (networkEvent.Type == GatewayEventType.PlayerDied && networkEvent.PlayerDied is not null
                      && networkEvent.PlayerDied.CharacterId == _onlineEntry.CharacterId)
             {
                 _dead = true;
+                _effects.Play(Ctx, "fx_death", _worldPos, (float)_elapsed.TotalSeconds);
                 _reviveAllowedAt = _elapsed + TimeSpan.FromMilliseconds(networkEvent.PlayerDied.ReviveWaitMs);
                 ShowSkillMessage("사망했습니다. R 키로 부활합니다.", gameTime);
             }
@@ -991,6 +1083,7 @@ public sealed class FieldScene : SceneBase
                 {
                     _dead = false;
                     _worldPos = new Vector2(revived.X, revived.Y);
+                    _effects.Play(Ctx, "fx_revive", _worldPos, (float)_elapsed.TotalSeconds);
                     ShowSkillMessage("부활했습니다.", gameTime);
                 }
                 else if (revived.Result == (short)ReviveResult.TooEarly) ShowSkillMessage("아직 부활할 수 없습니다.", gameTime);
@@ -998,6 +1091,8 @@ public sealed class FieldScene : SceneBase
             else if (networkEvent.Type == GatewayEventType.NpcKilled && networkEvent.NpcKilled is not null)
             {
                 var killed = networkEvent.NpcKilled;
+                if (_vision.Npcs.TryGetValue(killed.NpcId, out var victim) && NpcRenderer.Key(victim, "death") is { } deathKey)
+                    _effects.Play(Ctx, deathKey, victim.Position, (float)_elapsed.TotalSeconds);
                 _vision.Npcs.Remove(killed.NpcId);
                 if (killed.KillerCharacterId != _onlineEntry.CharacterId) continue;
                 if (_targetNpcId == killed.NpcId) _targetNpcId = 0;
@@ -1011,6 +1106,19 @@ public sealed class FieldScene : SceneBase
                 _equipmentMessage = networkEvent.ItemDiscarded.Result == 0 ? "아이템을 버렸습니다." : $"아이템을 버리지 못했습니다. ({networkEvent.ItemDiscarded.Result})";
             }
         }
+    }
+
+    private void ObserveHealth(EntityDelta delta, float now)
+    {
+        foreach (var update in delta.Npcs)
+            if (update.State is { } state && _vision.Npcs.TryGetValue(update.NpcId, out var npc))
+            {
+                _effects.Number(npc.Position, state.Hp - npc.Hp, now);
+                if (state.Hp < npc.Hp) _effects.Play(Ctx, "fx_hit_spark", npc.Position, now);
+            }
+        foreach (var update in delta.Players)
+            if (update.State is { } state && _vision.Players.TryGetValue(update.CharacterId, out var player))
+                _effects.Number(update.CharacterId == _onlineEntry.CharacterId ? _worldPos : player.Position, state.Hp - player.Hp, now);
     }
 
     /// <summary>캐릭터를 화면 중앙에 두는 카메라. 맵 가장자리에서는 맵 안으로 클램프한다.</summary>
@@ -1034,7 +1142,7 @@ public sealed class FieldScene : SceneBase
     private static Rectangle EquipBtn => new(1360, 16, 100, 48);
     private static Rectangle BackBtn => new(1468, 16, 120, 48);
     private static Rectangle EquipmentPanel => new(300, 80, 1050, 740);
-    private static Rectangle CategoryTabButton(int index) => new(690 + index * 128, 150, 120, 36);
+    private static Rectangle CategoryTabButton(int index) => new(690 + index * 104, 150, 100, 36);
     private static Rectangle ItemCellRect(int index) => new(690 + index % 6 * 106, 200 + index / 6 * 106, 96, 96);
     private static Rectangle EquipmentCloseButton => new(1110, 745, 180, 52);
 }

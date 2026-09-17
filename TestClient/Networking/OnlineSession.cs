@@ -74,6 +74,7 @@ public sealed class OnlineCharacter
 
 public sealed class CharacterCreationDefaultsDto
 {
+    public SharedProtocol.HairStyleOption[] HairStyles { get; set; } = [];
     public byte BodyType { get; set; }
     public byte ClassCode { get; set; }
     public int Eye { get; set; }

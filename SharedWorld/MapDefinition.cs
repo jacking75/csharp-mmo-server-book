@@ -21,6 +21,8 @@ public sealed record MapDefinition(
     IReadOnlyList<PortalDefinition> Portals,
     bool Instanced = false)
 {
+    public IReadOnlyList<TownService> Services { get; init; } = [];
+
     public int PixelWidth => Width * TileSize;
     public int PixelHeight => Height * TileSize;
 

@@ -1,0 +1,4 @@
+<!-- 등장 연기 4프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<ellipse cx="11" cy="32" rx="17" ry="11" fill="#9FB5AE" stroke="none" stroke-width="1" opacity="0.29"/><ellipse cx="49" cy="34" rx="16" ry="11" fill="#C1D1C5" stroke="none" stroke-width="1" opacity="0.29"/><polygon points="32,12 33.4,15.75 37,17 33.4,18.25 32,22 30.6,18.25 27,17 30.6,15.75" fill="#E0E8C5" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- 양방향 이정표 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="128" viewBox="0 0 64 128">
+<rect x="29" y="15" width="8" height="106" rx="2" fill="#785434" stroke="#583C26" stroke-width="2"/><polygon points="4,26 45,26 59,39 45,51 4,51" fill="#A4784C" stroke="#785434" stroke-width="2" stroke-linejoin="round"/><polygon points="7,71 20,60 58,60 58,81 20,81" fill="#C49A68" stroke="#785434" stroke-width="2" stroke-linejoin="round"/><path d="M12 35h29M23 69h26" fill="none" stroke="#785434" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</svg>

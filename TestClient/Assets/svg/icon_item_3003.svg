@@ -1,0 +1,4 @@
+<!-- 나뭇조각 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<polygon points="10,20 20,12 33,14 54,38 48,47 35,54 23,37" fill="#A4784C" stroke="#583C26" stroke-width="2" stroke-linejoin="round"/><path d="M19 20l22 24M25 20l19 19" fill="none" stroke="#C49A68" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="12,21 22,36 24,29 19,25" fill="#C49A68" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

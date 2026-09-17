@@ -1,0 +1,4 @@
+<!-- 응급 처치 3프레임 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<path d="M26.6 14h10.799999999999999v12.6h12.6v10.799999999999999h-12.6v12.6h-10.799999999999999v-12.6h-12.6v-10.799999999999999h12.6Z" fill="#E7F2DC" stroke="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/><polygon points="18,8 19.12,11 22,12 19.12,13 18,16 16.88,13 14,12 16.88,11" fill="#90C798" stroke="none" stroke-width="1.5" stroke-linejoin="round"/><polygon points="50,41 51.12,44 54,45 51.12,46 50,49 48.88,46 46,45 48.88,44" fill="#90C798" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

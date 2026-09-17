@@ -13,7 +13,7 @@ public static class PacketHeader
     /// 이 빌드가 말하는 프로토콜 버전이다. 헤더의 6번째 바이트에 실린다(S04).
     /// 전에는 늘 0이고 아무도 읽지 않는 죽은 필드였다. 패킷 배치가 바뀌면 이 값을 올린다.
     /// </summary>
-    public const byte ProtocolVersion = 1;
+    public const byte ProtocolVersion = 4;
 
     private const int VersionOffset = MemoryPackStartPos + 4;
 

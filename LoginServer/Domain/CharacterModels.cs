@@ -29,6 +29,7 @@ public class CharacterLook
 
 public class CharacterCreationDefaults
 {
+    public SharedProtocol.HairStyleOption[] HairStyles { get; init; } = [];
     public Byte BodyType { get; init; }
     public Byte ClassCode { get; init; }
     public Int32 Eye { get; init; }
