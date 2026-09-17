@@ -1,19 +1,102 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>모험가의 어셋 도감</title>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MMORPG 그래픽 리소스 갤러리</title>
 <link rel="icon" href="data:,">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#182126;color:#e5ddc6;font:15px system-ui}header{padding:28px;background:#222e32;border-bottom:2px solid #bda16a;position:sticky;top:0;z-index:2}h1{margin:0 0 8px;font-size:28px}input,select,button{background:#10191d;color:#f7e7ba;border:1px solid #687573;border-radius:5px;padding:10px;margin:8px 6px 0 0}main{padding:24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:16px}.card{border:1px solid #465456;border-radius:10px;overflow:hidden;background:#253237}.stage{height:220px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#28383c 0% 25%,#2d3f42 0% 50%) 0/24px 24px}.sprite{background-repeat:no-repeat;flex-shrink:0}article p{margin:12px;overflow-wrap:anywhere;font-size:13px}small{color:#afbfba}a{color:#ebc579}footer{padding:24px;color:#afbfba}[hidden]{display:none!important}
+:root{color-scheme:dark;--bg:#152024;--panel:#202d31;--card:#26363b;--line:#526267;--gold:#d8b36a;--text:#f2ead5;--muted:#afbfba}
+*{box-sizing:border-box}html{scrollbar-gutter:stable}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;padding:20px 24px;background:color-mix(in srgb,var(--panel) 96%,transparent);border-bottom:2px solid var(--gold);box-shadow:0 4px 18px #0007}
+h1{margin:0;font-size:clamp(22px,3vw,30px)}header p{margin:5px 0 12px;color:var(--muted)}.toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:8px 12px}
+label{display:grid;gap:4px;color:var(--muted);font-size:12px}input,select,button{min-height:40px;padding:8px 11px;border:1px solid #6e7e80;border-radius:6px;background:#10191d;color:var(--text);font:inherit}
+input{width:min(340px,78vw)}button{cursor:pointer;color:#ffe4a6}button:hover{border-color:var(--gold)}#count{margin-left:auto;padding:9px 0;color:var(--muted);white-space:nowrap}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:14px;padding:22px 24px}.card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 4px 12px #0003}
+.stage{height:205px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:repeating-conic-gradient(#28383c 0 25%,#304246 0 50%) 0/24px 24px}.sprite{flex:none;background-repeat:no-repeat;image-rendering:auto}
+.meta{margin:0;padding:11px 12px;overflow-wrap:anywhere}.name{display:block;margin-bottom:3px;color:#fff2c9;font-weight:650}.details{color:var(--muted);font-size:12px}.links{display:flex;gap:10px;margin-top:7px}a{color:#f1c978;text-underline-offset:2px}
+#sentinel{min-height:64px;padding:18px;text-align:center;color:var(--muted)}footer{padding:20px 24px 28px;border-top:1px solid #35464a;color:var(--muted)}noscript{display:block;padding:24px;color:#ffbf9d}
+@media(max-width:640px){header{padding:15px}main{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:14px}.stage{height:170px}#count{width:100%;margin-left:0}.meta{padding:9px}}
 </style>
-<header><h1>모험가의 어셋 도감</h1><div>SVG 원본 · 애니메이션 · 장비 / 지형 / 몬스터 / 인터페이스</div><input id="search" aria-label="어셋 검색" placeholder="이름으로 검색"><select id="group" aria-label="분류"><option value="">전체 분류</option></select><button id="pause">일시정지</button><span id="count"></span></header><main></main>
-<footer>미배치 P3 어셋의 서비스 활성화 여부는 docs/client-asset-production.md에 기록한다.</footer>
+</head>
+<body>
+<header>
+  <h1>MMORPG 그래픽 리소스 갤러리</h1>
+  <p>SVG 원본과 PNG 결과물을 타일로 확인한다. 처음에는 2페이지 분량만 불러오고 스크롤할 때 다음 묶음을 추가한다.</p>
+  <div class="toolbar">
+    <label>검색<input id="search" type="search" placeholder="리소스 이름 검색" autocomplete="off"></label>
+    <label>분류<select id="category" aria-label="리소스 분류"><option value="">전체 분류</option></select></label>
+    <label>형식<select id="motion" aria-label="리소스 형식"><option value="">전체 형식</option><option value="static">정적 이미지</option><option value="animated">애니메이션</option></select></label>
+    <button id="pause" type="button">애니메이션 일시정지</button>
+    <span id="count" aria-live="polite"></span>
+  </div>
+</header>
+<main id="grid"></main>
+<div id="sentinel">스크롤하면 다음 리소스를 불러온다.</div>
+<noscript>이 갤러리는 필터와 지연 로딩을 위해 JavaScript가 필요하다.</noscript>
+<footer>리소스 제작·재생성 기준은 <a href="docs/client-asset-production.md">클라이언트 어셋 제작 문서</a>에서 확인한다.</footer>
 <script>
 const assets=/*ASSETS*/[];
-const main=document.querySelector('main'),search=document.querySelector('#search'),group=document.querySelector('#group');
-for(const g of [...new Set(assets.map(a=>a.Key.split('_')[0]))].sort())group.add(new Option(g,g+'_'));
-for(const a of assets.sort((a,b)=>a.Key.localeCompare(b.Key))){const card=document.createElement('article');card.className='card';card.dataset.key=a.Key;const scale=Math.min(1.5,185/a.Width,205/a.Height);card.innerHTML=`<div class="stage"><div class="sprite" data-width="${a.Width}" data-frames="${a.Frames}" data-fps="${a.Fps}" style="width:${a.Width}px;height:${a.Height}px;transform:scale(${scale});background-image:url('../Textures/${a.Key}.png')"></div></div><p>${a.Key}<br><small>${a.Width} × ${a.Height} · ${a.Frames} frames · ${a.Fps} fps</small><br><a href="svg/${a.Fps?'sheets/'+a.Key+'/01':a.Key}.svg">SVG 원본</a> · <a href="../Textures/${a.Key}.png">PNG</a></p>`;main.append(card)}
-const cards=[...document.querySelectorAll('.card')],sprites=[...document.querySelectorAll('.sprite')];let paused=false,clock=0,last=0;
-function filter(){let n=0;cards.forEach(c=>{c.hidden=!(c.dataset.key.includes(search.value.toLowerCase())&&c.dataset.key.startsWith(group.value));if(!c.hidden)n++});document.querySelector('#count').textContent=` ${n} / ${cards.length}`}
-search.oninput=filter;group.onchange=filter;document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'재생':'일시정지'};
-function tick(t){if(!paused)clock+=Math.min(t-last,100);last=t;sprites.forEach(s=>{if(!s.closest('article').hidden)s.style.backgroundPosition=`${-(Math.floor(clock/1000*s.dataset.fps)%s.dataset.frames)*s.dataset.width}px 0`});requestAnimationFrame(tick)}filter();requestAnimationFrame(tick);
-</script></html>
+const PAGE_SIZE=48,INITIAL_PAGES=2;
+const labels={character:'캐릭터',item:'아이템·장비',icon:'아이콘',npc:'NPC·몬스터',world:'타일·오브젝트',effect:'이펙트',ui:'UI',other:'기타'};
+const grid=document.querySelector('#grid'),search=document.querySelector('#search'),category=document.querySelector('#category'),motion=document.querySelector('#motion'),count=document.querySelector('#count'),sentinel=document.querySelector('#sentinel'),pause=document.querySelector('#pause');
+let filtered=[],rendered=0,paused=false,clock=0,last=0;
+const animatedSprites=new Set();
+
+function categoryOf(key){
+  if(/^(bald_|body_|hair_|portrait_|tunic_)/.test(key))return'character';
+  if(/^(bottom_|hat_|shield_|side_|top_|weapon_)/.test(key)||/^icon_(item|accessory|gem)_/.test(key))return'item';
+  if(key.startsWith('icon_'))return'icon';
+  if(key.startsWith('npc_'))return'npc';
+  if(/^(tile_|obj_)/.test(key))return'world';
+  if(key.startsWith('fx_'))return'effect';
+  if(/^(ui_|cursor_)/.test(key))return'ui';
+  return'other';
+}
+
+for(const value of [...new Set(assets.map(a=>categoryOf(a.Key)))])category.add(new Option(labels[value],value));
+[...category.options].slice(1).sort((a,b)=>a.text.localeCompare(b.text,'ko')).forEach(option=>category.add(option));
+
+function sourcePath(asset){return asset.Fps?`TestClient/Assets/svg/sheets/${asset.Key}/01.svg`:`TestClient/Assets/svg/${asset.Key}.svg`}
+function makeCard(asset){
+  const card=document.createElement('article');
+  card.className='card';card.dataset.key=asset.Key;card.dataset.category=categoryOf(asset.Key);
+  const scale=Math.min(1.45,165/asset.Width,185/asset.Height);
+  const stage=document.createElement('div');stage.className='stage';stage.setAttribute('role','img');stage.setAttribute('aria-label',asset.Key);
+  const sprite=document.createElement('div');sprite.className='sprite';sprite.dataset.width=asset.Width;sprite.dataset.frames=asset.Frames;sprite.dataset.fps=asset.Fps;
+  sprite.style.cssText=`width:${asset.Width}px;height:${asset.Height}px;transform:scale(${scale});background-image:url('TestClient/Textures/${asset.Key}.png')`;
+  stage.append(sprite);
+  const meta=document.createElement('p');meta.className='meta';
+  const name=document.createElement('span');name.className='name';name.textContent=asset.Key;
+  const details=document.createElement('span');details.className='details';details.textContent=`${labels[categoryOf(asset.Key)]} · ${asset.Width} × ${asset.Height} · ${asset.Frames}프레임 · ${asset.Fps}fps`;
+  const links=document.createElement('span');links.className='links';
+  const svg=document.createElement('a');svg.href=sourcePath(asset);svg.textContent='SVG 원본';
+  const png=document.createElement('a');png.href=`TestClient/Textures/${asset.Key}.png`;png.textContent='PNG';
+  links.append(svg,png);meta.append(name,details,links);card.append(stage,meta);
+  if(asset.Fps>0)animatedSprites.add(sprite);
+  return card;
+}
+
+function updateCount(){count.textContent=`표시 ${rendered.toLocaleString()} / 검색 결과 ${filtered.length.toLocaleString()} / 전체 ${assets.length.toLocaleString()}`;sentinel.textContent=rendered<filtered.length?'스크롤하면 다음 리소스를 불러온다.':'현재 조건의 리소스를 모두 표시했다.'}
+function renderNext(){
+  if(rendered>=filtered.length)return;
+  const fragment=document.createDocumentFragment();
+  for(const asset of filtered.slice(rendered,rendered+PAGE_SIZE))fragment.append(makeCard(asset));
+  rendered=Math.min(rendered+PAGE_SIZE,filtered.length);grid.append(fragment);updateCount();
+}
+function applyFilter(){
+  const query=search.value.trim().toLowerCase(),selectedCategory=category.value,selectedMotion=motion.value;
+  animatedSprites.clear();grid.replaceChildren();rendered=0;
+  filtered=assets.filter(asset=>asset.Key.toLowerCase().includes(query)&&(!selectedCategory||categoryOf(asset.Key)===selectedCategory)&&(!selectedMotion||(selectedMotion==='animated')===(asset.Fps>0))).sort((a,b)=>a.Key.localeCompare(b.Key));
+  for(let page=0;page<INITIAL_PAGES;page++)renderNext();
+  updateCount();
+}
+
+search.addEventListener('input',applyFilter);category.addEventListener('change',applyFilter);motion.addEventListener('change',applyFilter);
+pause.addEventListener('click',()=>{paused=!paused;pause.textContent=paused?'애니메이션 재생':'애니메이션 일시정지'});
+new IntersectionObserver(entries=>{if(entries[0].isIntersecting&&window.scrollY>0)renderNext()},{rootMargin:'500px'}).observe(sentinel);
+function tick(time){if(!paused)clock+=Math.min(time-last,100);last=time;for(const sprite of animatedSprites){const card=sprite.closest('.card');if(!card||!card.isConnected)continue;const frame=Math.floor(clock/1000*sprite.dataset.fps)%sprite.dataset.frames;sprite.style.backgroundPosition=`${-frame*sprite.dataset.width}px 0`}requestAnimationFrame(tick)}
+applyFilter();requestAnimationFrame(tick);
+</script>
+</body>
+</html>

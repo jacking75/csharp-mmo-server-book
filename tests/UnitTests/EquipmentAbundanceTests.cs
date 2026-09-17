@@ -22,6 +22,20 @@ public sealed class EquipmentAbundanceTests
     private static string[][] Items => File.ReadLines(Path.Combine(Root, "data/master/item.csv")).Skip(1).Select(line => line.Split(',')).ToArray();
     private static readonly string[] Types = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem"];
 
+    [Fact]
+    public void EveryItemIconHasMasterData()
+    {
+        var masterCodes = Items.Select(row => int.Parse(row[0])).ToHashSet();
+        var iconCodes = Directory.GetFiles(Path.Combine(Root, "TestClient/Assets/svg"), "icon_item_*.svg")
+            .Select(Path.GetFileNameWithoutExtension)
+            .Select(name => int.Parse(name!["icon_item_".Length..]))
+            .Order()
+            .ToArray();
+
+        Assert.NotEmpty(iconCodes);
+        Assert.DoesNotContain(iconCodes, code => !masterCodes.Contains(code));
+    }
+
     [Theory]
     [InlineData("Hat", 24)]
     [InlineData("Top", 24)]

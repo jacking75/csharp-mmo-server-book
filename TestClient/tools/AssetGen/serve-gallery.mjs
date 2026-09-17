@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 const types = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const server = createServer(async (request, response) => {
   try {
@@ -17,5 +17,5 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, { 'Content-Type': types[extname(path)] }).end(content);
   } catch { response.writeHead(404).end(); }
 });
-server.listen(8765, '127.0.0.1', () => console.log('http://127.0.0.1:8765/Assets/gallery.html'));
+server.listen(8765, '127.0.0.1', () => console.log('http://127.0.0.1:8765/gallery.html'));
 process.stdin.on('data', () => server.close(() => process.exit(0)));

@@ -160,7 +160,8 @@ static void Preview(string output, List<Asset> assets)
 static void Gallery(string root, List<Asset> assets)
 {
     string template = File.ReadAllText(Path.Combine(root, "tools", "AssetGen", "gallery-template.html"));
-    File.WriteAllText(Path.Combine(root, "Assets", "gallery.html"), template.Replace("/*ASSETS*/[]", JsonSerializer.Serialize(assets)));
+    string repositoryRoot = Directory.GetParent(root)!.FullName;
+    File.WriteAllText(Path.Combine(repositoryRoot, "gallery.html"), template.Replace("/*ASSETS*/[]", JsonSerializer.Serialize(assets)));
 }
 static string FindRoot(string start)
 {
