@@ -11,6 +11,7 @@
 *.sln.docstates
 *.env
 .local-data/
+%SystemDrive%/
 *.db-shm
 *.db-wal
 
