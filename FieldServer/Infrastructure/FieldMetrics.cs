@@ -63,15 +63,15 @@ public sealed class FieldMetrics
         _saveFailed = _meter.CreateCounter<long>("field.save.failed", "{request}",
             "runtime 저장 실패 수. result 라벨로 DBWorker 응답 원인을 나눈다.");
         _leaveSaveFailed = _meter.CreateCounter<long>("field.leave.save_failed", "{character}",
-            "퇴장 마지막 저장 실패 수. lease는 이 실패와 관계없이 반납한다(R03).");
+            "퇴장 마지막 저장 실패 수. lease는 이 실패와 관계없이 반납한다.");
         _commandFailed = _meter.CreateCounter<long>("field.command.failed", "{command}",
-            "게임 루프 커맨드 예외 수. 하나의 실패가 루프 전체를 멈추면 안 된다(R06).");
+            "게임 루프 커맨드 예외 수. 하나의 실패가 루프 전체를 멈추면 안 된다.");
         _aoiCycleSkipped = _meter.CreateCounter<long>("field.aoi.cycle.skipped", "{cycle}",
-            "보내지 못한 패킷이 밀려 시야 갱신을 건너뛴 주기 수. 느린 세션이 몇 번이나 뒤처졌는가다(N02).");
+            "보내지 못한 패킷이 밀려 시야 갱신을 건너뛴 주기 수. 느린 세션이 몇 번이나 뒤처졌는가다.");
         _packetOversized = _meter.CreateCounter<long>("field.packet.oversized", "{packet}",
-            "프레임 상한을 넘겨 버린 패킷 수. 0이 아니면 나눠 보내는 규칙에 구멍이 있다는 뜻이다(N03).");
+            "프레임 상한을 넘겨 버린 패킷 수. 0이 아니면 나눠 보내는 규칙에 구멍이 있다는 뜻이다.");
         _anomalyDetected = _meter.CreateCounter<long>("field.anomaly.detected", "{signal}",
-            "사람답지 않은 조작 흔적을 관찰한 횟수. kind 라벨로 종류를 나눈다. 제재 근거가 아니라 관찰값이다(S05).");
+            "사람답지 않은 조작 흔적을 관찰한 횟수. kind 라벨로 종류를 나눈다. 제재 근거가 아니라 관찰값이다.");
 
         _meter.CreateObservableGauge("field.characters", () => Volatile.Read(ref _characters), "{character}",
             "이 Field에 접속해 있는 캐릭터 수.");
@@ -124,7 +124,7 @@ public sealed class FieldMetrics
         if (_dbQueueDepths is not null) return;
         _dbQueueDepths = provider;
         _meter.CreateObservableGauge("field.db.queue.depth", DbQueueDepths, "{lane}",
-            "DBWorker 요청 레인별 대기 항목 수(R02).");
+            "DBWorker 요청 레인별 대기 항목 수.");
     }
 
     private IEnumerable<Measurement<int>> QueueDepths()

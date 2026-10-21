@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace LoginServer.Api.Controllers;
 
 /// <summary>
-/// 줄에 선 사람에게 순번을 <b>서버가 밀어 준다</b>(P16).
+/// 줄에 선 사람에게 순번을 <b>서버가 밀어 준다</b>.
 ///
 /// 예전에는 클라이언트가 3초마다 <c>/EnterField</c> 를 다시 물었다. 그 방식의 문제는 둘이다 —
 /// 순번이 바뀐 것을 최대 3초 늦게 알고, 차례가 왔는데도 그 3초를 기다린다. 그리고 대기 인원이
@@ -68,6 +68,13 @@ public class EnterFieldQueueController : ControllerBase
 
         try
         {
+            // 없는 월드 번호로 줄을 세우면 그 번호의 대기열 키가 Redis 에 생기고 아무도 치우지 않는다.
+            if (!_service.IsKnownWorld(request.WorldId))
+            {
+                await WriteAsync(new PkEnterFieldRes { Result = ErrorCode.InvalidWorld }, token);
+                return;
+            }
+
             var deadline = DateTimeOffset.UtcNow + MaxWait;
             var lastPosition = int.MinValue;
             var lastSentAt = DateTimeOffset.MinValue;

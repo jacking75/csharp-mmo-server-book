@@ -12,7 +12,7 @@ using SharedDiscovery;
 namespace LoginServer.Infrastructure.Discovery;
 
 /// <summary>
-/// 등록소를 주기적으로 읽어 "채널을 늘릴까 줄일까"를 정한다(P10).
+/// 등록소를 주기적으로 읽어 "채널을 늘릴까 줄일까"를 정한다.
 ///
 /// <b>왜 로그인 서버인가.</b> 판단은 월드마다 하나여야 한다 — Gateway 마다 돌리면 같은 판단이 여러 번
 /// 나오고, Field 에서 돌리면 자기 자신을 내리라는 판단을 하게 된다. 로그인 서버는 월드에 속하지 않는

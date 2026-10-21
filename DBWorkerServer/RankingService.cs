@@ -7,7 +7,7 @@ using StackExchange.Redis;
 namespace DBWorkerServer;
 
 /// <summary>
-/// 랭킹(C06). Redis Sorted Set 이 주인이다.
+/// 랭킹. Redis Sorted Set 이 주인이다.
 ///
 /// DB로 하면 순위 질의가 매번 전체 정렬이 되고, 그 질의가 게임 트랜잭션과 같은 자원을 다툰다.
 /// Sorted Set 은 갱신도 조회도 로그 시간이고, 잃어도 다음 갱신에서 되살아나는 파생 자료다.
@@ -89,7 +89,7 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
     }
 
     /// <summary>
-    /// 실시간 순위를 사본으로 뜬다(C06). 스냅샷 서비스가 주기마다 부른다.
+    /// 실시간 순위를 사본으로 뜬다. 스냅샷 서비스가 주기마다 부른다.
     /// 사본을 새 키에 만든 뒤 이름을 바꿔 끼운다 — 지우고 다시 채우면 그 사이에 빈 목록이 보인다.
     /// </summary>
     public async Task TakeSnapshotAsync(CancellationToken token)
@@ -147,7 +147,7 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
     }
 }
 
-/// <summary>랭킹 조회 요청(C06).</summary>
+/// <summary>랭킹 조회 요청.</summary>
 public sealed class RankingQueryRequest
 {
     public int WorldId { get; set; }
@@ -161,7 +161,7 @@ public sealed class RankingQueryRequest
 }
 
 /// <summary>
-/// 주기마다 랭킹 사본을 뜬다(C06). 실시간 순위가 계속 흔들리는 것을 막는 것이 목적이다.
+/// 주기마다 랭킹 사본을 뜬다. 실시간 순위가 계속 흔들리는 것을 막는 것이 목적이다.
 /// </summary>
 public sealed class RankingSnapshotService(RankingService ranking, ILogger<RankingSnapshotService> logger) : BackgroundService
 {

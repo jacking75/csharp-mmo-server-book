@@ -8,7 +8,7 @@ namespace LoginServer.Domain;
 /// <summary>
 /// 비밀번호 해싱과 인증 토큰 생성 같은 순수 도메인 규칙.
 ///
-/// 비밀번호 해시의 요구사항은 "빠름"의 반대다(S01). 로그인 한 번에 수십 밀리초가 드는 것은
+/// 비밀번호 해시의 요구사항은 "빠름"의 반대다. 로그인 한 번에 수십 밀리초가 드는 것은
 /// 사용자에게 보이지 않지만, 유출된 표를 GPU로 훑는 쪽에는 그 배수가 그대로 비용이 된다.
 /// 그래서 PBKDF2-SHA256을 <see cref="Iterations"/>회 돌린다. 반복 횟수는 해시와 함께 저장하므로
 /// 나중에 올려도 기존 계정이 깨지지 않는다 — 로그인에 성공한 계정부터 새 값으로 다시 저장된다.
@@ -41,7 +41,7 @@ public static class Security
             .ToLowerInvariant();
 
     /// <summary>
-    /// 예전 방식으로 만든 해시. ASCII 인코딩이라 비ASCII 문자가 전부 '?'로 뭉개졌다(F05) —
+    /// 예전 방식으로 만든 해시. ASCII 인코딩이라 비ASCII 문자가 전부 '?'로 뭉개졌다 —
     /// "가나다"와 "라마바"의 해시가 같았다. 옛 계정을 한 번 더 알아보기 위해서만 남아 있다.
     /// </summary>
     public static String MakeLegacyHashingPassWord(String saltValue, String pw)

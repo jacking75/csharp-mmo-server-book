@@ -4,9 +4,10 @@
 
 ## 준비 사항
 
-- .NET 10 SDK와 PowerShell이 필요하다.
+- .NET 10 SDK와 PowerShell이 필요하다. 로컬 실행·검증 스크립트는 Windows PowerShell 기준으로 작성했고, TestClient는 Windows 전용이다(MonoGame WindowsDX + WinForms, 한글 폰트로 시스템의 "맑은 고딕"을 쓴다).
+- Redis는 Windows에 공식 배포판이 없으므로 WSL 안에 설치해 띄우는 것이 가장 간단하다: `wsl sudo apt install redis-server` 후 `wsl redis-server --daemonize yes`. WSL2는 `127.0.0.1:6379`로 Windows에서 그대로 접속된다.
 - 전체 온라인 구성을 실행하려면 Redis가 `127.0.0.1:6379`에서 실행 중이어야 한다. 그 포트가 이미 다른 Redis에 잡혀 있으면 `MMORPG_REDIS` 환경변수로 주소를 바꿔 준다(예: `127.0.0.1:6380`). 실행 스크립트와 검증 도구가 같은 값을 본다.
-- 서버 간 링크는 TLS로 감싼다(S02). `Start-Servers.ps1`이 `.local-data/certs/internal-dev.pfx`를 없으면 만들어 쓰므로 따로 준비할 것은 없다. 인증서를 다시 만들려면 `tools/local/New-DevCertificate.ps1 -Force`를 쓴다.
+- 서버 간 링크는 TLS로 감싼다. `Start-Servers.ps1`이 `.local-data/certs/internal-dev.pfx`를 없으면 만들어 쓰므로 따로 준비할 것은 없다. 인증서를 다시 만들려면 `tools/local/New-DevCertificate.ps1 -Force`를 쓴다.
 - 기본 관계형 데이터베이스는 SQLite다. MySQL과 PostgreSQL은 provider 공통 계약을 검증하거나 운영 provider를 전환할 때만 필요하다.
 - 내부 키와 DB 비밀번호는 저장소나 설정 파일에 기록하지 않고 환경변수 또는 운영 비밀 저장소로 주입한다.
 
@@ -15,15 +16,17 @@
 저장소 루트의 PowerShell에서 다음 순서로 실행한다.
 
 ```powershell
-./tools/local/Initialize-Development.ps1
-$env:MMORPG_INTERNAL_KEY = "로컬 전용 임의 키"
-./tools/local/Start-Servers.ps1
-dotnet run --project TestClient/TestClient.csproj
+dotnet build MMORPG.slnx -c Debug                       # 서버·도구·테스트 (초기화 스크립트가 빌드 산출물을 쓴다)
+dotnet build TestClient/TestClient.csproj -c Debug      # Windows 전용 클라이언트
+./tools/local/Initialize-Development.ps1               # SQLite DB 생성·마이그레이션·기획 자료 반영
+$env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")   # 로컬 전용 임의 키. 쌍별 내부 키를 여기서 유도한다
+./tools/local/Start-Servers.ps1 -SkipChecks             # Redis 가 떠 있어야 한다. -SkipChecks 를 빼면 기동 전에 검사도 돈다
+& ./TestClient/bin/Debug/TestClient.exe
 ```
 
 `Initialize-Development.ps1`은 `.local-data/sqlite` 아래에 `account.db`, `master.db`, `game-world-1.db`, `game-world-2.db`를 만든다. 다시 실행하면 `SchemaVersion`과 기준 자료를 확인하면서 사용자 계정과 캐릭터는 보존한다. 다른 작업과 데이터를 격리하려면 `.local-data` 아래의 별도 경로를 `-DataDirectory`로 전달한다.
 
-이 도구는 두 단계로 돈다 — **마이그레이션(O03)으로 스키마를 최신까지 올리고, 기획 자료 파이프라인(C07)으로 자료를 반영한다.** 이미 만들어 둔 개발 DB가 있어도 한 번 더 실행하면 부족한 마이그레이션만 적용된다. 사용자 계정과 캐릭터는 보존된다. **기존 계정의 비밀번호도 그대로 쓸 수 있다** — 다음 로그인에 성공하는 순간 새 해시로 조용히 옮겨진다(S01).
+이 도구는 두 단계로 돈다 — **마이그레이션으로 스키마를 최신까지 올리고, 기획 자료 파이프라인으로 자료를 반영한다.** 이미 만들어 둔 개발 DB가 있어도 한 번 더 실행하면 부족한 마이그레이션만 적용된다. 사용자 계정과 캐릭터는 보존된다. **기존 계정의 비밀번호도 그대로 쓸 수 있다** — 다음 로그인에 성공하는 순간 새 해시로 조용히 옮겨진다.
 
 **기준 자료는 덮어쓴다.** 아이템·스킬·NPC·퀘스트 값의 원본은 `data/` 아래의 CSV이고, 이 도구를 다시 실행하면 DB에서 직접 고친 값은 CSV 값으로 되돌아간다. 예전에는 "이미 있는 행은 건드리지 않는다"였지만, 그 규칙이 있으면 CSV를 고쳐도 서버에 반영되지 않는다. 자세한 이유는 [기획 데이터 파이프라인](data-pipeline.md) 4.1절.
 
@@ -79,7 +82,7 @@ DB에서 값을 직접 고쳐도 서버는 그 값을 읽는다. 다만 다음 �
 
 ```powershell
 ./tools/local/Start-MinimalServers.ps1
-dotnet run --project TestClient/TestClient.csproj
+& ./TestClient/bin/Debug/TestClient.exe
 ```
 
 WorldList에는 World 2도 표시되지만 해당 월드용 서버는 시작하지 않으므로 World 1만 선택한다. 종료는 동일하게 `Stop-Servers.ps1`을 사용한다.
@@ -140,19 +143,19 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 
 ```powershell
 ./tools/local/Invoke-EndToEndChecks.ps1
-./tools/local/Invoke-T26Checks.ps1
-./tools/local/Invoke-DB03Checks.ps1
+./tools/local/Invoke-FailureRecoveryChecks.ps1
+./tools/local/Invoke-DatabaseProviderChecks.ps1
 ```
 
 - `Invoke-EndToEndChecks.ps1`은 15개 프로세스에서 계정·캐릭터·입장·이동·장비·외형 전파·NPC·맵 전이·재접속 복원을 검증한다.
-- `Invoke-T26Checks.ps1`은 격리된 SQLite 데이터로 Field와 Gateway 장애, 임대 만료, 전체 재기동, NPC와 Map 2 복구, ClientOnly 저장을 검증한다.
-- `Invoke-DB03Checks.ps1`은 SQLite·MySQL·PostgreSQL의 공통 저장 계약을 검증한다.
+- `Invoke-FailureRecoveryChecks.ps1`은 격리된 SQLite 데이터로 Field와 Gateway 장애, 임대 만료, 전체 재기동, NPC와 Map 2 복구, ClientOnly 저장을 검증한다.
+- `Invoke-DatabaseProviderChecks.ps1`은 SQLite·MySQL·PostgreSQL의 공통 저장 계약을 검증한다.
 
 각 검증 도구는 실패하더라도 자신이 기록한 서버와 격리 DB 프로세스를 정리한다.
 
 ## 관계형 DB 검증과 운영 전환
 
-`Invoke-DB03Checks.ps1`은 로컬 전용 MySQL과 PostgreSQL을 각각 `127.0.0.1:33307`, `127.0.0.1:55432`에서 시작한다. `db03_account`, `db03_master`, `db03_game1`, `db03_game2`, `db03_log`라는 격리된 검증 DB만 초기화하고 종료 시 두 프로세스를 정리한다. MySQL 기본 위치는 `C:\Program Files\MySQL\MySQL Server 8.0`이며, PostgreSQL 은 무설치(zip) 판을 쓰며 `-PostgreSqlBin` 인자 → `MMORPG_POSTGRESQL_BIN` 환경변수 → `C:\WorkingDev\postgresql-*\pgsql\bin` → `.local-data\postgresql-*\pgsql\bin` 순서로 찾는다.
+`Invoke-DatabaseProviderChecks.ps1`은 로컬 전용 MySQL과 PostgreSQL을 각각 `127.0.0.1:33307`, `127.0.0.1:55432`에서 시작한다. `db03_account`, `db03_master`, `db03_game1`, `db03_game2`, `db03_log`라는 격리된 검증 DB(이름의 `db03`은 스크립트가 쓰는 고정 접두사다)만 초기화하고 종료 시 두 프로세스를 정리한다. MySQL 기본 위치는 `C:\Program Files\MySQL\MySQL Server 8.0`이며, PostgreSQL 은 `-PostgreSqlBin` 인자 → `MMORPG_POSTGRESQL_BIN` 환경변수 → PATH 의 `postgres.exe` → `.local-data\postgresql-*\pgsql\bin` 순서로 찾는다(무설치 zip 판도 된다).
 
 검사는 세 provider에서 스키마·Unicode·제약 조건, 자동 ID·트랜잭션·FK·월드 격리, writer lease·epoch·version, 요청 멱등성, 장비 계약, SQLite 전진 migration, NPC owner와 batch 저장을 확인한다. Redis는 관계형 provider와 별도로 `127.0.0.1:6379`에서 실행 중이어야 한다.
 
@@ -161,7 +164,7 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 1. 대상 DB를 준비한다.
 2. 마이그레이션을 적용한다 — `tools/deploy/Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "..."`. `database/schema/`는 삭제됐다. 스키마의 원본은 `database/migrations/<provider>/<database>/` 하나뿐이다.
 3. 기획 자료를 반영한다 — `DataPipeline.dll --import --provider MySql --connection-master "..."`. `database/fixtures/`도 삭제됐다.
-4. DB03 공통 계약을 검증한다.
+4. `Invoke-DatabaseProviderChecks.ps1`로 공통 저장 계약을 검증한다.
 5. 전체 서버를 종료한다.
 6. LoginServer와 월드별 DBWorker의 provider와 연결 문자열을 변경한다.
 7. 전체 서버를 시작하고 종단 흐름을 검증한다.
@@ -180,7 +183,7 @@ tools\deploy\Start-Deployment.ps1                       # ReadyUrl 폴링하며 
 tools\deploy\Stop-Deployment.ps1                        # gateway -> field -> 나머지 순으로 drain 종료
 ```
 
-필요한 환경변수는 `MMORPG_INTERNAL_KEY`, `MMORPG_OPS_KEY`, `MMORPG_REDIS`, `MMORPG_DATA_DIR`이다.
+필요한 환경변수 이름은 `tools/deploy/deployment.json`의 `${...}` 자리에 모두 적혀 있다(쌍별 내부 키 `MMORPG_KEY_*`, 운영 키 `MMORPG_INTERNAL_KEY`·`MMORPG_OPS_KEY`, `MMORPG_REDIS`, `MMORPG_DATA_DIR` 등).
 값이 없으면 기동을 거부한다.
 
 백업과 복구 훈련:
@@ -189,8 +192,6 @@ tools\deploy\Stop-Deployment.ps1                        # gateway -> field -> �
 tools\ops\Backup-Database.ps1 -Provider Sqlite -DataDirectory .\.local-data\sqlite
 tools\ops\Invoke-RecoveryDrill.ps1        # 백업 -> 손상 -> 복구 -> 검증을 실제로 수행한다
 ```
-
-`docker/` 아래 컨테이너 파일은 **작성만 했고 실행 검증을 하지 않았다.**
 
 절차와 장애 대응은 [운영 런북](operations-runbook.md)에 있다.
 

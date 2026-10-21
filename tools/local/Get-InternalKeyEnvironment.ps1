@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    쌍별 내부 키를 만들어 환경변수 묶음으로 돌려준다(P02).
+    쌍별 내부 키를 만들어 환경변수 묶음으로 돌려준다.
 
 .DESCRIPTION
     서버끼리 쓰는 키는 이제 "하나"가 아니라 "쌍마다 하나"다. 한 곳이 새도 나머지 쌍은 그대로이고,
@@ -71,6 +71,6 @@ $env:MMORPG_OPS_INTERNAL_KEY = $opsToServers
     "NPC__InternalKeys__ops" = $opsToServers
     "Login__InternalKeys__ops" = $opsToServers
 
-    # 운영 API(O05)는 사람이 쓰는 키다. 쉼표로 여러 개를 두면 회전 중 겹침 기간이 된다.
+    # 운영 API는 사람이 쓰는 키다. 쉼표로 여러 개를 두면 회전 중 겹침 기간이 된다.
     "Ops__ApiKey" = $opsToLogin
 }

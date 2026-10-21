@@ -7,7 +7,7 @@ using SharedPersistence;
 namespace DatabaseMigrator;
 
 /// <summary>
-/// 무중단 스키마 변경의 단계(P08).
+/// 무중단 스키마 변경의 단계.
 ///
 /// 상용에서 스키마를 바꾸는 순서는 언제나 셋이다 — <b>확장 → 이중 쓰기 → 축소</b>.
 ///   1. <b>확장</b>: 새 모양을 <i>더한다</i>. 옛 앱이 그대로 돈다. 열을 더하고, 색인을 만들고, 표를 만든다.
@@ -31,7 +31,7 @@ public enum MigrationPhase
 /// <param name="Checksum">up 스크립트의 SHA-256. 이미 적용된 스크립트를 나중에 고치면 여기서 걸린다.</param>
 /// <param name="UpPath">적용 스크립트 경로.</param>
 /// <param name="DownPath">되돌리기 스크립트 경로. 짝이 없으면 null이고, 그 마이그레이션은 되돌릴 수 없다.</param>
-/// <param name="Phase">확장인가 축소인가(P08). 스크립트 내용에서 판정하고, 머리말로 덮어쓸 수 있다.</param>
+/// <param name="Phase">확장인가 축소인가. 스크립트 내용에서 판정하고, 머리말로 덮어쓸 수 있다.</param>
 public sealed record Migration(string Id, string Checksum, string UpPath, string? DownPath, MigrationPhase Phase)
 {
     public int Order => int.Parse(Id.AsSpan(0, 4));
@@ -40,7 +40,7 @@ public sealed record Migration(string Id, string Checksum, string UpPath, string
 /// <summary>
 /// <c>database/migrations/{provider}/{database}/</c> 를 읽어 순서대로 늘어놓는다.
 /// 번호는 논리 DB 안에서만 센다 — 예전에는 번호가 전역이라 account·master·game 세 사다리가
-/// 같은 번호를 서로 다른 뜻으로 써서 002·003이 둘 다 v2였다(O03).
+/// 같은 번호를 서로 다른 뜻으로 써서 002·003이 둘 다 v2였다.
 /// </summary>
 public static class MigrationCatalog
 {
@@ -82,7 +82,7 @@ public static class MigrationCatalog
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script.ReplaceLineEndings("\n")))).ToLowerInvariant();
 
     /// <summary>
-    /// 스크립트가 지우거나 이름을 바꾸면 축소다(P08).
+    /// 스크립트가 지우거나 이름을 바꾸면 축소다.
     ///
     /// <b>사람의 선언이 아니라 내용으로 판정한다.</b> 머리말에 적게 하면 언젠가 빠뜨리고,
     /// 빠뜨린 그 한 번이 바로 서비스를 멈추는 배포가 된다. 대신 판정이 지나칠 때를 위해

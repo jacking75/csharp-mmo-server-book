@@ -12,7 +12,7 @@ using SharedProtocol;
 namespace GatewayServer.Handlers;
 
 /// <summary>
-/// 파티 명령을 처리한다(C02).
+/// 파티 명령을 처리한다.
 ///
 /// 상태의 주인은 Redis(<see cref="PartyStore"/>)이고 여기서는 명령을 그 위에 적용한 뒤
 /// "바뀌었다"를 버스에 올린다. 실제 전달은 <see cref="PartySubscriber"/>가 각 Gateway에서 한다.
@@ -54,7 +54,7 @@ public sealed class PartyHandler(
     private void Invite(string sessionId, ConnectedUser user, string targetName)
     {
         // 초대 대상은 다른 Gateway 에 붙어 있을 수 있다. 그래서 이 프로세스의 세션 목록이 아니라
-        // Redis 의 접속 색인에서 찾는다(C02).
+        // Redis 의 접속 색인에서 찾는다.
         var targetCharacterId = tokens.FindOnlineCharacter(options.WorldId, targetName);
         if (targetCharacterId == 0 || targetCharacterId == user.CharacterId)
         {
@@ -151,7 +151,7 @@ public sealed class PartyHandler(
         foreach (var member in state.Members) PushMembers(member.CharacterId, memberIds);
     }
 
-    // Field 는 Redis 를 보지 않는다. 경험치를 나눌 대상은 이 경로로만 Field 에 닿는다(C02).
+    // Field 는 Redis 를 보지 않는다. 경험치를 나눌 대상은 이 경로로만 Field 에 닿는다.
     private void PushMembers(long characterId, System.Collections.Generic.IReadOnlyList<long> memberIds)
     {
         var sessionId = users.FindSessionByCharacter(characterId);

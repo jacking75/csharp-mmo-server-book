@@ -9,7 +9,7 @@ using SharedProtocol;
 namespace GatewayServer.Networking;
 
 /// <summary>
-/// 세션마다 패킷 종류별 토큰 버킷을 두고 유입을 제한한다(S03).
+/// 세션마다 패킷 종류별 토큰 버킷을 두고 유입을 제한한다.
 ///
 /// 예전에는 이동 입력에만 제한이 있었고, 그것도 Field 안쪽(PlayerState.SetInput)이었다.
 /// 그래서 공격·스킬·인벤토리 요청은 무제한으로 들어와 Field 게임 루프와 DB까지 그대로 흘러갔다.
@@ -45,7 +45,7 @@ public sealed class SessionRateLimiter
         if (buckets.Take(kind, _time.GetTimestamp())) return true;
 
         _metrics.RateLimited(kind.ToString());
-        // 한 번 넘친 것은 조용히 버리고, 계속 넘치는 세션만 끊는다.
+        // 한 번 넘친 것은 조용히 버리고, 짧은 시간 안에 계속 넘치는 세션만 끊는다.
         // 화면 전환처럼 순간적으로 몰리는 정상 동작까지 끊으면 그것대로 장애다.
         if (buckets.Violations < _options.RateLimitViolationsBeforeClose) return false;
         _logger.LogWarning("세션 {SessionId} 유입 제한 초과 — 종료. Kind={Kind}", sessionId, kind);
@@ -63,13 +63,13 @@ public sealed class SessionRateLimiter
         PacketId.MoveInput => RateKind.Move,
         PacketId.AttackNpcRequest or PacketId.UseSkillRequest or PacketId.ReviveRequest
             or PacketId.ChangeEquipmentRequest or PacketId.DiscardItemRequest
-            // 6단계 콘텐츠 명령도 행동이다(C02~C05). 목록 조회 버킷에 같이 두면 창을 몇 개 여는 것만으로
+            // 6단계 콘텐츠 명령도 행동이다. 목록 조회 버킷에 같이 두면 창을 몇 개 여는 것만으로
             // 파티 수락이나 거래 확정이 조용히 사라진다.
             or PacketId.PartyCommandRequest or PacketId.SocialCommandRequest or PacketId.ShopCommandRequest
             or PacketId.MailClaimRequest or PacketId.QuestCommandRequest or PacketId.TradeCommandRequest
-            // 채널 변경(P14)은 전이 절차를 통째로 돌린다. 연타로 그것을 돌리게 두면 안 된다.
+            // 채널 변경은 전이 절차를 통째로 돌린다. 연타로 그것을 돌리게 두면 안 된다.
             or PacketId.ChannelChangeRequest => RateKind.Action,
-        // 채팅은 사람이 치는 속도가 상한이다. 조회와 섞으면 둘 중 하나가 반드시 잘못된 한도를 갖는다(C01).
+        // 채팅은 사람이 치는 속도가 상한이다. 조회와 섞으면 둘 중 하나가 반드시 잘못된 한도를 갖는다.
         PacketId.ChatRequest => RateKind.Chat,
         _ => RateKind.Query,
     };
@@ -82,14 +82,21 @@ public sealed class SessionRateLimiter
         private readonly Bucket _action;
         private readonly Bucket _query;
         private readonly Bucket _chat;
+        private readonly TimeProvider _time;
+        private readonly TimeSpan _violationWindow;
+        private long _windowStartedAt;
 
         public Buckets(GatewayOptions options, TimeProvider time)
         {
             var now = time.GetTimestamp();
-            _move = new Bucket(options.MoveInputRatePerSecond, now);
-            _action = new Bucket(options.ActionRatePerSecond, now);
-            _query = new Bucket(options.QueryRatePerSecond, now);
-            _chat = new Bucket(options.ChatRatePerSecond, now);
+            var frequency = time.TimestampFrequency;
+            _time = time;
+            _violationWindow = TimeSpan.FromSeconds(options.RateLimitViolationWindowSeconds);
+            _windowStartedAt = now;
+            _move = new Bucket(options.MoveInputRatePerSecond, now, frequency);
+            _action = new Bucket(options.ActionRatePerSecond, now, frequency);
+            _query = new Bucket(options.QueryRatePerSecond, now, frequency);
+            _chat = new Bucket(options.ChatRatePerSecond, now, frequency);
         }
 
         public int Violations { get; private set; }
@@ -99,13 +106,18 @@ public sealed class SessionRateLimiter
         {
             var bucket = kind switch { RateKind.Move => _move, RateKind.Action => _action, RateKind.Chat => _chat, _ => _query };
             if (bucket.Take(timestamp)) return true;
+            if (_time.GetElapsedTime(_windowStartedAt, timestamp) >= _violationWindow)
+            {
+                _windowStartedAt = timestamp;
+                Violations = 0;
+            }
             Violations++;
             return false;
         }
     }
 
     // 1초에 rate개를 채우고 최대 rate개까지 모아 두는 버킷. 잠깐 몰리는 것은 통과시키고 꾸준한 과부하만 막는다.
-    private sealed class Bucket(int ratePerSecond, long startedAt)
+    private sealed class Bucket(int ratePerSecond, long startedAt, long timestampFrequency)
     {
         private readonly double _rate = Math.Max(1, ratePerSecond);
         private double _tokens = Math.Max(1, ratePerSecond);
@@ -113,7 +125,7 @@ public sealed class SessionRateLimiter
 
         public bool Take(long timestamp)
         {
-            var elapsed = (timestamp - _lastRefill) / (double)TimeProvider.System.TimestampFrequency;
+            var elapsed = (timestamp - _lastRefill) / (double)timestampFrequency;
             if (elapsed > 0)
             {
                 _lastRefill = timestamp;

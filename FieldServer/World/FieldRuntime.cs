@@ -20,10 +20,10 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private const int MaxPendingPublicPackets = 16384;
     private const int MaxPendingTransferRequests = 256;
 
-    /// <summary>경험치를 나눠 받을 수 있는 거리(픽셀). 이보다 멀리 있는 파티원은 몫이 없다(C02).</summary>
+    /// <summary>경험치를 나눠 받을 수 있는 거리(픽셀). 이보다 멀리 있는 파티원은 몫이 없다.</summary>
     private const float ExpShareRadius = 1200f;
 
-    /// <summary>거래를 걸 수 있는 거리(픽셀). 가까이 있어야 한다는 제약이 거래 세션을 한 Field 안에 묶는다(C04).</summary>
+    /// <summary>거래를 걸 수 있는 거리(픽셀). 가까이 있어야 한다는 제약이 거래 세션을 한 Field 안에 묶는다.</summary>
     private const float TradeRadius = 300f;
 
     private readonly AdmissionRegistry _registry = registry;
@@ -41,15 +41,15 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private readonly ConcurrentQueue<Action> _commands = new();
     private readonly ConcurrentQueue<(FieldTransferRequest Request, long EnqueuedAt)> _transferRequests = new();
     private readonly ConcurrentQueue<RoutedPublicPacket> _publicPackets = new();
-    // 클라이언트 패킷을 만드는 자리. 게임 루프 스레드만 쓰므로 하나를 계속 되쓴다(P15).
+    // 클라이언트 패킷을 만드는 자리. 게임 루프 스레드만 쓰므로 하나를 계속 되쓴다.
     private readonly PacketFrameBuffer _publicFrame = new();
     private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
-    // 진행 중인 거래(C04). 캐릭터 번호 -> 세션. 두 사람이 같은 세션을 가리킨다.
+    // 진행 중인 거래. 캐릭터 번호 -> 세션. 두 사람이 같은 세션을 가리킨다.
     private readonly Dictionary<long, TradeSession> _trades = [];
     // 세션마다 아직 Gateway가 가져가지 않은 패킷 수. 밀린 세션의 시야 갱신을 건너뛰는 근거다.
     private readonly Dictionary<string, int> _pendingBySession = [];
     private readonly List<(PlayerState Player, PlayerSave Save)> _dueSaves = [];
-    // 등록·해제 모두 게임 루프 커맨드에서 이뤄진다. 같은 캐릭터의 주기 저장과 마지막 저장을 직렬화한다(R03).
+    // 등록·해제 모두 게임 루프 커맨드에서 이뤄진다. 같은 캐릭터의 주기 저장과 마지막 저장을 직렬화한다.
     private readonly Dictionary<string, Task<bool>> _savesInFlight = [];
     private long _aoiCycle;
     private long _tick;
@@ -70,7 +70,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     /// <summary>
     /// 마지막 틱이 시작된 뒤로 지난 시간. 아직 첫 틱을 돌지 않았으면 null이다.
-    /// 헬스체크(M03)가 게임 루프의 생사를 이 값 하나로 본다. 눈금은 루프가 쓰는 것과 같은 TimeProvider다.
+    /// 헬스체크가 게임 루프의 생사를 이 값 하나로 본다. 눈금은 루프가 쓰는 것과 같은 TimeProvider다.
     /// </summary>
     public TimeSpan? SinceLastTick
     {
@@ -83,7 +83,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     public async Task<FieldJoinResponse> JoinAsync(FieldJoinRequest request, CancellationToken token)
     {
-        // 종료 중인 Field는 새 손님을 받지 않는다(O01). Gateway는 Full을 다른 Field로 옮길 근거로 쓴다.
+        // 종료 중인 Field는 새 손님을 받지 않는다. Gateway는 Full을 다른 Field로 옮길 근거로 쓴다.
         if (_drain.IsDraining)
             return new FieldJoinResponse { Result = (int)FieldAdmissionResult.Full, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId };
         var existing = await OnLoopAsync(() => _registry.TryGetJoin(request, out var response) ? response : null, token);
@@ -212,7 +212,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 같은 맵의 다른 채널로 옮긴다(P14). 포털과 똑같은 전이 절차를 타되 도착지 맵이 지금 맵이다.
+    /// 같은 맵의 다른 채널로 옮긴다. 포털과 똑같은 전이 절차를 타되 도착지 맵이 지금 맵이다.
     ///
     /// 이 요청이 Field 로 오는 이유는 <b>지금 서 있는 자리</b> 때문이다. 채널을 바꿔도 사람은 그 자리에
     /// 그대로 있어야 하는데, 그 좌표를 아는 것은 월드를 들고 있는 이 프로세스뿐이다. Gateway 가 시작하면
@@ -246,7 +246,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             return 0;
         }, token);
 
-    // ---- 전투 (G02, G05) --------------------------------------------------------------------
+    // ---- 전투 --------------------------------------------------------------------
     // 피해 계산과 NPC HP는 모두 이 프로세스 안에 있다. 공격 한 번에 서버 간 왕복이 없다.
 
     private async Task AttackNpcAsync(string admissionId, PlayerState player, long npcId, CancellationToken token)
@@ -255,7 +255,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         {
             if (!_world.TryGet(admissionId, out var current) || current != player || player.Dead || player.Transferring) return null;
             var now = _time.GetTimestamp();
-            // 쿨다운·대상·사거리에서 걸린 공격을 세어 둔다. 정상 클라이언트는 이런 요청을 거의 보내지 않는다(S05).
+            // 쿨다운·대상·사거리에서 걸린 공격을 세어 둔다. 정상 클라이언트는 이런 요청을 거의 보내지 않는다.
             if (!player.AttackReady(now)) { player.Anomalies.RecordRejectedAttack(now); return null; }
             if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) { player.Anomalies.RecordRejectedAttack(now); return null; }
             var dx = npc.X - player.X;
@@ -286,7 +286,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         if (died) OnPlayerDied(player, npc.NpcId);
     }
 
-    // 사망은 같은 맵 전체에 알리고 즉시 저장한다. 저장이 늦으면 "죽자마자 재접속"으로 사망을 지울 수 있다(G03).
+    // 사망은 같은 맵 전체에 알리고 즉시 저장한다. 저장이 늦으면 "죽자마자 재접속"으로 사망을 지울 수 있다.
     private void OnPlayerDied(PlayerState player, long killerNpcId)
     {
         foreach (var viewer in ViewersOf(player))
@@ -299,7 +299,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     /// <summary>
     /// 처치 보상은 DBWorker에 한 트랜잭션으로 요청한다. RequestId는 처치마다 하나로 정해지므로
-    /// 같은 시체에 대한 두 번째 요청은 영수증이 그대로 재생되어 보상이 두 번 들어가지 않는다(G04).
+    /// 같은 시체에 대한 두 번째 요청은 영수증이 그대로 재생되어 보상이 두 번 들어가지 않는다.
     /// </summary>
     private async Task GrantKillRewardAsync(string admissionId, PlayerState player, Kill kill, CancellationToken token)
     {
@@ -328,7 +328,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }
 
         player.Anomalies.RecordKill(_time.GetTimestamp());
-        // NPC 종류는 Field만 안다. DBWorker는 자기가 확실히 아는 것(레벨업·아이템·재화)만 남긴다(O06).
+        // NPC 종류는 Field만 안다. DBWorker는 자기가 확실히 아는 것(레벨업·아이템·재화)만 남긴다.
         gameLog?.Enqueue(GameEventType.NpcKill, player.Admission.AccountId, player.Admission.CharacterId,
             kill.Type.NpcTypeId, kill.Type.ExpReward, kill.Type.GoldReward);
         var granted = reward.Data.GrantedItemCodes.Count > 0;
@@ -361,7 +361,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             }
 
             QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
-            // 레벨업으로 스킬을 배웠으면 새 목록을 그 자리에서 보낸다. 클라이언트가 다시 물어볼 필요가 없다(G06).
+            // 레벨업으로 스킬을 배웠으면 새 목록을 그 자리에서 보낸다. 클라이언트가 다시 물어볼 필요가 없다.
             if (leveledUp) QueueSkillList(current);
             ApplyPartyRewards(reward.Data.PartyRewards);
             return 0;
@@ -369,7 +369,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 경험치를 나눌 파티원을 고른다(C02). Field 루프에서만 부른다.
+    /// 경험치를 나눌 파티원을 고른다. Field 루프에서만 부른다.
     ///
     /// <b>같은 Field·같은 맵·사거리 안·살아 있음</b>이 조건이다. 이 제약이 있어야 나눠 준 결과를
     /// 그 자리에서 메모리에 반영하고 각자에게 알릴 수 있다. 조건을 풀면 다른 Field가 들고 있는
@@ -416,7 +416,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"kill:{worldId}:{npcId}:{deathSequence}:{characterId}:{ownerEpoch}")).AsSpan(0, 16)).ToLowerInvariant();
 
-    // ---- 사망과 부활 (G03) ------------------------------------------------------------------
+    // ---- 사망과 부활 ------------------------------------------------------------------
 
     private async Task ReviveAsync(string admissionId, PlayerState player, CancellationToken token)
     {
@@ -455,7 +455,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 이 사건을 볼 사람들. AOI가 들어오면서 "같은 맵 전원"이 아니라 "이 캐릭터가 시야에 들어 있는 세션"이 된다(N01).
+    /// 이 사건을 볼 사람들. AOI가 들어오면서 "같은 맵 전원"이 아니라 "이 캐릭터가 시야에 들어 있는 세션"이 된다.
     /// 시전자 자신은 시야 계산과 무관하게 항상 받는다 — 자기 행동의 결과는 화면 밖에서도 알아야 한다.
     /// </summary>
     private IEnumerable<PlayerState> ViewersOf(PlayerState actor)
@@ -467,7 +467,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private (float X, float Y) SpawnOf(int mapId)
         => mapId == _options.MapId || !MapCatalog.TryGet(mapId, out var map) ? (_options.SpawnX, _options.SpawnY) : (map.SpawnX, map.SpawnY);
 
-    // ---- 인벤토리 (G05) ---------------------------------------------------------------------
+    // ---- 인벤토리 ---------------------------------------------------------------------
 
     private async Task DiscardItemAsync(string admissionId, PlayerState player, DiscardItemRequest request, long routeEpoch, CancellationToken token)
     {
@@ -501,7 +501,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, token);
     }
 
-    // ---- 상점·우편·퀘스트·거래 (C04·C05) -----------------------------------------------------
+    // ---- 상점·우편·퀘스트·거래 -----------------------------------------------------
     //
     // 이 요청들이 Gateway가 아니라 Field를 지나는 이유는 하나다 — 캐릭터의 골드와 인벤토리를 건드리고,
     // 그 writer lease를 쥐고 있는 곳이 Field이기 때문이다. Field만 OwnerId·OwnerEpoch를 안다.
@@ -696,7 +696,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 거래(C04). 세션은 이 프로세스 메모리에 있고, 성사만 DBWorker의 한 트랜잭션이 한다.
+    /// 거래. 세션은 이 프로세스 메모리에 있고, 성사만 DBWorker의 한 트랜잭션이 한다.
     /// 게임 루프 스레드에서 상태를 바꾸므로 잠금이 없다.
     /// </summary>
     private async Task TradeAsync(string admissionId, PlayerState player, TradeCommandRequest request, CancellationToken token)
@@ -754,6 +754,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }
 
         if (!_trades.TryGetValue(characterId, out var trade)) { QueueTradeError(player, EconomyResult.NotFound); return null; }
+        if (trade.Settling) { QueueTradeError(player, EconomyResult.PartnerBusy); return null; }
 
         switch (command)
         {
@@ -779,7 +780,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }
 
         NotifyTrade(trade, EconomyResult.None, closed: false);
-        return trade.BothConfirmed ? trade : null;
+        if (!trade.BothConfirmed) return null;
+        trade.Settling = true;
+        return trade;
     }
 
     private void NotifyTrade(TradeSession trade, EconomyResult result, bool closed)
@@ -847,7 +850,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 State = current.Equipment,
             }, PacketId.ChangeEquipmentResponse);
             if (result.Result != 0) return 0;
-            // 장비가 바뀌면 능력치 합계도 바뀐다. 시전자에게 새 능력치를, 같은 맵에는 외형을 알린다(G02).
+            // 장비가 바뀌면 능력치 합계도 바뀐다. 시전자에게 새 능력치를, 같은 맵에는 외형을 알린다.
             QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
             foreach (var viewer in ViewersOf(current))
                 QueuePublic(viewer, new AppearanceChanged { CharacterId = current.Admission.CharacterId, Appearance = current.Appearance }, PacketId.AppearanceChanged);
@@ -910,7 +913,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     {
         if (!_world.TryGet(admissionId, out var current) || current != player || player.Transferring || player.Dead) return (SkillUseResult.Failed, null, 0);
         if (!_skills.TryGet(request.SkillId, out var skill)) return (SkillUseResult.UnknownSkill, null, 0);
-        // 직업·레벨 조건에 더해 이 캐릭터가 실제로 배운 스킬인지 본다(G06).
+        // 직업·레벨 조건에 더해 이 캐릭터가 실제로 배운 스킬인지 본다.
         if (!skill.Allows(player.Appearance.ClassCode, player.Level) || !player.HasLearned(skill.SkillId)) return (SkillUseResult.NotLearned, null, 0);
 
         var now = _time.GetTimestamp();
@@ -1036,7 +1039,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         {
             if (packet.GatewayInstanceId == gatewayInstanceId) { result.Add(packet); ReleasePending(packet.AdmissionId); }
             else if (_time.GetElapsedTime(packet.EnqueuedAt, now) <= DeferredItemLifetime) deferred.Add(packet);
-            // 버리는 패킷의 버퍼는 여기서 반납한다(P15). 보내는 쪽까지 가지 못하므로 그쪽 반납 경로를 타지 않는다.
+            // 버리는 패킷의 버퍼는 여기서 반납한다. 보내는 쪽까지 가지 못하므로 그쪽 반납 경로를 타지 않는다.
             else { dropped++; ReleasePending(packet.AdmissionId); ArrayPool<byte>.Shared.Return(packet.Buffer); }
         }
         foreach (var packet in deferred) _publicPackets.Enqueue(packet);
@@ -1061,9 +1064,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     public Task<bool> PrepareTransferAsync(FieldTransferPrepareRequest request, CancellationToken token)
         => OnLoopAsync(() =>
         {
-            // 종료 중이면 전이도 받지 않는다. 받아 두고 곧 저장·반납해 버리면 이동한 쪽이 튕긴다(O01).
+            // 종료 중이면 전이도 받지 않는다. 받아 두고 곧 저장·반납해 버리면 이동한 쪽이 튕긴다.
             if (_drain.IsDraining) return false;
-            // 채널까지 본다(X01). 인스턴스 맵은 Gateway 가 자리를 골라 주는데, 그 자리가 이 Field 가 아니면
+            // 채널까지 본다. 인스턴스 맵은 Gateway 가 자리를 골라 주는데, 그 자리가 이 Field 가 아니면
             // 예약만 쌓이고 입장은 거절된다 — 예약 단계에서 막는 편이 원인을 훨씬 빨리 드러낸다.
             if (request.WorldId != _options.WorldId || !_options.ServedMapIds.Contains(request.TargetMapId)
                 || (request.TargetChannelId != 0 && request.TargetChannelId != _options.ChannelId)
@@ -1096,7 +1099,13 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             _savesInFlight.Remove(transfer.AdmissionId, out var saving);
             return (value, saving);
         }, token);
-        if (player is null || !MapCatalog.IsWalkable(transfer.TargetMapId, transfer.TargetX, transfer.TargetY)) return false;
+        if (player is null) return false;
+        // 목적지가 막혀 있으면 전이를 접고 원래 자리로 돌려 놓는다. 그대로 두면 "전이 중"에 갇혀 이동도 전투도 못 한다.
+        if (!MapCatalog.IsWalkable(transfer.TargetMapId, transfer.TargetX, transfer.TargetY))
+        {
+            await OnLoopAsync(() => { player.CancelTransfer(); return 0; }, token);
+            return false;
+        }
         if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
         var save = await OnLoopAsync(() => player.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY), token);
         var saved = await _dbWorker.SaveAsync(save, DbLane.Admission, token);
@@ -1122,9 +1131,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, token);
 
     /// <summary>
-    /// 이 입장의 주인 Gateway 가 바뀌었다(P03). 내려가는 Gateway 가 남긴 기록을 집은 쪽이 부른다.
+    /// 이 입장의 주인 Gateway 가 바뀌었다. 내려가는 Gateway 가 남긴 기록을 집은 쪽이 부른다.
     ///
-    /// 하는 일은 재개(N05)와 같다 — 세션 ID 를 갈아 끼우고 시야 기억을 지운다. 다른 것은 주인 이름도
+    /// 하는 일은 재개와 같다 — 세션 ID 를 갈아 끼우고 시야 기억을 지운다. 다른 것은 주인 이름도
     /// 함께 바뀐다는 것이고, 그래서 이 뒤로는 새 Gateway 의 갱신만 통한다.
     /// </summary>
     public Task<FieldJoinResponse?> HandoverAsync(FieldHandoverRequest request, CancellationToken token)
@@ -1153,7 +1162,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, token);
 
     /// <summary>
-    /// 끊겼던 클라이언트가 새 연결로 돌아왔다(N05). 캐릭터는 월드에 그대로 있었으므로 세션 ID만 갈아 끼운다.
+    /// 끊겼던 클라이언트가 새 연결로 돌아왔다. 캐릭터는 월드에 그대로 있었으므로 세션 ID만 갈아 끼운다.
     /// 클라이언트 쪽 화면은 비어 있으니 시야 기억을 지워 다음 주기가 전부 Enter로 다시 채우게 한다.
     /// </summary>
     public Task<FieldJoinResponse?> ResumeAsync(FieldResumeRequest request, CancellationToken token)
@@ -1180,7 +1189,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, token);
 
     /// <summary>
-    /// GM이 DB를 직접 바꿨다(O05). 인벤토리 사본을 다시 읽어 클라이언트에도 보낸다.
+    /// GM이 DB를 직접 바꿨다. 인벤토리 사본을 다시 읽어 클라이언트에도 보낸다.
     /// Field는 인벤토리를 메모리에 들고 있으므로, 이 경로가 없으면 지급한 아이템이 재접속 전까지 보이지 않는다.
     /// </summary>
     public async Task<bool> RefreshInventoryAsync(FieldRefreshRequest request, CancellationToken token)
@@ -1203,7 +1212,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 이 캐릭터의 파티 명단을 갈아 끼운다(C02). 처치 보상 때 경험치를 나눌 대상을 고르는 근거다.
+    /// 이 캐릭터의 파티 명단을 갈아 끼운다. 처치 보상 때 경험치를 나눌 대상을 고르는 근거다.
     /// </summary>
     public Task<bool> SetPartyAsync(FieldPartyRequest request, CancellationToken token)
         => OnLoopAsync(() =>
@@ -1214,7 +1223,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, token);
 
     /// <summary>
-    /// 운영 명령으로 캐릭터를 옮긴다(O05). 맵은 그대로 두고 좌표만 바꾼다.
+    /// 운영 명령으로 캐릭터를 옮긴다. 맵은 그대로 두고 좌표만 바꾼다.
     /// 걸을 수 없는 칸으로는 옮기지 않는다 — GM 실수 한 번으로 캐릭터가 벽 안에 갇히면 그것을 푸는 도구가 또 필요해진다.
     /// </summary>
     public Task<bool> TeleportAsync(FieldTeleportRequest request, CancellationToken token)
@@ -1246,7 +1255,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 종료 절차(O01). 접속 중인 캐릭터를 하나씩 저장하고 writer lease를 반납한다.
+    /// 종료 절차. 접속 중인 캐릭터를 하나씩 저장하고 writer lease를 반납한다.
     ///
     /// 예전에는 이 단계가 없어서 정상 종료해도 마지막 저장 이후의 진행 — 최대 <c>SaveIntervalSeconds</c>(5초)만큼의
     /// 위치·HP·경험치 — 이 그냥 사라졌다. 게임 루프는 아직 돌고 있으므로 여기서 <see cref="LeaveAsync"/> 를
@@ -1299,7 +1308,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     /// <summary>
     /// 게임 루프의 한 번의 전진이다. 타이머와 분리해 두면 테스트가 시간을 직접 움직이며 저장·퇴장처럼
-    /// 비동기 DB 왕복이 완료된 뒤의 다음 틱을 재현할 수 있다(V01).
+    /// 비동기 DB 왕복이 완료된 뒤의 다음 틱을 재현할 수 있다.
     /// </summary>
     internal void RunTick(long tickStart)
     {
@@ -1307,7 +1316,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         // PeriodicTimer는 놓친 틱을 쌓아 두지 않으므로 절대 예정 시각을 따로 유지하면 한 번 밀린 뒤 영원히 어긋난다.
         var delay = _previousTickStart == 0 ? TimeSpan.Zero : _time.GetElapsedTime(_previousTickStart, tickStart) - TickPeriod;
         _previousTickStart = tickStart;
-        // 헬스체크가 루프 밖에서 읽는다(M03). 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
+        // 헬스체크가 루프 밖에서 읽는다. 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
         Interlocked.Exchange(ref _lastTickAt, tickStart);
         // 큐 깊이는 비우기 전에 읽어야 실제로 밀려 있던 양이 된다.
         _metrics.RecordWorldState(_world.Players.Count, _commands.Count, _publicPackets.Count);
@@ -1335,10 +1344,10 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _metrics.RecordTick(_time.GetElapsedTime(tickStart), delay > TimeSpan.Zero ? delay : TimeSpan.Zero, processedCommands);
     }
 
-    // 루프 경계의 예외 격리를 단위 테스트로 확인할 때도 실제 커맨드 큐를 사용한다(R06).
+    // 루프 경계의 예외 격리를 단위 테스트로 확인할 때도 실제 커맨드 큐를 사용한다.
     internal void EnqueueLoopCommand(Action command) => _commands.Enqueue(command);
 
-    // 게임 루프에서만 부른다. 완료 결과의 적용·추적 제거도 같은 커맨드 큐에 넣어 순서를 보장한다(R03).
+    // 게임 루프에서만 부른다. 완료 결과의 적용·추적 제거도 같은 커맨드 큐에 넣어 순서를 보장한다.
     private void BeginPeriodicSave(PlayerState player, PlayerSave save, CancellationToken token)
     {
         var admissionId = player.Admission.AdmissionId;
@@ -1364,7 +1373,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         if (runtime is not null) player.Saved(runtime, save);
         else player.SaveFailed();
         if (tracksInFlight) _savesInFlight.Remove(player.Admission.AdmissionId);
-        // 주기 저장 도중 사망·부활했다면 그 결과는 앞 저장에 없으므로, 바로 최신 상태를 한 번 더 보낸다(R07).
+        // 주기 저장 도중 사망·부활했다면 그 결과는 앞 저장에 없으므로, 바로 최신 상태를 한 번 더 보낸다.
         if (player.UrgentSavePending && player.TryBeginSave(out var urgent)) BeginPeriodicSave(player, urgent, token);
     }
 
@@ -1379,7 +1388,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 월드에서 이미 뺀 캐릭터의 마지막 저장과 lease 반납(R03). 진행 중인 저장을 기다리고 다음 루프에서
+    /// 월드에서 이미 뺀 캐릭터의 마지막 저장과 lease 반납. 진행 중인 저장을 기다리고 다음 루프에서
     /// 저장본을 만들므로 version과 상태 묶음이 모두 최신이다. 마지막 저장이 실패해도 lease는 반드시 반납한다.
     /// </summary>
     private async Task<bool> SaveAndReleaseAsync(PlayerState player, Task<bool>? inFlight, Func<PlayerSave> createSave, CancellationToken token)
@@ -1410,7 +1419,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 이번 주기에 각 세션이 알아야 할 것을 만든다(N01~N04). 게임 루프 스레드에서만 부른다.
+    /// 이번 주기에 각 세션이 알아야 할 것을 만든다. 게임 루프 스레드에서만 부른다.
     /// </summary>
     private void PublishVision()
     {
@@ -1433,7 +1442,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 사람답지 않은 흔적을 로그와 지표로만 남긴다(S05). 여기서 계정을 막지 않는다 —
+    /// 사람답지 않은 흔적을 로그와 지표로만 남긴다. 여기서 계정을 막지 않는다 —
     /// 임계값이 실제 자료로 검증되기 전에는 정상 플레이를 잘못 잡을 가능성이 더 크다.
     /// </summary>
     private void ReportAnomalies()
@@ -1445,14 +1454,14 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 _metrics.AnomalyDetected(kind);
                 _logger.LogWarning("Anomaly observed. Kind={Kind} Character={CharacterId} Account={AccountId}",
                     kind, player.Admission.CharacterId, player.Admission.AccountId);
-                // 사람이 볼 수 있는 검토 목록에도 올린다(P11). 게임 루프는 결과를 기다리지 않는다.
+                // 사람이 볼 수 있는 검토 목록에도 올린다. 게임 루프는 결과를 기다리지 않는다.
                 ReportAnomalyToReviewQueue(player.Admission.WorldId, player.Admission.AccountId, player.Admission.CharacterId, kind);
             }
         }
     }
 
     /// <summary>
-    /// 관찰 기록을 운영이 볼 수 있는 곳에 남긴다(P11).
+    /// 관찰 기록을 운영이 볼 수 있는 곳에 남긴다.
     ///
     /// 게임 루프에서 부르므로 <b>기다리지 않는다</b>. 실패해도 게임에는 아무 영향이 없어야 하고,
     /// 그 대신 조용히 사라지지 않도록 실패를 로그로 남긴다.
@@ -1470,7 +1479,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private void QueuePublic<T>(PlayerState player, T message, PacketId packetId) where T : PacketBase
     {
         if (_publicPackets.Count >= MaxPendingPublicPackets) { ReportRejected("public packet"); return; }
-        // 프레임 상한을 넘는 패킷은 버린다. 예전에는 여기서 예외가 나 그 맵의 링크 전체가 끊겼다(N03).
+        // 프레임 상한을 넘는 패킷은 버린다. 예전에는 여기서 예외가 나 그 맵의 링크 전체가 끊겼다.
         // 나눠 보내는 것은 만드는 쪽(AoiPublisher)의 몫이고, 여기는 그것이 실패했을 때의 마지막 방어선이다.
         if (!_publicFrame.TryWrite(message, (ushort)packetId, out var frame))
         {
@@ -1479,7 +1488,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             return;
         }
 
-        // 직렬화 버퍼는 게임 루프 하나만 쓰므로 계속 되쓰고, 큐에 실을 사본만 풀에서 빌린다(P15).
+        // 직렬화 버퍼는 게임 루프 하나만 쓰므로 계속 되쓰고, 큐에 실을 사본만 풀에서 빌린다.
         // 빌린 배열은 요청한 길이보다 클 수 있어 길이를 함께 들고 다닌다 — 링크로는 그 길이만 나간다.
         var buffer = ArrayPool<byte>.Shared.Rent(frame.Length);
         frame.Span.CopyTo(buffer);
@@ -1503,7 +1512,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 /// <summary>Gateway 링크가 한 번에 가져가는 것들.</summary>
 public sealed record FieldOutbound(FieldTransferRequest[] Transfers, RoutedPublicPacket[] Packets);
 /// <summary>
-/// Gateway 로 넘길 클라이언트 패킷 하나(P15).
+/// Gateway 로 넘길 클라이언트 패킷 하나.
 ///
 /// <paramref name="Buffer"/> 는 <see cref="ArrayPool{T}"/> 에서 빌린 것이라 <paramref name="Length"/> 보다 클 수 있다.
 /// 링크로 나가는 것도, 돌려줄 때 세는 것도 언제나 <paramref name="Length"/> 다.

@@ -16,7 +16,7 @@ using StackExchange.Redis;
 namespace GatewayServer.Handlers;
 
 /// <summary>
-/// 운영 명령을 받아 실행한다(O05).
+/// 운영 명령을 받아 실행한다.
 ///
 /// 명령을 내리는 곳(LoginServer의 운영 API)은 어느 Gateway가 그 세션을 쥐고 있는지 모른다.
 /// 그래서 Redis Pub/Sub로 방송하고, 대상을 가진 Gateway만 실제로 움직인다.

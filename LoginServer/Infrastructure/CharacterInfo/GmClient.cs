@@ -9,7 +9,7 @@ using SharedProtocol;
 namespace LoginServer.Infrastructure.CharacterInfo;
 
 /// <summary>
-/// GM 명령을 CharacterInfoServer를 거쳐 월드별 DBWorker로 보낸다(O05).
+/// GM 명령을 CharacterInfoServer를 거쳐 월드별 DBWorker로 보낸다.
 /// LoginServer가 DBWorker 주소를 직접 알지 않는 이유는 월드가 늘 때마다 두 곳을 고치게 되기 때문이다 —
 /// 월드 -> DBWorker 지도는 CharacterInfoServer 한 곳에만 있다.
 /// </summary>

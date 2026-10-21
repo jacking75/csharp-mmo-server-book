@@ -4,14 +4,14 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 비밀번호 해시 정책(S01). 예전 방식은 SHA-256 한 번 + ASCII 인코딩이었고, 그 둘이 각각 결함이었다.
+/// 비밀번호 해시 정책. 예전 방식은 SHA-256 한 번 + ASCII 인코딩이었고, 그 둘이 각각 결함이었다.
 /// </summary>
 public class PasswordHashTests
 {
     [Fact]
     public void 비ASCII_비밀번호가_서로_다른_해시를_만든다()
     {
-        // 예전 방식은 ASCII 인코딩이라 비ASCII 문자가 전부 '?'로 뭉개져 두 값이 같아졌다(F05).
+        // 예전 방식은 ASCII 인코딩이라 비ASCII 문자가 전부 '?'로 뭉개져 두 값이 같아졌다.
         var salt = Security.SaltString();
 
         Assert.NotEqual(Security.MakeHashingPassWord(salt, "가나다"), Security.MakeHashingPassWord(salt, "라마바"));

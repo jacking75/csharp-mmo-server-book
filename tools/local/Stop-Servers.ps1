@@ -11,7 +11,7 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
 $drainFailures = [System.Collections.Generic.List[string]]::new()
 
-# 정상 종료(O01)를 시작시키는 주소. Windows에는 밖에서 SIGTERM을 보낼 방법이 없어 HTTP로 건다.
+# 정상 종료를 시작시키는 주소. Windows에는 밖에서 SIGTERM을 보낼 방법이 없어 HTTP로 건다.
 # Gateway만 운영 리스너(게임 포트 + 1000)를 쓰고, 나머지는 서비스 포트를 그대로 쓴다.
 $shutdownUrls = @{
     "login"               = "https://127.0.0.1:25211"
@@ -41,7 +41,7 @@ $drainOrder = @("gateway-world-1", "gateway-world-1-b", "gateway-world-2",
 function Invoke-GracefulShutdown {
     param([object[]]$Records, [int]$TimeoutSeconds)
 
-    # 종료 명령은 ops 쌍의 키를 쓴다(P02). 기본 키에서 유도하므로 이 스크립트만 따로 띄워도 값이 같다.
+    # 종료 명령은 ops 쌍의 키를 쓴다. 기본 키에서 유도하므로 이 스크립트만 따로 띄워도 값이 같다.
     $opsKey = (& (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY)["Field__InternalKeys__ops"]
     $loginThumbprintFile = Join-Path $repositoryRoot ".local-data\certs\login.thumbprint"
     if (Test-Path -LiteralPath $loginThumbprintFile) {
@@ -53,9 +53,17 @@ function Invoke-GracefulShutdown {
         if ($null -eq $record) { continue }
         $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
         if ($null -eq $process) { continue }
+        $headers = @{ "X-Internal-Key" = $opsKey; "X-Internal-Caller" = "ops" }
         try {
-            Invoke-WebRequest -Uri "$($shutdownUrls[$name])/internal/shutdown" -Method Post `
-                -Headers @{ "X-Internal-Key" = $opsKey; "X-Internal-Caller" = "ops" } -UseBasicParsing -TimeoutSec 5 | Out-Null
+            try {
+                Invoke-WebRequest -Uri "$($shutdownUrls[$name])/internal/shutdown" -Method Post -Headers $headers -UseBasicParsing -TimeoutSec 5 | Out-Null
+            }
+            catch [System.Net.WebException] {
+                # Start-Servers.ps1 은 Login 을 HTTPS 로, Start-MinimalServers.ps1 은 HTTP 로 띄운다.
+                # 연결 자체가 안 될 때만 HTTP 로 한 번 더 부른다. 인증 거절(401) 같은 응답은 그대로 실패로 둔다.
+                if ($name -ne "login" -or $null -ne $_.Exception.Response) { throw }
+                Invoke-WebRequest -Uri "http://127.0.0.1:25211/internal/shutdown" -Method Post -Headers $headers -UseBasicParsing -TimeoutSec 5 | Out-Null
+            }
             $draining += [pscustomobject]@{ Name = $name; Process = $process }
         }
         catch {

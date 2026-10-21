@@ -9,7 +9,7 @@ using SqlKata.Execution;
 namespace LoginServer.Infrastructure.Ops;
 
 /// <summary>
-/// GM 감사 로그를 Log DB에 남긴다(O05·O06). 게임 DB가 아니라 Log DB인 이유는 두 가지다 —
+/// GM 감사 로그를 Log DB에 남긴다. 게임 DB가 아니라 Log DB인 이유는 두 가지다 —
 /// 감사 기록은 게임 트랜잭션과 함께 롤백되면 안 되고, 보존 기간이 게임 자료보다 훨씬 길다.
 ///
 /// 게임 로그(GameEvent)와 달리 이쪽은 버리지 않고 동기로 쓴다. 운영 명령은 초당 수천 건이 아니고,

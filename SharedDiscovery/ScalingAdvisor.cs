@@ -1,6 +1,6 @@
 ﻿namespace SharedDiscovery;
 
-/// <summary>무엇을 하라고 말하는가(P10).</summary>
+/// <summary>무엇을 하라고 말하는가.</summary>
 public enum ScalingAction
 {
     /// <summary>지금은 아무것도 하지 않는다.</summary>
@@ -13,7 +13,7 @@ public enum ScalingAction
     ScaleIn,
 }
 
-/// <summary>한 맵의 채널 하나가 지금 얼마나 차 있는가(P10).</summary>
+/// <summary>한 맵의 채널 하나가 지금 얼마나 차 있는가.</summary>
 public sealed record ChannelLoad(int MapId, int ChannelId, string ServiceId, int Characters, int Capacity);
 
 /// <summary>판단 하나. 사람이 읽을 이유가 함께 온다 — 이유 없는 자동 판단은 아무도 믿지 않는다.</summary>
@@ -23,9 +23,9 @@ public sealed record ScalingDecision(ScalingAction Action, int MapId, int Channe
 }
 
 /// <summary>
-/// 언제 채널을 늘리고 줄일지 정한다(P10).
+/// 언제 채널을 늘리고 줄일지 정한다.
 ///
-/// X02 가 <b>길</b>을 열었다 — Gateway 를 재시작하지 않고 Field 를 붙였다 뗄 수 있다. 남은 것은
+/// 서비스 디스커버리가 <b>길</b>을 열었다 — Gateway 를 재시작하지 않고 Field 를 붙였다 뗄 수 있다. 남은 것은
 /// "언제 몇 대를 띄울지"를 정하는 쪽이었고, 그것이 여태 사람이었다. 이 클래스가 그 자리를 대신한다.
 ///
 /// 판단 규칙은 셋뿐이다. 더 정교하게 만들 수 있지만, 규칙이 늘수록 왜 그렇게 움직였는지 설명하기
@@ -100,7 +100,7 @@ public sealed class ScalingAdvisor(ScalingPolicy policy, TimeProvider time)
 }
 
 /// <summary>
-/// 판단의 기준(P10). 값을 설정으로 뺀 이유는 이것이 <b>운영 판단</b>이기 때문이다 —
+/// 판단의 기준. 값을 설정으로 뺀 이유는 이것이 <b>운영 판단</b>이기 때문이다 —
 /// 출시 첫 주와 반년 뒤의 기준은 다르고, 그때마다 재배포할 일이 아니다.
 /// </summary>
 public sealed class ScalingPolicy

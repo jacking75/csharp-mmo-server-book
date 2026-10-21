@@ -28,7 +28,7 @@ public sealed class LoginHandler
     private readonly GameLogClient _gameLog;
     private readonly ILogger<LoginHandler> _logger;
 
-    // 접속 시각. 종료 로그의 "얼마나 있었나"를 여기서 뺀다(O06). 세션마다 하나라 세션 종료 때 지운다.
+    // 접속 시각. 종료 로그의 "얼마나 있었나"를 여기서 뺀다. 세션마다 하나라 세션 종료 때 지운다.
     private readonly ConcurrentDictionary<string, long> _loginAtUnixMs = new();
 
     // 토큰 조회가 진행 중인 세션. 응답 전 재요청으로 Redis 큐가 불어나는 것을 막는다.
@@ -67,7 +67,7 @@ public sealed class LoginHandler
     {
         var sessionId = packet.SessionId;
 
-        // 버전 협상은 로그인 한 번으로 끝낸다(S04). 이후 패킷은 같은 클라이언트가 보내므로 매번 볼 이유가 없다.
+        // 버전 협상은 로그인 한 번으로 끝낸다. 이후 패킷은 같은 클라이언트가 보내므로 매번 볼 이유가 없다.
         if (!AcceptProtocolVersion(sessionId, packet)) return;
 
         // 이미 로그인했거나 조회가 진행 중이면 중복 요청이다.
@@ -168,7 +168,7 @@ public sealed class LoginHandler
     }
 
     /// <summary>
-    /// 끊겼던 클라이언트가 재개 토큰을 들고 돌아왔다(N05).
+    /// 끊겼던 클라이언트가 재개 토큰을 들고 돌아왔다.
     /// 계정 락과 Field 입장은 그동안 Gateway가 붙잡고 있었으므로 Redis 티켓을 다시 볼 필요가 없다.
     /// </summary>
     private void HandleResumeRequest(NetworkPacket packet)
@@ -205,7 +205,7 @@ public sealed class LoginHandler
     }
 
     /// <summary>
-    /// 헤더에 실린 프로토콜 버전을 본다(S04). 다르면 강제 업데이트를 알리고 끊는다 —
+    /// 헤더에 실린 프로토콜 버전을 본다. 다르면 강제 업데이트를 알리고 끊는다 —
     /// 배치가 다른 패킷을 계속 읽으면 쓰레기 값을 조용히 믿게 된다.
     /// </summary>
     private bool AcceptProtocolVersion(string sessionId, NetworkPacket packet)

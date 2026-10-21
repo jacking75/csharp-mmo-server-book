@@ -22,12 +22,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="CloudStructures" />
     <PackageReference Include="StackExchange.Redis" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Reference Include="SuperSocketLite">
-      <HintPath>..\ThirdParty\SuperSocketLite2\SuperSocketLite.dll</HintPath>
-    </Reference>
+    <PackageReference Include="SuperSocketLite2" />
   </ItemGroup>
 
   <ItemGroup>

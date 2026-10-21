@@ -10,7 +10,7 @@ using SqlKata.Execution;
 namespace LoginServer.Infrastructure.Ops;
 
 /// <summary>
-/// 치팅 관찰 기록을 읽고, 사람이 내린 결정을 적는다(P11).
+/// 치팅 관찰 기록을 읽고, 사람이 내린 결정을 적는다.
 ///
 /// 감사 로그(<see cref="OpsAuditRepository"/>)와 같은 Log DB 를 본다. 쓰는 쪽은 게임 서버(DBWorker)이고
 /// 읽고 판정하는 쪽은 운영 API 다 — 자료의 주인이 둘로 갈린 것이 아니라, 관찰과 결정을 나눈 것이다.

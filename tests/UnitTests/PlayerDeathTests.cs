@@ -6,7 +6,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 사망은 인메모리 플래그가 아니라 저장되는 상태다(G03). 저장 값에 HP와 사망 시각이 들어가는지,
+/// 사망은 인메모리 플래그가 아니라 저장되는 상태다. 저장 값에 HP와 사망 시각이 들어가는지,
 /// 그 값으로 다시 만든 캐릭터가 죽은 채로 살아나는지 확인한다.
 /// </summary>
 public class PlayerDeathTests

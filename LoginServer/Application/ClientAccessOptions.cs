@@ -3,7 +3,7 @@ using System;
 namespace LoginServer.Application;
 
 /// <summary>
-/// 신작 출시일에 필요한 두 가지(X05). appsettings 의 <c>ClientAccess</c> 섹션에 대응한다.
+/// 신작 출시일에 필요한 두 가지. appsettings 의 <c>ClientAccess</c> 섹션에 대응한다.
 ///
 /// 둘 다 <b>운영이 값만 바꿔서</b> 다뤄야 하는 것들이다. 정원을 바꾸려고 서버를 다시 띄우면
 /// 그 순간 대기열이 통째로 사라지고, 강제 업데이트 기준을 코드에 두면 패치마다 재배포가 필요해진다.
@@ -22,7 +22,7 @@ public sealed class ClientAccessOptions
 
     /// <summary>
     /// 이 버전보다 낮은 클라이언트는 거절한다. 비우면 검사하지 않는다.
-    /// 프로토콜 버전(S04)과 다른 것이다 — 그쪽은 패킷 배치가 맞는가이고, 이쪽은 콘텐츠가 맞는가다.
+    /// 프로토콜 버전과 다른 것이다 — 그쪽은 패킷 배치가 맞는가이고, 이쪽은 콘텐츠가 맞는가다.
     /// 패킷이 그대로여도 자료가 바뀌면 옛 클라이언트를 막아야 한다.
     /// </summary>
     public string MinimumClientVersion { get; set; } = string.Empty;

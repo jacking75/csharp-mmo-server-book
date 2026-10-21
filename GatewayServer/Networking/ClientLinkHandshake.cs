@@ -10,7 +10,7 @@ using SharedProtocol;
 namespace GatewayServer.Networking;
 
 /// <summary>
-/// 클라이언트 구간 암호화의 서버 쪽 손교환(P01).
+/// 클라이언트 구간 암호화의 서버 쪽 손교환.
 ///
 /// <b>수신 IO 스레드에서 처리한다.</b> 패킷 처리 스레드로 넘기면 손교환 응답과 그다음 봉인 프레임 사이에
 /// 틈이 생긴다 — 클라이언트가 손교환 직후 로그인을 이어 보내면 그 프레임이 아직 열쇠가 없는 상태로
@@ -99,7 +99,7 @@ public sealed class ClientLinkHandshake
     }
 }
 
-/// <summary>손교환의 결과(P01).</summary>
+/// <summary>손교환의 결과.</summary>
 public enum SecureHandshakeResult
 {
     None = 0,

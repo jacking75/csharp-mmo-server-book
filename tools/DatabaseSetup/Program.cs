@@ -5,8 +5,8 @@ using Microsoft.Extensions.Options;
 using SharedPersistence;
 
 // 개발용 SQLite DB를 처음부터 만든다.
-//   1) 마이그레이션으로 스키마를 올리고(O03)
-//   2) 기획 자료 파이프라인으로 내용을 채운다(C07).
+//   1) 마이그레이션으로 스키마를 올리고
+//   2) 기획 자료 파이프라인으로 내용을 채운다.
 // 예전에는 두 번째가 이 파일 안의 시딩 코드였다. 지금은 data/*.csv 가 유일한 원본이고
 // 이 도구는 그 파이프라인을 SQLite 개발 DB에 대해 한 번 돌릴 뿐이다.
 if (!TryReadArguments(args, out var dataDirectory, out var error))
@@ -22,11 +22,11 @@ var connections = new RelationalConnectionFactory(Options.Create(options));
 var dialect = new SqliteDatabaseDialect();
 var migrations = new MigrationRunner(connections, dialect, repositoryRoot);
 
-// 스키마는 마이그레이션이 유일한 원본이다(O03). 새 파일이든 이미 쓰던 파일이든 같은 사다리를 올라간다.
+// 스키마는 마이그레이션이 유일한 원본이다. 새 파일이든 이미 쓰던 파일이든 같은 사다리를 올라간다.
 foreach (var (connectionName, database, _) in DevelopmentDatabaseMap.All)
 {
     await PrepareSqliteAsync(connections, connectionName);
-    // 개발용 DB 를 처음부터 만드는 도구다. 옛 모양을 쓰는 프로세스가 없으므로 축소도 그대로 올린다(P08).
+    // 개발용 DB 를 처음부터 만드는 도구다. 옛 모양을 쓰는 프로세스가 없으므로 축소도 그대로 올린다.
     // 상용 경로는 tools/deploy/Invoke-Migrations.ps1 이고, 그쪽은 축소에 명시적인 허락을 요구한다.
     var executed = await migrations.UpAsync(connectionName, database, allowContract: true);
     Console.WriteLine(executed.Count == 0

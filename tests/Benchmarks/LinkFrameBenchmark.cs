@@ -6,15 +6,15 @@ using SharedProtocol;
 namespace Benchmarks;
 
 /// <summary>
-/// Field 가 Gateway 로 클라이언트 패킷 하나를 넘기는 비용(X04·P15).
+/// Field 가 Gateway 로 클라이언트 패킷 하나를 넘기는 비용.
 ///
 /// 시야 갱신 주기(100ms)마다 세션 수만큼 프레임이 오간다. 200명이면 초당 2,000개다.
 /// 그래서 여기서 프레임마다 배열이 하나씩 생기면 그것이 곧 서버의 주된 할당원이 된다.
 ///
 /// 세 단계를 나란히 잰다.
-///   * <see cref="Allocating"/> — X04 이전. 시야 패킷도 링크 프레임도 매번 새 배열이었다.
-///   * <see cref="ReusedLinkFrame"/> — X04. 링크 프레임만 되쓰고 시야 패킷은 여전히 새 배열이었다.
-///   * <see cref="PooledPayload"/> — P15. 시야 패킷을 풀에서 빌리고 링크 프레임을 손으로 짠다.
+///   * <see cref="Allocating"/> — 최적화 전. 시야 패킷도 링크 프레임도 매번 새 배열이었다.
+///   * <see cref="ReusedLinkFrame"/> — 1차 개선. 링크 프레임만 되쓰고 시야 패킷은 여전히 새 배열이었다.
+///   * <see cref="PooledPayload"/> — 현재 방식. 시야 패킷을 풀에서 빌리고 링크 프레임을 손으로 짠다.
 /// </summary>
 [MemoryDiagnoser]
 public class LinkFrameBenchmark
@@ -29,7 +29,7 @@ public class LinkFrameBenchmark
     // 200명 기준 시야 패킷의 대표 크기다(엔티티 15바이트 × 20).
     private readonly EntityLeave _vision = new() { MapId = 1, RouteEpoch = RouteEpoch, ServerTick = 7, Players = new long[36], Npcs = [] };
 
-    [Benchmark(Baseline = true, Description = "X04 이전: 시야 패킷도 링크 프레임도 새 byte[]")]
+    [Benchmark(Baseline = true, Description = "최적화 전: 시야 패킷도 링크 프레임도 새 byte[]")]
     public int Allocating()
     {
         var packet = MemoryPackSerializer.Serialize(_vision);
@@ -43,7 +43,7 @@ public class LinkFrameBenchmark
         return frame.Length;
     }
 
-    [Benchmark(Description = "X04: 링크 프레임만 되쓴다")]
+    [Benchmark(Description = "1차 개선: 링크 프레임만 되쓴다")]
     public int ReusedLinkFrame()
     {
         var packet = MemoryPackSerializer.Serialize(_vision);
@@ -54,7 +54,7 @@ public class LinkFrameBenchmark
         }, (ushort)InternalFieldPacketId.ForwardPublicPacket).Length;
     }
 
-    [Benchmark(Description = "P15: 시야 패킷을 풀에서 빌리고 프레임을 손으로 짠다")]
+    [Benchmark(Description = "현재 방식: 시야 패킷을 풀에서 빌리고 프레임을 손으로 짠다")]
     public int PooledPayload()
     {
         _publicFrame.TryWrite(_vision, (ushort)PacketId.EntityLeave, out var packet);
@@ -69,7 +69,7 @@ public class LinkFrameBenchmark
 }
 
 /// <summary>
-/// P15 이전의 전달 프레임. 비교 기준으로만 남긴다 — 서버는 더 이상 이 배치를 쓰지 않는다.
+/// 현재 방식 이전의 전달 프레임. 비교 기준으로만 남긴다 — 서버는 더 이상 이 배치를 쓰지 않는다.
 /// <c>byte[] PublicPacket</c> 이 통째로 실리는 것이 풀링을 막던 바로 그 지점이다.
 /// </summary>
 [MemoryPackable]

@@ -5,4 +5,5 @@ providers:
     type: file
     allowUiUpdates: false
     options:
-      path: /var/lib/grafana/dashboards
+      # Grafana 를 띄우기 전에 이 저장소의 tools/observability/grafana/dashboards 절대 경로를 넣는다.
+      path: ${MMORPG_GRAFANA_DASHBOARDS}

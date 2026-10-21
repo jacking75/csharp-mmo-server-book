@@ -1,6 +1,6 @@
 # 기획 데이터 파이프라인 — 작성 → 검증 → 반영
 
-기획자가 **프로그래머의 재배포 없이** 밸런스를 바꾸는 구조다(C07). 상용 게임 개발 속도의 핵심이 이것이고,
+기획자가 **프로그래머의 재배포 없이** 밸런스를 바꾸는 구조다. 상용 게임 개발 속도의 핵심이 이것이고,
 이 저장소에서 가장 늦게 갖춰진 것도 이것이다.
 
 ```
@@ -20,7 +20,7 @@ data/**/*.csv, data/maps/*.json   →   DataPipeline --validate   →   --import
 | 아이템·NPC·스킬·퀘스트 | 일부는 상수, 일부는 `database/fixtures/*.sql` | `data/master/*.csv` |
 | NPC 배치 | 고정 SQL | `data/game/npc_spawn.csv` |
 
-`database/schema/`와 `database/fixtures/`는 **삭제했다.** 스키마의 원본은 `database/migrations/`(O03),
+`database/schema/`와 `database/fixtures/`는 **삭제했다.** 스키마의 원본은 `database/migrations/`,
 자료의 원본은 `data/`다. 같은 것을 말하는 파일이 두 벌 있으면 반드시 한쪽이 뒤처진다.
 
 ---
@@ -77,7 +77,7 @@ WorldId,NpcId,MapId,NpcTypeId,SpawnX,SpawnY,PatrolX,PatrolY,MoveSpeed
 | `W` 물 · `C` 절벽 · `X` 벽 | 막힘 | ✕ |
 
 **왜 ASCII 격자인가.** 이진 형식이나 타일 인덱스 배열보다 지형이 눈에 보인다. 텍스트 diff가 그대로
-"어디가 바뀌었나"가 되고, 손으로 고칠 수 있다. 전용 에디터를 만들지 않기로 한 경계(C07)와 짝이 되는
+"어디가 바뀌었나"가 되고, 손으로 고칠 수 있다. 전용 에디터를 만들지 않기로 한 경계와 짝이 되는
 선택이다.
 
 ### 2.4 `MapDataVersion`
@@ -155,7 +155,7 @@ dotnet DataPipeline.dll --import --provider MySql `
 ### 4.2 진행 중인 상태는 예외다
 
 `NpcState`(NPC의 현재 위치·순찰 목표)는 **없을 때만 만들고 덮어쓰지 않는다.**
-NPC 임대 행은 파이프라인이 만들지 않는다 — 임대가 맵 단위가 되면서(X02) 필요한 행을 첫 획득이 직접 만든다.
+NPC 임대 행은 파이프라인이 만들지 않는다 — 임대가 맵 단위가 되면서 필요한 행을 첫 획득이 직접 만든다.
 배치(`NpcSpawn`)는 기획 자료지만 현재 위치는 런타임 상태다. 반영할 때마다 NPC가 원위치로 순간이동하면
 그것은 자료 반영이 아니라 사고다.
 
@@ -181,7 +181,7 @@ NPC 임대 행은 파이프라인이 만들지 않는다 — 임대가 맵 단�
 | `data/master/*.csv` (아이템·스킬·퀘스트·NPC 수치) | `--import` 후 해당 서버 재기동. 대부분 기동 시 한 번 읽는다 |
 | `data/game/npc_spawn.csv` | `--import` 후 FieldServer 재기동 |
 | `data/maps/*.json` | `--import`(검증용) + **모든** 게임 프로세스 재기동. `MapDataVersion`이 달라져 섞이면 입장이 거절된다 |
-| 스키마 자체 | 이 도구가 아니라 마이그레이션(O03). `docs/operations-runbook.md` 3절 |
+| 스키마 자체 | 이 도구가 아니라 마이그레이션. `docs/operations-runbook.md` 3절 |
 
 자료를 기동 중에 다시 읽는 기능(핫 리로드)은 만들지 않았다. 필요해지면 그때 만든다 — 지금은
 재기동이 초 단위이고, 핫 리로드는 "일부만 갱신된 상태"라는 새 실패 모드를 만든다.
@@ -204,11 +204,9 @@ tools\local\Initialize-Development.ps1
 
 | 항목 | 결과 |
 | --- | --- |
-| `--validate` | 아이템 31, NPC 종류 3, 스킬 10, 퀘스트 3, NPC 배치 18 통과 |
-| SQLite 반영 | Master 110행 / World 1 9행 / World 2 9행 |
-| MySQL 반영 | 동일 |
-| PostgreSQL 반영 | 동일 |
-| 손으로 고친 스킬 값이 재반영에서 덮어써짐 | `tests/ImplementationChecks` DB03 |
+| `--validate` | 아이템 194, NPC 종류 7, 스킬 10, 퀘스트 7, NPC 배치 32 통과 |
+| SQLite·MySQL·PostgreSQL 반영 | 세 제공자에서 같은 행 수로 반영(`Invoke-DatabaseProviderChecks.ps1`) |
+| 손으로 고친 스킬 값이 재반영에서 덮어써짐 | `tests/ImplementationChecks`의 DB 계약 검사 |
 | 걸을 수 없는 칸에 NPC 배치 → 오류로 걸림 | 검증 규칙 |
 
 ---
@@ -219,4 +217,4 @@ tools\local\Initialize-Development.ps1
 - **버전 관리는 git뿐이다.** 누가 언제 어떤 값을 바꿨는지는 커밋 로그로 본다. 자료 전용 승인 절차는 없다.
 - **부분 반영이 없다.** "이 아이템만 반영"은 못 한다. 항상 전부다.
 - **롤백은 이전 CSV로 되돌려 다시 반영하는 것**이다. 자료 반영에 대한 별도 롤백 스크립트는 없다.
-- **전용 에디터가 없다.** C07의 명시된 경계다. 맵을 ASCII로 둔 것이 그 대신이다.
+- **전용 에디터가 없다.** 의도적으로 정한 경계다. 맵을 ASCII로 둔 것이 그 대신이다.

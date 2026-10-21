@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace SharedWorld;
 
 /// <summary>
-/// 맵 한 장의 파일 형식(C07).
+/// 맵 한 장의 파일 형식.
 ///
 /// 예전에는 맵이 C# 코드였다(<c>VillageMap.Build()</c> 안의 칠하기·배치 호출). 그래서 지형을 한 칸
 /// 고치려면 프로그래머가 코드를 고치고 다시 배포해야 했다. 지금은 이 파일이 원본이다.
@@ -31,7 +31,7 @@ public sealed class MapDataFile
     public List<MapPortalEntry> Portals { get; set; } = [];
 
     /// <summary>
-    /// 인스턴스 맵인가(X01).
+    /// 인스턴스 맵인가.
     ///
     /// 보통 맵은 들어가는 사람의 채널을 그대로 따라간다 — 1채널 마을에 있던 사람은 1채널 들판으로 간다.
     /// 인스턴스 맵은 그렇지 않다. 같은 파티끼리만 같은 인스턴스에 들어가고, 다른 파티는 빈 인스턴스를 받는다.

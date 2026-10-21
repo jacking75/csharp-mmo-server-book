@@ -11,7 +11,7 @@ using SharedProtocol;
 namespace DBWorkerServer;
 
 /// <summary>
-/// 퀘스트(C05).
+/// 퀘스트.
 ///
 /// <b>진행도를 어디에 둘 것인가</b>가 이 기능의 설계 문제다. 처치할 때마다 DB에 쓰면 왕복이 늘고,
 /// 메모리에 두고 주기 저장하면 서버가 죽을 때 그만큼 사라진다.
@@ -220,7 +220,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
     }
 
     /// <summary>
-    /// NPC 종류 하나를 처치했을 때 오르는 진행도(C05). <b>보상 트랜잭션 안에서</b> 불린다.
+    /// NPC 종류 하나를 처치했을 때 오르는 진행도. <b>보상 트랜잭션 안에서</b> 불린다.
     /// 목표를 채우면 그 자리에서 "완료 가능"으로 바꾼다 — 따로 훑는 배치가 필요 없다.
     /// </summary>
     public async Task AdvanceKillProgressAsync(DbConnection connection, DbTransaction transaction, long characterId, int npcTypeId,

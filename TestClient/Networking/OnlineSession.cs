@@ -24,7 +24,7 @@ public sealed class OnlineSession
     public List<WorldSummaryDto> Worlds { get; set; } = [];
     public int? SelectedWorldId { get; set; }
 
-    /// <summary>고른 채널(X01). 0이면 서버가 고르게 맡긴다.</summary>
+    /// <summary>고른 채널. 0이면 서버가 고르게 맡긴다.</summary>
     public int SelectedChannelId { get; set; }
     public List<OnlineCharacter> Characters { get; set; } = [];
     public long? SelectedCharacterId { get; set; }
@@ -32,7 +32,7 @@ public sealed class OnlineSession
     public OnlineConnectionState State { get; set; } = OnlineConnectionState.LoggedOut;
     public FieldEnterResponse FieldEntry { get; set; }
 
-    // 재접속하려면 어디로 다시 붙어야 하는지를 기억해야 한다(N05).
+    // 재접속하려면 어디로 다시 붙어야 하는지를 기억해야 한다.
     public string GatewayHost { get; set; } = string.Empty;
     public int GatewayPort { get; set; }
 
@@ -59,7 +59,7 @@ public sealed class WorldSummaryDto
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>고를 수 있는 채널 번호(X01). 서버가 지금 떠 있는 Field 에서 뽑아 준다.</summary>
+    /// <summary>고를 수 있는 채널 번호. 서버가 지금 떠 있는 Field 에서 뽑아 준다.</summary>
     public List<int> Channels { get; set; } = [];
 }
 

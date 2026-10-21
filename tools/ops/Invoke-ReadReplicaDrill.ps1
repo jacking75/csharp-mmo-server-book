@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    읽기 복제본을 실제 복제 구성으로 세우고 지연을 잰다(P05).
+    읽기 복제본을 실제 복제 구성으로 세우고 지연을 잰다.
 
 .DESCRIPTION
     예전에는 "연결 문자열이 원본과 복제본으로 갈라진다"까지만 확인했다. 그것은 배선 확인이지
@@ -34,10 +34,14 @@ $primaryLog = Join-Path $localData "p05-primary.log"
 $standbyLog = Join-Path $localData "p05-standby.log"
 New-Item -ItemType Directory -Force -Path $localData | Out-Null
 
-# PostgreSQL 무설치판을 찾는다. Invoke-DB03Checks.ps1 과 같은 순서다.
+# PostgreSQL 무설치판을 찾는다. Invoke-DatabaseProviderChecks.ps1 과 같은 순서다.
 if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) { $PostgreSqlBin = $env:MMORPG_POSTGRESQL_BIN }
 if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) {
-    foreach ($root in @("C:\WorkingDev", $localData)) {
+    $onPath = Get-Command postgres.exe -ErrorAction SilentlyContinue
+    if ($onPath) { $PostgreSqlBin = Split-Path -Parent $onPath.Source }
+}
+if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) {
+    foreach ($root in @($localData)) {
         $candidate = Get-ChildItem -LiteralPath $root -Directory -Filter "postgresql-*" -ErrorAction SilentlyContinue |
             ForEach-Object { Join-Path $_.FullName "pgsql\bin" } |
             Where-Object { Test-Path (Join-Path $_ "postgres.exe") } | Select-Object -First 1
@@ -64,7 +68,7 @@ function Invoke-Sql([int]$Port, [string]$Database, [string]$Sql) {
 # pg_ctl 을 거치지 않는 이유는 Windows 의 핸들 상속 때문이다 — pg_ctl 이 띄운 postgres.exe 가
 # 이 쉘의 출력 핸들을 물려받으면, pg_ctl 이 끝난 뒤에도 PowerShell 이 그 핸들이 닫히기를
 # 기다리며 영영 멈춘다. 서버를 직접 띄우고 기다리지 않으면 그 함정 자체가 없다.
-# 로컬 서버 기동 스크립트(tools/local/Invoke-DB03Checks.ps1)가 MySQL 에 쓰는 방식과 같다.
+# 로컬 서버 기동 스크립트(tools/local/Invoke-DatabaseProviderChecks.ps1)가 MySQL 에 쓰는 방식과 같다.
 function Start-Instance([string]$DataDirectory, [string]$LogPath, [int]$Port) {
     $process = Start-Process -FilePath $postgres -WindowStyle Hidden -PassThru `
         -ArgumentList @("-D", $DataDirectory, "-p", $Port, "-h", "127.0.0.1") `
@@ -180,7 +184,7 @@ try {
     Write-Host ""
     Write-Host "결론: 지연은 작지만 0이 아니고, 잠깐 멈추면 방금 쓴 것이 없는 것으로 보인다."
     Write-Host "      그래서 복제본으로 읽어도 되는 것은 기동 중에 바뀌지 않는 기획 자료(Master)뿐이고,"
-    Write-Host "      그 범위는 RelationalDatabaseOptions 의 허용 목록이 코드로 강제한다(P05)."
+    Write-Host "      그 범위는 RelationalDatabaseOptions 의 허용 목록이 코드로 강제한다."
 }
 finally {
     Stop-Instance $standbyData

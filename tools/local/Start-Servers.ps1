@@ -3,7 +3,7 @@
     [string]$DataDirectory = "",
     [string]$LogDirectory = "",
 
-    # 맵 1에 채널을 몇 개까지 띄울 것인가(P09). 기본 2는 평소 배치이고, 부하 시험은 5를 쓴다 —
+    # 맵 1에 채널을 몇 개까지 띄울 것인가. 기본 2는 평소 배치이고, 부하 시험은 5를 쓴다 —
     # 봇 1,000명을 채널로 나눠 Field 한 대당 200명씩 맡기기 위한 것이다.
     [int]$Map1Channels = 2,
 
@@ -48,14 +48,14 @@ try {
     & (Join-Path $PSScriptRoot "Initialize-Development.ps1") -DataDirectory $databaseDirectory
     if ($LASTEXITCODE -ne 0) { throw "Development database initialization failed." }
 
-    # 서버 간 링크 TLS(S02). 지문을 고정해 서로를 알아보므로 인증서 파일 하나면 된다.
+    # 서버 간 링크 TLS. 지문을 고정해 서로를 알아보므로 인증서 파일 하나면 된다.
     $certificatePath = Join-Path $repositoryRoot ".local-data\certs\internal-dev.pfx"
     $certificatePassword = "mmorpg-dev"
     $certificateThumbprint = & (Join-Path $PSScriptRoot "New-DevCertificate.ps1") -Path $certificatePath -Password $certificatePassword
     if ([string]::IsNullOrWhiteSpace($certificateThumbprint)) { throw "Failed to prepare the internal TLS certificate." }
     Write-Host "Internal TLS certificate: $certificatePath ($certificateThumbprint)"
 
-    # 클라이언트 구간 암호화(P01). 서버 간 링크와 인증서를 나눈다 — 바깥을 보는 열쇠와 안을 보는 열쇠는
+    # 클라이언트 구간 암호화. 서버 간 링크와 인증서를 나눈다 — 바깥을 보는 열쇠와 안을 보는 열쇠는
     # 노출 범위가 다르고, 하나가 새면 다른 하나까지 바꿔야 하는 상황을 만들지 않기 위해서다.
     $clientCertificatePath = Join-Path $repositoryRoot ".local-data\certs\client-link-dev.pfx"
     $clientCertificateThumbprint = & (Join-Path $PSScriptRoot "New-DevCertificate.ps1") -Path $clientCertificatePath -Password $certificatePassword -Subject "CN=mmorpg-client-link-dev"
@@ -65,7 +65,7 @@ try {
     $env:MMORPG_GATEWAY_THUMBPRINT = $clientCertificateThumbprint
     Write-Host "Client link certificate: $clientCertificatePath ($clientCertificateThumbprint)"
 
-    # Login HTTPS(R04)는 바깥 HTTP용 인증서로 분리한다. Gateway TCP 인증서가 새면 Login까지 교체할 필요가 없다.
+    # Login HTTPS는 바깥 HTTP용 인증서로 분리한다. Gateway TCP 인증서가 새면 Login까지 교체할 필요가 없다.
     $loginCertificatePath = Join-Path $repositoryRoot ".local-data\certs\login-dev.pfx"
     $loginCertificateThumbprint = & (Join-Path $PSScriptRoot "New-DevCertificate.ps1") -Path $loginCertificatePath -Password $certificatePassword -Subject "CN=mmorpg-login-dev"
     if ([string]::IsNullOrWhiteSpace($loginCertificateThumbprint)) { throw "Failed to prepare the Login HTTPS certificate." }
@@ -74,7 +74,7 @@ try {
     . (Join-Path $PSScriptRoot "Use-PinnedCertificate.ps1") -Thumbprint $loginCertificateThumbprint
     Write-Host "Login HTTPS certificate: $loginCertificatePath ($loginCertificateThumbprint)"
 
-    # 등록소는 게임 Redis 와 나눌 수 있고 여러 대에 이중으로 쓸 수도 있다(P04).
+    # 등록소는 게임 Redis 와 나눌 수 있고 여러 대에 이중으로 쓸 수도 있다.
     # MMORPG_REDIS_SECONDARY 를 주면 두 대에 함께 쓴다 — 한 대가 죽어도 증설이 멈추지 않는다.
     $discoveryEndpoints = if ([string]::IsNullOrWhiteSpace($env:MMORPG_REDIS_SECONDARY)) { $redisEndpoint } else { "$redisEndpoint,$($env:MMORPG_REDIS_SECONDARY)" }
     Write-Host "Service registry endpoints: $discoveryEndpoints"
@@ -85,22 +85,22 @@ try {
         "DbConfig__Redis" = $redisEndpoint
         "Gateway__Redis" = $redisEndpoint
         "CharacterInfo__Redis" = $redisEndpoint
-        # 등록소(X02)를 쓰는 서버가 늘었다. Field·NPC 도 같은 Redis 를 본다.
-        # DBWorker 는 예전부터 Redis(랭킹, C06)를 썼지만 이 목록에 빠져 있어 MMORPG_REDIS 를 따르지 않았다.
+        # 등록소를 쓰는 서버가 늘었다. Field·NPC 도 같은 Redis 를 본다.
+        # DBWorker 는 예전부터 Redis(랭킹)를 썼지만 이 목록에 빠져 있어 MMORPG_REDIS 를 따르지 않았다.
         "DBWorker__Redis" = $redisEndpoint
         "Field__Redis" = $redisEndpoint
         "NPC__Redis" = $redisEndpoint
         "InternalTls__CertificatePath" = $certificatePath
         "InternalTls__CertificatePassword" = $certificatePassword
         "InternalTls__Thumbprint" = $certificateThumbprint
-        # 클라이언트 구간 암호화(P01). Gateway 만 쓰지만 공통 환경에 두어도 다른 서버는 이 이름을 읽지 않는다.
+        # 클라이언트 구간 암호화. Gateway 만 쓰지만 공통 환경에 두어도 다른 서버는 이 이름을 읽지 않는다.
         "ClientLink__CertificatePath" = $clientCertificatePath
         "ClientLink__CertificatePassword" = $certificatePassword
         "LoginTls__CertificatePath" = $loginCertificatePath
         "LoginTls__CertificatePassword" = $certificatePassword
         "ServerAddress" = "https://0.0.0.0:25211"
         # 부하 클라이언트는 봇마다 계정을 새로 만들면서 전부 같은 IP에서 들어온다. 상용 기본값(분당 30회)으로는
-        # 부하 시험 자체가 돌지 않으므로 개발 실행에서만 올린다(S03).
+        # 부하 시험 자체가 돌지 않으므로 개발 실행에서만 올린다.
         "RateLimit__AuthPermitPerMinute" = "20000"
         "RateLimit__GlobalPermitPerMinute" = "60000"
         "CharacterInfo__Worlds__1__WorldId" = "2"
@@ -109,7 +109,7 @@ try {
 
     if ($FieldMaxCharacters -gt 0) { $commonEnvironment["Field__MaxCharacters"] = "$FieldMaxCharacters" }
 
-    # 내부 키는 쌍마다 다르다(P02). 기본 키 하나에서 유도하므로 개발 환경의 조작 방법은 그대로다.
+    # 내부 키는 쌍마다 다르다. 기본 키 하나에서 유도하므로 개발 환경의 조작 방법은 그대로다.
     $internalKeyEnvironment = & (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $InternalKey
     foreach ($name in $internalKeyEnvironment.Keys) { $commonEnvironment[$name] = $internalKeyEnvironment[$name] }
     $savedEnvironment = @{}
@@ -121,7 +121,7 @@ try {
     New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
     $processes = @()
 
-    # 서버가 /health/ready로 준비를 알릴 때까지 기다린다(M03).
+    # 서버가 /health/ready로 준비를 알릴 때까지 기다린다.
     # 뒤 서버는 앞 서버를 의존성으로 삼으므로(Field는 DBWorker, Gateway는 Field 링크) 순서대로 확인해야 한다.
     # 준비가 영영 오지 않는 경우(의존성 미기동)가 있으므로 반드시 시한을 둔다. 시한을 넘기면 던지고, 바깥 catch가 띄운 프로세스를 정리한다.
     function Wait-ServerReady {
@@ -198,7 +198,7 @@ try {
     Start-ServerProcess "field-world-1-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25220/health/ready" @{
         "ASPNETCORE_ENVIRONMENT" = "Map2"
     }
-    # 같은 맵의 2채널(X01). 설정에 라우트를 적지 않는다 — 이 프로세스가 스스로 등록소에 올리고 Gateway 가 그것을 읽는다(X02).
+    # 같은 맵의 2채널. 설정에 라우트를 적지 않는다 — 이 프로세스가 스스로 등록소에 올리고 Gateway 가 그것을 읽는다.
     Start-ServerProcess "field-world-1-map-1-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25240/health/ready" @{
         "Urls" = "http://127.0.0.1:25240"
         "ServiceIdentity__ServiceId" = "field-world-1-map-1-ch2"
@@ -217,7 +217,7 @@ try {
         "Field__GameTcpPort" = "25243"
     }
 
-    # 맵 1의 3채널 이상(P09). 포트는 채널 번호에서 유도한다 — 표를 손으로 관리하면 채널을 늘릴 때마다 그 표를 고쳐야 한다.
+    # 맵 1의 3채널 이상. 포트는 채널 번호에서 유도한다 — 표를 손으로 관리하면 채널을 늘릴 때마다 그 표를 고쳐야 한다.
     for ($channel = 3; $channel -le $Map1Channels; $channel++) {
         $adminPort = 25250 + ($channel * 2)
         $overrides = @{

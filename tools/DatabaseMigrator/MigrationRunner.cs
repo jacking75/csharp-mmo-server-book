@@ -11,7 +11,7 @@ public sealed record MigrationStatus(string Id, bool Applied, bool ChecksumChang
 /// 마이그레이션을 실제로 적용·회수한다. 세 Provider(SQLite·MySQL·PostgreSQL)를 모두 같은 코드로 돈다.
 ///
 /// 예전에는 버전 사다리가 <c>tools/DatabaseSetup/Program.cs</c> 의 C# <c>if</c>문이었고 SQLite 경로가 박혀 있어서
-/// <c>database/migrations/mysql</c>·<c>postgresql</c> 의 SQL은 실행되는 곳이 아예 없었다(O03).
+/// <c>database/migrations/mysql</c>·<c>postgresql</c> 의 SQL은 실행되는 곳이 아예 없었다.
 ///
 /// 저널은 <c>SchemaMigration</c> 표 하나다. 예전 <c>SchemaVersion</c>(숫자 하나)과 달리
 /// "어느 스크립트를 적용했는가"를 이름으로 남기므로, 논리 DB마다 번호를 따로 세도 충돌하지 않는다.
@@ -24,7 +24,7 @@ public sealed class MigrationRunner(IRelationalConnectionFactory connections, ID
     /// <param name="database">마이그레이션 폴더 이름(account·master·game·log). 게임 월드가 여럿이어도 스크립트는 하나다.</param>
     /// <param name="targetOrder">여기까지만 올린다. null이면 끝까지 올린다.</param>
     /// <param name="allowContract">
-    /// 축소(P08)를 적용해도 되는가. 기본은 <b>안 된다</b>이다 —
+    /// 축소를 적용해도 되는가. 기본은 <b>안 된다</b>이다 —
     /// 이미 돌고 있는 DB 에 축소를 얹는 것이 무중단 배포를 깨는 유일한 실수이기 때문이다.
     /// 아직 아무것도 적용되지 않은 빈 DB 는 이 판단에서 제외한다. 깨질 앱이 없기 때문이다.
     /// </param>
@@ -52,7 +52,7 @@ public sealed class MigrationRunner(IRelationalConnectionFactory connections, ID
             if (migration.Phase == MigrationPhase.Contract && !allowContract && !freshDatabase)
                 throw new InvalidOperationException(
                     $"축소 마이그레이션은 돌고 있는 DB 에 그냥 적용하지 않는다: {database}/{migration.Id}. "
-                    + "옛 모양을 쓰는 프로세스가 모두 내려간 뒤 --allow-contract 로 적용한다(P08, docs/operations-runbook.md 7절).");
+                    + "옛 모양을 쓰는 프로세스가 모두 내려간 뒤 --allow-contract 로 적용한다(docs/operations-runbook.md 7절).");
 
             await ApplyAsync(connection, migration, File.ReadAllText(migration.UpPath), forward: true, token);
             executed.Add(migration.Id);

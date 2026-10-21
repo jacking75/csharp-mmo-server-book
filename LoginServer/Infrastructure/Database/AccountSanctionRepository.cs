@@ -9,7 +9,7 @@ using SqlKata.Execution;
 namespace LoginServer.Infrastructure.Database;
 
 /// <summary>
-/// 계정 제재를 Account DB에 둔다(O05). Redis에 두지 않는 이유는 제재가 만료 전에 사라지면 안 되기 때문이다 —
+/// 계정 제재를 Account DB에 둔다. Redis에 두지 않는 이유는 제재가 만료 전에 사라지면 안 되기 때문이다 —
 /// Redis를 비우거나 재시작하면 정지된 계정이 조용히 풀린다.
 /// </summary>
 public class AccountSanctionRepository : IAccountSanctionRepository

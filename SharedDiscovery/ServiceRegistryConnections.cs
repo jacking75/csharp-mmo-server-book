@@ -4,7 +4,7 @@ using StackExchange.Redis;
 namespace SharedDiscovery;
 
 /// <summary>
-/// 등록소가 쓰는 Redis <b>여러 대</b>(P04).
+/// 등록소가 쓰는 Redis <b>여러 대</b>.
 ///
 /// 예전에는 등록소가 게임 Redis 한 대에 그대로 걸려 있었다. 그 한 대가 죽으면 이미 붙어 있는 링크는
 /// 그대로 돌지만 <b>그동안 증설을 할 수 없다</b> — 새 Gateway 가 라우트를 배우지 못하기 때문이다.

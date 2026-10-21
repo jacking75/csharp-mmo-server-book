@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    대기열 순번을 서버가 밀어 주는지 확인한다(P16).
+    대기열 순번을 서버가 밀어 주는지 확인한다.
 
 .DESCRIPTION
     정원(`ClientAccess:WorldCapacity`)이 있어야 줄이 생기는데, 그 값은 기동할 때 정해진다.
@@ -33,7 +33,7 @@ $loginThumbprint = if (Test-Path -LiteralPath $loginThumbprintFile) { (Get-Conte
 if ([string]::IsNullOrWhiteSpace($loginThumbprint)) { throw "Login HTTPS thumbprint is missing. Run Start-Servers.ps1 first." }
 & (Join-Path $PSScriptRoot "Use-PinnedCertificate.ps1") -Thumbprint $loginThumbprint
 
-# 이미 떠 있는 서버들과 같은 키를 써야 CharacterInfo 를 부를 수 있다(P02).
+# 이미 떠 있는 서버들과 같은 키를 써야 CharacterInfo 를 부를 수 있다.
 $overrides = @{
     "RelationalDatabase__DataDirectory" = (Join-Path $repositoryRoot ".local-data\sqlite")
     "DbConfig__Redis" = $redisEndpoint

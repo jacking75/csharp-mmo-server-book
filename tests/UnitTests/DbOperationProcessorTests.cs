@@ -6,7 +6,7 @@ using Xunit;
 
 namespace UnitTests;
 
-/// <summary>저장 폭주가 입장·퇴장을 같은 줄에 세우지 않는지 확인한다(R02).</summary>
+/// <summary>저장 폭주가 입장·퇴장을 같은 줄에 세우지 않는지 확인한다.</summary>
 public class DbOperationProcessorTests
 {
     [Fact]

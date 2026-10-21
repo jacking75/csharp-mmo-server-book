@@ -19,7 +19,7 @@ public class CreateAccountService
 
     public async Task<ErrorCode> CreateAsync(String email, String password)
     {
-        // 비ASCII 금지는 예전 해시가 ASCII 인코딩을 쓰던 시절의 임시 방어였다(F05).
+        // 비ASCII 금지는 예전 해시가 ASCII 인코딩을 쓰던 시절의 임시 방어였다.
         // S01에서 UTF-8 PBKDF2로 바꿨으므로 이제 어떤 문자든 그대로 해싱된다.
         var (errorCode, accountId) = await _accounts.CreateAccountAsync(email, password);
         if (errorCode != ErrorCode.None)

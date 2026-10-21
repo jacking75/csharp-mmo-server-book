@@ -31,12 +31,15 @@ public class EnterFieldService
     }
 
     /// <param name="channelId">
-    /// 들어갈 채널(X01). 0이면 서버가 고른다 — 마지막에 있던 채널이 아직 열려 있으면 그곳,
+    /// 들어갈 채널. 0이면 서버가 고른다 — 마지막에 있던 채널이 아직 열려 있으면 그곳,
     /// 아니면 열려 있는 첫 채널이다. 채널 개념을 모르는 예전 클라이언트가 0을 보내도 그대로 동작한다.
     /// </param>
+    /// <summary>마스터 자료에 있는 월드인가. 대기열은 월드별 Redis 키를 만들므로 줄을 세우기 전에 확인한다.</summary>
+    public bool IsKnownWorld(Int32 worldId) => _master.TryGetWorldInfo(worldId, out _);
+
     public async Task<EnterFieldResult> EnterAsync(Int64 accountId, Int32 worldId, Int32 channelId, String nickName, UserInfo userInfo)
     {
-        // 로그인만 막으면 점검 직전에 로그인해 둔 클라이언트가 그대로 들어온다(O05).
+        // 로그인만 막으면 점검 직전에 로그인해 둔 클라이언트가 그대로 들어온다.
         var gate = await _gate.CheckAsync(accountId);
         if (gate != ErrorCode.None) return new EnterFieldResult { Result = gate };
 
@@ -67,7 +70,7 @@ public class EnterFieldService
             return new EnterFieldResult { Result = ErrorCode.InvalidCharacterInfo };
         }
 
-        // 채널은 지금 떠 있는 Field 가 정한다(X01·X02). 열려 있지 않은 채널을 통과시키면
+        // 채널은 지금 떠 있는 Field 가 정한다. 열려 있지 않은 채널을 통과시키면
         // Gateway 가 라우트를 못 찾아 입장이 조용히 실패한다 — 여기서 먼저 막는다.
         var open = _channels.ChannelsOf(worldId);
         if (open.Count == 0)
@@ -80,7 +83,7 @@ public class EnterFieldService
             : open[0];
         if (!open.Contains(chosen)) return new EnterFieldResult { Result = ErrorCode.InvalidChannel };
 
-        // 정원을 넘겼으면 여기서 줄을 선다(X05). 티켓을 발급하기 <b>전</b>이라야 한다 —
+        // 정원을 넘겼으면 여기서 줄을 선다. 티켓을 발급하기 <b>전</b>이라야 한다 —
         // 발급하고 나서 막으면 Redis 에 쓰이지 않을 티켓이 남고, 그 계정은 다음 시도에서 중복 로그인으로 걸린다.
         var admission = await _redis.TryAdmitAsync(worldId, accountId, _access.WorldCapacity);
         if (!admission.Admitted)

@@ -10,7 +10,7 @@ using SharedDiscovery;
 namespace GatewayServer.Field;
 
 /// <summary>
-/// 등록소를 주기적으로 읽어 <see cref="FieldRouteTable"/> 을 갈아 끼운다(X02).
+/// 등록소를 주기적으로 읽어 <see cref="FieldRouteTable"/> 을 갈아 끼운다.
 ///
 /// Field 한 대가 여러 맵을 맡을 수 있으므로(<c>ServedMapIds</c>) 등록 하나가 길 여러 개가 된다.
 /// 채널은 프로세스마다 하나다 — 한 프로세스가 1채널과 2채널을 동시에 맡는 것은 "채널"이라는 말의 뜻에 어긋난다.

@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    시점 복구(PITR) 훈련(P07).
+    시점 복구(PITR) 훈련.
 
 .DESCRIPTION
     예전 백업은 "그때의 사본 하나"였다. 그것으로는 <b>백업 이후에 생긴 사고</b>를 되돌릴 수 없다 —
@@ -47,7 +47,11 @@ New-Item -ItemType Directory -Force -Path $localData | Out-Null
 
 if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) { $PostgreSqlBin = $env:MMORPG_POSTGRESQL_BIN }
 if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) {
-    foreach ($root in @("C:\WorkingDev", $localData)) {
+    $onPath = Get-Command postgres.exe -ErrorAction SilentlyContinue
+    if ($onPath) { $PostgreSqlBin = Split-Path -Parent $onPath.Source }
+}
+if ([string]::IsNullOrWhiteSpace($PostgreSqlBin)) {
+    foreach ($root in @($localData)) {
         $candidate = Get-ChildItem -LiteralPath $root -Directory -Filter "postgresql-*" -ErrorAction SilentlyContinue |
             ForEach-Object { Join-Path $_.FullName "pgsql\bin" } |
             Where-Object { Test-Path (Join-Path $_ "postgres.exe") } | Select-Object -First 1
@@ -74,7 +78,7 @@ function Invoke-Sql([int]$Port, [string]$Database, [string]$Sql) {
 # pg_ctl 을 거치지 않는 이유는 Windows 의 핸들 상속 때문이다 — pg_ctl 이 띄운 postgres.exe 가
 # 이 쉘의 출력 핸들을 물려받으면, pg_ctl 이 끝난 뒤에도 PowerShell 이 그 핸들이 닫히기를
 # 기다리며 영영 멈춘다. 서버를 직접 띄우고 기다리지 않으면 그 함정 자체가 없다.
-# 로컬 서버 기동 스크립트(tools/local/Invoke-DB03Checks.ps1)가 MySQL 에 쓰는 방식과 같다.
+# 로컬 서버 기동 스크립트(tools/local/Invoke-DatabaseProviderChecks.ps1)가 MySQL 에 쓰는 방식과 같다.
 function Start-Instance([string]$DataDirectory, [string]$LogPath, [int]$Port) {
     $process = Start-Process -FilePath $postgres -WindowStyle Hidden -PassThru `
         -ArgumentList @("-D", $DataDirectory, "-p", $Port, "-h", "127.0.0.1") `
@@ -205,7 +209,7 @@ recovery_target_action = 'promote'
     Write-Host "복구본           : before $restoredBefore 행, after $restoredAfter 행 — 목표 시각에서 정확히 멈췄다"
     Write-Host "전체 소요        : $([math]::Round(((Get-Date) - $startedAt).TotalSeconds, 2)) 초"
     Write-Host ""
-    Write-Host "PITR 훈련 통과(P07)."
+    Write-Host "PITR 훈련 통과."
 }
 finally {
     Stop-Instance $restoreData

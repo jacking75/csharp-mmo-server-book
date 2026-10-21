@@ -15,7 +15,7 @@ using StackExchange.Redis;
 namespace GatewayServer.Handlers;
 
 /// <summary>
-/// 버스에 올라온 채팅을 자기 세션 중 대상자에게 내보낸다(C01).
+/// 버스에 올라온 채팅을 자기 세션 중 대상자에게 내보낸다.
 ///
 /// 범위 판정을 받는 쪽에서 하는 것이 요점이다. 보내는 Gateway는 "누가 어디에 붙어 있는가"를 모르고,
 /// 각 Gateway는 자기 세션에 대해서만 그것을 안다. 그래서 방송은 그대로 흘리고 걸러 내기만 각자 한다.

@@ -8,7 +8,7 @@ using SharedProtocol;
 namespace DBWorkerServer;
 
 /// <summary>
-/// 게임 로그를 Log DB에 비동기 배치로 적재한다(O06).
+/// 게임 로그를 Log DB에 비동기 배치로 적재한다.
 ///
 /// 게임 루프와 게임 트랜잭션은 이 적재를 절대 기다리지 않는다. 그래서 <see cref="Enqueue"/>는 절대 막히지 않고,
 /// 큐가 가득 차면 <b>버린다</b>. 이것이 이 파이프라인의 유실 정책이고, 의식적인 선택이다 —
@@ -70,7 +70,7 @@ public sealed class GameLogWriter : BackgroundService
             catch (Exception exception) { _logger.LogError(exception, "Game log drain iteration failed."); }
         }
 
-        // 종료 직전에 남은 것을 한 번 더 비운다(O01). 취소된 토큰으로는 쓸 수 없으므로 새 토큰을 쓴다.
+        // 종료 직전에 남은 것을 한 번 더 비운다. 취소된 토큰으로는 쓸 수 없으므로 새 토큰을 쓴다.
         try { await DrainAsync(batch, CancellationToken.None); }
         catch (Exception exception) { _logger.LogError(exception, "Final game log drain failed."); }
     }

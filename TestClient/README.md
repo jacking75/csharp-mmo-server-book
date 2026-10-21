@@ -10,7 +10,7 @@ TestClient는 MonoGame WindowsDX 기반 개발 클라이언트다. `SaveData.Cli
 dotnet run --project TestClient/TestClient.csproj
 ```
 
-`login`, `select`, `create`, `field`, `equip` 인자로 개발 시작 화면을 선택할 수 있다. `equip`은 저장된 캐릭터가 없어도 테스트 캐릭터를 만들어 장비 화면을 바로 연다. `--client-only-smoke`는 격리된 `MMORPG_CLIENT_SAVE_PATH`가 설정된 경우 Win32 입력 창과 IME 연결, 로컬 세이브, 모든 장비 슬롯의 저장·복원을 자동 검증한다.
+`login`, `select`, `create`, `field`, `equip` 인자로 개발 시작 화면을 선택할 수 있다. 어셋 검수용으로 `assets`, `wardrobe`, `weapons`도 있다. `equip`은 저장된 캐릭터가 없어도 테스트 캐릭터를 만들어 장비 화면을 바로 연다. `--client-only-smoke`는 격리된 `MMORPG_CLIENT_SAVE_PATH`가 설정된 경우 Win32 입력 창과 IME 연결, 로컬 세이브, 모든 장비 슬롯의 저장·복원을 자동 검증한다.
 
 장비 그래픽만 바로 확인하려면 다음 명령을 실행한다.
 
@@ -39,10 +39,10 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 
 ## 로컬 데이터와 리소스
 
-기본 세이브는 실행 출력 폴더의 `SaveData.json`이며 온라인 세션·토큰은 저장하지 않는다. 테스트에서는 `MMORPG_CLIENT_SAVE_PATH`로 경로를 격리한다. 캐릭터·장비 PNG는 `Textures`에서 로드하고 SVG 변환 도구는 `TestClient/tools/AssetGen`에 있다.
+기본 세이브는 실행 출력 폴더의 `SaveData.json`이며 온라인 세션·토큰은 저장하지 않는다. 테스트에서는 `MMORPG_CLIENT_SAVE_PATH`로 경로를 격리한다. 캐릭터·장비 PNG는 `Textures`에서 로드하고 SVG 변환 도구는 `TestClient/tools/AssetGen`에 있다. `Textures`는 생성물이지만 클라이언트가 바로 읽으므로 커밋한다. 제작 규약과 전체 목록은 [클라이언트 어셋 제작 규약과 현황](../docs/client-asset-production.md)과 루트의 [gallery.html](../gallery.html)을 본다.
 
 ```powershell
 dotnet run --project TestClient/tools/AssetGen
 dotnet run --project TestClient/tools/AssetGen -- --preview
 ```
-`MMORPG_LOGIN_THUMBPRINT`을 주면 Login URL은 HTTPS여야 하며 해당 인증서 지문만 신뢰한다(R04). Gateway 지문(`MMORPG_GATEWAY_THUMBPRINT`)과 Login 지문은 역할과 노출 범위가 달라 별도로 둔다.
+`MMORPG_LOGIN_THUMBPRINT`을 주면 Login URL은 HTTPS여야 하며 해당 인증서 지문만 신뢰한다. Gateway 지문(`MMORPG_GATEWAY_THUMBPRINT`)과 Login 지문은 역할과 노출 범위가 달라 별도로 둔다.

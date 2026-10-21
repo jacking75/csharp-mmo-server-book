@@ -5,7 +5,7 @@ using SharedPersistence;
 namespace DBWorkerServer;
 
 /// <summary>
-/// 멱등 영수증(<c>OperationReceipt</c>)을 보관 기간이 지나면 지운다(P06).
+/// 멱등 영수증(<c>OperationReceipt</c>)을 보관 기간이 지나면 지운다.
 ///
 /// <b>보관 기간을 왜 두는가.</b> 영수증의 첫 번째 일은 "같은 요청이 두 번 반영되지 않게" 하는 것이고,
 /// 그 일에 필요한 시간은 몇 초다 — 클라이언트가 재시도하는 동안뿐이다. 두 번째 일은 "그 요청이

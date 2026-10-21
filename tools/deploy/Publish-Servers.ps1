@@ -1,8 +1,8 @@
-﻿# 배포용 산출물을 만든다(O02).
+﻿# 배포용 산출물을 만든다.
 #
 # 개발 실행(tools/local/Start-Servers.ps1)은 bin/Debug 를 그대로 띄우지만, 배포는 그것을 쓰지 않는다.
 # `dotnet publish` 산출물만 옮기면 되도록 서비스마다 artifacts/publish/<서비스>/ 하나로 모은다.
-# 이 디렉터리를 통째로 복사하는 것이 곧 배포다 — Docker 이미지도 같은 산출물을 담는다.
+# 이 디렉터리를 통째로 복사하는 것이 곧 배포다.
 param(
     [string]$Configuration = "Release",
     [string]$OutputRoot = "",
@@ -25,7 +25,7 @@ $services = [ordered]@{
     "npc"            = "NPCServer/NPCServer.csproj"
 }
 
-# 마이그레이션 도구도 함께 배포한다. 배포 절차의 첫 단계가 스키마 적용이기 때문이다(O03).
+# 마이그레이션 도구도 함께 배포한다. 배포 절차의 첫 단계가 스키마 적용이기 때문이다.
 $tools = [ordered]@{
     "database-migrator" = "tools/DatabaseMigrator/DatabaseMigrator.csproj"
 }
@@ -48,7 +48,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($entry.Value)" }
     }
 
-    # 마이그레이션 스크립트(O03)와 기획 자료(C07)는 어셈블리에 들어 있지 않다. 산출물 옆에 그대로 둔다.
+    # 마이그레이션 스크립트와 기획 자료는 어셈블리에 들어 있지 않다. 산출물 옆에 그대로 둔다.
     # 서버는 실행 파일 위치에서 위로 올라가며 data/maps 를 찾으므로 이 배치로 그대로 읽힌다.
     Copy-Item -Path (Join-Path $repositoryRoot "database") -Destination (Join-Path $OutputRoot "database") -Recurse -Force
     Copy-Item -Path (Join-Path $repositoryRoot "data") -Destination (Join-Path $OutputRoot "data") -Recurse -Force

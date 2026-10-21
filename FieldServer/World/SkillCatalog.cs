@@ -24,7 +24,7 @@ public sealed class SkillCatalog
     public SkillData[] For(byte classCode, int level)
         => _skills.Values.Where(skill => skill.Allows(classCode, level)).OrderBy(skill => skill.SkillId).ToArray();
 
-    /// <summary>이 캐릭터가 실제로 습득한 스킬만 돌려준다(G06). 직업·레벨 조건만으로는 쓸 수 없다.</summary>
+    /// <summary>이 캐릭터가 실제로 습득한 스킬만 돌려준다. 직업·레벨 조건만으로는 쓸 수 없다.</summary>
     public SkillData[] Learned(IReadOnlyCollection<int> learnedSkillIds)
         => _skills.Values.Where(skill => learnedSkillIds.Contains(skill.SkillId)).OrderBy(skill => skill.SkillId).ToArray();
 }

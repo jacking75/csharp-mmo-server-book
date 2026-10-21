@@ -12,7 +12,7 @@ using SharedWorld;
 namespace DBWorkerServer;
 
 /// <summary>
-/// 재화가 오가는 곳(C04) — 상점, 우편, 거래.
+/// 재화가 오가는 곳 — 상점, 우편, 거래.
 ///
 /// 세 기능이 한 파일에 있는 이유는 지켜야 할 규칙이 같기 때문이다.
 ///   1. 값은 서버가 정한다. 가격은 <c>Item.Price</c>에서 읽고 클라이언트가 보낸 숫자는 쓰지 않는다.
@@ -407,12 +407,14 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         if (owned < gold) return null;
         if (characterItemId <= 0) return owned;
 
-        // 내놓은 아이템이 본인 것이고, 정상 상태이며, 장착 중이 아니어야 한다.
-        if (await ScalarAsync(connection, transaction, "SELECT CharacterItemId FROM CharacterItem WHERE CharacterItemId=@item AND CharacterId=@id AND Status=0", token,
-                ("@item", characterItemId), ("@id", characterId)) is null) return null;
+        // 내놓은 아이템이 본인 것이고, 정상 상태이며, 장착 중이 아니고, 귀속(Tradable=0)이 아니어야 한다.
+        var code = await ScalarAsync(connection, transaction, "SELECT Code FROM CharacterItem WHERE CharacterItemId=@item AND CharacterId=@id AND Status=0", token,
+            ("@item", characterItemId), ("@id", characterId));
+        if (code is null) return null;
         if (await ScalarAsync(connection, transaction, "SELECT Slot FROM CharacterEquipment WHERE CharacterId=@id AND CharacterItemId=@item", token,
                 ("@id", characterId), ("@item", characterItemId)) is not null) return null;
-        return owned;
+        var item = await ItemAsync(Convert.ToInt32(code), token);
+        return item is { Tradable: true } ? owned : null;
     }
 
     private async Task ApplyTradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId,

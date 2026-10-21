@@ -37,7 +37,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     private readonly SocialHandler _socialHandler;
     private readonly ClientConnectionRegistry _connections;
     private readonly AuthTimeoutMonitor _authTimeout;
-    // 클라이언트 구간 암호화(P01). 손교환은 게임 패킷 처리기가 아니라 여기서 끝난다.
+    // 클라이언트 구간 암호화. 손교환은 게임 패킷 처리기가 아니라 여기서 끝난다.
     private readonly ClientLinkHandshake _clientLink;
 
     public GatewayNetworkServer(
@@ -131,7 +131,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         Port = _options.Port,
         Mode = SocketMode.Tcp,
         MaxConnectionNumber = _options.MaxConnectionNumber,
-        // 봉인된 프레임은 안쪽보다 길다(P01). 설정값은 게임 프레임의 상한을 뜻하므로 여기서 겉봉만큼 더한다 —
+        // 봉인된 프레임은 안쪽보다 길다. 설정값은 게임 프레임의 상한을 뜻하므로 여기서 겉봉만큼 더한다 —
         // 그러지 않으면 가장 큰 시야 패킷이 봉인되는 순간 SuperSocketLite 가 그 세션을 끊는다.
         MaxRequestLength = _options.MaxRequestLength + ClientLinkCipher.Overhead,
         ReceiveBufferSize = _options.ReceiveBufferSize,
@@ -170,7 +170,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     {
         try
         {
-        // 손교환이 끝난 연결은 봉인된 프레임만 보낸다(P01). 봉인을 여기서 풀어 안쪽 프레임을 그대로 태운다 —
+        // 손교환이 끝난 연결은 봉인된 프레임만 보낸다. 봉인을 여기서 풀어 안쪽 프레임을 그대로 태운다 —
         // 그 아래(처리기·유입 제한·위조 검사)는 암호화가 있는지조차 알 필요가 없다.
         if (session.Cipher is { } cipher)
         {

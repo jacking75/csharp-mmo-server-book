@@ -4,7 +4,7 @@ using System.Net.Http;
 namespace SharedProtocol;
 
 /// <summary>
-/// Login HTTPS를 지문으로 알아보는 HTTP 클라이언트다(R04).
+/// Login HTTPS를 지문으로 알아보는 HTTP 클라이언트다.
 /// 지문을 주면 그 인증서 하나만 통과시키고, 지문 없이 HTTPS를 쓰면 운영체제 신뢰 저장소를 따른다.
 /// </summary>
 public static class PinnedHttpClient

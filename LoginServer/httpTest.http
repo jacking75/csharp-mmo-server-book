@@ -1,60 +1,83 @@
-﻿POST http://127.0.0.1:25211/Login
+﻿# LoginServer HTTP API 수동 시험용 요청 모음(VS Code REST Client / Rider / Visual Studio 에서 실행).
+# 요청·응답 필드 설명은 LoginServer/docs/http-api.md 를 본다.
+# 인증이 필요한 요청의 AccountId/AuthToken 은 Login 응답의 값으로 바꿔 넣는다.
+
+@host = http://127.0.0.1:25211
+@email = learner@example.com
+@password = learner-pass-1
+@accountId = 1
+@authToken = paste-auth-token-from-login-response
+
+### 계정 생성
+POST {{host}}/CreateAccount
 Content-Type: application/json
 
 {
-  "Email":"soohun@com2us.com",
-  "Password":"123qwe"
+  "Email": "{{email}}",
+  "Password": "{{password}}"
 }
 
-###  
-POST http://localhost:25211/CreateAccount
+### 로그인 — ClientVersion 이 ClientAccess:MinimumClientVersion 보다 낮으면 거절된다
+POST {{host}}/Login
 Content-Type: application/json
 
 {
-  "Email":"kcj3054@nasdfsfdver.com",
-  "Password":"123qwe"
+  "Email": "{{email}}",
+  "Password": "{{password}}",
+  "ClientVersion": "1.3.1"
 }
 
-###
-POST http://localhost:25211/CreateCharacter
+### 월드 목록
+POST {{host}}/WorldList
 Content-Type: application/json
 
 {
-  "AccountId" : 2,
-  "TokenValue" : "igwpak40edie6kc37z0oyf1k4",
-  "WorldId" : 1,
-  "Nickname": "333",
-  "Nationality": 2,
-  "Sex": 1
+  "AccountId": {{accountId}},
+  "AuthToken": "{{authToken}}"
 }
 
-
-###
-POST http://localhost:25211/GetWorldCharacters
+### 캐릭터 생성 기본값
+POST {{host}}/CharacterCreationDefaults
 Content-Type: application/json
 
 {
-  "AccountId" : 2,
-  "TokenValue" : "igwpak40edie6kc37z0oyf1k4"
+  "AccountId": {{accountId}},
+  "AuthToken": "{{authToken}}"
 }
 
-
-### 
-POST http://localhost:25211/EnterField
+### 캐릭터 생성
+POST {{host}}/CreateCharacter
 Content-Type: application/json
 
 {
-  "AccountId" : 2,
-  "WorldId" : 1,
-  "CharacterId" : 333,
-  "TokenValue" : "igwpak40edie6kc37z0oyf1k4"
+  "AccountId": {{accountId}},
+  "AuthToken": "{{authToken}}",
+  "WorldId": 1,
+  "CreateCharacterInfo": {
+    "Nickname": "learner",
+    "BodyType": 0,
+    "ClassCode": 0
+  }
 }
 
-### 
-POST http://10.13.0.191:12001/api/OriginServerReq/SendIdAndToken
+### 캐릭터 목록
+POST {{host}}/CharacterList
 Content-Type: application/json
 
 {
-  "ID":"csm",
-  "AuthToken": "123"
+  "AccountId": {{accountId}},
+  "AuthToken": "{{authToken}}",
+  "WorldId": 1
+}
+
+### 필드 입장 토큰 발급
+POST {{host}}/EnterField
+Content-Type: application/json
+
+{
+  "AccountId": {{accountId}},
+  "AuthToken": "{{authToken}}",
+  "WorldId": 1,
+  "NickName": "learner",
+  "ChannelId": 1
 }

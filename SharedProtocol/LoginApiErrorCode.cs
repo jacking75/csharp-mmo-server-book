@@ -1,7 +1,7 @@
 namespace SharedProtocol;
 
 /// <summary>
-/// 클라이언트가 <b>반드시 알아보고 다르게 행동해야 하는</b> 로그인 API 결과 코드(X05).
+/// 클라이언트가 <b>반드시 알아보고 다르게 행동해야 하는</b> 로그인 API 결과 코드.
 ///
 /// 로그인 서버의 <c>ErrorCode</c> 전체를 여기에 옮기지는 않는다. 대부분은 클라이언트가
 /// "실패했다"로 뭉뚱그려도 되고, 그 목록을 두 곳에 두면 반드시 어긋난다.
@@ -16,6 +16,6 @@ public static class LoginApiErrorCode
     /// <summary>정원이 차서 대기열에 섰다. 순번이 응답에 함께 오고, 잠시 뒤 같은 요청을 다시 보내면 된다.</summary>
     public const int LoginQueued = 36;
 
-    /// <summary>같은 계정이 이미 대기열 SSE 스트림을 열고 있다(R10).</summary>
+    /// <summary>같은 계정이 이미 대기열 SSE 스트림을 열고 있다.</summary>
     public const int QueueStreamBusy = 37;
 }

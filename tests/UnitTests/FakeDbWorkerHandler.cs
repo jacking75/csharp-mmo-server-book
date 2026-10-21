@@ -7,7 +7,7 @@ using SharedProtocol;
 namespace UnitTests;
 
 /// <summary>
-/// runtime writer lease의 핵심 규칙만 메모리로 흉내 낸다. 테스트는 HTTP·DB 없이도 저장 경합을 재현한다(V01).
+/// runtime writer lease의 핵심 규칙만 메모리로 흉내 낸다. 테스트는 HTTP·DB 없이도 저장 경합을 재현한다.
 /// </summary>
 internal sealed class FakeDbWorkerHandler : HttpMessageHandler
 {

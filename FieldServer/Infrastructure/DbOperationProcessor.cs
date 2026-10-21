@@ -17,7 +17,7 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldOptions opt
     private readonly Channel<Func<CancellationToken, Task>> _content = Bounded(128);
 
     /// <summary>
-    /// 치팅 관찰 기록을 올린다(P11). <b>이 큐를 지나지 않는다</b> —
+    /// 치팅 관찰 기록을 올린다. <b>이 큐를 지나지 않는다</b> —
     /// 이 큐는 캐릭터 상태를 바꾸는 요청들이 순서를 지키려고 줄을 서는 곳이고, 관찰 기록은 그 순서와
     /// 아무 상관이 없다. 여기에 끼워 넣으면 저장·보상 같은 것들이 관찰 기록 뒤에서 기다리게 된다.
     /// </summary>
@@ -54,7 +54,7 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldOptions opt
     public Task<CharacterServiceResponse<object>> DiscardItemAsync(ItemDiscardRequest request, CancellationToken token)
         => EnqueueAsync(DbLane.Content, stop => _client.DiscardItemAsync(request, stop), Overloaded<object>(), token);
 
-    // ---- 6단계 콘텐츠 (C04·C05) --------------------------------------------------------------
+    // ---- 6단계 콘텐츠 --------------------------------------------------------------
 
     public Task<CharacterServiceResponse<ShopResultData>> ShopAsync(ShopCommandRequestData request, CancellationToken token)
         => EnqueueAsync(DbLane.Content, stop => _client.ShopAsync(request, stop), Overloaded<ShopResultData>(), token);

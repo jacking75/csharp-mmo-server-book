@@ -5,8 +5,8 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 같은 맵을 여러 Field 가 나눠 맡는다(X01). 표의 열쇠가 맵 하나에서 (맵, 채널)로 바뀌었고,
-/// 그 목록은 설정이 아니라 등록소가 준다(X02).
+/// 같은 맵을 여러 Field 가 나눠 맡는다. 표의 열쇠가 맵 하나에서 (맵, 채널)로 바뀌었고,
+/// 그 목록은 설정이 아니라 등록소가 준다.
 /// </summary>
 public class FieldRouteTableTests
 {

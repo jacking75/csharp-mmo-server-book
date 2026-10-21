@@ -13,7 +13,7 @@ using StackExchange.Redis;
 namespace GatewayServer.Handlers;
 
 /// <summary>
-/// 채팅을 받아 서버 간 버스에 올린다(C01).
+/// 채팅을 받아 서버 간 버스에 올린다.
 ///
 /// 여기서 하는 일은 셋뿐이다: 검사, 금칙어 가리기, 방송. 실제 전달은
 /// <see cref="ChatSubscriber"/>가 각 Gateway에서 맡는다. 보내는 쪽과 받는 쪽을 나눈 이유는

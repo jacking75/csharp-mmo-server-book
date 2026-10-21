@@ -36,7 +36,7 @@ public sealed class NpcRepository(
             await using var t = await dialect.BeginWriteTransactionAsync(c, token);
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(c, t, token);
             var expiry = now + options.WriterLeaseSeconds * 1000L;
-            // 맵마다 행 하나다(X02). 첫 요청이 그 행을 만들고, 그 뒤로는 임대 만료만 다툰다.
+            // 맵마다 행 하나다. 첫 요청이 그 행을 만들고, 그 뒤로는 임대 만료만 다툰다.
             await Execute(c, t,
                 "INSERT INTO NpcMapLease (MapId,OwnerEpoch) SELECT @map,0 WHERE NOT EXISTS (SELECT 1 FROM NpcMapLease WHERE MapId=@map)",
                 token, ("@map", request.MapId));
@@ -188,7 +188,7 @@ public sealed class NpcRepository(
 
     /// <summary>
     /// Field가 자기가 맡은 맵의 NPC 배치를 읽는다. lease를 요구하지 않는 읽기 전용 조회다 —
-    /// 활성 맵의 NPC는 Field가 메모리에서 소유하므로(G05) 여기서 가져가는 것은 스폰 기준 자료뿐이다.
+    /// 활성 맵의 NPC는 Field가 메모리에서 소유하므로 여기서 가져가는 것은 스폰 기준 자료뿐이다.
     /// </summary>
     public async Task<CharacterServiceResponse<NpcSpawnCatalogData>> SpawnsAsync(NpcSpawnCatalogRequest request, CancellationToken token)
     {
@@ -267,7 +267,7 @@ public sealed class NpcRepository(
             OwnerEpoch = reader.GetInt64(1),
         };
     }
-    // 맵까지 확인한다. 남의 맵 NPC 를 자기 임대로 저장하려는 요청을 여기서 막는다(X02).
+    // 맵까지 확인한다. 남의 맵 NPC 를 자기 임대로 저장하려는 요청을 여기서 막는다.
     private async Task<bool> Exists(DbConnection c, DbTransaction t, long npcId, int mapId, CancellationToken token)
     {
         await using var cmd = Cmd(c, t, "SELECT 1 FROM NpcSpawn WHERE NpcId=@id AND MapId=@map AND Enabled=1");

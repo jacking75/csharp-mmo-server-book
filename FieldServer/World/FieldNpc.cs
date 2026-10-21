@@ -4,7 +4,7 @@ using SharedWorld;
 namespace FieldServer.World;
 
 /// <summary>
-/// 활성 맵의 NPC 한 마리다. 이동·HP·사망·리스폰을 모두 Field 틱 안에서 처리한다(G05).
+/// 활성 맵의 NPC 한 마리다. 이동·HP·사망·리스폰을 모두 Field 틱 안에서 처리한다.
 /// 예전에는 NPCServer가 HP를 소유해 공격 한 번마다 서버 간 HTTP 왕복이 있었고, 그 왕복이 게임 루프 안에 있었다.
 /// 지금은 NPCServer가 Field 없는 맵만 맡는다.
 /// </summary>
@@ -25,13 +25,13 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
     public bool Alive => Hp > 0;
     public long AttackSequence { get; private set; }
 
-    /// <summary>바라보는 방향을 1바이트 각도로 담는다(N04).</summary>
+    /// <summary>바라보는 방향을 1바이트 각도로 담는다.</summary>
     public byte Facing { get; private set; }
 
-    /// <summary>위치를 뺀 상태(HP)가 바뀔 때마다 오른다. 세션별 delta가 이 값으로 실을지 정한다(N02).</summary>
+    /// <summary>위치를 뺀 상태(HP)가 바뀔 때마다 오른다. 세션별 delta가 이 값으로 실을지 정한다.</summary>
     public long SnapshotVersion { get; private set; }
 
-    /// <summary>몇 번째 죽음인가. 보상 멱등 키의 일부라 같은 시체로 두 번 보상받을 수 없다(G04).</summary>
+    /// <summary>몇 번째 죽음인가. 보상 멱등 키의 일부라 같은 시체로 두 번 보상받을 수 없다.</summary>
     public long DeathSequence { get; private set; }
 
     public void Tick(long timestamp)
@@ -89,7 +89,7 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
         SnapshotVersion++;
     }
 
-    /// <summary>시야에 처음 들어온 상대에게 보낼 전체 상태. 담을 그릇은 호출자가 재사용한다(N03).</summary>
+    /// <summary>시야에 처음 들어온 상대에게 보낼 전체 상태. 담을 그릇은 호출자가 재사용한다.</summary>
     public void FillEnter(NpcEnterData data)
     {
         data.NpcId = NpcId;

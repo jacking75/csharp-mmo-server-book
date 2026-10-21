@@ -2,35 +2,48 @@
 
 LoginServer가 사용하는 데이터베이스 스키마 문서.
 
-> 이 문서는 코드의 쿼리(`Infrastructure/Database`)와 모델에서 **역으로 재구성**한 것이다.
-> repo에 DDL이 없으므로 컬럼 타입은 사용 방식에서 추정한 값이며, 실제 스키마와 다를 수 있다.
-> 실제 DDL이 확보되면 이 문서를 기준 문서로 갱신할 것.
+> 스키마의 원본은 `database/migrations/{sqlite,mysql,postgresql}/{account,game,master,log}`의 마이그레이션이다.
+> 이 문서는 LoginServer 흐름(계정·캐릭터·월드)에 관련된 테이블만 요약한 것이며, 타입은 MySQL 기준이다.
+> 서로 다르면 마이그레이션이 맞다. 마이그레이션 적용 절차는 [운영 런북](../../docs/operations-runbook.md)을 본다.
+
+전체 테이블은 다음과 같다. 이 문서는 굵게 표시한 것만 다룬다.
+
+| DB | 테이블 |
+| --- | --- |
+| Account | **Account**, AccountSanction |
+| Game(월드별) | **Character**, **CharacterItem**, **CharacterEquipment**, **CharacterLook**, CharacterRuntime, CharacterSkill, CharacterQuest, Friend, Guild, GuildMember, Mail, OperationReceipt, NpcSpawn, NpcState, NpcWorldLease, NpcMapLease |
+| Master | **World**, **CharacterInfo**, **CharacterBasicLook**, **Level**, **Item**, **ItemType**, Skill, ClassStat, LevelExp, NpcType, NpcDrop, Quest |
+| Log | GameEvent, OpsAuditLog, AnomalyReport |
 
 ## 데이터베이스 구성
 
 | DB | 역할 | 연결 설정 |
 | --- | --- | --- |
 | **AccountDB** | 계정/인증 정보 | `RelationalDatabase:Connections:Account` |
-| **GameDB** (월드별) | 캐릭터/아이템/외형 데이터. 월드마다 별도 DB | `RelationalDatabase:Connections:GameWorld{WorldId}` |
+| **GameDB** (월드별) | 캐릭터/아이템/외형 데이터. 월드마다 별도 DB | DBWorker는 자기 월드의 `RelationalDatabase:Connections:Game`, 마이그레이션·수입 도구는 `GameWorld{WorldId}` 논리 이름 |
 | **MasterDB** | 정적 기준 데이터. 서버 시작 시 1회 적재 | `RelationalDatabase:Connections:Master` |
 
-연결 흐름: 클라이언트 요청의 `WorldId` → `GameWorld{WorldId}` 논리 연결 이름 → 해당 월드의 `GameDB` 접속이다. Provider는 `RelationalDatabase:Provider`에서 프로세스 전체에 하나만 선택한다.
+LoginServer는 AccountDB와 MasterDB만 직접 연다. GameDB는 CharacterInfoServer → 월드별 DBWorker를 거쳐서만 접근한다. Provider는 `RelationalDatabase:Provider`에서 프로세스 전체에 하나만 선택한다.
 
 ---
 
 ## AccountDB
 
 ### Account
-계정 자격 증명. 비밀번호는 솔트 + SHA-256 해시로 저장.
+계정 자격 증명. 비밀번호는 솔트와 함께 PBKDF2-SHA256(210,000회)으로 해시해 저장한다. 해시 방식은 행마다 기록하므로 정책을 올려도 기존 계정이 로그인할 수 있고, 옛 방식(`sha256`)으로 저장된 계정은 로그인에 성공할 때 새 방식으로 다시 저장된다.
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
 | `AccountId` | BIGINT | PK, AUTO_INCREMENT | 계정 고유 ID |
 | `Email` | VARCHAR(50) | UNIQUE | 로그인 이메일 (요청 최대 50자) |
-| `SaltValue` | VARCHAR(64) | | 비밀번호 솔트 (64자 랜덤 문자열) |
-| `HashedPassword` | VARCHAR(64) | | `SHA256(SaltValue + 평문)` 의 16진 문자열 (64자) |
+| `SaltValue` | CHAR(64) | | 비밀번호 솔트 (64자 랜덤 문자열) |
+| `HashedPassword` | CHAR(64) | | 해시의 16진 문자열 (64자) |
+| `HashAlgorithm` | VARCHAR(32) | | `pbkdf2-sha256` 또는 옛 방식 `sha256` |
+| `HashParams` | VARCHAR(64) | | 예: `iterations=210000` |
+| `HashVersion` | INT | | 해시 정책의 세대 |
 
-- 관련 코드: `AccountRepository.CreateAccountAsync`, `AccountRepository.VerifyAccount`
+- 제재(정지) 정보는 `AccountSanction`(계정당 1행)에 있다.
+- 관련 코드: `LoginServer/Domain/Security.cs`, `LoginServer/Infrastructure/Database`의 계정 저장소
 
 ---
 
@@ -53,14 +66,14 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | `LocationX` | INT | | 위치 X |
 | `LocationY` | INT | | 위치 Y |
 | `Gold` | BIGINT | | 보유 골드 |
-| `ChannelNum` | SMALLINT | | 필드 입장 채널 번호 |
+| `ChannelNum` | INT | | 필드 입장 채널 번호 |
 | `IsStatus` | TINYINT | | 캐릭터 상태 플래그 (목록 조회 시 `NOT IsStatus = 1`) |
 | `IsDelete` | TINYINT(1) | | 소프트 삭제 플래그 (기본 0) |
 
 - 관련 코드: `DBWorkerServer/CharacterRepository.cs`
 
 ### CharacterItem
-캐릭터 보유 아이템. 캐릭터 생성 시 기본 외형 7개와 슬롯별 테스트 장비 15개가 같은 트랜잭션에서 INSERT 된다.
+캐릭터 보유 아이템. 캐릭터 생성 시 기본 외형 코드와 시작 장비가 같은 트랜잭션에서 INSERT 된다.
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
@@ -68,21 +81,23 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | `CharacterId` | BIGINT | FK → Character | 소유 캐릭터 |
 | `Code` | INT | | 아이템 코드 (MasterDB.Item.Code 참조) |
 | `Status` | INT | | 아이템 상태 (`ItemStatus` enum; 삭제 시 `ItemDelete`) |
+| `EnhanceLevel` | INT | | 강화 단계 (기본 0) |
+| `Quantity` | INT | | 스택 수량 (기본 1) |
 
 - 관련 코드: `DBWorkerServer/CharacterRepository.cs`
 
 ### CharacterEquipment
 
-캐릭터의 슬롯별 현재 장착 상태다. 기존 캐릭터 migration은 다섯 슬롯을 미착용 상태로 만든다.
+캐릭터의 슬롯별 현재 장착 상태다. 슬롯은 7개이며 migration이 기존 캐릭터의 슬롯을 미착용 상태로 채운다.
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
 | `CharacterId` | BIGINT | PK, FK → Character | 대상 캐릭터 |
-| `Slot` | SMALLINT/TINYINT | PK | 0=모자, 1=상의, 2=하의, 3=방패, 4=무기 |
+| `Slot` | TINYINT | PK | 0=모자, 1=상의, 2=하의, 3=방패, 4=무기, 5=장신구, 6=보석 |
 | `CharacterItemId` | BIGINT | UNIQUE, FK → CharacterItem, NULL 허용 | 착용 아이템 인스턴스, NULL은 미착용 |
 | `Version` | BIGINT | | 슬롯별 낙관적 동시성 버전 |
 
-- SQLite·MySQL·PostgreSQL의 `002-online-character-equipment.sql` migration이 `BodyType`, `ClassCode`, 이 테이블을 추가한다.
+- 세 provider의 `game/0002_online_character_equipment.sql`이 `BodyType`, `ClassCode`, 이 테이블을 추가하고 `0003_item_enhance_and_new_slots.sql`이 슬롯을 7개로 늘린다.
 - 장비 변경은 활성 Field writer의 소유권·epoch·lease와 아이템 소유자·상태·슬롯·레벨·version을 한 트랜잭션에서 검증한다.
 
 ### CharacterLook
@@ -102,13 +117,13 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | `IsDelete` | TINYINT(1) | | 소프트 삭제 플래그 (기본 0) |
 
 - 각 외형 코드는 `MasterDB.CharacterBasicLook.Code`를 참조하며, 생성 시 `MasterDataProvider.ValidateCharacterLook`로 타입 일치를 검증한다.
-- 관련 코드: `GameRepository.GetCharacterLookList / InsertCharacterLook / MarkCharacterDeleted`
+- 관련 코드: `DBWorkerServer/CharacterRepository.cs`
 
 ---
 
 ## MasterDB
 
-서버 시작 시 `MasterDataProvider.Init`가 전 테이블을 메모리에 적재한다.
+LoginServer는 서버 시작 시 `MasterDataProvider`로 필요한 테이블(월드, 기본 외형 등)을 메모리에 적재한다. 값의 원본은 `data/master/*.csv`이고 `tools/DataPipeline`이 DB에 반영한다([데이터 파이프라인](../../docs/data-pipeline.md)).
 
 ### World
 월드(서버) 정보와 게이트웨이 주소를 보관한다. GameDB 연결 정보는 비밀 설정으로 분리한다.
@@ -164,12 +179,13 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | `Code` | INT | PK | 아이템 코드 |
 | `Type` | VARCHAR | | 아이템 타입 |
 | `Name` | VARCHAR | | 아이템 이름 |
+| `Rarity` | INT | | 등급 (기본 1) |
 | `Attack` | INT | | 공격력 |
 | `Defence` | INT | | 방어력 |
 | `Hp` | INT | | 체력 보정 |
 | `Mp` | INT | | 마나 보정 |
 | `Tradable` | INT | | 거래 가능 여부 |
-| `Price` | INT | | 가격 |
+| `Price` | INT | | 구매가 (판매가는 50%) |
 | `LimitLevel` | INT | | 착용 제한 레벨 |
 | `ImageNumber` | INT | | 이미지 번호 |
 
@@ -206,4 +222,4 @@ MasterDB.Item (Code, Type, ImageNumber) ──▶ CharacterItem.Code / 장비 �
 
 - **소프트 삭제**: `Character.IsDelete`, `CharacterLook.IsDelete`, `CharacterItem.Status`(=`ItemDelete`)로 처리. 캐릭터 *삭제*는 행을 지우지 않고 플래그/상태를 갱신한다(생성 실패 롤백만 하드 DELETE).
 - **Cross-DB 참조**: `AccountId`는 AccountDB와 GameDB에 걸쳐 있어 DB 레벨 FK가 아닌 애플리케이션 레벨 무결성으로 관리된다.
-- **키 추정**: `CharacterLook`의 PK(예: `CharacterLookId`)와 각 인덱스/제약은 코드에서 드러나지 않아 생략했다. 실제 DDL 확인 후 보완 필요.
+- **인덱스·제약**: 이 문서는 생략했다. `database/migrations/*/game/0008_indexes.sql`과 각 baseline 마이그레이션을 본다.

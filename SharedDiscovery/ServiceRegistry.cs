@@ -5,13 +5,13 @@ using StackExchange.Redis;
 namespace SharedDiscovery;
 
 /// <summary>
-/// 떠 있는 프로세스 목록을 Redis 에 두고 읽는다(X02·P04).
+/// 떠 있는 프로세스 목록을 Redis 에 두고 읽는다.
 ///
 /// Consul·etcd 대신 Redis 를 쓰는 이유는 이미 있기 때문이다. 이 시스템의 모든 서버가 Redis 를 보고,
 /// 계정 락·파티·랭킹이 이미 그 위에 있다. 등록소 하나를 위해 새 미들웨어를 세우는 것은
 /// 배울 것보다 운영할 것이 더 늘어나는 선택이다.
 ///
-/// 대신 <b>등록소만 여러 Redis 에 이중으로 쓴다</b>(P04). 왜 그래도 되는지는
+/// 대신 <b>등록소만 여러 Redis 에 이중으로 쓴다</b>. 왜 그래도 되는지는
 /// <see cref="ServiceRegistryConnections"/> 에 적어 두었다 — 요약하면 등록 자료가 작고, 멱등하고,
 /// TTL 로 스스로 낫기 때문이다. 한 대가 죽어도 나머지로 계속 등록하고 조회한다.
 ///
@@ -37,7 +37,7 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
 
     /// <summary>
     /// "나 여기 있다"를 알린다. 심장 박동마다 같은 호출을 되풀이해 TTL 을 민다.
-    /// <b>모든 등록소 Redis 에 쓴다</b> — 한 대가 못 받아도 나머지가 받으면 증설은 계속된다(P04).
+    /// <b>모든 등록소 Redis 에 쓴다</b> — 한 대가 못 받아도 나머지가 받으면 증설은 계속된다.
     /// </summary>
     public void Announce(ServiceRegistration registration)
     {

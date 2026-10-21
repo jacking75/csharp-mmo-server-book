@@ -39,7 +39,7 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<object>> DiscardItemAsync(ItemDiscardRequest request, CancellationToken token)
         => PostRequestAsync<object>("internal/items/discard", request, token);
 
-    // ---- 6단계 콘텐츠 (C04·C05) --------------------------------------------------------------
+    // ---- 6단계 콘텐츠 --------------------------------------------------------------
     // 캐릭터의 골드·인벤토리를 건드리는 요청은 전부 Field 를 지난다. writer lease 를 쥔 곳이 Field 이기 때문이다.
 
     public Task<CharacterServiceResponse<ShopResultData>> ShopAsync(ShopCommandRequestData request, CancellationToken token)
@@ -63,7 +63,7 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<QuestCommandResultData>> QuestCompleteAsync(QuestCommandRequestData request, CancellationToken token)
         => PostRequestAsync<QuestCommandResultData>("internal/quests/complete", request, token);
 
-    /// <summary>DBWorker 프로세스가 응답하는지만 본다. Field의 readiness(M03)가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.</summary>
+    /// <summary>DBWorker 프로세스가 응답하는지만 본다. Field의 readiness가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.</summary>
     public async Task<bool> IsReachableAsync(CancellationToken token)
     {
         using var response = await _client.GetAsync(GameServerHealthChecks.LivePath, token);
@@ -71,7 +71,7 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     }
 
     /// <summary>
-    /// 사람답지 않은 조작을 봤다고 알린다(P11). 게임 루프를 멈추지 않도록 결과를 기다리지 않는다 —
+    /// 사람답지 않은 조작을 봤다고 알린다. 게임 루프를 멈추지 않도록 결과를 기다리지 않는다 —
     /// 이 보고가 늦거나 실패해도 게임은 그대로 돌아야 한다. 실패는 부르는 쪽이 로그로 남긴다.
     /// </summary>
     public Task<bool> ReportAnomalyAsync(AnomalyReportRequest request, CancellationToken token)

@@ -3,7 +3,7 @@ using SharedProtocol;
 namespace FieldServer.World;
 
 /// <summary>
-/// Master DB의 <c>NpcType</c>·<c>NpcDrop</c> 표를 담는다. NPC의 HP·공격·보상·리스폰 시간이 모두 여기서 온다(G01).
+/// Master DB의 <c>NpcType</c>·<c>NpcDrop</c> 표를 담는다. NPC의 HP·공격·보상·리스폰 시간이 모두 여기서 온다.
 /// 드롭 확률 판정도 서버에서만 한다 — 클라이언트는 결과만 통보받는다.
 /// </summary>
 public sealed class NpcTypeCatalog

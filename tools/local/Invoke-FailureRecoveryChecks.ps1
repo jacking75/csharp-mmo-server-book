@@ -55,7 +55,7 @@ function Start-DbWorkerWorldOne {
     $stdout = Join-Path $testDirectory "db-worker-world-1-restart.stdout.log"
     $stderr = Join-Path $testDirectory "db-worker-world-1-restart.stderr.log"
     $assembly = Join-Path $repositoryRoot "DBWorkerServer\bin\Debug\net10.0\DBWorkerServer.dll"
-    # 다시 띄우는 DBWorker 도 같은 쌍별 키를 받아야 한다(P02). 유도가 결정적이라 같은 기본 키면 같은 값이 나온다.
+    # 다시 띄우는 DBWorker 도 같은 쌍별 키를 받아야 한다. 유도가 결정적이라 같은 기본 키면 같은 값이 나온다.
     $overrides = @{ "RelationalDatabase__DataDirectory" = $databaseDirectory }
     $internalKeyEnvironment = & (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY
     foreach ($name in $internalKeyEnvironment.Keys) { $overrides[$name] = $internalKeyEnvironment[$name] }
@@ -169,7 +169,7 @@ try {
         $env:MMORPG_CLIENT_SAVE_PATH = $savedClientPath
     }
 
-    Write-Host "T26 failure, concurrency, restart, NPC recovery, and ClientOnly checks passed."
+    Write-Host "Failure, concurrency, restart, NPC recovery, and ClientOnly checks passed."
 }
 finally {
     Stop-AllServers

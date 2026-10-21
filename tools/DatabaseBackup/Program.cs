@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-// SQLite 백업·검증 도구(O04).
+// SQLite 백업·검증 도구.
 //
 // MySQL·PostgreSQL 은 mysqldump·pg_dump 라는 외부 명령이 있어 PowerShell 이 바로 부를 수 있지만,
 // SQLite 에는 그런 명령이 없고 VACUUM INTO 를 부르려면 드라이버가 필요하다.

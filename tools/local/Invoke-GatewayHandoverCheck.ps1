@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Gateway 를 무중단으로 교체할 수 있는지 확인한다(P03).
+    Gateway 를 무중단으로 교체할 수 있는지 확인한다.
 
 .DESCRIPTION
     검사 프로세스가 Gateway A(25215)로 들어가 자리를 잡고 준비 파일을 남기면, 이 스크립트가
@@ -51,7 +51,7 @@ try {
     }
     Write-Host "Handover check is in the field on gateway-world-1."
 
-    # Gateway A 를 정상 종료시킨다. 여기서 입장이 Redis 로 넘어간다(P03).
+    # Gateway A 를 정상 종료시킨다. 여기서 입장이 Redis 로 넘어간다.
     Invoke-WebRequest -Uri "http://127.0.0.1:26215/internal/shutdown" -Method Post `
         -Headers @{ "X-Internal-Key" = $opsKey; "X-Internal-Caller" = "ops" } -UseBasicParsing -TimeoutSec 5 | Out-Null
     Write-Host "gateway-world-1 shutdown requested."
@@ -91,9 +91,12 @@ finally {
         -RedirectStandardOutput (Join-Path $logDirectory "gateway-world-1.restart.stdout.log") `
         -RedirectStandardError (Join-Path $logDirectory "gateway-world-1.restart.stderr.log")
     # PowerShell 5.1 의 ConvertFrom-Json 은 JSON 배열을 <b>하나의 객체로</b> 파이프에 흘린다.
-    # 그래서 @() 로 감싸 배열로 받고, ConvertTo-Json 에도 -InputObject 로 넘겨야 모양이 유지된다.
+    # @(...) 로 감싸면 그 배열 전체가 원소 하나가 되어 모든 항목이 배열 값 하나로 뭉개진다 —
+    # 그러면 Stop-Servers.ps1 이 일부 서버를 찾지 못한다. 변수에 먼저 받으면 foreach 가 항목별로 돈다.
+    # 쓸 때는 ConvertTo-Json 에 -InputObject 로 넘겨야 배열 모양이 유지된다.
+    $existing = Get-Content -LiteralPath $pidFile -Raw | ConvertFrom-Json
     $records = @()
-    foreach ($record in @(Get-Content -LiteralPath $pidFile -Raw | ConvertFrom-Json)) {
+    foreach ($record in $existing) {
         $processId = if ($record.Name -eq "gateway-world-1") { $restarted.Id } else { $record.ProcessId }
         $records += [pscustomobject]@{
             Name = $record.Name; ProcessId = $processId; ImagePath = $record.ImagePath

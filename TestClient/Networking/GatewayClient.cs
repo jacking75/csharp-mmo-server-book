@@ -16,7 +16,7 @@ public sealed class GatewayClient : IDisposable
     private readonly ConcurrentQueue<GatewayEvent> _events = new();
     private TcpClient _client;
     private NetworkStream _stream;
-    // 이 연결의 봉인 상태(P01). 지문을 설정하지 않았으면 null 이고 예전처럼 평문으로 오간다.
+    // 이 연결의 봉인 상태. 지문을 설정하지 않았으면 null 이고 예전처럼 평문으로 오간다.
     private ClientLinkCipher _cipher;
     private CancellationTokenSource _receiveCancellation;
     private Task _receiveTask;
@@ -42,7 +42,7 @@ public sealed class GatewayClient : IDisposable
             await client.ConnectAsync(host, port, timeout.Token);
             _client = client;
             _stream = client.GetStream();
-            // 수신 루프를 세우기 전에 손교환을 끝낸다(P01). 그래야 첫 프레임부터 봉인된 상태로 오간다.
+            // 수신 루프를 세우기 전에 손교환을 끝낸다. 그래야 첫 프레임부터 봉인된 상태로 오간다.
             _cipher = await ClientLinkClient.HandshakeAsync(_stream, _options.GatewayCertificateThumbprint, timeout.Token);
             _receiveCancellation = new CancellationTokenSource();
             var generation = Interlocked.Increment(ref _generation);
@@ -86,7 +86,7 @@ public sealed class GatewayClient : IDisposable
     }
 
     /// <summary>
-    /// 끊겼던 세션을 이어 붙인다(N05). 로그인 대신 입장 때 받은 재개 토큰을 보낸다.
+    /// 끊겼던 세션을 이어 붙인다. 로그인 대신 입장 때 받은 재개 토큰을 보낸다.
     /// 성공하면 Gateway가 이어서 <see cref="FieldEnterResponse"/>를 보내므로 호출자는 그것을 기다리면 된다.
     /// </summary>
     public async Task<ResumeResponse> ResumeAsync(long accountId, string resumeToken, CancellationToken cancellationToken)
@@ -148,7 +148,7 @@ public sealed class GatewayClient : IDisposable
         await SendAsync(packet, cancellationToken);
     }
 
-    /// <summary>같은 맵의 다른 채널로 옮겨 달라고 요청한다(P14). 결과는 이벤트로 돌아온다.</summary>
+    /// <summary>같은 맵의 다른 채널로 옮겨 달라고 요청한다. 결과는 이벤트로 돌아온다.</summary>
     public async Task SendChannelChangeAsync(int channelId, CancellationToken cancellationToken)
     {
         if (_stream is null) throw new InvalidOperationException("Gateway is not connected.");
@@ -296,7 +296,7 @@ public sealed class GatewayClient : IDisposable
                 var header = new byte[PacketHeader.Size];
                 await ReadExactAsync(header, cancellationToken);
                 var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
-                // 봉인된 프레임은 안쪽보다 헤더 6바이트와 인증 태그 16바이트만큼 길다(P01).
+                // 봉인된 프레임은 안쪽보다 헤더 6바이트와 인증 태그 16바이트만큼 길다.
                 if (size < PacketHeader.Size || size > _options.MaxPacketLength + ClientLinkCipher.Overhead)
                 {
                     throw new InvalidDataException("Gateway packet length is invalid.");
@@ -462,7 +462,7 @@ public sealed class GatewayClient : IDisposable
                 _events.Enqueue(new GatewayEvent(GatewayEventType.ChannelChanged, string.Empty, ChannelChanged: channelChanged));
                 break;
             default:
-                // 모르는 패킷은 버린다(S04). 서버가 먼저 새 패킷을 보내기 시작해도 옛 클라이언트가 죽지 않아야
+                // 모르는 패킷은 버린다. 서버가 먼저 새 패킷을 보내기 시작해도 옛 클라이언트가 죽지 않아야
                 // 서버와 클라이언트를 따로 배포할 수 있다. 예전에는 여기서 예외를 던져 연결을 끊었다.
                 break;
         }

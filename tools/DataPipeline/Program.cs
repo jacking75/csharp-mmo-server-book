@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 using SharedPersistence;
 
-// 기획 자료 파이프라인(C07).
+// 기획 자료 파이프라인.
 //
 //   기획자가 CSV 를 고친다 -> 이 도구가 검사한다 -> DB 에 반영한다 -> 서버가 다음 기동에서 읽는다.
 //

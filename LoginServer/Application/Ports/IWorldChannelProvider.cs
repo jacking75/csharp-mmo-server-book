@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace LoginServer.Application.Ports;
 
 /// <summary>
-/// 이 월드에 지금 열려 있는 채널 번호(X01·X02).
+/// 이 월드에 지금 열려 있는 채널 번호.
 ///
 /// 채널은 설정이 아니라 <b>지금 떠 있는 Field</b>가 정한다. 그래서 목록의 원본은 등록소이고,
 /// 로그인 서버는 그것을 읽어 클라이언트에게 고를 것을 보여 줄 뿐이다.

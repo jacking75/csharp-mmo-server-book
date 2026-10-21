@@ -5,7 +5,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 치팅 탐지의 기초(S05). 여기서 확인하는 것은 "신호를 올리는가"이지 "제재하는가"가 아니다 —
+/// 치팅 탐지의 기초. 여기서 확인하는 것은 "신호를 올리는가"이지 "제재하는가"가 아니다 —
 /// 제재는 하지 않는 것이 설계다.
 /// </summary>
 public class AnomalyWatchTests

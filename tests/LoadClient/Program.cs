@@ -14,14 +14,14 @@ var gatewayHost = GetArgument(args, "--gateway-host", "127.0.0.1");
 var gatewayPort = int.Parse(GetArgument(args, "--gateway-port", "25215"));
 var worldId = int.Parse(GetArgument(args, "--world", "1"));
 var outputPath = GetArgument(args, "--output", string.Empty);
-// AOI가 들어온 뒤로는 봇이 어디에 서 있는지가 곧 측정 조건이다(N01).
+// AOI가 들어온 뒤로는 봇이 어디에 서 있는지가 곧 측정 조건이다.
 // --spread 0이면 전부 스폰에 몰려 AOI 이전 기준선과 같은 상황이 되고, 값을 주면 그만큼 흩어진다.
 var spread = float.Parse(GetArgument(args, "--spread", "0"));
 var wanderRadius = float.Parse(GetArgument(args, "--wander", "400"));
-// 봇을 채널로 나눈다(P09). 1이면 예전처럼 전부 한 채널이다.
+// 봇을 채널로 나눈다. 1이면 예전처럼 전부 한 채널이다.
 // 채널마다 Field 가 한 대씩이므로, 이 값이 곧 "몇 대에 부하를 나눠 싣는가"다.
 var channelCount = int.Parse(GetArgument(args, "--channels", "1"));
-// Gateway 인증서 지문(P01). 주면 손교환을 하고 봉인된 연결로 붙는다.
+// Gateway 인증서 지문. 주면 손교환을 하고 봉인된 연결로 붙는다.
 var gatewayThumbprint = GetArgument(args, "--gateway-thumbprint", string.Empty);
 
 if (botCount < 1 || botCount > 9999 || durationSeconds < 1 || rampSeconds < 0 || spread < 0f || wanderRadius <= 0f || channelCount < 1 || channelCount > 99)
@@ -32,7 +32,7 @@ var startedAt = Stopwatch.GetTimestamp();
 var measureFrom = startedAt + (long)(rampSeconds * (double)Stopwatch.Frequency);
 var deadline = measureFrom + (long)(durationSeconds * (double)Stopwatch.Frequency);
 // 닉네임은 최대 8자다. `L` + 실행 ID 3자 + 번호 4자로 딱 8자를 채운다 —
-// 예전에는 실행 ID 가 4자, 번호가 3자라 봇이 999명을 넘을 수 없었다(P09).
+// 예전에는 실행 ID 가 4자, 번호가 3자라 봇이 999명을 넘을 수 없었다.
 var runSuffix = Guid.NewGuid().ToString("N")[..3];
 
 using var http = PinnedHttpClient.Create(loginUrl, loginThumbprint, TimeSpan.FromSeconds(30));
@@ -98,7 +98,7 @@ var summary = new
         intervalP50Ms = Round(Percentile(snapshotInterval, 50), 2),
         intervalP95Ms = Round(Percentile(snapshotInterval, 95), 2),
     },
-    // AOI가 실제로 좁히고 있는지는 "몇 명이 보였는가"로 확인한다. 맵 인원과 이 값의 차이가 곧 절약분이다(N01).
+    // AOI가 실제로 좁히고 있는지는 "몇 명이 보였는가"로 확인한다. 맵 인원과 이 값의 차이가 곧 절약분이다.
     visible = new
     {
         playersP50 = Round(Percentile(visiblePlayers, 50), 2),

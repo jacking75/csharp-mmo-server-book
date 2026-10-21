@@ -1,4 +1,4 @@
-﻿# 배포된 프로세스를 정상 종료한다(O01·O02).
+﻿# 배포된 프로세스를 정상 종료한다.
 #
 # 순서가 전부다. Gateway 를 먼저 내려야 Field 가 저장하는 사이에 새 입장이 들어오지 않는다.
 # ShutdownUrl 이 있는 프로세스는 그 경로로 drain 을 시작시키고 끝날 때까지 기다린다.
@@ -27,7 +27,7 @@ $records = @($parsed)
 $internalKey = $env:MMORPG_INTERNAL_KEY
 $drainFailures = [System.Collections.Generic.List[string]]::new()
 
-# Field의 마지막 저장과 NPC의 lease 반납이 DBWorker보다 먼저 끝나야 한다(R09).
+# Field의 마지막 저장과 NPC의 lease 반납이 DBWorker보다 먼저 끝나야 한다.
 function Get-DrainRank {
     param([string]$Service)
     switch ($Service) {

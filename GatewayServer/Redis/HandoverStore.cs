@@ -7,9 +7,9 @@ using StackExchange.Redis;
 namespace GatewayServer.Redis;
 
 /// <summary>
-/// 내려가는 Gateway 가 들고 있던 입장을 다른 Gateway 가 이어받을 수 있게 Redis 에 맡긴다(P03).
+/// 내려가는 Gateway 가 들고 있던 입장을 다른 Gateway 가 이어받을 수 있게 Redis 에 맡긴다.
 ///
-/// 예전에는 Gateway 를 내리면 그 프로세스에 붙어 있던 세션이 전부 끊겼다. 재접속(N05)이 있었지만
+/// 예전에는 Gateway 를 내리면 그 프로세스에 붙어 있던 세션이 전부 끊겼다. 재접속이 있었지만
 /// <b>붙잡아 두는 주체가 내려가는 Gateway 자신</b>이라, 정상 종료 중에 그 손을 놓아 버렸다.
 /// 그래서 사용자에게는 "튕김"이었다.
 ///
@@ -69,7 +69,7 @@ public sealed class HandoverStore(IConnectionMultiplexer redis, ILogger<Handover
 }
 
 /// <summary>
-/// 이어받는 데 필요한 것 전부(P03). 새 Gateway 가 이 값만으로 Field 와 계정 락을 이어받는다.
+/// 이어받는 데 필요한 것 전부. 새 Gateway 가 이 값만으로 Field 와 계정 락을 이어받는다.
 /// 비밀은 계정 lease 소유 토큰 하나뿐이고, 그것은 이미 Redis 안에 있는 값이다.
 /// </summary>
 public sealed record HandoverRecord

@@ -114,7 +114,7 @@ public class PlayerSkillTests
         Assert.Equal(0, player.Heal(1000));
     }
 
-    /// <summary>시야에 처음 들어온 캐릭터에게 보내는 전체 상태. 버프 표시는 이 경로로 나간다(N02).</summary>
+    /// <summary>시야에 처음 들어온 캐릭터에게 보내는 전체 상태. 버프 표시는 이 경로로 나간다.</summary>
     private static PlayerEnterData Enter(PlayerState player, FakeTimeProvider time)
     {
         var data = new PlayerEnterData();

@@ -16,8 +16,8 @@ using StackExchange.Redis;
 namespace GatewayServer.Handlers;
 
 /// <summary>
-/// 버스에 올라온 파티 소식을 자기 세션 중 대상자에게 내보낸다(C02).
-/// 채팅(C01)·운영 명령(O05)과 같은 구조다 — 상태는 공유하고, 전달은 세션을 쥔 쪽이 한다.
+/// 버스에 올라온 파티 소식을 자기 세션 중 대상자에게 내보낸다.
+/// 채팅·운영 명령과 같은 구조다 — 상태는 공유하고, 전달은 세션을 쥔 쪽이 한다.
 /// </summary>
 public sealed class PartySubscriber(
     IConnectionMultiplexer redis,

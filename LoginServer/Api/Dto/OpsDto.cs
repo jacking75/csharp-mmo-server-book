@@ -5,7 +5,7 @@ using LoginServer.Application.Services;
 
 namespace LoginServer.Api.Dto;
 
-// 운영 API의 요청·응답 DTO(O05). 게임 클라이언트가 쓰는 DTO와 완전히 분리되어 있다 —
+// 운영 API의 요청·응답 DTO. 게임 클라이언트가 쓰는 DTO와 완전히 분리되어 있다 —
 // 운영 API는 사내 도구만 부르고, 인증 방식(운영 키 헤더)도 다르다.
 
 public class OpsMaintenanceRequest
@@ -16,7 +16,7 @@ public class OpsMaintenanceRequest
     /// <summary>점검 중에도 들어갈 수 있는 계정. 비어 있으면 아무도 들어가지 못한다.</summary>
     public List<Int64> AllowedAccountIds { get; set; } = new();
 
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }
 
 public class OpsMaintenanceResponse
@@ -37,7 +37,7 @@ public class OpsNoticeRequest
 public class OpsKickRequest
 {
     public Int64 AccountId { get; set; }
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }
 
 public class OpsBanRequest
@@ -47,7 +47,7 @@ public class OpsBanRequest
     /// <summary>0이면 무기한이다.</summary>
     public Int32 Minutes { get; set; }
 
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }
 
 public class OpsTeleportRequest
@@ -57,7 +57,7 @@ public class OpsTeleportRequest
     public Int32 MapId { get; set; }
     public Single X { get; set; }
     public Single Y { get; set; }
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }
 
 public class OpsItemGrantRequest
@@ -71,7 +71,7 @@ public class OpsItemGrantRequest
     /// <summary>같은 지급을 두 번 눌러도 한 번만 들어가게 하는 키. 32자리 GUID(N 형식)다.</summary>
     public String RequestId { get; set; } = String.Empty;
 
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }
 
 public class OpsResponse
@@ -101,28 +101,28 @@ public class OpsAccountResponse
     public OpsResult Result { get; set; }
     public Int64 AccountId { get; set; }
     public Boolean Banned { get; set; }
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
     public String IssuedBy { get; set; } = String.Empty;
     public Int64 IssuedAtUnixMs { get; set; }
     public Int64 EndsAtUnixMs { get; set; }
 }
 
-/// <summary>잃은 아이템 복구 요청(P12). 근거가 되는 게임 로그 줄 번호를 함께 받는다.</summary>
+/// <summary>잃은 아이템 복구 요청. 근거가 되는 게임 로그 줄 번호를 함께 받는다.</summary>
 public class OpsItemRestoreRequest
 {
     [Required] public Int32 WorldId { get; set; }
     [Required] public Int64 CharacterId { get; set; }
     [Required] public Int64 EventId { get; set; }
     [Required] public String RequestId { get; set; }
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }
 
-/// <summary>계정 이관 요청(P12). 접속 중이면 거절된다.</summary>
+/// <summary>계정 이관 요청. 접속 중이면 거절된다.</summary>
 public class OpsCharacterTransferRequest
 {
     [Required] public Int32 WorldId { get; set; }
     [Required] public Int64 CharacterId { get; set; }
     [Required] public Int64 TargetAccountId { get; set; }
     [Required] public String RequestId { get; set; }
-    public String Reason { get; set; } = String.Empty;
+    [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }

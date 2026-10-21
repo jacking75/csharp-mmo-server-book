@@ -17,7 +17,7 @@ public class WorldListService
 
     public IReadOnlyList<WorldSummary> GetWorlds()
     {
-        // 월드는 기획 자료(Master DB)가 정하고, 그 안의 채널은 지금 떠 있는 Field 가 정한다(X01).
+        // 월드는 기획 자료(Master DB)가 정하고, 그 안의 채널은 지금 떠 있는 Field 가 정한다.
         return _master.GetWorlds()
             .Select(w => new WorldSummary { Id = w.WorldId, Name = w.WorldName, Channels = [.. _channels.ChannelsOf(w.WorldId)] })
             .ToList();

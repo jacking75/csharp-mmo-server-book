@@ -6,7 +6,7 @@ using SharedPersistence;
 namespace Benchmarks;
 
 /// <summary>
-/// DbCommand 를 만들 때마다 도는 식별자 치환의 비용(X04).
+/// DbCommand 를 만들 때마다 도는 식별자 치환의 비용.
 ///
 /// <see cref="Previous"/> 는 고치기 전 구현을 그대로 옮긴 것이다. 비교 대상이 없으면
 /// "빨라졌다"가 감상이 되므로 남겨 둔다.

@@ -1,8 +1,8 @@
 # 전투와 성장 시스템
 
-이 문서는 로드맵 2단계(G01~G06)에서 만든 **전투·성장 루프**의 데이터 모델, 권위 경계, 계산 흐름과 트레이드오프를 설명한다. 스킬 자체의 구조는 [스킬 시스템](skill-system.md)에, 서버 전체 구성은 [서버 아키텍처](architecture.md)에 있다.
+이 문서는 **전투·성장 루프**의 데이터 모델, 권위 경계, 계산 흐름과 트레이드오프를 설명한다. 스킬 자체의 구조는 [스킬 시스템](skill-system.md)에, 서버 전체 구성은 [서버 아키텍처](architecture.md)에 있다.
 
-목표는 하나다 — **"싸운다 → 보상 → 강해진다"를 닫는 것.** 2단계 이전에는 이 고리가 세 군데에서 끊겨 있었다.
+목표는 하나다 — **"싸운다 → 보상 → 강해진다"를 닫는 것.** 이 시스템이 없던 때는 이 고리가 세 군데에서 끊겨 있었다.
 
 | 끊긴 곳 | 이전 | 지금 |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 
 ## 2. 데이터 모델
 
-### 2.1 Master DB — 밸런스 표 (G01)
+### 2.1 Master DB — 밸런스 표
 
 master 사다리의 5번 마이그레이션에서 추가되었다(`database/migrations/{sqlite,mysql,postgresql}/master/0005_*.sql`). 값의 원본은 `data/master/*.csv` 이며 기획 자료 파이프라인이 반영한다([기획 데이터 파이프라인](data-pipeline.md)).
 
@@ -67,11 +67,11 @@ CREATE TABLE NpcDrop (            -- NpcTypeId를 잡았을 때 ItemCode가 나�
 ALTER TABLE Item ADD MaxStack INTEGER NOT NULL DEFAULT 1;  -- 1이면 스택 불가
 ```
 
-> **표 이름을 `DropTable`이 아니라 `NpcDrop`으로 한 이유**: `DropTable`은 SQL의 `DROP TABLE`과 눈으로 구분되지 않아 로그·쿼리·리뷰에서 계속 사람을 멈추게 한다. 로드맵의 이름을 그대로 쓰지 않고 바꾼 유일한 곳이다.
+> **표 이름을 `DropTable`이 아니라 `NpcDrop`으로 한 이유**: `DropTable`은 SQL의 `DROP TABLE`과 눈으로 구분되지 않아 로그·쿼리·리뷰에서 계속 사람을 멈추게 한다. 설계 초안의 이름을 그대로 쓰지 않고 바꾼 유일한 곳이다.
 
 #### 초기 밸런스 값
 
-`ClassStat`은 3직업 × 10레벨 = 30행이다. 레벨당 증가폭은 아래와 같고, 1레벨 전사 값(HP 100 / 공격 10 / 사거리 80)은 **2단계 이전 코드 상수와 같게** 잡았다 — 데이터로 옮기는 변경 자체가 밸런스를 바꾸지 않게 하기 위해서다.
+`ClassStat`은 3직업 × 10레벨 = 30행이다. 레벨당 증가폭은 아래와 같고, 1레벨 전사 값(HP 100 / 공격 10 / 사거리 80)은 **전투 시스템 도입 전 코드 상수와 같게** 잡았다 — 데이터로 옮기는 변경 자체가 밸런스를 바꾸지 않게 하기 위해서다.
 
 | 직업 | 1레벨 HP | 레벨당 HP | 1레벨 공격 | 레벨당 공격 | 1레벨 방어 | 레벨당 방어 | 이동 속도 | 사거리 | 공격 쿨다운 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ ALTER TABLE CharacterRuntime ADD DeadAtUnixMs INTEGER NOT NULL DEFAULT 0;  -- 0�
 ALTER TABLE CharacterItem    ADD Quantity     INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE NpcSpawn         ADD NpcTypeId    INTEGER NOT NULL DEFAULT 1;
 
-CREATE TABLE CharacterSkill (     -- 이 캐릭터가 실제로 배운 스킬 (G06)
+CREATE TABLE CharacterSkill (     -- 이 캐릭터가 실제로 배운 스킬
     CharacterId     INTEGER,
     SkillId         INTEGER,
     SkillLevel      INTEGER NOT NULL DEFAULT 1,
@@ -110,9 +110,9 @@ CREATE TABLE CharacterSkill (     -- 이 캐릭터가 실제로 배운 스킬 (G
 
 ---
 
-## 3. 권위 경계 — 누가 무엇을 소유하는가 (G05)
+## 3. 권위 경계 — 누가 무엇을 소유하는가
 
-2단계에서 가장 크게 바뀐 것은 수치가 아니라 **소유권**이다.
+이 시스템에서 가장 크게 바뀐 것은 수치가 아니라 **소유권**이다.
 
 ### 이전: NPC HP를 NPCServer가 소유했다
 
@@ -149,11 +149,11 @@ flowchart LR
 
 **트레이드오프**: 활성 맵의 NPC 위치는 이제 DB에 저장되지 않는다. Field를 재시작하면 NPC가 스폰 지점에서 다시 시작한다. NPC 좌표는 잃어도 플레이어에게 손해가 없는 값이고, 저장하려면 맵별 owner lease를 새로 만들어야 해서 얻는 것보다 비용이 크다. 상용 서버라면 이 판단은 "NPC가 죽은 상태를 재시작 후에도 유지해야 하는가"(예: 필드 보스)에서 갈린다.
 
-**스폰 자료를 NPCServer가 아니라 DBWorker에서 읽는 이유**: 로드맵은 NPCServer를 "스폰 기준 자료 관리자"로 그렸지만, 이 프로젝트에서 DB에 접근하는 유일한 서버는 DBWorker라는 관례가 이미 있다(스킬·장비·캐릭터 전부). NPCServer를 경유시키면 같은 자료가 DB→NPC→Field로 두 번 흐르고 Field의 기동이 NPCServer에 묶인다. 관례를 지키는 쪽을 택했고, 대신 lease가 필요 없는 읽기 전용 엔드포인트 `POST /internal/npcs/spawns`를 새로 열었다.
+**스폰 자료를 NPCServer가 아니라 DBWorker에서 읽는 이유**: 초안은 NPCServer를 "스폰 기준 자료 관리자"로 그렸지만, 이 프로젝트에서 DB에 접근하는 유일한 서버는 DBWorker라는 관례가 이미 있다(스킬·장비·캐릭터 전부). NPCServer를 경유시키면 같은 자료가 DB→NPC→Field로 두 번 흐르고 Field의 기동이 NPCServer에 묶인다. 관례를 지키는 쪽을 택했고, 대신 lease가 필요 없는 읽기 전용 엔드포인트 `POST /internal/npcs/spawns`를 새로 열었다.
 
 ---
 
-## 4. 능력치 계산 (G02)
+## 4. 능력치 계산
 
 최종 능력치는 세 겹이다.
 
@@ -188,11 +188,11 @@ public static int Reduce(int damage, int percent)  => Math.Max(1, damage - damag
 
 **최소 1 피해를 보장하는 이유**: 방어가 공격보다 높아지는 순간 전투가 영원히 끝나지 않는다. 교착은 버그보다 나쁘다 — 아무도 오류로 신고하지 않기 때문이다.
 
-**의도적으로 넣지 않은 것**: 크리티컬, 명중·회피, 속성 저항, 레벨 차 보정. 공격과 방어 두 축만으로 "공식이 들어갈 자리"를 만드는 것이 2단계의 목표다. 상용 서버라면 여기에 명중 판정과 난수 폭이 들어간다.
+**의도적으로 넣지 않은 것**: 크리티컬, 명중·회피, 속성 저항, 레벨 차 보정. 공격과 방어 두 축만으로 "공식이 들어갈 자리"를 만드는 것이 이 시스템의 목표다. 상용 서버라면 여기에 명중 판정과 난수 폭이 들어간다.
 
 ---
 
-## 5. 사망과 부활 (G03)
+## 5. 사망과 부활
 
 ```mermaid
 sequenceDiagram
@@ -234,7 +234,7 @@ sequenceDiagram
 
 ---
 
-## 6. 처치 보상과 멱등성 (G04)
+## 6. 처치 보상과 멱등성
 
 ```mermaid
 sequenceDiagram
@@ -296,11 +296,11 @@ while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need) { exp
 
 ---
 
-## 7. 인벤토리와 드롭 (G05)
+## 7. 인벤토리와 드롭
 
 - **용량**: `DBWorker:InventoryCapacity`(기본 64). `CharacterItem`의 `Status = 0`인 행 수로 센다.
 - **스택**: `Item.MaxStack > 1`이면 여유 있는 기존 칸의 `Quantity`를 올린다. 채울 칸이 없으면 새 칸을 쓴다.
-- **가득 찼을 때**: 지급하지 못한 드롭은 **버린다.** 응답의 `InventoryFull = true`가 그 사실을 알리고, `NpcKilled` 패킷으로 클라이언트에 "인벤토리가 가득 차 아이템을 놓쳤습니다"가 뜬다. 바닥에 떨어뜨리지 않는 이유는 바닥 아이템 오브젝트·소유권·수명이 전부 새 시스템이기 때문이다(2단계 경계 밖).
+- **가득 찼을 때**: 지급하지 못한 드롭은 **버린다.** 응답의 `InventoryFull = true`가 그 사실을 알리고, `NpcKilled` 패킷으로 클라이언트에 "인벤토리가 가득 차 아이템을 놓쳤습니다"가 뜬다. 바닥에 떨어뜨리지 않는 이유는 바닥 아이템 오브젝트·소유권·수명이 전부 새 시스템이기 때문이다(이 시스템의 범위 밖).
 - **버리기**: `DiscardItemRequest` → `CharacterItem.Status = 2`. 삭제하지 않는 이유는 아이템 이력을 남기기 위해서다. **장착 중인 아이템은 버릴 수 없다** — 먼저 벗어야 한다.
 - 인벤토리 카탈로그는 장비 7종 + `Material` 타입이다. 캐릭터 생성 시 넣는 외형 아이템(`BasicLook`)은 인벤토리에 나오지 않는다.
 
@@ -308,7 +308,7 @@ while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need) { exp
 
 ---
 
-## 8. 캐릭터별 스킬 습득 (G06)
+## 8. 캐릭터별 스킬 습득
 
 `skill.Allows(직업, 레벨)`만으로 사용 가능하던 것을 **습득 여부**로 한 겹 더 막는다.
 
@@ -339,7 +339,7 @@ while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need) { exp
 | `DiscardItemRequest` | 1411 | C → F | `CommandId`, `CharacterItemId` |
 | `DiscardItemResponse` | 1412 | F → C(본인) | `Result`, `CommandId`, `State` |
 
-생사는 `EntityEnter`와 `EntityDelta`의 상태 묶음에 실려, 시야 안의 다른 캐릭터가 죽은 것도 보인다(N02).
+생사는 `EntityEnter`와 `EntityDelta`의 상태 묶음에 실려, 시야 안의 다른 캐릭터가 죽은 것도 보인다.
 
 `CharacterProgress`는 입장 직후, 처치 보상 후, 레벨업 후, 장비 변경 후에 시전자에게만 간다. 브로드캐스트하지 않는 이유는 남의 경험치·골드가 다른 플레이어에게 필요한 정보가 아니기 때문이다.
 
@@ -434,7 +434,7 @@ FieldServer/World/PlayerState.cs                — 능력치 합산 캐시, HP�
 FieldServer/World/FieldRuntime.cs               — 공격·스킬·보상·부활·버리기 오케스트레이션
 NPCServer/Simulation/NpcLoop.cs                 — Field 없는 맵만 순찰·저장
 database/migrations/*/master/                   — 밸런스 표 스키마
-data/master/*.csv                               — 밸런스 값의 원본(C07)
+data/master/*.csv                               — 밸런스 값의 원본
 tests/UnitTests/{CombatStat,PlayerDeath,Progression,FieldNpc}Tests.cs — 계산식·사망·성장·NPC 규칙
 ```
 
@@ -457,7 +457,7 @@ tests/UnitTests/{CombatStat,PlayerDeath,Progression,FieldNpc}Tests.cs — 계산
 
 - **NPC는 선공하지 않는다.** 반격만 한다. 추적 AI가 없으므로 플레이어는 때리고 물러나기를 반복해 안전하게 이길 수 있다.
 - **활성 맵 NPC의 위치·HP는 저장되지 않는다.** Field 재시작 시 전부 스폰 지점에서 만피로 다시 시작한다(3절의 트레이드오프).
-- **드롭이 기여도를 모른다.** 파티 경험치 분배(C02)는 구현됐지만 아이템 드롭은 마지막 타격을 넣은 한 명이 전부 가져간다.
+- **드롭이 기여도를 모른다.** 파티 경험치 분배는 구현됐지만 아이템 드롭은 마지막 타격을 넣은 한 명이 전부 가져간다.
 - **스킬 쿨다운과 버프는 저장하지 않는다.** 재접속으로 스킬 한 번을 아낄 수 있다(5절의 트레이드오프).
-- **경험치·골드 값은 기획 데이터 검증(C07)을 지난다.** 다만 런타임의 별도 경제 상한은 없으므로 승인된 `NpcType` 값이 그대로 보상에 들어간다.
+- **경험치·골드 값은 기획 데이터 검증을 지난다.** 다만 런타임의 별도 경제 상한은 없으므로 승인된 `NpcType` 값이 그대로 보상에 들어간다.
 - **인벤토리 정렬·분할·합치기가 없다.** 스택은 지급할 때 자동으로 채우기만 한다.

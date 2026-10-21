@@ -9,7 +9,7 @@ FieldServer는 맵 단위 서버 권위 시뮬레이션을 담당한다. Gateway
 - 입장 시 DB writer를 획득하고 저장 위치를 로드한다.
 - 이동은 대각선 정규화, 맵 경계·충돌, 초당 입력 제한을 적용한다.
 - 입장 시 서버 장비 상태를 함께 로드하고, 현재 세션의 장비 변경만 DBWorker 성공 후 적용해 같은 맵 사용자에게 외형을 전파한다.
-- Map1↔Map2 이동은 prepare·commit·cancel·activate 단계와 route epoch를 사용한다.
+- 맵 사이 이동은 prepare·commit·cancel·activate 단계와 route epoch를 사용한다.
 - 저장·writer 갱신 실패가 지속되면 이동을 중단하며 성공 저장을 거짓 보고하지 않는다.
 - 맡은 맵(`ServedMapIds`)의 NPC는 이 서버가 소유한다. 시작할 때 배치와 밸런스 표를 DBWorker에서 한 번 읽고, 이동·피해·사망·리스폰·반격을 50ms 틱 안에서 처리한다.
 - 처치 보상(경험치·레벨·골드·드롭)은 처치마다 하나로 정해지는 멱등 키로 DBWorker에 한 트랜잭션으로 요청한다.
@@ -18,7 +18,7 @@ FieldServer는 맵 단위 서버 권위 시뮬레이션을 담당한다. Gateway
 
 ## 설정
 
-`Field`에 WorldId, ChannelId, MapId, ServedMapIds, DBWorker URL, HTTP·게임 TCP 포트, 입장·저장 시간, `SaveWorkers`, 부활 대기 시간을 설정한다. `InternalKeys:{caller}`와 `DbWorkerInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world와 인스턴스 이름은 동적 등록 정보와 일치해야 한다.
+`Field`에 WorldId, ChannelId, MapId, ServedMapIds, `DbWorkerUrl`, `GameTcpPort`(HTTP 주소는 `Urls`), 입장·저장 시간, `SaveWorkers`, 부활 대기 시간을 설정한다. `InternalKeys:{caller}`와 `DbWorkerInternalKey`는 환경변수로 주입한다. `ServiceIdentity`의 world와 인스턴스 이름은 동적 등록 정보와 일치해야 한다.
 
 ## 단독 빌드·실행
 

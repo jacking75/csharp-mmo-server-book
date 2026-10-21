@@ -3,7 +3,7 @@
 이 문서는 **손이 기억하지 못할 때 그대로 따라 하는 절차서**다. 설명이 아니라 순서가 목적이므로, 각 절은
 "언제 하는가 → 무슨 명령 → 무엇을 보고 성공을 판정하는가" 순서로 되어 있다.
 
-- 대상 태스크: O01(정상 종료·drain), O02(배포), O03(마이그레이션), O04(백업·복구), O05(라이브 운영)
+- 다루는 범위: 정상 종료(drain), 배포, 마이그레이션, 백업·복구, 라이브 운영
 - 이 문서에 적힌 수치는 **실제로 수행한 기록**이다. 조건(하드웨어·규모)을 함께 적었다.
 - 개발 머신 실행 절차는 `docs/usage.md`에 있다. 이 문서는 그것과 다른 **배포 산출물** 기준이다.
 
@@ -27,8 +27,7 @@ override 로만 존재했다. 배포 대상이 늘 때마다 스크립트를 고
 한눈에 볼 수 없었다. 배포 토폴로지는 코드가 아니라 **자료**여야 한다. 그래서 `deployment.json` 하나에
 모았다.
 
-**컨테이너는 별도다.** `docker/` 아래에 `Dockerfile`·`docker-compose.yml`이 있지만 **이 저장소에서는
-작성만 하고 실행 검증을 하지 않았다.** 5.7절에 그 경계를 적었다.
+**컨테이너는 쓰지 않는다.** 배포 경로는 이 절차 하나다. 5.7절에 그 결정을 적었다.
 
 ---
 
@@ -58,12 +57,12 @@ cd tools\deploy
 | `MMORPG_INTERNAL_KEY` | 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키(ops 쌍) |
 | `MMORPG_OPS_KEY` | 운영 API(`/ops/*`)의 키 |
 | `MMORPG_REDIS` | Redis 접속 문자열 |
-| `MMORPG_DISCOVERY_REDIS` | 등록소가 쓸 Redis(P04). 쉼표로 여러 대를 적으면 이중으로 쓴다. 나누지 않을 것이면 `MMORPG_REDIS` 와 같은 값 |
+| `MMORPG_DISCOVERY_REDIS` | 등록소가 쓸 Redis. 쉼표로 여러 대를 적으면 이중으로 쓴다. 나누지 않을 것이면 `MMORPG_REDIS` 와 같은 값 |
 | `MMORPG_DATA_DIR` | SQLite 데이터 디렉터리(관계형 provider가 Sqlite일 때) |
-| `MMORPG_CLIENT_LINK_CERT` / `..._PASSWORD` | 클라이언트 구간 암호화 인증서(P01) |
-| `MMORPG_LOGIN_CERT` / `..._PASSWORD` | Login HTTPS 인증서(R04) |
-| `MMORPG_LOGIN_THUMBPRINT` | Login 준비 확인과 개발 도구가 고정할 HTTPS 인증서 지문(R04) |
-| `MMORPG_KEY_LOGIN_TO_CHARACTER_INFO` 등 6종 | **쌍별** 내부 키(P02). 이름은 `deployment.json` 에 있다 |
+| `MMORPG_CLIENT_LINK_CERT` / `..._PASSWORD` | 클라이언트 구간 암호화 인증서 |
+| `MMORPG_LOGIN_CERT` / `..._PASSWORD` | Login HTTPS 인증서 |
+| `MMORPG_LOGIN_THUMBPRINT` | Login 준비 확인과 개발 도구가 고정할 HTTPS 인증서 지문 |
+| `MMORPG_KEY_LOGIN_TO_CHARACTER_INFO` 등 6종 | **쌍별** 내부 키. 이름은 `deployment.json` 에 있다 |
 
 비밀 값은 `deployment.json`에도, 생성된 SQL에도, 로그에도 넣지 않는다.
 쌍별 키는 저장소(Vault·KMS·Secrets Manager)에서 읽어 환경변수로 넣는다 — 회전 절차는 6절.
@@ -93,9 +92,9 @@ cd tools\deploy
 - 로그는 `artifacts/logs/<프로세스>.log`.
 
 **성공 판정**: 모든 프로세스의 `/health/ready`가 200이고 `deployment-pids.json`에 `deployment.json` 의
-`Processes` 수만큼(현재 9줄) 있다. 채널을 늘리거나 줄이면 이 수도 함께 바뀐다(X01).
+`Processes` 수만큼(현재 9줄) 있다. 채널을 늘리거나 줄이면 이 수도 함께 바뀐다.
 
-### 2.5 정상 종료 (drain) — O01
+### 2.5 정상 종료 (drain)
 
 ```powershell
 .\Stop-Deployment.ps1                        # drain 후 종료 (기본 60초 대기)
@@ -142,7 +141,7 @@ Gateway drained. Sessions=6 Remaining=0
 
 ---
 
-## 3. 마이그레이션 (O03)
+## 3. 마이그레이션
 
 ### 3.1 구조
 
@@ -177,14 +176,14 @@ dotnet DatabaseMigrator.dll --down --provider Sqlite --data-directory C:\mmorpg\
 
 배포 머신에서는 `tools/deploy/Invoke-Migrations.ps1` 이 이 도구를 감싼다.
 
-> **DbUp/FluentMigrator를 쓰지 않은 이유.** 로드맵의 O03 항목은 둘 중 하나를 제안했지만 쓰지 않았다.
+> **DbUp/FluentMigrator를 쓰지 않은 이유.** DbUp과 FluentMigrator 중 하나를 쓸 수도 있었지만 쓰지 않았다.
 > DbUp에는 롤백이 없어서 down 사다리를 별도 저널로 다시 만들어야 했고, FluentMigrator는 C# 마이그레이션을
 > 전제해 `database/migrations/*.sql`이라는 기존 자산과 3-provider 분리 규칙을 버려야 했다. 이미 있는
 > `SharedPersistence`의 dialect 추상화 위에 200줄짜리 러너를 얹는 쪽이 더 적은 코드였다.
 
 ---
 
-## 4. 백업과 복구 (O04)
+## 4. 백업과 복구
 
 ### 4.1 백업
 
@@ -218,7 +217,7 @@ provider별로 방법이 다르고, 이유가 있다.
 
 SQLite 복구는 `-wal`·`-shm` 를 함께 지운다. 남겨 두면 되돌린 본체보다 그쪽이 최신으로 보인다.
 
-### 4.3 시점 복구(PITR) — P07
+### 4.3 시점 복구(PITR)
 
 **"백업이 있다"와 "그 시점으로 돌아갈 수 있다"는 다르다.** 파일 복사 백업으로는 백업 이후에 생긴
 사고를 되돌릴 수 없다 — "30분 전 상태로"라는 요청에 답할 수 있어야 백업이 제 몫을 한다.
@@ -239,7 +238,7 @@ PITR 은 두 가지를 함께 둔다.
 이 스크립트는 PostgreSQL 무설치판으로 원본을 세우고, 기준 백업을 뜨고, **목표 시각 앞뒤로 자료를
 나눠 넣은 뒤**, 기준 백업 + WAL 로 목표 시각까지만 복구해 **앞의 것만 남고 뒤의 것은 없는지** 확인한다.
 
-실측(2026-09-10, PostgreSQL 18.6 무설치판):
+실측(PostgreSQL 18.6 무설치판):
 
 | 항목 | 값 |
 | --- | --- |
@@ -274,7 +273,7 @@ tools\ops\Invoke-RecoveryDrill.ps1
 훈련 스크립트는 **진짜로 DB를 손상시키고**(행을 지운다) 되돌린 뒤 행 수로 판정한다. 훈련하지 않은
 복구 절차는 절차가 아니다.
 
-**측정 기록 (2026-09-10, 개발 머신 Windows 11 / SQLite 5벌, 총 1.4 MB 규모):**
+**측정 기록 (개발 머신 Windows 11 / SQLite 5벌, 총 1.4 MB 규모):**
 
 | 단계 | 소요 | 비고 |
 | --- | --- | --- |
@@ -288,7 +287,7 @@ tools\ops\Invoke-RecoveryDrill.ps1
 
 ---
 
-## 5. 라이브 운영 (O05)
+## 5. 라이브 운영
 
 ### 5.1 운영 API
 
@@ -306,11 +305,11 @@ tools\ops\Invoke-RecoveryDrill.ps1
 | POST | `/ops/item` | 아이템 지급(멱등) |
 | GET | `/ops/character` | 캐릭터 조회 |
 | GET | `/ops/account` | 계정 제재 상태 조회 |
-| GET | `/ops/scaling` | 증설·축소 판단(P10) |
-| GET | `/ops/anomaly` | 치팅 검토 목록(P11) |
-| POST | `/ops/anomaly/review` | 검토 결과 — `dismiss` 또는 `sanction`(P11) |
-| POST | `/ops/item/restore` | 잃은 아이템 복구(P12). 게임 로그의 "잃음" 한 줄이 근거다 |
-| POST | `/ops/character/transfer` | 계정 이관(P12). 접속 중이면 거절된다 |
+| GET | `/ops/scaling` | 증설·축소 판단 |
+| GET | `/ops/anomaly` | 치팅 검토 목록 |
+| POST | `/ops/anomaly/review` | 검토 결과 — `dismiss` 또는 `sanction` |
+| POST | `/ops/item/restore` | 잃은 아이템 복구. 게임 로그의 "잃음" 한 줄이 근거다 |
+| POST | `/ops/character/transfer` | 계정 이관. 접속 중이면 거절된다 |
 
 **모든 호출은 성공이든 실패든 `OpsAuditLog`에 한 줄을 남긴다.** "왜 안 됐냐"는 문의에 답하려면
 성공만큼 실패가 중요하다.
@@ -347,7 +346,7 @@ tools\deploy\Stop-Deployment.ps1
 지급에 성공하면 `mmorpg:ops`로 `Refresh` 명령이 함께 나간다. Field가 인벤토리 사본을 들고 있으므로,
 이것이 없으면 **재접속 전까지 지급된 아이템이 보이지 않는다.** (실제로 그렇게 동작해서 고쳤다.)
 
-### 5.4 치팅 검토 (P11)
+### 5.4 치팅 검토
 
 탐지는 여전히 아무것도 막지 않는다. 막는 것은 이 절차뿐이다.
 
@@ -371,7 +370,7 @@ Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/anomaly/review" -Method Post 
 `Occurrences`·`LastSeenAtUnixMs` 가 그 둘을 가른다. 판단의 근거를 더 보려면
 [게임 로그](game-log.md)에서 그 캐릭터의 사건을 직접 질의한다.
 
-### 5.5 고객 지원 도구 (P12)
+### 5.5 고객 지원 도구
 
 #### 아이템 복구
 
@@ -406,9 +405,9 @@ Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/character/transfer" -Method P
   갈라지고, 그 캐릭터가 나갈 때 옛 계정으로 저장된다. 판정은 DBWorker 가 writer lease 로 한다.
 - 먼저 `/ops/kick` 으로 내보낸 뒤 다시 시도한다.
 
-### 5.6 증설·축소 (P10)
+### 5.6 증설·축소
 
-X02 가 길을 열었고(Gateway 재시작 없이 Field 를 붙였다 뗀다), P10 이 **판단하는 쪽**을 만들었다.
+서비스 등록소가 길을 열었고(Gateway 재시작 없이 Field 를 붙였다 뗀다), 증설 판단기가 **판단하는 쪽**을 맡는다.
 
 ```powershell
 # 지금의 판단만 본다
@@ -428,26 +427,16 @@ Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/scaling" -Headers $headers
 
 ### 5.7 컨테이너 — 쓰지 않기로 했다
 
-`docker/` 아래 `Dockerfile`·`docker-compose.yml`·`mysql-init.sql`·`prometheus.yml`·`.env.sample`이 있다.
-`PROJECT` 빌드 인자 하나로 서버 6종을 같은 방식으로 굽는다.
-
-**이 저장소에서는 빌드도 실행도 하지 않았다.** 그래서 다음이 미확인이다.
-
-- 이미지 빌드 성공 여부, 레이어 크기
-- compose로 Redis·MySQL·Prometheus·Grafana가 함께 뜨는지
-- `stop_grace_period` 가 실제 drain 시간에 충분한지
-- 컨테이너 안에서 `data/maps`·`data/master` 경로 탐색이 맞는지
-
-compose 파일이 둘인 것은 의도한 것이다. `tools/observability/docker-compose.yml` 은 **관측 스택만**(Prometheus·Grafana·Jaeger) 띄우는 M02 산물이고, `docker/docker-compose.yml` 은 서버 6종·Redis·MySQL·마이그레이터까지 담은 **전체 스택**이다. 관측만 보고 싶으면 앞의 것을 쓴다.
-
-비-Docker 배포 경로(`tools/deploy/*`)는 위 2절대로 **실제로 수행해 검증했다.** 그리고 이 저장소의
-배포 경로는 그것 하나로 정했다 — 컨테이너는 검증 대상이 아니다([상용과의 차이](production-gap.md) 1.5).
-그래서 위 파일들은 **앞으로도 미검증인 참고 자료**로 남는다. 컨테이너가 필요해지면 출발점으로 쓰되,
-검증되지 않은 상태라는 것을 전제로 다뤄야 한다.
+이 저장소는 Docker 이미지나 compose 파일을 두지 않는다. 배포 경로는 위 2절의 `tools/deploy/*` 하나이고,
+publish → 마이그레이션 → 기동 → drain 종료까지 실제로 수행해 검증했다. 검증하지 못하는 배포 경로를
+함께 두면 학습자가 어느 쪽이 맞는지 판단할 수 없어서다([상용과의 차이](production-gap.md) 1.5).
+컨테이너로 옮길 때 지켜야 할 것은 같다 — 설정은 `deployment.json` 의 환경변수 이름 그대로 넣고,
+종료 신호를 받은 뒤 drain 이 끝날 때까지 기다려 주며(기본 10초로는 모자랄 수 있다), `data/` 와
+`database/migrations/` 를 프로세스가 찾을 수 있는 자리에 둔다.
 
 ---
 
-## 6. 내부 키 회전 (P02)
+## 6. 내부 키 회전
 
 내부 키는 **쌍마다 다르다.** 받는 쪽은 쌍마다 꾸러미를 갖고, 그 꾸러미에 키를 여럿 둘 수 있다.
 그 덕에 회전이 세 걸음으로 끝나고, **어느 걸음에도 "전부 동시에 재시작"이 없다.**
@@ -482,7 +471,7 @@ $env:MMORPG_KEY_GATEWAY_TO_DB_WORKER = "새키"
 
 ---
 
-## 7. 무중단 스키마 변경 (P08)
+## 7. 무중단 스키마 변경
 
 스키마를 바꾸는 순서는 언제나 셋이다 — **확장 → 이중 쓰기 → 축소.**
 
@@ -515,7 +504,7 @@ $env:MMORPG_KEY_GATEWAY_TO_DB_WORKER = "새키"
 
 ---
 
-## 8. 읽기 복제본 (P05)
+## 8. 읽기 복제본
 
 **복제본으로 읽어도 되는 것은 기획 자료(Master)뿐이다.** 이 범위는 문서가 아니라 코드가 강제한다 —
 `SharedPersistence/RelationalDatabaseOptions.cs` 의 허용 목록에 없는 논리 DB 에 복제본을 설정하면
@@ -526,7 +515,7 @@ $env:MMORPG_KEY_GATEWAY_TO_DB_WORKER = "새키"
 .\tools\ops\Invoke-ReadReplicaDrill.ps1
 ```
 
-실측(2026-09-10, 원본과 복제본이 같은 머신):
+실측(원본과 복제본이 같은 머신):
 
 | 항목 | 값 |
 | --- | --- |
@@ -575,7 +564,7 @@ Redis는 이 시스템의 단일 실패 지점이다. 세션·입장 ticket·점
 
 ---
 
-## 10. 게임 로그로 답하기 (O06)
+## 10. 게임 로그로 답하기
 
 적재 구조와 질의 예시는 `docs/game-log.md`에 따로 정리했다. 운영 중 자주 쓰는 것만 여기 둔다.
 
@@ -597,35 +586,35 @@ FROM OpsAuditLog WHERE TargetCharacterId = ? ORDER BY OccurredAtUnixMs DESC;
 
 ---
 
-## 11. 실제로 수행한 기록
+## 11. 검증 결과
 
-| 항목 | 결과 | 언제 |
-| --- | --- | --- |
-| 비-Docker 배포 전 과정 (publish → 마이그레이션 → 기동 → drain 종료) | 성공 | 2026-09-10 |
-| Field drain | `Characters=8 Failed=0` | 2026-09-10 |
-| Gateway drain | `Sessions=6 Remaining=0`, 종료까지 4.9초 | 2026-09-10 |
-| 마이그레이션 up → down → 재up | SQLite·MySQL·PostgreSQL 3종 모두 성공 | 2026-09-10 |
-| 복구 훈련 | 백업 1.13초 / 복구 0.16초 / 행 수 일치 | 2026-09-10 |
-| 운영 API 10종 | 전부 200 + 감사 로그 15줄 | 2026-09-10 |
-| 게임 로그 적재 | 7종 517줄 | 2026-09-10 |
-| 클라이언트 구간 암호화(P01) | 봉인된 연결로 종단 검사 전 항목 통과, 평문 접속은 거절 | 2026-09-10 |
-| 쌍별 키 + 회전(P02) | 15프로세스 쌍별 키로 기동, ops 키로 drain 종료 | 2026-09-10 |
-| Gateway 무중단 교체(P03) | Gateway A 종료 → 재개 토큰만으로 Gateway B 로 이어짐 | 2026-09-10 |
-| 등록소 이중화(P04) | 한 대가 죽어 있어도 등록·조회 성공, 두 대에 함께 기록 | 2026-09-10 |
-| 읽기 복제(P05) | 스트리밍 복제 실구성, 지연 p50 0.38ms | 2026-09-10 |
-| 시점 복구(P07) | 기준 백업 13.72초 / 복구 8.66초 / 목표 시각에서 정확히 멈춤 | 2026-09-10 |
-| 축소 마이그레이션 차단(P08) | 허락 없는 축소 거절, `--allow-contract` 로만 적용 | 2026-09-10 |
-| 1,000명 부하 20분(P09) | 18프로세스·채널 5개, 입장 998/1000, 끊김 0, p50 112ms | 2026-09-10 |
-| 컨테이너 | **검증하지 않음**(쓰지 않기로 함, 5.7) | — |
+| 항목 | 결과 |
+| --- | --- |
+| 배포 전 과정 (publish → 마이그레이션 → 기동 → drain 종료) | 성공 |
+| Field drain | `Characters=8 Failed=0` |
+| Gateway drain | `Sessions=6 Remaining=0`, 종료까지 4.9초 |
+| 마이그레이션 up → down → 재up | SQLite·MySQL·PostgreSQL 3종 모두 성공 |
+| 복구 훈련 | 백업 1.13초 / 복구 0.16초 / 행 수 일치 |
+| 운영 API 10종 | 전부 200 + 감사 로그 15줄 |
+| 게임 로그 적재 | 7종 517줄 |
+| 클라이언트 구간 암호화 | 봉인된 연결로 종단 검사 전 항목 통과, 평문 접속은 거절 |
+| 쌍별 키 + 회전 | 15프로세스 쌍별 키로 기동, ops 키로 drain 종료 |
+| Gateway 무중단 교체 | Gateway A 종료 → 재개 토큰만으로 Gateway B 로 이어짐 |
+| 등록소 이중화 | 한 대가 죽어 있어도 등록·조회 성공, 두 대에 함께 기록 |
+| 읽기 복제 | 스트리밍 복제 실구성, 지연 p50 0.38ms |
+| 시점 복구 | 기준 백업 13.72초 / 복구 8.66초 / 목표 시각에서 정확히 멈춤 |
+| 축소 마이그레이션 차단 | 허락 없는 축소 거절, `--allow-contract` 로만 적용 |
+| 1,000명 부하 20분 | 18프로세스·채널 5개, 입장 998/1000, 끊김 0, p50 112ms |
+| 컨테이너 | **검증하지 않음**(쓰지 않기로 함, 5.7) |
 
 ---
 
 ## 12. 알려진 한계
 
 - **오케스트레이터가 없다.** 죽은 프로세스를 다시 띄우는 것은 사람이 한다. `deployment-pids.json`은
-  기록일 뿐 감시자가 아니다. 증설·축소는 판단까지 자동이고(P10) 실행은
+  기록일 뿐 감시자가 아니다. 증설·축소는 판단까지 자동이고 실행은
   `tools/ops/Invoke-AutoScale.ps1` 이 로컬 배치에서만 대신한다.
-- **Gateway 교체는 클라이언트의 재접속을 전제한다.** 입장은 넘어가지만(P03) 연결 자체는 한 번 끊긴다.
+- **Gateway 교체는 클라이언트의 재접속을 전제한다.** 입장은 넘어가지만 연결 자체는 한 번 끊긴다.
   앞단(로드 밸런서)이 새 Gateway 로 보내 주는 배치가 있어야 사용자에게 매끄럽다.
 - **MySQL PITR 은 훈련하지 않았다.** PostgreSQL 은 4.3절에 실측이 있다.
 - **점검 화이트리스트는 계정 ID 목록이다.** 역할(GM/QA) 개념이 없다.

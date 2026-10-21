@@ -15,7 +15,7 @@ namespace LoginServer.Api.Middleware;
 /// <summary>
 /// 본문을 여기와 MVC 모델 바인더가 각각 읽는다. 여기서는 인증 재료만 읽고 스트림을 되감아
 /// 바인더가 DTO를 만들게 한다. 두 읽기가 서로 다른 값을 해석하면 인증한 계정과 실행 계정이
-/// 갈라질 수 있으므로, 중복 키는 두 단계 모두에서 거절한다(R05).
+/// 갈라질 수 있으므로, 중복 키는 두 단계 모두에서 거절한다.
 /// </summary>
 public class CheckAuthenticatedUser
 {
@@ -35,7 +35,7 @@ public class CheckAuthenticatedUser
         var path = context.Request.Path.Value;
         // 메트릭 수집과 헬스체크는 계정 인증과 무관하다.
         // 이 미들웨어는 본문의 AuthToken을 요구하므로 그대로 두면 Prometheus도 오케스트레이터도 긁을 수 없다.
-        // 운영 API(O05)는 게임 계정이 아니라 운영 키로 인증한다. 본문에 AuthToken이 없으므로 이 미들웨어를 지난다.
+        // 운영 API는 게임 계정이 아니라 운영 키로 인증한다. 본문에 AuthToken이 없으므로 이 미들웨어를 지난다.
         if (string.Equals(path, "/Login", StringComparison.Ordinal)
             || string.Equals(path, "/CreateAccount", StringComparison.Ordinal)
             || context.Request.Path.StartsWithSegments("/ops", StringComparison.OrdinalIgnoreCase)
@@ -88,7 +88,7 @@ public class CheckAuthenticatedUser
 
         context.Request.Body.Position = 0;
 
-        // 스트리밍 응답은 계정 단위 요청 자물쇠를 지나지 않는다(P16). 응답이 분 단위로 열려 있어
+        // 스트리밍 응답은 계정 단위 요청 자물쇠를 지나지 않는다. 응답이 분 단위로 열려 있어
         // 자물쇠를 쥔 채로 두면 그동안 같은 계정의 다른 요청이 전부 막힌다. 인증은 이미 위에서 끝났다.
         if (string.Equals(path, "/EnterFieldQueue", StringComparison.OrdinalIgnoreCase))
         {

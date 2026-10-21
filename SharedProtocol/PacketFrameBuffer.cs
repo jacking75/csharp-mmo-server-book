@@ -8,7 +8,7 @@ using MemoryPack;
 namespace SharedProtocol;
 
 /// <summary>
-/// 서버 간 링크 하나가 계속 되쓰는 송·수신 버퍼(X04).
+/// 서버 간 링크 하나가 계속 되쓰는 송·수신 버퍼.
 ///
 /// 예전에는 프레임마다 배열이 새로 생겼다. 보낼 때는 <c>MemoryPackSerializer.Serialize</c> 가 하나,
 /// 받을 때는 헤더용 하나와 본문용 하나다. AOI 패킷이 시야 주기마다 세션 수만큼 오가므로
@@ -38,7 +38,7 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
 
     /// <summary>
     /// 프레임 상한을 넘으면 false 다. 넘친 것을 어떻게 할지는 부르는 쪽이 정한다 —
-    /// 시야 패킷은 버리고 지표를 올리지만(N03), 링크 제어 패킷은 그런 일이 있으면 안 되므로 던진다.
+    /// 시야 패킷은 버리고 지표를 올리지만, 링크 제어 패킷은 그런 일이 있으면 안 되므로 던진다.
     /// </summary>
     public bool TryWrite<T>(T message, ushort packetId, out ReadOnlyMemory<byte> frame) where T : PacketBase
     {
@@ -53,7 +53,7 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
     }
 
     /// <summary>
-    /// 손으로 짜는 프레임(P15)이 쓸 자리를 빌린다. 돌려준 Span 을 채우면 그대로 <see cref="Frame"/> 이 된다.
+    /// 손으로 짜는 프레임이 쓸 자리를 빌린다. 돌려준 Span 을 채우면 그대로 <see cref="Frame"/> 이 된다.
     /// 헤더까지 채우는 것은 부르는 쪽의 몫이다 — 배치를 아는 쪽이 한 번에 쓰는 편이 안전하다.
     /// </summary>
     public Span<byte> Reserve(int size)

@@ -42,13 +42,22 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Development database initialization failed." }
     }
 
+    # 위에서 연결을 확인한 Redis 주소를 서버에도 넘긴다. 넘기지 않으면 각 서버가 기본값 6379 로 붙는다.
     $commonEnvironment = @{
         "RelationalDatabase__DataDirectory" = $databaseDirectory
+        "DbConfig__Redis" = $redisEndpoint
+        "Gateway__Redis" = $redisEndpoint
+        "CharacterInfo__Redis" = $redisEndpoint
+        "DBWorker__Redis" = $redisEndpoint
+        "Field__Redis" = $redisEndpoint
+        "NPC__Redis" = $redisEndpoint
     }
 
-    # 내부 키는 쌍마다 다르다(P02). 기본 키 하나에서 유도한다.
+    # 내부 키는 쌍마다 다르다. 기본 키 하나에서 유도한다.
     $internalKeyEnvironment = & (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $InternalKey
     foreach ($name in $internalKeyEnvironment.Keys) { $commonEnvironment[$name] = $internalKeyEnvironment[$name] }
+    # 최소 구성은 월드 1만 띄운다. 월드 2 항목의 키만 넘기면 월드 번호 없는 월드가 생겨 CharacterInfo 가 설정 검증에서 멈춘다.
+    $commonEnvironment.Remove("CharacterInfo__Worlds__1__InternalKey")
 
     $savedEnvironment = @{}
     foreach ($environmentName in $commonEnvironment.Keys) {

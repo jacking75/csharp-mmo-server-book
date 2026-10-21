@@ -8,9 +8,9 @@ using SharedProtocol;
 namespace DBWorkerServer;
 
 /// <summary>
-/// 친구와 길드(C03).
+/// 친구와 길드.
 ///
-/// 파티(C02)와 달리 Redis가 아니라 Game DB에 둔다. 재시작 뒤에도 남아야 하는 관계이기 때문이다 —
+/// 파티와 달리 Redis가 아니라 Game DB에 둔다. 재시작 뒤에도 남아야 하는 관계이기 때문이다 —
 /// "서버 내리면 길드가 사라진다"는 것은 기능이 아니라 사고다.
 /// 접속 여부만 Redis가 갖고, 여기서는 다루지 않는다.
 ///
@@ -42,6 +42,8 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
     {
         if (request.CharacterId <= 0 || !Enum.IsDefined((SocialCommand)request.Command))
             return Fail(SocialResult.InvalidRequest);
+        // 대상 이름이 빠진 요청은 "없는 대상"으로 다룬다. null 그대로 내려가면 길이 검사에서 예외가 난다.
+        request.Target ??= string.Empty;
 
         try
         {
@@ -70,8 +72,10 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
     {
         var target = await FindCharacterAsync(connection, request.Target, token);
         if (target is null || target == request.CharacterId) return SocialResult.NotFound;
-        if (Convert.ToInt32(await ScalarAsync(connection, null, "SELECT COUNT(*) FROM Friend WHERE CharacterId=@id", token,
-                ("@id", request.CharacterId))) >= MaxFriends) return SocialResult.Full;
+        // 서로 등록하므로 상한도 양쪽 모두에게 지켜야 한다. 요청자만 보면 인기 있는 캐릭터의 목록은 끝없이 는다.
+        foreach (var id in new[] { request.CharacterId, target.Value })
+            if (Convert.ToInt32(await ScalarAsync(connection, null, "SELECT COUNT(*) FROM Friend WHERE CharacterId=@id", token,
+                    ("@id", id))) >= MaxFriends) return SocialResult.Full;
 
         try
         {
@@ -137,12 +141,17 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
         var guild = await ScalarAsync(connection, null, "SELECT GuildId FROM Guild WHERE Name=@name", token, ("@name", request.Target));
         if (guild is null) return SocialResult.NotFound;
         var guildId = Convert.ToInt64(guild);
-        if (Convert.ToInt32(await ScalarAsync(connection, null, "SELECT COUNT(*) FROM GuildMember WHERE GuildId=@guild", token, ("@guild", guildId))) >= MaxGuildMembers)
-            return SocialResult.Full;
 
-        // 멤버 행 하나만 쓰며 PK/UNIQUE 제약이 동시 가입을 막으므로 다중 문장 트랜잭션이 필요 없다.
-        await ExecuteAsync(connection, null, "INSERT INTO GuildMember (CharacterId,GuildId,MemberRank,JoinedAtUnixMs) VALUES (@id,@guild,0,@now)", token,
+        // 인원을 세고 넣는 것을 한 트랜잭션으로 묶는다. 따로 하면 동시에 가입한 사람들이 같은 수를 보고 모두 들어와 상한을 넘는다.
+        await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
+        if (Convert.ToInt32(await ScalarAsync(connection, transaction, "SELECT COUNT(*) FROM GuildMember WHERE GuildId=@guild", token, ("@guild", guildId))) >= MaxGuildMembers)
+        {
+            await transaction.RollbackAsync(token);
+            return SocialResult.Full;
+        }
+        await ExecuteAsync(connection, transaction, "INSERT INTO GuildMember (CharacterId,GuildId,MemberRank,JoinedAtUnixMs) VALUES (@id,@guild,0,@now)", token,
             ("@id", request.CharacterId), ("@guild", guildId), ("@now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        await transaction.CommitAsync(token);
         return SocialResult.None;
     }
 

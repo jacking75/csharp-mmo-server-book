@@ -4,7 +4,7 @@ namespace NPCServer.Simulation;
 
 /// <summary>
 /// Field가 맡지 않은 맵의 NPC 한 마리다. 순찰 위치만 다룬다 —
-/// 전투·HP·사망·리스폰은 활성 맵에서는 FieldServer가, 비활성 맵에서는 아무도 하지 않는다(G05).
+/// 전투·HP·사망·리스폰은 활성 맵에서는 FieldServer가, 비활성 맵에서는 아무도 하지 않는다.
 /// 이렇게 나눈 이유는 한 개체에 writer가 둘이면 어느 쪽 값이 맞는지 정할 수 없기 때문이다.
 /// </summary>
 public sealed class NpcState(NpcSpawnData data)

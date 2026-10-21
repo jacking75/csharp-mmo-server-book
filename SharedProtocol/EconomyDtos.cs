@@ -26,10 +26,10 @@ public enum EconomyResult : short
     RequestConflict = 12,
 }
 
-// ---- 상점 (C04) -----------------------------------------------------------------------------
+// ---- 상점 -----------------------------------------------------------------------------
 
 /// <summary>
-/// 상점 거래 한 건(C04). <c>Item.Price</c> 가 값의 원본이다 — 클라이언트가 보낸 가격은 믿지 않는다.
+/// 상점 거래 한 건. <c>Item.Price</c> 가 값의 원본이다 — 클라이언트가 보낸 가격은 믿지 않는다.
 /// CommandId 가 멱등 키다. 같은 구매를 두 번 눌러도 한 번만 나간다.
 /// </summary>
 public sealed class ShopCommandRequestData
@@ -59,7 +59,7 @@ public sealed class ShopResultData
     public int Quantity { get; set; }
 }
 
-// ---- 우편 (C04) -----------------------------------------------------------------------------
+// ---- 우편 -----------------------------------------------------------------------------
 
 public sealed class MailListRequestData
 {
@@ -95,7 +95,7 @@ public sealed class MailClaimRequestData
     public long MailId { get; set; }
 }
 
-/// <summary>운영 도구·시스템이 우편을 보낸다(C04·O05). 사람끼리 보내는 우편은 만들지 않았다.</summary>
+/// <summary>운영 도구·시스템이 우편을 보낸다. 사람끼리 보내는 우편은 만들지 않았다.</summary>
 public sealed class MailSendRequestData
 {
     public int WorldId { get; set; }
@@ -110,7 +110,7 @@ public sealed class MailSendRequestData
     public int ExpiresInDays { get; set; } = 30;
 }
 
-// ---- 거래 (C04) -----------------------------------------------------------------------------
+// ---- 거래 -----------------------------------------------------------------------------
 
 public enum TradeCommand : byte
 {
@@ -122,7 +122,7 @@ public enum TradeCommand : byte
 }
 
 /// <summary>
-/// 거래 성사(C04). 두 캐릭터의 아이템·골드를 <b>한 트랜잭션</b>에서 맞바꾼다.
+/// 거래 성사. 두 캐릭터의 아이템·골드를 <b>한 트랜잭션</b>에서 맞바꾼다.
 ///
 /// 거래는 아이템 복사 버그의 온상이다. 막는 장치는 셋이다 —
 /// 양쪽이 각자 확정해야 성사되고(2단계 확인), 교환은 한 트랜잭션이며, CommandId 로 멱등하다.
@@ -143,9 +143,9 @@ public sealed class TradeSettleRequestData
 }
 
 /// <summary>
-/// 거래 진행 상태(C04). <b>Field 프로세스의 메모리에 둔다.</b>
+/// 거래 진행 상태. <b>Field 프로세스의 메모리에 둔다.</b>
 ///
-/// 파티(C02)와 달리 Redis 를 쓰지 않는 이유는 거래에 "서로 가까이 있어야 한다"는 제약을 걸었기 때문이다.
+/// 파티와 달리 Redis 를 쓰지 않는 이유는 거래에 "서로 가까이 있어야 한다"는 제약을 걸었기 때문이다.
 /// 가까이 있다는 것은 곧 같은 Field 라는 뜻이고, 그러면 상태를 나눠 가질 이유가 없다.
 /// 그 대가로 맵을 넘는 거래는 할 수 없다 — 대부분의 상용 게임과 같은 선택이다.
 /// </summary>

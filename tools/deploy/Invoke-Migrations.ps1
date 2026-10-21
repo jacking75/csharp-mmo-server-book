@@ -1,4 +1,4 @@
-﻿# 배포 절차의 첫 단계: 스키마를 최신으로 올린다(O02·O03).
+﻿# 배포 절차의 첫 단계: 스키마를 최신으로 올린다.
 #
 # 서버를 띄우기 전에 돌려야 한다. 스키마가 뒤처진 채로 서버가 뜨면 첫 요청에서 알 수 없는 SQL 오류가 난다.
 # 세 provider 를 같은 명령으로 다룬다 — 로컬은 Sqlite, 상용은 MySql/PostgreSQL 이다.
@@ -6,7 +6,7 @@
 # 예)
 #   .\Invoke-Migrations.ps1 -Provider Sqlite -DataDirectory C:\mmorpg\data
 #   .\Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "Server=db;User ID=svc;Password=$env:DB_PW;" -Status
-#   .\Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "..." -AllowContract   # 축소 단계(P08)
+#   .\Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "..." -AllowContract   # 축소 단계
 param(
     [ValidateSet("Sqlite", "MySql", "PostgreSql")]
     [string]$Provider = "Sqlite",
@@ -23,7 +23,7 @@ param(
     # 적용하지 않고 현재 상태만 본다.
     [switch]$Status,
 
-    # 축소(P08) 마이그레이션까지 적용한다.
+    # 축소 마이그레이션까지 적용한다.
     #
     # 무중단 스키마 변경은 확장 -> 이중 쓰기 -> 축소 순서로 돈다. 축소는 옛 모양을 쓰는 프로세스가
     # 모두 내려간 뒤에 돌려야 하므로, 배포 스크립트가 그것을 자동으로 하지 않는다.

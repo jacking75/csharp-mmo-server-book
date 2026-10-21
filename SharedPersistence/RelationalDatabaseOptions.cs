@@ -11,7 +11,7 @@ public sealed class RelationalDatabaseOptions
     public Dictionary<string, string> Connections { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 논리 DB의 읽기 전용 복제본 주소(X03). 설정하지 않은 논리 DB는 읽기도 원본으로 간다.
+    /// 논리 DB의 읽기 전용 복제본 주소. 설정하지 않은 논리 DB는 읽기도 원본으로 간다.
     ///
     /// 복제는 항상 늦는다. 그래서 "쓰고 바로 읽는" 경로에는 절대 쓰지 않는다 —
     /// 이 프로젝트에서 복제본을 쓰는 것은 기획 자료(Master)뿐이고, 그 규칙은
@@ -20,7 +20,7 @@ public sealed class RelationalDatabaseOptions
     public Dictionary<string, string> ReadReplicas { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 커넥션 풀 상한(X03). 0 이하이면 provider 기본값을 그대로 쓴다.
+    /// 커넥션 풀 상한. 0 이하이면 provider 기본값을 그대로 쓴다.
     ///
     /// 상한이 필요한 이유는 DB가 아니라 서버 쪽에 있다. 풀이 무제한이면 DB가 느려진 순간
     /// 모든 요청이 새 연결을 열어 DB의 접속 상한을 먼저 밀어 버리고, 그때는 이미 회복 경로가 없다.
@@ -51,7 +51,7 @@ public sealed class RelationalDatabaseOptions
     }
 
     /// <summary>
-    /// 복제본으로 읽어도 되는 논리 DB(P05).
+    /// 복제본으로 읽어도 되는 논리 DB.
     ///
     /// 복제는 <b>항상 늦는다</b>. 그래서 "복제본을 쓸 수 있는가"는 성능이 아니라 자료의 성질이 정한다 —
     /// 기획 자료(Master)는 기동 중에 바뀌지 않으므로 몇 초 늦어도 답이 같다. 반대로 캐릭터 상태(Game)와
@@ -63,7 +63,7 @@ public sealed class RelationalDatabaseOptions
     /// </summary>
     private static readonly HashSet<string> ReplicaSafeDatabases = new(StringComparer.OrdinalIgnoreCase) { "Master" };
 
-    /// <summary>읽기 전용 경로가 쓸 주소. 복제본이 없으면 원본과 같다(X03·P05).</summary>
+    /// <summary>읽기 전용 경로가 쓸 주소. 복제본이 없으면 원본과 같다.</summary>
     public string GetReadConnectionString(string logicalName)
     {
         if (!ReadReplicas.TryGetValue(logicalName, out var replica) || string.IsNullOrWhiteSpace(replica))
@@ -71,7 +71,7 @@ public sealed class RelationalDatabaseOptions
         if (!ReplicaSafeDatabases.Contains(logicalName))
             throw new InvalidOperationException(
                 $"복제 지연을 견디지 못하는 논리 DB에 읽기 복제본이 설정됐다: {logicalName}. "
-                + $"복제본으로 읽어도 되는 것은 {string.Join(", ", ReplicaSafeDatabases)} 뿐이다(P05).");
+                + $"복제본으로 읽어도 되는 것은 {string.Join(", ", ReplicaSafeDatabases)} 뿐이다.");
         return Normalize(logicalName, replica);
     }
 

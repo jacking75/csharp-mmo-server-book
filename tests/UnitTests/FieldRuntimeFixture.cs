@@ -8,7 +8,7 @@ using Xunit;
 
 namespace UnitTests;
 
-/// <summary>FieldRuntime을 한 틱씩 움직이며 DBWorker 왕복을 통제하는 단위 테스트 조립기(V01).</summary>
+/// <summary>FieldRuntime을 한 틱씩 움직이며 DBWorker 왕복을 통제하는 단위 테스트 조립기.</summary>
 internal sealed class FieldRuntimeFixture : IAsyncDisposable
 {
     public FakeTimeProvider Time { get; } = new();

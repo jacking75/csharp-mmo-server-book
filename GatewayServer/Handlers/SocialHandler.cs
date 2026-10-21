@@ -17,11 +17,11 @@ using StackExchange.Redis;
 namespace GatewayServer.Handlers;
 
 /// <summary>
-/// 친구·길드(C03)와 랭킹(C06)을 처리한다.
+/// 친구·길드와 랭킹을 처리한다.
 ///
 /// 이 둘은 캐릭터가 소유한 상태(골드·인벤토리)를 건드리지 않는다. 그래서 writer lease가 필요 없고,
 /// Field를 거칠 이유도 없다 — Gateway가 DBWorker에 바로 묻는다.
-/// 반대로 상점·우편·퀘스트·거래(C04·C05)는 lease가 필요해서 Field를 지난다.
+/// 반대로 상점·우편·퀘스트·거래는 lease가 필요해서 Field를 지난다.
 ///
 /// 접속 여부는 Redis가 답한다. DB에 두면 프로세스가 죽을 때마다 "접속 중"이 거짓말로 남는다.
 /// </summary>
@@ -160,7 +160,7 @@ public sealed class SocialHandler(
     }
 }
 
-/// <summary>랭킹 조회 요청(C06). DBWorker의 RankingQueryRequest와 같은 모양이다.</summary>
+/// <summary>랭킹 조회 요청. DBWorker의 RankingQueryRequest와 같은 모양이다.</summary>
 public sealed class RankingQueryRequestData
 {
     public int WorldId { get; set; }

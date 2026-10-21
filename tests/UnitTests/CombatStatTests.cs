@@ -6,7 +6,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 전투 수치는 코드 상수가 아니라 표에서 온다(G01). 능력치 합산과 피해 공식이 서버에서만 계산되는지 본다(G02).
+/// 전투 수치는 코드 상수가 아니라 표에서 온다. 능력치 합산과 피해 공식이 서버에서만 계산되는지 본다.
 /// </summary>
 public class CombatStatTests
 {

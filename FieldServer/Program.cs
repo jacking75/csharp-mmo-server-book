@@ -20,7 +20,7 @@ try
     identity.Validate("field", true);
     if (identity.WorldId != options.WorldId)
         throw new InvalidOperationException("Field ServiceIdentity world does not match Field world.");
-    // 부르는 쪽마다 키를 따로 받는다(P02). Field 를 부르는 것은 Gateway 와 배포 도구(ops) 둘뿐이다.
+    // 부르는 쪽마다 키를 따로 받는다. Field 를 부르는 것은 Gateway 와 배포 도구(ops) 둘뿐이다.
     var acceptedKeys = InternalKeyRing.FromPairs(builder.Configuration.GetSection("Field:InternalKeys").GetChildren()
         .Select(child => new KeyValuePair<string, string>(child.Key, child.Value ?? string.Empty)))
         .RequireCallers("Field:InternalKeys", "gateway", InternalSecurity.OperatorRole);
@@ -40,15 +40,15 @@ try
             GameServerHealthChecks.LiveTag, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<DbWorkerClient>("db-worker", (client, token) => client.IsReachableAsync(token),
             GameServerHealthChecks.ReadyTag)
-        // 종료가 시작되면 readiness가 먼저 내려간다(O01).
+        // 종료가 시작되면 readiness가 먼저 내려간다.
         .AddDrainCheck();
     // 접속자를 하나씩 저장하고 lease를 반납하는 데 기본 종료 시한(5초)으로는 모자란다.
     builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
-    // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다(S02).
+    // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다.
     var tls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     tls.Validate();
     builder.Services.AddSingleton(tls);
-    // 등록소(X02). Field 는 자기 주소를 알리고, DBWorker 주소를 여기서 찾는다.
+    // 등록소. Field 는 자기 주소를 알리고, DBWorker 주소를 여기서 찾는다.
     // 설정에 적힌 DbWorkerUrl 은 등록소가 아직 아무것도 모를 때 쓰는 첫 씨앗이다.
     var redis = ConnectionMultiplexer.Connect(options.Redis);
     builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
@@ -59,7 +59,7 @@ try
         builder.Services.AddSingleton(registryConnections);
         options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
     }
-    // 등록소에 점유율을 함께 싣는다(P10). 입장 등록소가 그 값을 아는 유일한 자리다.
+    // 등록소에 점유율을 함께 싣는다. 입장 등록소가 그 값을 아는 유일한 자리다.
     builder.Services.AddSingleton<SharedDiscovery.IServiceLoadProbe>(services => services.GetRequiredService<AdmissionRegistry>());
     builder.Services.AddServiceDiscovery(new ServiceRegistration
     {
@@ -90,7 +90,7 @@ try
         client.BaseAddress = uri;
         client.Timeout = TimeSpan.FromSeconds(3);
     });
-    // 게임 로그(O06)는 DBWorker로 보낸다. Field는 Log DB에 직접 붙지 않는다 — DB 접속은 DBWorker 한 곳으로 모은다.
+    // 게임 로그는 DBWorker로 보낸다. Field는 Log DB에 직접 붙지 않는다 — DB 접속은 DBWorker 한 곳으로 모은다.
     builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = options.DbWorkerUrl, InternalKey = options.DbWorkerInternalKey, CallerRole = "field", WorldId = options.WorldId });
     // 큐를 하나만 두어야 하므로 타입 클라이언트(transient)가 아니라 이름 있는 클라이언트 + 싱글턴으로 만든다.
     builder.Services.AddHttpClient(nameof(GameLogClient), client =>
@@ -109,7 +109,7 @@ try
     builder.Services.AddHostedService(services => services.GetRequiredService<FieldRuntime>());
     builder.Services.AddHostedService<AdmissionCleanupService>();
     builder.Services.AddHostedService<FieldGameServer>();
-    // 마지막에 등록해야 가장 먼저 멈춘다 — 게임 루프와 DB 큐가 아직 살아 있을 때 저장해야 하기 때문이다(O01).
+    // 마지막에 등록해야 가장 먼저 멈춘다 — 게임 루프와 DB 큐가 아직 살아 있을 때 저장해야 하기 때문이다.
     builder.Services.AddServiceDrainHandler(
         host => host.GetRequiredService<FieldRuntime>().DrainAsync,
         // Gateway가 renew 응답으로 이 Field의 이탈을 알아차릴 틈을 준다(FieldRenewIntervalSeconds보다 짧게).
@@ -119,7 +119,7 @@ try
     app.UseGameServerRequestLogging();
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
-    // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02).
+    // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게.
     bool Authorized(HttpRequest request) => acceptedKeys.Matches(
         request.Headers[InternalSecurity.CallerHeader], request.Headers[InternalSecurity.KeyHeader]);
 
@@ -144,14 +144,14 @@ try
         var resumed = await runtime.ResumeAsync(resume, token);
         return resumed is null ? Results.StatusCode(StatusCodes.Status409Conflict) : Results.Ok(resumed);
     });
-    // GM이 DB를 직접 바꿨다(O05). 들고 있는 사본을 다시 읽는다.
+    // GM이 DB를 직접 바꿨다. 들고 있는 사본을 다시 읽는다.
     app.MapPost("/internal/field/refresh", async (HttpRequest request, FieldRefreshRequest refresh, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request)) return Results.Unauthorized();
         if (!IsGuid(refresh.GatewayInstanceId) || !IsGuid(refresh.AdmissionId)) return Results.BadRequest();
         return await runtime.RefreshInventoryAsync(refresh, token) ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status409Conflict);
     });
-    // 파티가 바뀌었다(C02). Field는 Redis를 보지 않으므로 명단은 이 경로로만 들어온다.
+    // 파티가 바뀌었다. Field는 Redis를 보지 않으므로 명단은 이 경로로만 들어온다.
     app.MapPost("/internal/field/party", async (HttpRequest request, FieldPartyRequest party, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request)) return Results.Unauthorized();
@@ -173,7 +173,7 @@ try
             return Results.BadRequest();
         return Results.Ok(registry.Renew(renew.GatewayInstanceId, renew.AdmissionIds));
     });
-    // 주인 Gateway 교체(P03). 내려가는 Gateway 가 남긴 기록을 집은 쪽이 부른다.
+    // 주인 Gateway 교체. 내려가는 Gateway 가 남긴 기록을 집은 쪽이 부른다.
     app.MapPost("/internal/field/handover", async (HttpRequest request, FieldHandoverRequest handover, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request) || !IsGuid(handover.GatewayInstanceId) || !IsGuid(handover.PreviousGatewayInstanceId)

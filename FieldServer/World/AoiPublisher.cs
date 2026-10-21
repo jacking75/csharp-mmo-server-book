@@ -15,7 +15,7 @@ public interface IAoiPacketSink
 }
 
 /// <summary>
-/// 한 세션이 이번 주기에 받아야 할 Enter·Delta·Leave를 만든다(N01~N04).
+/// 한 세션이 이번 주기에 받아야 할 Enter·Delta·Leave를 만든다.
 ///
 /// 흐름은 <c>docs/architecture.md</c>의 AOI 설계 그대로다.
 ///   1. 공간 격자로 현재 가시 집합을 구한다.
@@ -26,7 +26,7 @@ public interface IAoiPacketSink
 /// Delta는 그 집합 안의 값만 고친다. 먼저 집합을 맞춰 두어야 Delta가 없는 엔티티를 가리키지 않는다.
 ///
 /// 그릇(<see cref="PlayerEnterData"/> 등)은 주기마다 새로 만들지 않고 여기서 재사용한다.
-/// 32명이면 주기마다 1,000개가 넘는 객체가 생기던 자리다(N03).
+/// 32명이면 주기마다 1,000개가 넘는 객체가 생기던 자리다.
 ///
 /// Field 게임 루프 스레드에서만 호출한다.
 /// </summary>
@@ -34,7 +34,7 @@ public sealed class AoiPublisher(FieldWorld world, FieldOptions options)
 {
     // 한 패킷에 담는 최대 개수. 최악의 항목 크기를 곱해도 프레임 상한(8,192B) 안에 들어가게 잡았다.
     // 예전 코드는 7,000바이트를 넘으면 예외를 던져 그 맵의 링크 전체를 끊었다 — 접속자가 늘수록
-    // 반드시 터지는 구조였다. 지금은 넘칠 일 자체가 없도록 나눠 보낸다(N03).
+    // 반드시 터지는 구조였다. 지금은 넘칠 일 자체가 없도록 나눠 보낸다.
     private const int MaxPlayerEntersPerPacket = 20;
     private const int MaxNpcEntersPerPacket = 100;
     private const int MaxPlayerDeltasPerPacket = 40;
@@ -101,7 +101,7 @@ public sealed class AoiPublisher(FieldWorld world, FieldOptions options)
             var stateChanged = seen.StateVersion != target.SnapshotVersion;
             var moved = seen.X != x || seen.Y != y || seen.Facing != target.Facing;
             if (!stateChanged && !moved) continue;
-            // 멀리 있는 엔티티는 주기를 늘려 보낸다. 상태가 바뀐 것은 거리와 상관없이 바로 보낸다(N04).
+            // 멀리 있는 엔티티는 주기를 늘려 보낸다. 상태가 바뀐 것은 거리와 상관없이 바로 보낸다.
             if (!stateChanged && IsFar(viewer, target.X, target.Y) && cycle - seen.SentCycle < _options.FarUpdateIntervalCycles) continue;
 
             var delta = _playerDeltaPool.Take();
@@ -187,7 +187,7 @@ public sealed class AoiPublisher(FieldWorld world, FieldOptions options)
         }
     }
 
-    // 바뀐 것이 없어도 한 통은 반드시 보낸다. 클라이언트 예측 보정이 이 패킷의 입력 번호를 기준으로 삼는다(N06).
+    // 바뀐 것이 없어도 한 통은 반드시 보낸다. 클라이언트 예측 보정이 이 패킷의 입력 번호를 기준으로 삼는다.
     private void EmitDeltas(PlayerState viewer, long tick, IAoiPacketSink sink)
     {
         var index = 0;

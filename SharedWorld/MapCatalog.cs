@@ -1,7 +1,7 @@
 namespace SharedWorld;
 
 /// <summary>
-/// 이 프로세스가 아는 맵 전부(C07).
+/// 이 프로세스가 아는 맵 전부.
 ///
 /// 예전에는 맵이 코드였다 — <c>VillageMap.Build()</c> 안의 칠하기·배치 호출이 원본이라, 지형 한 칸을
 /// 고치려면 프로그래머가 코드를 고치고 다시 배포해야 했다. 지금은 <c>data/maps/*.json</c> 이 원본이다.
@@ -27,7 +27,7 @@ public static class MapCatalog
 
     public static IReadOnlyCollection<int> MapIds => [.. Loaded.Value.Maps.Keys];
 
-    /// <summary>인스턴스 맵인가(X01). 모르는 맵은 아니라고 답한다 — 라우팅이 그 위에서 결정을 내리기 때문이다.</summary>
+    /// <summary>인스턴스 맵인가. 모르는 맵은 아니라고 답한다 — 라우팅이 그 위에서 결정을 내리기 때문이다.</summary>
     public static bool IsInstanced(int mapId) => TryGet(mapId, out var map) && map.Instanced;
 
     public static bool IsWalkable(int mapId, float x, float y)

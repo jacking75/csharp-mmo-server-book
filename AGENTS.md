@@ -12,7 +12,7 @@
 - .NET 10
 - C#
 - ASP.NET Core Web API
-- SuperSocketLite
+- SuperSocketLite2 (NuGet)
 - Redis
 - MySQL 8
 

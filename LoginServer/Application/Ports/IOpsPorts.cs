@@ -6,7 +6,7 @@ using SharedProtocol;
 namespace LoginServer.Application.Ports;
 
 /// <summary>
-/// 점검 상태와 운영 명령 방송(O05). Redis에 두는 이유는 LoginServer·Gateway가 여러 대여도
+/// 점검 상태와 운영 명령 방송. Redis에 두는 이유는 LoginServer·Gateway가 여러 대여도
 /// 같은 점검 상태를 보고, 접속자에게 하는 명령이 세션을 쥔 Gateway까지 닿아야 하기 때문이다.
 /// </summary>
 public interface IOpsStore
@@ -27,16 +27,16 @@ public interface IAccountSanctionRepository
     Task RemoveAsync(long accountId);
 }
 
-/// <summary>GM 행위 감사 로그(O05). 게임 로그와 같은 Log DB에 있지만 표와 보존 정책은 다르다.</summary>
+/// <summary>GM 행위 감사 로그. 게임 로그와 같은 Log DB에 있지만 표와 보존 정책은 다르다.</summary>
 public interface IOpsAuditLog
 {
     Task WriteAsync(OpsAuditEntry entry);
 }
 
 /// <summary>
-/// 치팅 관찰 기록을 읽고 결정을 적는 통로(P11).
+/// 치팅 관찰 기록을 읽고 결정을 적는 통로.
 ///
-/// 이 포트가 존재하는 것 자체가 S05 에서 달라진 점이다 — 그때는 "봤다"가 지표와 로그로만 남았고,
+/// 이 포트가 존재하는 것 자체가 치팅 탐지에 조치 경로를 붙이면서 달라진 점이다 — 그때는 "봤다"가 지표와 로그로만 남았고,
 /// 그것을 사람이 볼 목록도, 그 목록에서 내린 결정을 남길 자리도 없었다.
 /// </summary>
 public interface IAnomalyReview
@@ -55,12 +55,12 @@ public interface IGmClient
     Task<CharacterServiceResponse<GmCharacterData>> CharacterAsync(int worldId, long characterId);
     Task<CharacterServiceResponse<object>> GrantItemAsync(GmItemGrantRequest request);
 
-    /// <summary>캐릭터의 주인 계정을 바꾼다(P12).</summary>
+    /// <summary>캐릭터의 주인 계정을 바꾼다.</summary>
     Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request);
 }
 
 /// <summary>
-/// 게임 로그를 되짚는 통로(P12). 아이템 복구가 "무엇을 잃었는가"를 여기서 확인한다 —
+/// 게임 로그를 되짚는 통로. 아이템 복구가 "무엇을 잃었는가"를 여기서 확인한다 —
 /// 운영자가 말한 대로 지급하면 그 경로가 곧 아이템 복사 통로가 되므로, 잃은 기록이 있어야만 복구한다.
 /// </summary>
 public interface IGameEventLookup

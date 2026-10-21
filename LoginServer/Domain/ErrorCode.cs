@@ -46,25 +46,25 @@ public enum ErrorCode
     // S01에서 UTF-8 PBKDF2로 바꾸면서 필요가 없어졌다. 번호는 재사용하지 않는다.
     CreateAccountFailNonAsciiPassword = 30,
 
-    /// <summary>로그인 실패가 반복돼 잠긴 계정이다(S03).</summary>
+    /// <summary>로그인 실패가 반복돼 잠긴 계정이다.</summary>
     LoginFailLocked = 31,
 
-    /// <summary>서버 점검 중이다. 화이트리스트에 없는 계정은 로그인도 입장도 할 수 없다(O05).</summary>
+    /// <summary>서버 점검 중이다. 화이트리스트에 없는 계정은 로그인도 입장도 할 수 없다.</summary>
     ServerMaintenance = 32,
 
-    /// <summary>제재(계정 정지) 중인 계정이다(O05).</summary>
+    /// <summary>제재(계정 정지) 중인 계정이다.</summary>
     AccountSanctioned = 33,
 
-    /// <summary>열려 있지 않은 채널로 들어가려 했다(X01).</summary>
+    /// <summary>열려 있지 않은 채널로 들어가려 했다.</summary>
     InvalidChannel = 34,
 
-    // 아래 둘은 클라이언트가 알아보고 다르게 행동해야 하는 코드라 숫자를 SharedProtocol 이 갖는다(X05).
+    // 아래 둘은 클라이언트가 알아보고 다르게 행동해야 하는 코드라 숫자를 SharedProtocol 이 갖는다.
     // 여기서 그 상수를 그대로 쓰므로 두 곳의 값이 갈라질 수 없다.
 
-    /// <summary>클라이언트가 너무 낮은 버전이다. 업데이트해야 들어올 수 있다(X05).</summary>
+    /// <summary>클라이언트가 너무 낮은 버전이다. 업데이트해야 들어올 수 있다.</summary>
     ClientUpdateRequired = SharedProtocol.LoginApiErrorCode.ClientUpdateRequired,
 
-    /// <summary>월드가 정원을 넘겨 대기열에 들어갔다(X05). 오류가 아니라 "기다리는 중"이다.</summary>
+    /// <summary>월드가 정원을 넘겨 대기열에 들어갔다. 오류가 아니라 "기다리는 중"이다.</summary>
     LoginQueued = SharedProtocol.LoginApiErrorCode.LoginQueued,
 
     QueueStreamBusy = SharedProtocol.LoginApiErrorCode.QueueStreamBusy,

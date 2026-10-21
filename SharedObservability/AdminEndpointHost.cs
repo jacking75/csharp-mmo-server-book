@@ -10,7 +10,7 @@ namespace SharedObservability;
 
 /// <summary>
 /// 웹 호스트가 아닌 서버(Gateway)에 운영용 HTTP 엔드포인트만 여는 최소 리스너.
-/// 게임 트래픽은 SuperSocketLite TCP가 받고, 이 리스너는 /metrics(M02)·/health(M03)만 연다.
+/// 게임 트래픽은 SuperSocketLite TCP가 받고, 이 리스너는 /metrics·/health만 연다.
 /// HTTP를 직접 파싱하는 대신 작은 WebApplication을 하나 더 세운다. 코드가 가장 적고
 /// MapPrometheusScrapingEndpoint·MapHealthChecks 같은 기존 확장을 그대로 쓸 수 있기 때문이다.
 /// </summary>

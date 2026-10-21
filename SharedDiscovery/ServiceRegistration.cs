@@ -1,7 +1,7 @@
 ﻿namespace SharedDiscovery;
 
 /// <summary>
-/// 지금 떠 있는 프로세스 한 대(X02).
+/// 지금 떠 있는 프로세스 한 대.
 ///
 /// 예전에는 이 정보가 전부 상대편의 appsettings 에 박혀 있었다. Field 를 한 대 더 띄우려면
 /// Gateway 설정을 고치고 Gateway 를 다시 띄워야 했다 — 그 순간 접속자가 전부 끊긴다.
@@ -19,7 +19,7 @@ public sealed record ServiceRegistration
 
     public int WorldId { get; init; }
 
-    /// <summary>Field 만 쓴다. 같은 맵을 나눠 맡은 사본 번호다(X01).</summary>
+    /// <summary>Field 만 쓴다. 같은 맵을 나눠 맡은 사본 번호다.</summary>
     public int ChannelId { get; init; }
 
     /// <summary>Field 만 쓴다. 이 프로세스가 맡은 맵 번호.</summary>
@@ -32,7 +32,7 @@ public sealed record ServiceRegistration
     public int TcpPort { get; init; }
 
     /// <summary>
-    /// 지금 이 프로세스가 들고 있는 캐릭터 수와 정원(P10). Field 만 채운다.
+    /// 지금 이 프로세스가 들고 있는 캐릭터 수와 정원. Field 만 채운다.
     ///
     /// 심장 박동에 실어 보내는 이유는 "언제 늘릴지"를 정하려면 <b>지금 얼마나 차 있는가</b>가
     /// 필요한데, 그 값을 따로 모으려면 수집 경로를 하나 더 만들어야 하기 때문이다.

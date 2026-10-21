@@ -8,7 +8,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 관심 영역(AOI)이 실제로 시야를 좁히는지, 그리고 Enter·Delta·Leave가 규칙대로 나오는지 본다(N01·N02).
+/// 관심 영역(AOI)이 실제로 시야를 좁히는지, 그리고 Enter·Delta·Leave가 규칙대로 나오는지 본다.
 /// 여기서 확인하는 것은 "무엇이 보이는가"와 "무엇을 보내는가"의 두 가지다.
 /// </summary>
 public class AoiTests
@@ -90,7 +90,7 @@ public class AoiTests
     [Fact]
     public void 바뀐_것이_없어도_Delta는_매_주기_나간다()
     {
-        // 클라이언트 예측 보정이 이 패킷의 LastProcessedInputSequence를 기준으로 삼기 때문이다(N06).
+        // 클라이언트 예측 보정이 이 패킷의 LastProcessedInputSequence를 기준으로 삼기 때문이다.
         var options = Options();
         var time = new FakeTimeProvider();
         var world = NewWorld(options, time);
@@ -133,7 +133,7 @@ public class AoiTests
     [Fact]
     public void 재접속하면_시야를_비워_다음_주기에_전부_Enter로_다시_보낸다()
     {
-        // 클라이언트는 새 연결이라 아무것도 모른다. 서버가 기억을 비워야 화면이 다시 채워진다(N05).
+        // 클라이언트는 새 연결이라 아무것도 모른다. 서버가 기억을 비워야 화면이 다시 채워진다.
         var options = Options();
         var time = new FakeTimeProvider();
         var world = NewWorld(options, time);

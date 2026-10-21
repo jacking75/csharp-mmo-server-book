@@ -24,7 +24,7 @@ public static class ExpiryTimes
     public const Int32 FieldTicketSeconds = 30;
     public const Int32 AccountLeaseSeconds = 20;
 
-    /// <summary>로그인 실패를 세는 창(초). 이 시간이 지나면 실패 횟수는 잊는다(S03).</summary>
+    /// <summary>로그인 실패를 세는 창(초). 이 시간이 지나면 실패 횟수는 잊는다.</summary>
     public const Int32 LoginFailureWindowSeconds = 300;
 
     /// <summary>잠금이 풀릴 때까지의 시간(초).</summary>

@@ -12,8 +12,8 @@ CharacterInfoServer는 LoginServer와 월드별 DBWorker 사이의 내부 캐시
 
 - `CharacterInfo:Redis`에 Character Redis 주소를 설정한다.
 - `CharacterInfo:CacheSeconds`에 목록 캐시 시간을 설정한다.
-- `CharacterInfo:Worlds`에 월드 ID, DBWorker URL, 내부 키를 등록한다.
-- `CharacterInfo:InternalKeys:login`에 LoginServer 호출용 키를 설정한다.
+- `CharacterInfo:Worlds`에 월드별 `WorldId`, `DbWorkerBaseUrl`, `InternalKey`(DBWorker 호출용)를 등록한다.
+- `CharacterInfo:InternalKeys:login`에 LoginServer 호출용 키를 설정한다. 키 교체 기간에는 쉼표로 두 키를 둔다.
 - `ServiceIdentity`는 role `character-info`, world `0`으로 설정한다.
 
 ## 단독 빌드·실행

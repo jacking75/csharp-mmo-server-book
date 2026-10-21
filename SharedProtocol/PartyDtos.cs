@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace SharedProtocol;
 
-/// <summary>파티 명령(C02). 클라이언트가 보낼 수 있는 것은 이 여섯 가지뿐이다.</summary>
+/// <summary>파티 명령. 클라이언트가 보낼 수 있는 것은 이 여섯 가지뿐이다.</summary>
 public enum PartyCommand : byte
 {
     Invite = 0,
@@ -26,7 +26,7 @@ public enum PartyResult : short
 }
 
 /// <summary>
-/// 파티 상태를 서버 사이로 나르는 통로(C02).
+/// 파티 상태를 서버 사이로 나르는 통로.
 ///
 /// 파티원은 여러 Field·여러 Gateway에 흩어져 있다. 상태의 주인은 Redis 한 곳이고,
 /// "바뀌었다"는 사실만 이 버스로 방송한다. 각 Gateway는 자기 세션 중 그 파티원에게만 내보낸다.
@@ -66,7 +66,7 @@ public sealed class PartyStateData
 }
 
 /// <summary>
-/// 이 캐릭터와 경험치를 나눌 사람들을 Field에 알려 준다(C02).
+/// 이 캐릭터와 경험치를 나눌 사람들을 Field에 알려 준다.
 ///
 /// Field는 Redis를 보지 않는다. 파티가 바뀔 때마다 Gateway가 그 캐릭터를 쥐고 있는 Field에 밀어 넣고,
 /// Field는 처치 보상 요청에 그 목록을 실어 보낸다.

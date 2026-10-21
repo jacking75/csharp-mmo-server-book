@@ -133,7 +133,7 @@ try
                 throw new InvalidOperationException("개발 스킬 fixture 검증에 실패했다.");
             }
 
-            // 스킬 값을 손으로 바꿔 두고, 아래에서 파이프라인을 다시 돌려 CSV 값으로 되돌아오는지 확인한다(C07).
+            // 스킬 값을 손으로 바꿔 두고, 아래에서 파이프라인을 다시 돌려 CSV 값으로 되돌아오는지 확인한다.
             // 예전에는 반대였다 — 이미 있는 행은 건드리지 않았고, 그래서 기획자가 CSV를 고쳐도 반영되지 않았다.
             command.CommandText = "UPDATE Skill SET Power = 999, CooldownMs = 500 WHERE SkillId = 1001;";
             await command.ExecuteNonQueryAsync();
@@ -196,7 +196,7 @@ try
         await using (var masterConnection = await developmentFactory.OpenAsync("Master"))
         {
             await using var command = masterConnection.CreateCommand();
-            // 기획 자료의 주인은 CSV다(C07). 손으로 바꾼 값은 다음 반영에서 사라지는 것이 맞다.
+            // 기획 자료의 주인은 CSV다. 손으로 바꾼 값은 다음 반영에서 사라지는 것이 맞다.
             command.CommandText = "SELECT Power, CooldownMs FROM Skill WHERE SkillId = 1001;";
             await using var reader = await command.ExecuteReaderAsync();
             if (!await reader.ReadAsync() || reader.GetInt32(0) == 999 || reader.GetInt32(1) == 500)
@@ -229,7 +229,7 @@ finally
 }
 
 /// <summary>
-/// 인스턴스 자리가 마지막 한 명이 나갈 때 풀리는가(P13).
+/// 인스턴스 자리가 마지막 한 명이 나갈 때 풀리는가.
 ///
 /// 예전에는 TTL(60초)만 자리를 걷어갔다. 그래서 파티가 나온 직후 그 자리는 비어 있는데도 잠겨 있었고,
 /// 자리 수가 적은 인스턴스에서는 그 시간이 그대로 "자리 없음"이 됐다. 여기서 보는 것은 셋이다.
@@ -277,15 +277,15 @@ static void VerifyInstanceSlotLifecycle()
         database.KeyDelete($"instance-of:{worldId}:{mapId}:{solo}");
     }
 
-    Console.WriteLine("Instance slot lifecycle check passed (P13).");
+    Console.WriteLine("Instance slot lifecycle check passed.");
 }
 
-/// <summary>검증용 키 꾸러미(P02). 부르는 쪽마다 서로 다른 키를 준다.</summary>
+/// <summary>검증용 키 꾸러미. 부르는 쪽마다 서로 다른 키를 준다.</summary>
 static InternalKeyRing TestKeyRing(params string[] callers)
     => InternalKeyRing.FromPairs(callers.Select(caller => new KeyValuePair<string, string>(caller, $"key-{caller}")));
 
 /// <summary>
-/// 등록소가 Redis 한 대에 걸려 있지 않은가(P04).
+/// 등록소가 Redis 한 대에 걸려 있지 않은가.
 ///
 /// 예전에는 그 한 대가 죽으면 새 Gateway 가 라우트를 배우지 못해 <b>증설을 할 수 없었다</b>.
 /// 지금은 등록소 주소를 여러 개 줄 수 있고, 전부에 쓰고 아무 데서나 읽는다.
@@ -326,7 +326,7 @@ static void VerifyServiceRegistryRedundancy()
 
     if (string.IsNullOrWhiteSpace(secondary))
     {
-        Console.WriteLine("Service registry redundancy check passed (P04). Set MMORPG_REDIS_SECONDARY to also verify two live endpoints.");
+        Console.WriteLine("Service registry redundancy check passed. Set MMORPG_REDIS_SECONDARY to also verify two live endpoints.");
         return;
     }
 
@@ -344,7 +344,7 @@ static void VerifyServiceRegistryRedundancy()
         registry.Withdraw(registration);
     }
 
-    Console.WriteLine($"Service registry redundancy check passed (P04). Two live endpoints verified: {LocalRedis.Endpoint}, {secondary}.");
+    Console.WriteLine($"Service registry redundancy check passed. Two live endpoints verified: {LocalRedis.Endpoint}, {secondary}.");
 }
 
 static void VerifySharedProtocol()
@@ -534,7 +534,7 @@ static void VerifyMapRoutes()
 }
 
 // 한 FieldServer가 맵을 여러 개 담아도 시야에는 자기 맵의 플레이어만 들어와야 한다.
-// AOI가 들어오면서 맵 필터는 별도 조건이 아니라 공간 격자의 성질이 됐다 — 섹터 키에 MapId가 들어 있다(N01).
+// AOI가 들어오면서 맵 필터는 별도 조건이 아니라 공간 격자의 성질이 됐다 — 섹터 키에 MapId가 들어 있다.
 static void VerifyMapScopedSnapshot()
 {
     var options = new FieldOptions
@@ -570,7 +570,7 @@ static void VerifyMapScopedSnapshot()
 }
 
 /// <summary>
-/// 멱등 영수증이 보관 기간을 넘기면 지워지는가(P06).
+/// 멱등 영수증이 보관 기간을 넘기면 지워지는가.
 ///
 /// 예전에는 이 표가 무한히 쌓였다. 지우는 절차가 없으면 표가 커지고, 커진 표에서 영수증을 찾는
 /// 질의가 느려지고, 그 질의는 게임 트랜잭션 <b>안</b>에 있다 — 방치의 대가가 그대로 게임에 온다.
@@ -615,7 +615,7 @@ static async Task VerifyOperationReceiptRetentionAsync(string dataDirectory)
         if (!await ReceiptExistsAsync(connection, recent)) throw new InvalidOperationException("보관 기간 안의 영수증이 지워졌다.");
     }
 
-    Console.WriteLine("Operation receipt retention check passed (P06).");
+    Console.WriteLine("Operation receipt retention check passed.");
 }
 
 static async Task InsertReceiptAsync(System.Data.Common.DbConnection connection, string requestId, long completedAtUnixMs)
@@ -744,7 +744,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
         throw new InvalidOperationException("Stale writer save verification failed.");
 
     var npcs = new NpcRepository(connections, new SqliteDatabaseDialect(), new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 });
-    // NPC 소유권은 맵 단위다(X02). 같은 맵은 하나만 잡을 수 있고, 다른 맵은 동시에 잡힌다 —
+    // NPC 소유권은 맵 단위다. 같은 맵은 하나만 잡을 수 있고, 다른 맵은 동시에 잡힌다 —
     // 이 두 가지가 함께 성립해야 NPCServer 여러 대가 맵을 나눠 맡을 수 있다.
     var npcFirst = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, MapId = 1, OwnerId = "npc:first", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
     var npcSecond = await npcs.AcquireAsync(new NpcLeaseRequest { WorldId = 1, MapId = 1, OwnerId = "npc:second", RequestId = Guid.NewGuid().ToString("N") }, CancellationToken.None);
@@ -765,7 +765,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
         || npcLoaded.Data.Npcs.Any(npc => npc.MapId != 1))
         throw new InvalidOperationException("NPC state restore verification failed.");
 
-    // 활성 맵의 NPC는 Field가 스폰 자료로 직접 만들어 소유한다(G05). 배치 조회에 lease는 필요 없다.
+    // 활성 맵의 NPC는 Field가 스폰 자료로 직접 만들어 소유한다. 배치 조회에 lease는 필요 없다.
     var spawns = await npcs.SpawnsAsync(new NpcSpawnCatalogRequest { WorldId = 1, MapIds = [1] }, CancellationToken.None);
     if (spawns.Result != 0 || spawns.Data is null || spawns.Data.Npcs.Count == 0 || spawns.Data.Npcs.Any(npc => npc.MapId != 1 || npc.NpcTypeId <= 0))
         throw new InvalidOperationException("NPC spawn catalog verification failed.");
@@ -777,7 +777,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     if (catalog.Result != 0 || catalog.Data is null || catalog.Data.ClassStats.Count == 0 || catalog.Data.NpcTypes.Count == 0 || catalog.Data.LevelExps.Count == 0)
         throw new InvalidOperationException("Combat catalog verification failed.");
 
-    // 같은 처치(같은 RequestId)를 두 번 보내도 경험치·골드가 한 번만 들어가야 한다(G04).
+    // 같은 처치(같은 RequestId)를 두 번 보내도 경험치·골드가 한 번만 들어가야 한다.
     var killRequestId = FieldRuntime.KillRequestId(1, 101, 1);
     var reward = new CombatRewardRequest
     {
@@ -792,7 +792,7 @@ static async Task VerifyDbWorkerReplayAndOwnershipAsync(string dataDirectory)
     if (killRequestId != FieldRuntime.KillRequestId(1, 101, 1) || killRequestId == FieldRuntime.KillRequestId(1, 101, 2) || !Guid.TryParseExact(killRequestId, "N", out _))
         throw new InvalidOperationException("Kill request id verification failed.");
 
-    // 레벨업: 이 직업의 1레벨 필요 경험치를 한 번에 넘기면 레벨이 오르고 새 스킬을 배운다(G04, G06).
+    // 레벨업: 이 직업의 1레벨 필요 경험치를 한 번에 넘기면 레벨이 오르고 새 스킬을 배운다.
     var levelUp = await combat.RewardAsync(new CombatRewardRequest
     {
         WorldId = 1, RequestId = FieldRuntime.KillRequestId(1, 102, 1), CharacterId = created.Data, OwnerId = secondOwner,
@@ -912,8 +912,8 @@ static void VerifyServerConfigurationContracts()
     };
     gateway.Validate();
 
-    // Field 주소는 더 이상 설정에 없다(X02). 표는 등록소가 준 목록으로 갈아 끼운다.
-    // 같은 맵이 채널만 다르게 여러 번 나오는 것은 정상이고(X01), 같은 (맵, 채널)을 둘이 주장하면 둘 다 버린다.
+    // Field 주소는 더 이상 설정에 없다. 표는 등록소가 준 목록으로 갈아 끼운다.
+    // 같은 맵이 채널만 다르게 여러 번 나오는 것은 정상이고, 같은 (맵, 채널)을 둘이 주장하면 둘 다 버린다.
     var routeTable = new FieldRouteTable();
     var changed = routeTable.Update(
     [
@@ -1066,7 +1066,7 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         }
 
         // 주인 Gateway는 자기 패킷을 가져가고, 남의 Gateway 소유 항목은 수명이 지나면 버려져 큐가 0으로 수렴해야 한다.
-        // 게임 루프가 매 주기 시야 패킷도 함께 만들어 두므로(N02), 여기서는 응답 패킷만 골라 센다.
+        // 게임 루프가 매 주기 시야 패킷도 함께 만들어 두므로, 여기서는 응답 패킷만 골라 센다.
         var inventoryRequest = MemoryPackSerializer.Serialize(new EquipmentInventoryRequest());
         PacketHeader.Write(inventoryRequest, PacketId.EquipmentInventoryRequest);
         await runtime.QueueClientPacketAsync(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest, CancellationToken.None);
@@ -1120,7 +1120,7 @@ static async Task RunDatabaseSetupAsync(string dataDirectory)
 // (Character.Hp는 처음부터 있었고 CharacterRuntime.Hp는 008이 더했다) 반드시 표와 짝으로 적는다.
 // 예전 DB를 흉내 낸다: 마이그레이션 사다리의 첫 칸(0001_baseline)까지만 올린 game DB다.
 // 예전에는 현재 전체 스키마에서 "나중에 추가된 열·표"를 문자열로 골라내 되돌려 만들었는데,
-// 그 목록을 손으로 관리해야 했고 실제 마이그레이션과 어긋나도 아무도 몰랐다(O03).
+// 그 목록을 손으로 관리해야 했고 실제 마이그레이션과 어긋나도 아무도 몰랐다.
 static async Task CreateLegacyGameDatabaseAsync(string dataDirectory)
 {
     Directory.CreateDirectory(dataDirectory);

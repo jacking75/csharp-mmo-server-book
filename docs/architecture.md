@@ -1,6 +1,6 @@
 # 서버 아키텍처
 
-이 문서는 현재 구현된 MMORPG 서버의 구성 요소, 데이터 소유권과 주요 요청 흐름을 설명한다. 처음 읽는 순서는 [학습 경로](learning-path.md), 실제 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다. `implementation-plan.md`와 `implementation-verification.md`는 초기 단계의 역사 기록이며 현행 기준이 아니다.
+이 문서는 현재 구현된 MMORPG 서버의 구성 요소, 데이터 소유권과 주요 요청 흐름을 설명한다. 처음 읽는 순서는 [학습 경로](learning-path.md), 실제 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다.
 
 ## 전체 구성
 
@@ -69,9 +69,9 @@ flowchart LR
 - Token Redis는 로그인 인증 세션, 일회용 입장 ticket과 중복 접속 방지용 계정 임대를 보관한다.
 - Character Redis는 캐릭터 목록의 파생 캐시다. CharacterInfoServer는 cache miss에 DBWorker에서 원본을 읽고, 변경 성공 뒤 generation을 올려 오래된 조회 결과가 되살아나는 것을 막는다.
 - FieldServer가 접속 중 캐릭터 상태의 권위자다. `owner`, `epoch`, `lease`로 writer를 하나만 허용하고 저장 `version`으로 오래된 쓰기를 거절한다.
-- **Log DB**는 게임 로그(`GameEvent`)와 운영 감사 로그(`OpsAuditLog`)의 원본이다(O06·O05). Account/Master/Game과 물리적으로 분리한다 — 적재량이 크고, 보존 정책이 다르며, 무거운 BI 질의가 게임 트랜잭션과 자원을 다투면 안 되기 때문이다. DBWorkerServer만 여기에 쓴다.
+- **Log DB**는 게임 로그(`GameEvent`)와 운영 감사 로그(`OpsAuditLog`)의 원본이다. Account/Master/Game과 물리적으로 분리한다 — 적재량이 크고, 보존 정책이 다르며, 무거운 BI 질의가 게임 트랜잭션과 자원을 다투면 안 되기 때문이다. DBWorkerServer만 여기에 쓴다.
 - **Redis가 소유하는 것**: 인증 세션·입장 ticket·계정 임대, 점검 상태와 운영 명령 버스(`mmorpg:ops`), 채팅·파티 버스(`mmorpg:chat`·`mmorpg:party`), **파티 상태**, **랭킹 Sorted Set**, 닉네임→접속 색인(`online-nick:*`). 전부 **순간 상태**라는 공통점이 있다 — 프로세스가 죽으면 사라져도 되는 것만 여기 둔다.
-- **친구·길드는 Game DB**다(C03). 재시작 뒤에도 남아야 하므로 Redis에 두지 않는다. 접속 여부만 조회 시점에 Redis에서 붙인다.
+- **친구·길드는 Game DB**다. 재시작 뒤에도 남아야 하므로 Redis에 두지 않는다. 접속 여부만 조회 시점에 Redis에서 붙인다.
 - 활성 맵(FieldServer가 맡은 맵)의 NPC는 그 Field가 메모리에서 소유한다. NPCServer는 월드별 owner 임대를 얻은 단일 프로세스만, 그리고 Field가 맡지 않은 맵만 시뮬레이션하고 저장한다. 자세한 경계는 [전투와 성장 시스템](combat-system.md)에서 다룬다.
 
 ## 로그인과 필드 입장 흐름
@@ -116,35 +116,35 @@ NPC 전투는 Field 틱 안에서 끝난다. Field는 시작할 때 자기가 �
 
 ## 맵 자료
 
-맵의 원본은 **`data/maps/<id>-<이름>.json` 파일**이다(C07). 예전에는 `VillageMap.Build()` 안의 칠하기 코드가 원본이라 지형 한 칸을 고치려면 프로그래머가 코드를 고치고 다시 배포해야 했다. 지금은 `MapCatalog`가 기동 시 그 파일들을 한 번 읽고 그대로 들고 있는다. 형식과 검증은 [기획 데이터 파이프라인](data-pipeline.md)에서 다룬다.
+맵의 원본은 **`data/maps/<id>-<이름>.json` 파일**이다. 예전에는 `VillageMap.Build()` 안의 칠하기 코드가 원본이라 지형 한 칸을 고치려면 프로그래머가 코드를 고치고 다시 배포해야 했다. 지금은 `MapCatalog`가 기동 시 그 파일들을 한 번 읽고 그대로 들고 있는다. 형식과 검증은 [기획 데이터 파이프라인](data-pipeline.md)에서 다룬다.
 
 읽어 들인 뒤는 예전과 같다. 클라이언트·FieldServer·NPCServer가 같은 인스턴스를 참조하고, 지형과 오브젝트 콜리전을 격자 하나로 구워 두므로 통행 판정은 O(1)이다. 세 프로세스가 같은 자료를 쓰기 때문에 클라이언트가 보는 나무 밑동과 서버가 막는 칸이 어긋나지 않는다.
 
 `MapDataVersion`은 **맵 파일 내용의 해시**다. 예전에는 사람이 올리는 상수였고 그래서 자료를 고치고 상수를 잊는 일이 생겼다. Gateway와 Field는 handshake에서, 클라이언트는 첫 snapshot에서 이 값을 비교해 버전이 다른 프로세스끼리는 입장을 거절한다. 저장된 캐릭터 위치가 새 맵에서 막힌 칸이 되면 Field가 그 맵의 기본 Spawn으로 보정해 입장시킨다.
 
-## 서버 간 메시지 버스 (C01·O05)
+## 서버 간 메시지 버스
 
-채팅·파티·공지처럼 **다른 프로세스에 붙은 사람에게 닿아야 하는 것**은 Redis Pub/Sub를 지난다. 6단계 이전에는 서버 간 통신이 전부 요청·응답(내부 HTTP)이었고, 그것으로는 "누가 어디 붙어 있는지 모르는 채로 알린다"를 할 수 없다.
+채팅·파티·공지처럼 **다른 프로세스에 붙은 사람에게 닿아야 하는 것**은 Redis Pub/Sub를 지난다. 초기에는 서버 간 통신이 전부 요청·응답(내부 HTTP)이었고, 그것으로는 "누가 어디 붙어 있는지 모르는 채로 알린다"를 할 수 없다.
 
 | 채널 | 발행 | 구독 | 용도 |
 | --- | --- | --- | --- |
-| `mmorpg:ops` | LoginServer | 모든 Gateway | 공지·강제 종료·이동·인벤토리 갱신(O05) |
-| `mmorpg:chat` | Gateway | 모든 Gateway | 전체·귓속말 전달(C01) |
-| `mmorpg:party` | Gateway | 모든 Gateway | 파티 상태 변경 통지(C02) |
+| `mmorpg:ops` | LoginServer | 모든 Gateway | 공지·강제 종료·이동·인벤토리 갱신 |
+| `mmorpg:chat` | Gateway | 모든 Gateway | 전체·귓속말 전달 |
+| `mmorpg:party` | Gateway | 모든 Gateway | 파티 상태 변경 통지 |
 
 발행자는 **받는 쪽이 몇 개인지 모른다.** 응답의 `receivers`는 그 명령을 받은 프로세스 수일 뿐이고, 그 값이 0이면 아무에게도 닿지 않았다는 진단 신호로 쓴다.
 
 닉네임으로 다른 Gateway에 붙은 사람을 지목하는 명령(파티 초대 등)은 Redis의 `online-nick:{world}:{name}` 색인을 본다. Gateway의 세션 목록은 자기 프로세스 것만 알기 때문이다.
 
-## 콘텐츠 상태를 누가 소유하는가 (C02~C06)
+## 콘텐츠 상태를 누가 소유하는가
 
-6단계에서 가장 자주 되물은 질문이다. 답이 기능마다 다르고, 그 이유가 다르다.
+콘텐츠 기능을 붙이며 가장 자주 되물은 질문이다. 답이 기능마다 다르고, 그 이유가 다르다.
 
 | 기능 | 소유자 | 왜 |
 | --- | --- | --- |
 | 파티 | Redis (Gateway가 만진다) | 멤버가 여러 Field에 흩어진다. 어느 Field도 전체를 볼 수 없다. 재시작하면 사라져도 되는 순간 상태다 |
 | 친구·길드 | Game DB (DBWorker) | 재시작 뒤에도 남아야 한다. 갱신 빈도가 낮다 |
-| 거래 세션 | Field 메모리 | 근접 조건이 있어 두 사람이 반드시 같은 Field에 있다. 확정 순간만 DB 트랜잭션이다 |
+| 거래 세션 | Field 메모리 | 근접 조건이 있어 두 사람이 반드시 같은 Field에 있다. 확정 순간만 DB 트랜잭션이다. 정산이 나가면 세션을 "정산 중"으로 잠가 같은 거래가 두 번 정산되지 않게 하고, 귀속(`Tradable=0`)·장착 중인 아이템은 DBWorker가 거절한다 |
 | 랭킹 | Redis Sorted Set | 순위 계산이 자료구조 자체다. 실시간 보드 + 주기 스냅샷 |
 | 퀘스트 진행도 | Game DB, 기존 처치 보상 트랜잭션에 얹음 | 갱신이 처치와 같은 순간에 일어난다. 따로 쓰면 왕복이 두 배가 되고 둘이 어긋날 수 있다 |
 
@@ -170,7 +170,7 @@ FieldServer는 시작할 때 DBWorker의 `internal/skills/list`로 정의를 한
 
 ## AOI 동작
 
-> **구현됐다(N01~N04).** 아래 설계 그대로 `FieldServer/World/SpatialGrid.cs`·`SessionVision.cs`·`AoiPublisher.cs`에 들어 있다.
+> **구현됐다.** 아래 설계 그대로 `FieldServer/World/SpatialGrid.cs`·`SessionVision.cs`·`AoiPublisher.cs`에 들어 있다.
 > 구현 결과와 기준선 대비 개선폭, 그리고 만들면서 겪은 실패는 [AOI 구현과 측정된 개선폭](aoi-implementation.md)에 있다.
 
 ![캐릭터의 섹터 경계 이동에 따른 AOI 변경](assets/aoi-sector-movement.svg)
@@ -266,15 +266,15 @@ sequenceDiagram
 ## 확장 단위와 현재 경계
 
 - GatewayServer는 동일 월드에 여러 인스턴스를 둘 수 있다. 일회용 ticket과 계정 임대를 Redis에서 원자적으로 처리해 인스턴스 간 접속을 조정한다.
-- FieldServer는 맵 **그리고 채널** 단위로 나눈다(X01). Gateway의 route 열쇠가 `(MapId, ChannelId)` 라 같은 맵을 여러 Field 가 나눠 맡는다.
+- FieldServer는 맵 **그리고 채널** 단위로 나눈다. Gateway의 route 열쇠가 `(MapId, ChannelId)` 라 같은 맵을 여러 Field 가 나눠 맡는다.
 - DBWorkerServer와 Game DB는 월드별로 분리한다. 이 구조가 월드 간 데이터와 장애 경계를 만든다.
-- NPCServer의 임대는 **맵 단위**다(X02). 여러 인스턴스가 맵을 나눠 맡고, 임대가 만료되면 그 맵만 다른 인스턴스가 이어받는다.
-- Field route 는 **등록소(Redis)** 에서 온다(X02). Field 를 붙이고 떼는 데 Gateway 재시작이 필요 없다.
-  Gateway 주소(클라이언트가 접속할 곳)는 여전히 Master DB 의 `World` 표가 갖는다. 배포 토폴로지는 `tools/deploy/deployment.json` 이 담는다(O02).
-- 관심 영역 기반 delta 동기화(N), 세션 재개, 성장·보상, 캐릭터별 스킬 습득, 채팅·파티·친구·길드·상점·우편·거래·퀘스트·랭킹(C)은 구현되어 있다.
-- 정상 종료(drain)·배포 절차·마이그레이션 도구·백업/복구·운영 API·게임 로그(O)도 구현되어 있다. 절차는 [운영 런북](operations-runbook.md)에 있다.
-- **컨테이너는 쓰지 않는다.** `docker/` 아래 파일은 작성만 했고 검증하지 않으며, 배포 경로는 `tools/deploy/*` 하나다.
-- 서비스 디스커버리, 채널·인스턴스 던전, 접속 대기열, 클라이언트 강제 업데이트, DB 색인·N+1·읽기 복제는 7단계에서 구현했다.
+- NPCServer의 임대는 **맵 단위**다. 여러 인스턴스가 맵을 나눠 맡고, 임대가 만료되면 그 맵만 다른 인스턴스가 이어받는다.
+- Field route 는 **등록소(Redis)** 에서 온다. Field 를 붙이고 떼는 데 Gateway 재시작이 필요 없다.
+  Gateway 주소(클라이언트가 접속할 곳)는 여전히 Master DB 의 `World` 표가 갖는다. 배포 토폴로지는 `tools/deploy/deployment.json` 이 담는다.
+- 관심 영역 기반 delta 동기화, 세션 재개, 성장·보상, 캐릭터별 스킬 습득, 채팅·파티·친구·길드·상점·우편·거래·퀘스트·랭킹은 구현되어 있다.
+- 정상 종료(drain)·배포 절차·마이그레이션 도구·백업/복구·운영 API·게임 로그도 구현되어 있다. 절차는 [운영 런북](operations-runbook.md)에 있다.
+- **컨테이너는 쓰지 않는다.** 배포 경로는 `tools/deploy/*` 하나다.
+- 서비스 디스커버리, 채널·인스턴스 던전, 접속 대기열, 클라이언트 강제 업데이트, DB 색인·N+1·읽기 복제는 구현했다.
   결과와 트레이드오프는 [확장](scale-out.md)에 있다. 자동 재배치(오케스트레이터)는 여전히 범위 밖이다.
 - 클라이언트 공개 구간은 Login HTTPS 지문 고정과 Gateway ECDHE(P-256)+AES-GCM으로 봉인한다. [보안](security.md) 3.3을 본다.
 

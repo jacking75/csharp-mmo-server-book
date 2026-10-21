@@ -10,6 +10,7 @@
 
   <ItemGroup Label="직렬화·네트워크">
     <PackageVersion Include="MemoryPack" Version="1.21.4" />
+    <PackageVersion Include="SuperSocketLite2" Version="0.22.0" />
     <PackageVersion Include="CloudStructures" Version="3.4.2" />
     <PackageVersion Include="StackExchange.Redis" Version="2.9.32" />
   </ItemGroup>

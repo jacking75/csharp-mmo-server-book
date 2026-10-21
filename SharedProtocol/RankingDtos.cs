@@ -9,7 +9,7 @@ public enum RankingBoard : byte
 }
 
 /// <summary>
-/// 랭킹(C06). Redis Sorted Set 이 주인이다.
+/// 랭킹. Redis Sorted Set 이 주인이다.
 ///
 /// DB 로 하면 순위 질의가 매번 전체 정렬이 되고, 그 질의가 게임 트랜잭션과 같은 자원을 다툰다.
 /// Sorted Set 은 갱신도 조회도 로그 시간이고, 잃어도 다음 갱신에서 되살아나는 파생 자료다.

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace UnitTests;
 
-/// <summary>내부 서비스 키 비교(S02). 타이밍 세이프여야 한다는 것이 이 코드의 존재 이유다.</summary>
+/// <summary>내부 서비스 키 비교. 타이밍 세이프여야 한다는 것이 이 코드의 존재 이유다.</summary>
 public class InternalSecurityTests
 {
     [Theory]

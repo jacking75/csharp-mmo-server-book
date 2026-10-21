@@ -178,7 +178,7 @@ return (SkillUseResult.None, skill, player.Attack + skill.Power);
 
 검증을 통과하면 `SkillKind`로 분기한다(`FieldRuntime.cs:163-186`):
 
-- **Damage**: Field가 소유한 `FieldNpc`에 그 자리에서 피해를 넣는다(`max(1, 캐릭터 공격력 + skill.Power - NPC 방어력)`). NPC가 살아 있으면 자기 공격 쿨다운이 찼을 때 반격한다(`max(1, NPC 공격력 - 캐릭터 방어력)`). 2단계 이전에는 이 지점에서 NPCServer로 HTTP 왕복이 있었다.
+- **Damage**: Field가 소유한 `FieldNpc`에 그 자리에서 피해를 넣는다(`max(1, 캐릭터 공격력 + skill.Power - NPC 방어력)`). NPC가 살아 있으면 자기 공격 쿨다운이 찼을 때 반격한다(`max(1, NPC 공격력 - 캐릭터 방어력)`). 과거에는 이 지점에서 NPCServer로 HTTP 왕복이 있었다.
 - **Heal**: `player.Heal(skill.Power)` — 최대 HP를 넘는 만큼은 잘라내고(clamp) 실제 회복량만 돌려준다.
 - **Buff(그 외)**: `player.ApplyBuff(skill, now)` — 버프값(`BuffValue`) 자체가 결과에 담기는 `Amount`가 된다.
 
@@ -203,7 +203,7 @@ private readonly record struct ActiveBuff(int SkillId, int Value, long ExpiresAt
   - `AttackPower` → `FieldRuntime.AcceptSkill`에서 스킬 위력에 백분율 가산.
   - `MoveSpeed` → `FieldWorld.Tick`에서 한 tick 이동 거리에 백분율 가산.
   - `Defense` → `PlayerState.ApplyDamage`에서 받는 피해를 백분율만큼 감소(최소 1 피해는 보장).
-- **시야 전달**: `PlayerState.FillEnter`/`FillDelta`가 남은 시간(`RemainMs`)을 포함한 `PlayerBuffData[]`를 만든다. 시야에 처음 들어올 때는 `EntityEnter`에, 이후에는 버프가 바뀐 주기의 `EntityDelta`에만 실린다(N02·N04). 클라이언트는 이를 그대로 버프 아이콘 잔여 시간 표시에 사용한다.
+- **시야 전달**: `PlayerState.FillEnter`/`FillDelta`가 남은 시간(`RemainMs`)을 포함한 `PlayerBuffData[]`를 만든다. 시야에 처음 들어올 때는 `EntityEnter`에, 이후에는 버프가 바뀐 주기의 `EntityDelta`에만 실린다.클라이언트는 이를 그대로 버프 아이콘 잔여 시간 표시에 사용한다.
 
 ## 다른 시스템과의 연동
 
@@ -325,4 +325,4 @@ database/{schema,migrations,fixtures}           — Skill 표 정의와 시드 �
 
 - 스킬 레벨(`CharacterSkill.SkillLevel`)은 표에 컬럼만 있고 항상 1이다. 같은 스킬을 성장시키는 규칙은 없다.
 - 스킬은 레벨업으로만 습득한다. 스킬북·퀘스트 보상 같은 다른 습득 경로는 없다([전투와 성장 시스템](combat-system.md) 8절에 이유를 남겼다).
-- 캐릭터별 습득 여부는 2단계 G06에서 `CharacterSkill` 표로 구현되었다. 이전 판의 "직업·레벨만 맞으면 자동 사용 가능" 한계는 해소되었다.
+- 캐릭터별 습득 여부는 `CharacterSkill` 표로 구현되어 있다. 직업·레벨만 맞으면 자동으로 쓸 수 있는 구조는 아니다.

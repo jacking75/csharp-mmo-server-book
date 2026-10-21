@@ -3,7 +3,8 @@ using System;
 using SuperSocketLite.SocketBase.Logging;
 
 using Serilog;
-using Serilog.Events;
+// SuperSocketLite 에도 같은 이름의 LogEventLevel 이 있어 Serilog 쪽에 별칭을 붙인다.
+using SerilogLevel = Serilog.Events.LogEventLevel;
 
 namespace GatewayServer.Logging;
 
@@ -17,11 +18,11 @@ public sealed class SerilogLogAdapter : ILog
         _logger = Log.ForContext("SourceContext", name);
     }
 
-    public bool IsDebugEnabled => _logger.IsEnabled(LogEventLevel.Debug);
-    public bool IsErrorEnabled => _logger.IsEnabled(LogEventLevel.Error);
-    public bool IsFatalEnabled => _logger.IsEnabled(LogEventLevel.Fatal);
-    public bool IsInfoEnabled => _logger.IsEnabled(LogEventLevel.Information);
-    public bool IsWarnEnabled => _logger.IsEnabled(LogEventLevel.Warning);
+    public bool IsDebugEnabled => _logger.IsEnabled(SerilogLevel.Debug);
+    public bool IsErrorEnabled => _logger.IsEnabled(SerilogLevel.Error);
+    public bool IsFatalEnabled => _logger.IsEnabled(SerilogLevel.Fatal);
+    public bool IsInfoEnabled => _logger.IsEnabled(SerilogLevel.Information);
+    public bool IsWarnEnabled => _logger.IsEnabled(SerilogLevel.Warning);
 
     public void Debug(string message) => _logger.Debug(message);
     public void Error(string message) => _logger.Error(message);

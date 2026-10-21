@@ -10,7 +10,7 @@ using SharedPersistence;
 //   dotnet DatabaseMigrator.dll --provider PostgreSql --database master --connection "Host=..." --down --to 3
 //   dotnet DatabaseMigrator.dll --provider MySql --database game --connection "..." --up --allow-contract
 //
-// --allow-contract 는 축소 마이그레이션(열·표·색인을 지우거나 이름을 바꾸는 것)을 허락한다(P08).
+// --allow-contract 는 축소 마이그레이션(열·표·색인을 지우거나 이름을 바꾸는 것)을 허락한다.
 // 이미 돌고 있는 DB 에는 이 허락 없이 적용되지 않는다 — 옛 모양을 아직 쓰는 프로세스가 남아 있으면
 // 그 순간 깨지기 때문이다. 절차는 docs/operations-runbook.md 7절.
 try
@@ -49,7 +49,7 @@ try
         return 0;
     }
 
-    // 축소는 옛 모양을 쓰는 프로세스가 모두 내려간 뒤에만 적용한다(P08). 그 판단은 사람이 한다.
+    // 축소는 옛 모양을 쓰는 프로세스가 모두 내려간 뒤에만 적용한다. 그 판단은 사람이 한다.
     var executed = await runner.UpAsync("Target", database, allowContract: arguments.ContainsKey("allow-contract"));
     Console.WriteLine(executed.Count == 0 ? $"{database}: 이미 최신이다." : $"{database}: 적용했다 — {string.Join(", ", executed)}");
     return 0;

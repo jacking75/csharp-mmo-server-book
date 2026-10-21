@@ -8,11 +8,11 @@ using System.Threading;
 namespace SharedProtocol;
 
 /// <summary>
-/// 클라이언트 ↔ Gateway 구간을 암호화한다(P01).
+/// 클라이언트 ↔ Gateway 구간을 암호화한다.
 ///
 /// <b>왜 TLS 가 아닌가.</b> 이 구간은 SuperSocketLite 가 받는다. 그 라이브러리에는 TLS 종단이 없고
 /// (<c>AsyncSocketSession</c> 과 <c>UdpSocketSession</c> 뿐이다), 전송을 갈아 끼우면 3단계에서 만든
-/// 수신 경로(N01~N04)를 통째로 다시 손봐야 한다. 앞단에 종단 프록시를 두는 길도 있지만 그러면
+/// 수신 경로를 통째로 다시 손봐야 한다. 앞단에 종단 프록시를 두는 길도 있지만 그러면
 /// 이 저장소 밖의 물건이 하나 더 생기고 검증할 수 없는 채로 남는다.
 ///
 /// 그래서 <b>프레임 위에서</b> 같은 일을 한다 — 키 교환은 ECDHE(P-256), 봉인은 AES-256-GCM 이다.
@@ -20,7 +20,7 @@ namespace SharedProtocol;
 /// 상용에서 프록시로 종단하기로 하면 이 계층은 그대로 꺼 두면 된다.
 ///
 /// <b>서버를 어떻게 알아보는가.</b> 서버가 자기 인증서를 보내고 손교환 전문(transcript)에 서명한다.
-/// 클라이언트는 미리 받아 둔 지문으로 그 인증서를 확인한 뒤 서명을 검증한다 — 서버 간 링크(S02)와
+/// 클라이언트는 미리 받아 둔 지문으로 그 인증서를 확인한 뒤 서명을 검증한다 — 서버 간 링크와
 /// 같은 고정(pinning) 방식이다. 사슬도 이름도 보지 않는 대신 그 하나를 정확히 요구한다.
 /// <b>지문을 설정한 클라이언트는 평문으로 내려가지 않는다</b> — 그러지 않으면 중간자가 손교환을
 /// 지워 버리는 것만으로 암호화를 무력화할 수 있다.
@@ -89,7 +89,7 @@ public static class ClientLinkSecurity
 }
 
 /// <summary>
-/// 연결 하나의 봉인 상태(P01). 방향마다 키와 일련번호를 따로 둔다.
+/// 연결 하나의 봉인 상태. 방향마다 키와 일련번호를 따로 둔다.
 ///
 /// 일련번호를 <b>프레임에 싣지 않는다.</b> TCP 가 순서와 무결을 이미 보장하므로 양쪽이 같은 수를
 /// 세면 그것으로 충분하고, 프레임마다 8바이트를 아낀다(TLS 1.3 도 같은 방식이다).
@@ -183,7 +183,7 @@ public sealed class ClientLinkCipher : IDisposable
 }
 
 /// <summary>
-/// 봉인된 프레임의 겉 헤더(P01). 안쪽 프레임과 같은 6바이트 배치를 쓰되 번호가
+/// 봉인된 프레임의 겉 헤더. 안쪽 프레임과 같은 6바이트 배치를 쓰되 번호가
 /// <see cref="PacketId.SecureFrame"/> 이라, 프레이밍을 다루는 코드는 아무것도 바꾸지 않아도 된다.
 /// </summary>
 public static class SecureFrame
@@ -205,7 +205,7 @@ public static class SecureFrame
 }
 
 /// <summary>
-/// Gateway 가 클라이언트 구간 암호화에 쓰는 설정(P01).
+/// Gateway 가 클라이언트 구간 암호화에 쓰는 설정.
 /// <see cref="CertificatePath"/> 가 비어 있으면 암호화를 하지 않는다 — 앞단 프록시에서 종단하는 배치를 위한 것이다.
 /// </summary>
 public sealed class ClientLinkSecurityOptions

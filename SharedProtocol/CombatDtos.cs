@@ -80,7 +80,7 @@ public sealed class CombatRewardRequest
     public long OwnerEpoch { get; set; }
     public byte ClassCode { get; set; }
 
-    /// <summary>처치한 NPC의 종류(C05). 퀘스트 진행도를 이 값으로 판정한다.</summary>
+    /// <summary>처치한 NPC의 종류. 퀘스트 진행도를 이 값으로 판정한다.</summary>
     public int NpcTypeId { get; set; }
 
     public int Exp { get; set; }
@@ -88,14 +88,14 @@ public sealed class CombatRewardRequest
     public List<int> ItemCodes { get; set; } = [];
 
     /// <summary>
-    /// 경험치를 함께 나눌 파티원(C02). 처치자는 여기 넣지 않는다.
+    /// 경험치를 함께 나눌 파티원. 처치자는 여기 넣지 않는다.
     /// <b>같은 Field에서 사거리 안에 있는 파티원만</b> 담긴다 — 그 제약이 있어야 Field가 결과를
     /// 자기 메모리에 바로 반영하고 각자에게 알릴 수 있다. 맵을 넘는 분배는 하지 않는다.
     /// </summary>
     public List<long> PartyMemberIds { get; set; } = [];
 }
 
-/// <summary>파티원 한 명이 받은 몫(C02). 골드·아이템은 나누지 않는다 — 처치자에게만 간다.</summary>
+/// <summary>파티원 한 명이 받은 몫. 골드·아이템은 나누지 않는다 — 처치자에게만 간다.</summary>
 public sealed class PartyRewardData
 {
     public long CharacterId { get; set; }
@@ -120,7 +120,7 @@ public sealed class CombatRewardData
     /// <summary>레벨업으로 새로 습득한 스킬.</summary>
     public List<int> LearnedSkillIds { get; set; } = [];
 
-    /// <summary>파티원이 나눠 받은 경험치 결과(C02). 파티가 없으면 비어 있다.</summary>
+    /// <summary>파티원이 나눠 받은 경험치 결과. 파티가 없으면 비어 있다.</summary>
     public List<PartyRewardData> PartyRewards { get; set; } = [];
 }
 

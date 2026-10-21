@@ -2,7 +2,7 @@ using MemoryPack;
 
 namespace SharedProtocol;
 
-// 관심 영역(AOI) 안에서 일어난 변화를 세 가지 사건으로 나눠 보낸다(N01·N02).
+// 관심 영역(AOI) 안에서 일어난 변화를 세 가지 사건으로 나눠 보낸다.
 //
 //   EntityEnter — 시야에 처음 들어온 엔티티. 전체 상태와 외형을 담는다.
 //   EntityDelta — 계속 보이는 엔티티 중 상태가 바뀐 것. 바뀐 필드만 담는다.
@@ -60,7 +60,7 @@ public partial class NpcEnterData
 
 /// <summary>
 /// 이번 tick에 바뀐 것들. 바뀐 것이 없어도 매 주기 보낸다 —
-/// <see cref="LastProcessedInputSequence"/>가 클라이언트 예측 보정의 기준이라 끊기면 안 된다(N06).
+/// <see cref="LastProcessedInputSequence"/>가 클라이언트 예측 보정의 기준이라 끊기면 안 된다.
 /// </summary>
 [MemoryPackable]
 public partial class EntityDelta : PacketBase
@@ -69,10 +69,10 @@ public partial class EntityDelta : PacketBase
     [MemoryPackOrder(4)] public long RouteEpoch { get; set; }
     [MemoryPackOrder(5)] public long ServerTick { get; set; }
 
-    /// <summary>서버가 마지막으로 반영한 내 입력 번호. 이 번호 뒤의 입력만 다시 적용한다(N06).</summary>
+    /// <summary>서버가 마지막으로 반영한 내 입력 번호. 이 번호 뒤의 입력만 다시 적용한다.</summary>
     [MemoryPackOrder(6)] public uint LastProcessedInputSequence { get; set; }
 
-    /// <summary>내 권위 위치. 남의 위치와 달리 양자화하지 않는다 — 보정 기준이라 오차가 그대로 떨림이 된다(N06).</summary>
+    /// <summary>내 권위 위치. 남의 위치와 달리 양자화하지 않는다 — 보정 기준이라 오차가 그대로 떨림이 된다.</summary>
     [MemoryPackOrder(7)] public float SelfX { get; set; }
     [MemoryPackOrder(8)] public float SelfY { get; set; }
 
@@ -86,7 +86,7 @@ public partial class EntityDelta : PacketBase
 ///
 /// 나머지를 따로 뺀 이유는 그래야 바이트가 실제로 줄기 때문이다. 처음에는 필드마다 nullable을 뒀는데,
 /// MemoryPack은 <c>Nullable&lt;T&gt;</c>를 구조체 통째로 적어 <c>int?</c> 하나가 비어 있어도 8바이트를 쓴다.
-/// 반면 참조가 null이면 1바이트 표식 하나로 끝난다 — 그 1바이트가 곧 "이번엔 안 바뀌었다"는 변경 표시다(N04).
+/// 반면 참조가 null이면 1바이트 표식 하나로 끝난다 — 그 1바이트가 곧 "이번엔 안 바뀌었다"는 변경 표시다.
 /// </summary>
 [MemoryPackable]
 public partial class PlayerDeltaData

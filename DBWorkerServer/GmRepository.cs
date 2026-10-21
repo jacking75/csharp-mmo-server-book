@@ -11,7 +11,7 @@ using SharedProtocol;
 namespace DBWorkerServer;
 
 /// <summary>
-/// GM 명령이 Game DB에 닿는 자리(O05). 조회와 지급 둘뿐이다 — 운영 도구의 최소 세트가 그것이기 때문이다.
+/// GM 명령이 Game DB에 닿는 자리. 조회와 지급 둘뿐이다 — 운영 도구의 최소 세트가 그것이기 때문이다.
 ///
 /// 지급은 일반 보상과 같은 규칙을 따른다: 한 트랜잭션, OperationReceipt 멱등 영수증, 인벤토리 상한 확인.
 /// GM 경로라고 규칙을 느슨하게 두면 그 경로가 곧 아이템 복사 통로가 된다.
@@ -132,7 +132,7 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
     }
 
     /// <summary>
-    /// 캐릭터의 주인 계정을 바꾼다(P12).
+    /// 캐릭터의 주인 계정을 바꾼다.
     ///
     /// <b>운영 도구 중에서 가장 조심스러운 것</b>이라 지급과 같은 규칙을 그대로 지킨다 —
     /// 한 트랜잭션, 멱등 영수증, 그리고 조건 검사. 조건은 셋이다.

@@ -36,7 +36,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private readonly Dictionary<int, long> _skillReadyAt = [];
     private TcpClient? _client;
     private NetworkStream? _stream;
-    // 클라이언트 구간 암호화(P01). 지문을 주지 않으면 null 이고 예전처럼 평문으로 붙는다.
+    // 클라이언트 구간 암호화. 지문을 주지 않으면 null 이고 예전처럼 평문으로 붙는다.
     private ClientLinkCipher? _cipher;
     private long _characterId;
     private long _enteredAt;
@@ -49,12 +49,12 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private float _homeY;
     private uint _sequence;
     private bool _leaving;
-    // 죽으면 서버가 이동·스킬을 모두 막는다. 봇이 시체로 남아 표본을 왜곡하지 않게 부활할 수 있는 시각을 들고 있는다(G03).
+    // 죽으면 서버가 이동·스킬을 모두 막는다. 봇이 시체로 남아 표본을 왜곡하지 않게 부활할 수 있는 시각을 들고 있는다.
     private long _reviveAt;
     private volatile bool _dead;
     private volatile SkillData[] _skills = [];
     private volatile Vision _vision = new(0f, 0f);
-    // 서버가 보내 준 시야. 수신 루프만 고치고, 보내는 쪽은 _vision 스냅샷으로 읽는다(N02).
+    // 서버가 보내 준 시야. 수신 루프만 고치고, 보내는 쪽은 _vision 스냅샷으로 읽는다.
     private readonly Dictionary<long, (float X, float Y)> _visibleNpcs = [];
     private readonly HashSet<long> _visiblePlayers = [];
 
@@ -64,7 +64,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     public int Disconnects { get; private set; }
     public int MapId { get; private set; }
 
-    /// <summary>이 봇이 들어간 채널(P09). 서버가 실제로 배정한 값이라 분산이 됐는지 이 값으로 본다.</summary>
+    /// <summary>이 봇이 들어간 채널. 서버가 실제로 배정한 값이라 분산이 됐는지 이 값으로 본다.</summary>
     public int ChannelId { get; private set; }
     public long MovesSent { get; private set; }
     public long SkillsUsed { get; private set; }
@@ -75,7 +75,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     public List<double> MoveRttMs { get; } = [];
     public List<double> SnapshotIntervalMs { get; } = [];
 
-    /// <summary>시야에 들어와 있던 다른 캐릭터 수의 표본. AOI가 실제로 좁히고 있는지를 이 값으로 본다(N01).</summary>
+    /// <summary>시야에 들어와 있던 다른 캐릭터 수의 표본. AOI가 실제로 좁히고 있는지를 이 값으로 본다.</summary>
     public List<double> VisiblePlayerSamples { get; } = [];
     public List<double> VisibleNpcSamples { get; } = [];
 
@@ -150,7 +150,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
                 helmet = ReadInt32(look, "helmet"),
             },
         }));
-        // 채널을 실어 보낸다(P09). 이것이 없으면 서버가 고른 한 채널로 봇이 전부 몰려,
+        // 채널을 실어 보낸다. 이것이 없으면 서버가 고른 한 채널로 봇이 전부 몰려,
         // Field 를 여러 대 띄워 놓고도 한 대만 부하를 받는다.
         var enter = await RequireSuccessAsync("EnterField", await PostAsync("EnterField", new { accountId, authToken, worldId, channelId, nickName = nickname }));
 
@@ -175,7 +175,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await client.ConnectAsync(gatewayHost, gatewayPort, timeout.Token);
             var stream = client.GetStream();
-            // 실제 클라이언트와 같은 순서다 — 손교환이 먼저고 로그인이 그다음이다(P01).
+            // 실제 클라이언트와 같은 순서다 — 손교환이 먼저고 로그인이 그다음이다.
             _cipher = await ClientLinkClient.HandshakeAsync(stream, gatewayThumbprint, timeout.Token);
             var loginRequest = MemoryPackSerializer.Serialize(new LoginRequest { AccountId = accountId, EnterFieldToken = ticket });
             PacketHeader.Write(loginRequest, PacketId.LoginRequest);
@@ -496,7 +496,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         var header = new byte[PacketHeader.Size];
         await ReadExactlyAsync(stream, header, token);
         var size = BitConverter.ToUInt16(header, PacketHeader.MemoryPackStartPos);
-        // 봉인된 프레임은 안쪽보다 헤더와 인증 태그만큼 길다(P01).
+        // 봉인된 프레임은 안쪽보다 헤더와 인증 태그만큼 길다.
         if (size is < PacketHeader.Size || size > SecureFrame.MaxSize)
             throw new InvalidOperationException("Gateway returned an invalid frame length.");
 
@@ -508,7 +508,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         return packet;
     }
 
-    /// <summary>봉인이 걸려 있으면 봉인해서, 아니면 그대로 보낸다(P01).</summary>
+    /// <summary>봉인이 걸려 있으면 봉인해서, 아니면 그대로 보낸다.</summary>
     private byte[] Seal(byte[] packet) => _cipher is { } cipher ? cipher.Seal(packet) : packet;
 
     private static async Task ReadExactlyAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken token)

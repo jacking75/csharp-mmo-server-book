@@ -1,6 +1,6 @@
 # 게임 로그(BI) 파이프라인
 
-게임 안에서 일어난 일을 **나중에 질문할 수 있는 형태로** 남긴다(O06). 상용 게임에서 로그 DB는 게임 DB만큼
+게임 안에서 일어난 일을 **나중에 질문할 수 있는 형태로** 남긴다. 상용 게임에서 로그 DB는 게임 DB만큼
 중요하다 — 정산·CS·밸런싱·어뷰징 탐지가 전부 여기에 의존한다.
 
 **경계**: 적재와 SQL 질의까지다. BI 대시보드는 만들지 않았다.
@@ -19,9 +19,9 @@
 | 재화 인플레이션 | `currency`(IntA=변화량, IntB=잔액) |
 | 아이템이 어디서 들어오고 나가나 | `item_gain`, `item_loss` (Detail=경로) |
 | 스킬 밸런싱 | `skill_use` |
-| 시간당 처치 수 이상치(어뷰징 후보, S05) | `npc_kill` |
+| 시간당 처치 수 이상치(어뷰징 후보) | `npc_kill` |
 | 이 캐릭터에게 무슨 일이 있었나(CS) | 전부 |
-| 이 운영 행위는 누가 했나 | `OpsAuditLog`(O05) |
+| 이 운영 행위는 누가 했나 | `OpsAuditLog` |
 
 ---
 
@@ -219,7 +219,7 @@ ORDER BY OccurredAtUnixMs DESC LIMIT 200;
 
 `IX_GameEvent_Character` 인덱스가 이 질의를 위해 있다.
 
-### 4.9 운영 감사 로그 (O05)
+### 4.9 운영 감사 로그
 
 `OpsAuditLog`는 같은 Log DB의 별도 표다. 보존 정책이 다르므로 표를 나눴다.
 
@@ -237,7 +237,7 @@ FROM OpsAuditLog WHERE Result <> 'Ok' ORDER BY OccurredAtUnixMs DESC LIMIT 50;
 
 ## 5. 검증한 것
 
-봇 부하와 수동 시나리오를 섞어 돌린 뒤 Log DB를 직접 조회했다(2026-09-10, 개발 머신 SQLite).
+봇 부하와 수동 시나리오를 섞어 돌린 뒤 Log DB를 직접 조회했다(개발 머신 SQLite, 아래는 한 번의 관측값이다).
 
 | 항목 | 결과 |
 | --- | --- |

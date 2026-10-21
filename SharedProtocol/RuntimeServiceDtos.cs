@@ -9,7 +9,7 @@ public sealed class OperationResultRequest { public int WorldId { get; set; } pu
 
 /// <summary>
 /// 입장할 때 DB에서 가져오는 캐릭터의 살아 있는 상태다.
-/// HP와 사망 시각까지 여기 담기므로 재접속해도 죽은 상태와 남은 HP가 그대로 이어진다(G03).
+/// HP와 사망 시각까지 여기 담기므로 재접속해도 죽은 상태와 남은 HP가 그대로 이어진다.
 /// </summary>
 public sealed class RuntimeData
 {
@@ -25,7 +25,7 @@ public sealed class RuntimeData
     public int Hp { get; set; }
     /// <summary>사망 시각(Unix ms). 0이면 살아 있다.</summary>
     public long DeadAtUnixMs { get; set; }
-    /// <summary>이 캐릭터가 습득한 스킬(G06).</summary>
+    /// <summary>이 캐릭터가 습득한 스킬.</summary>
     public List<int> LearnedSkillIds { get; set; } = [];
     public EquipmentStateData? Equipment { get; set; }
 }

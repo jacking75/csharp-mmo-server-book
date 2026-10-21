@@ -10,7 +10,7 @@ public static class PacketHeader
     public const int MaxFrameSize = 8192;
 
     /// <summary>
-    /// 이 빌드가 말하는 프로토콜 버전이다. 헤더의 6번째 바이트에 실린다(S04).
+    /// 이 빌드가 말하는 프로토콜 버전이다. 헤더의 6번째 바이트에 실린다.
     /// 전에는 늘 0이고 아무도 읽지 않는 죽은 필드였다. 패킷 배치가 바뀌면 이 값을 올린다.
     /// </summary>
     public const byte ProtocolVersion = 4;
@@ -20,7 +20,7 @@ public static class PacketHeader
     public static ushort ReadId(byte[] packet)
         => BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(MemoryPackStartPos + 2));
 
-    /// <summary>풀에서 빌리거나 되쓰는 버퍼를 그대로 읽는다(X04). 프레임마다 배열을 새로 만들지 않기 위한 것이다.</summary>
+    /// <summary>풀에서 빌리거나 되쓰는 버퍼를 그대로 읽는다. 프레임마다 배열을 새로 만들지 않기 위한 것이다.</summary>
     public static ushort ReadId(ReadOnlySpan<byte> packet)
         => BinaryPrimitives.ReadUInt16LittleEndian(packet[(MemoryPackStartPos + 2)..]);
 
@@ -28,7 +28,7 @@ public static class PacketHeader
     public static ushort ReadTotalSize(ReadOnlySpan<byte> header)
         => BinaryPrimitives.ReadUInt16LittleEndian(header[MemoryPackStartPos..]);
 
-    /// <summary>보낸 쪽이 새긴 프로토콜 버전. 로그인 때 이 값으로 버전을 협상한다(S04).</summary>
+    /// <summary>보낸 쪽이 새긴 프로토콜 버전. 로그인 때 이 값으로 버전을 협상한다.</summary>
     public static byte ReadVersion(byte[] packet)
     {
         EnsureHeader(packet);
@@ -45,7 +45,7 @@ public static class PacketHeader
         span[4] = version;
     }
 
-    /// <summary>이미 직렬화된 버퍼의 앞부분에 헤더만 새긴다. 버퍼 풀에서 빌린 조각에 쓴다(N03).</summary>
+    /// <summary>이미 직렬화된 버퍼의 앞부분에 헤더만 새긴다. 버퍼 풀에서 빌린 조각에 쓴다.</summary>
     public static void Write(Span<byte> packet, PacketId id, byte version = ProtocolVersion)
     {
         if (packet.Length is < Size or > MaxFrameSize)

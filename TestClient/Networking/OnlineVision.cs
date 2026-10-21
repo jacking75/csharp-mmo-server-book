@@ -7,7 +7,7 @@ using TestClient.Rendering;
 namespace TestClient.Networking;
 
 /// <summary>
-/// 서버가 보내 주는 Enter·Delta·Leave를 모아 "지금 화면에 있어야 할 것"을 만든다(N02).
+/// 서버가 보내 주는 Enter·Delta·Leave를 모아 "지금 화면에 있어야 할 것"을 만든다.
 ///
 /// 예전에는 스냅샷 한 통에 맵 전체가 들어 있어 클라이언트가 매번 통째로 갈아 끼웠다. 지금은
 /// 서버가 차이만 보내므로 이 집합을 클라이언트가 직접 들고 있어야 한다. 그 대신 받는 양이
@@ -25,10 +25,10 @@ public sealed class OnlineVision
     public long RouteEpoch { get; private set; }
     public long ServerTick { get; private set; }
 
-    /// <summary>서버가 마지막으로 반영한 내 입력 번호. 예측 보정의 기준이다(N06).</summary>
+    /// <summary>서버가 마지막으로 반영한 내 입력 번호. 예측 보정의 기준이다.</summary>
     public uint LastProcessedInputSequence { get; private set; }
 
-    /// <summary>서버가 확정한 내 위치. 양자화하지 않은 값이라 보정 기준으로 쓸 수 있다(N06).</summary>
+    /// <summary>서버가 확정한 내 위치. 양자화하지 않은 값이라 보정 기준으로 쓸 수 있다.</summary>
     public Vector2 SelfPosition { get; private set; }
 
     /// <summary>delta를 한 번이라도 받았는가. 받기 전에는 보정할 기준이 없다.</summary>
@@ -83,7 +83,7 @@ public sealed class OnlineVision
         HasServerState = true;
     }
 
-    /// <summary>남의 캐릭터는 두 갱신 사이를 메워 그린다. 100ms마다 순간 이동하는 것처럼 보이지 않게(N06).</summary>
+    /// <summary>남의 캐릭터는 두 갱신 사이를 메워 그린다. 100ms마다 순간 이동하는 것처럼 보이지 않게.</summary>
     public void Interpolate(float elapsedSeconds)
     {
         foreach (var player in Players.Values) player.Interpolate(elapsedSeconds);
@@ -148,7 +148,7 @@ public sealed class OnlinePlayerView
     {
         Target = Decode(delta.X, delta.Y);
         Facing = delta.Facing;
-        // State가 비어 있으면 위치만 바뀐 주기다. 나머지는 그대로 둔다(N04).
+        // State가 비어 있으면 위치만 바뀐 주기다. 나머지는 그대로 둔다.
         if (delta.State is not { } state) return;
         if (state.Hp < Hp) HitAge = 0;
         if (state.AttackSequence > AttackSequence) AttackAge = 0;

@@ -5,14 +5,14 @@ using System.Linq;
 namespace GatewayServer;
 
 /// <summary>
-/// Field 한 대로 가는 길(X01·X02). 설정이 아니라 등록소에서 온다 —
+/// Field 한 대로 가는 길. 설정이 아니라 등록소에서 온다 —
 /// <see cref="GatewayServer.Field.FieldRouteDiscovery"/> 가 <c>ServiceRegistration</c> 을 이 모양으로 옮긴다.
 /// </summary>
 public sealed class FieldRouteOptions
 {
     public int MapId { get; set; }
 
-    /// <summary>같은 맵을 나눠 맡은 Field 를 구분하는 번호(X01). 맵 번호만으로는 더 이상 하나로 좁혀지지 않는다.</summary>
+    /// <summary>같은 맵을 나눠 맡은 Field 를 구분하는 번호. 맵 번호만으로는 더 이상 하나로 좁혀지지 않는다.</summary>
     public int ChannelId { get; set; } = 1;
 
     public string FieldInstanceName { get; set; } = string.Empty;
@@ -56,7 +56,7 @@ public sealed class GatewayOptions
 
     public int WorldId { get; set; }
 
-    // 게임 로그(O06)를 보낼 곳. Gateway는 DB에 직접 붙지 않으므로 접속·종료 기록을 DBWorker에 맡긴다.
+    // 게임 로그를 보낼 곳. Gateway는 DB에 직접 붙지 않으므로 접속·종료 기록을 DBWorker에 맡긴다.
     public string DbWorkerUrl { get; set; }
     public string DbWorkerInternalKey { get; set; }
 
@@ -69,7 +69,7 @@ public sealed class GatewayOptions
     public int AccountLeaseSeconds { get; set; } = 20;
 
     /// <summary>
-    /// 내려갈 때 넘긴 입장이 이어받히기를 기다리는 시간(초, P03).
+    /// 내려갈 때 넘긴 입장이 이어받히기를 기다리는 시간(초).
     ///
     /// 이 동안 Field lease 와 계정 lease 를 계속 밀어 준다. 클라이언트가 다른 Gateway 로 붙는 데
     /// 보통 1~2초면 되므로 그보다 넉넉하되, Field lease 시한(기본 15초)보다는 짧아야 한다 —
@@ -77,16 +77,16 @@ public sealed class GatewayOptions
     /// </summary>
     public int HandoverWaitSeconds { get; set; } = 8;
 
-    // 끊긴 세션을 이어 붙일 수 있는 시간(초). 이 시간 동안 캐릭터는 월드에 남아 있다(N05).
+    // 끊긴 세션을 이어 붙일 수 있는 시간(초). 이 시간 동안 캐릭터는 월드에 남아 있다.
     // Field 쪽 ResumeGraceSeconds와 뜻이 같지만, 실제로 붙잡아 두는 주체는 Gateway다.
     public int ResumeGraceSeconds { get; set; } = 60;
 
-    // 세션 하나가 초당 보낼 수 있는 패킷 수(S03). 종류별로 나눈다.
+    // 세션 하나가 초당 보낼 수 있는 패킷 수. 종류별로 나눈다.
     public int MoveInputRatePerSecond { get; set; } = 40;
     public int ActionRatePerSecond { get; set; } = 20;
     public int QueryRatePerSecond { get; set; } = 5;
 
-    // 채팅은 따로 센다(C01). 조회와 같은 버킷에 두면 화면 한 번 열 때 채팅이 막히고,
+    // 채팅은 따로 센다. 조회와 같은 버킷에 두면 화면 한 번 열 때 채팅이 막히고,
     // 반대로 채팅에 맞춰 조회 한도를 올리면 목록 조회가 남용 통로가 된다.
     public int ChatRatePerSecond { get; set; } = 2;
 
@@ -96,7 +96,10 @@ public sealed class GatewayOptions
     // 제한을 이만큼 넘긴 세션은 끊는다. 화면 전환처럼 잠깐 몰리는 정상 동작과 구분하기 위한 여유다.
     public int RateLimitViolationsBeforeClose { get; set; } = 200;
 
-    // Field 주소는 여기 없다(X02). 등록소(Redis)가 알려 준다 — 설정에 적어 두면 Field 를 한 대 더 띄울 때마다
+    // 위반 횟수는 이 시간 안의 것만 센다. 수명 내내 누적하면 오래 접속한 정상 사용자도 언젠가 끊긴다.
+    public int RateLimitViolationWindowSeconds { get; set; } = 60;
+
+    // Field 주소는 여기 없다. 등록소(Redis)가 알려 준다 — 설정에 적어 두면 Field 를 한 대 더 띄울 때마다
     // Gateway 를 다시 띄워야 하고, 그 순간 접속자가 전부 끊긴다.
 
     /// <summary>등록소를 다시 읽는 주기(초). 짧을수록 새 Field 를 빨리 알아보고, Redis 조회가 그만큼 잦아진다.</summary>
@@ -120,7 +123,7 @@ public sealed class GatewayOptions
         if (ResumeGraceSeconds is < 0 or > 600) throw new InvalidOperationException("Gateway:ResumeGraceSeconds is invalid.");
         if (HandoverWaitSeconds is < 0 or > 30) throw new InvalidOperationException("Gateway:HandoverWaitSeconds is invalid.");
         if (MoveInputRatePerSecond < 1 || ActionRatePerSecond < 1 || QueryRatePerSecond < 1 || ChatRatePerSecond < 1
-            || RateLimitViolationsBeforeClose < 1)
+            || RateLimitViolationsBeforeClose < 1 || RateLimitViolationWindowSeconds < 1)
             throw new InvalidOperationException("Gateway rate limit settings are invalid.");
         if (!Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey))
             throw new InvalidOperationException("Gateway:DbWorkerUrl and Gateway:DbWorkerInternalKey are required.");

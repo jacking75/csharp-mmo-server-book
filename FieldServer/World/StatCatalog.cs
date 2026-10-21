@@ -4,7 +4,7 @@ namespace FieldServer.World;
 
 /// <summary>
 /// Master DB의 <c>ClassStat</c>·<c>LevelExp</c> 표를 그대로 담는다. Field가 시작할 때 한 번 읽는다.
-/// 표의 값을 바꾸고 Field를 다시 시작하면 밸런스가 바뀐다 — 재컴파일이 필요 없다(G01).
+/// 표의 값을 바꾸고 Field를 다시 시작하면 밸런스가 바뀐다 — 재컴파일이 필요 없다.
 /// </summary>
 public sealed class StatCatalog
 {

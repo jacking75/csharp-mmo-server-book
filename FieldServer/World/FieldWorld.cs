@@ -48,7 +48,7 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     public IReadOnlyCollection<PlayerState> Players => _players.Values;
 
     /// <summary>
-    /// 이번 틱에 저장할 차례인 캐릭터를 고른다. 차례를 먼저 다음 주기로 옮겨 DB가 느려도 주기가 밀리지 않는다(R01).
+    /// 이번 틱에 저장할 차례인 캐릭터를 고른다. 차례를 먼저 다음 주기로 옮겨 DB가 느려도 주기가 밀리지 않는다.
     /// </summary>
     public void CollectDueSaves(long timestamp, List<(PlayerState Player, PlayerSave Save)> due)
     {
@@ -68,7 +68,7 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     /// <summary>기본 이동 거리. 능력치 표를 읽지 못했을 때만 쓰인다(240px/s × 50ms).</summary>
     public const float TickMoveDistance = 12f;
 
-    /// <summary>이 Field가 맡은 맵의 NPC를 배치 자료로 만든다. 시작할 때 한 번 부른다(G05).</summary>
+    /// <summary>이 Field가 맡은 맵의 NPC를 배치 자료로 만든다. 시작할 때 한 번 부른다.</summary>
     public void LoadNpcs(IEnumerable<NpcSpawnData> spawns)
     {
         _npcs.Clear();
@@ -109,12 +109,12 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
             if (MapCatalog.IsWalkable(player.MapId, player.X, y)) player.MoveTo(player.X, y);
         }
 
-        // 위치가 확정된 뒤에 격자를 갱신한다. 섹터를 넘지 않은 이동은 여기서 아무 일도 하지 않는다(N01).
+        // 위치가 확정된 뒤에 격자를 갱신한다. 섹터를 넘지 않은 이동은 여기서 아무 일도 하지 않는다.
         foreach (var player in _players.Values) _playerGrid.Place(player.Admission.CharacterId, player.MapId, player.X, player.Y);
     }
 
     /// <summary>
-    /// 이 캐릭터에게 지금 보이는 것들을 모은다(N01). 자기 자신도 포함된다 —
+    /// 이 캐릭터에게 지금 보이는 것들을 모은다. 자기 자신도 포함된다 —
     /// 클라이언트가 남과 같은 규칙으로 자기 엔티티를 만들 수 있어야 코드가 갈리지 않는다.
     /// </summary>
     public void CollectVisible(PlayerState viewer, int radius, HashSet<long> players, HashSet<long> npcs)

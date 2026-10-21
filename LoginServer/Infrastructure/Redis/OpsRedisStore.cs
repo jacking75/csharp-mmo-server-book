@@ -11,7 +11,7 @@ using StackExchange.Redis;
 namespace LoginServer.Infrastructure.Redis;
 
 /// <summary>
-/// 점검 상태와 운영 명령을 Redis로 다룬다(O05).
+/// 점검 상태와 운영 명령을 Redis로 다룬다.
 ///
 /// 점검 상태는 키 하나(<c>ops:maintenance</c>)에 JSON으로 둔다. TTL을 두지 않는 것이 중요하다 —
 /// 점검이 시간이 지나 저절로 풀리면 아무도 켠 적 없는 상태로 서비스가 열린다.

@@ -4,7 +4,7 @@ using BenchmarkDotNet.Running;
 namespace Benchmarks;
 
 /// <summary>
-/// 측정 진입점(X04).
+/// 측정 진입점.
 ///   dotnet run -c Release 로 tests/Benchmarks 를 실행한다.
 ///   특정 묶음만 보려면 뒤에 <c>-- --filter *Quoter*</c> 를 붙인다.
 /// </summary>

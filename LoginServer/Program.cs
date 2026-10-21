@@ -60,7 +60,7 @@ try
     // readiness는 로그인이 실제로 쓰는 두 의존성만 본다. CharacterInfo는 이 서버보다 뒤에 뜨므로 여기서 기다리지 않는다.
     builder.Services.AddServiceDrain();
     builder.Services.AddHealthChecks()
-        // 종료가 시작되면 readiness가 먼저 내려간다(O01). 앞단은 이 신호로 새 요청을 다른 인스턴스로 보낸다.
+        // 종료가 시작되면 readiness가 먼저 내려간다. 앞단은 이 신호로 새 요청을 다른 인스턴스로 보낸다.
         .AddDrainCheck()
         .AddServiceCheck<RedisStore>("redis", store => store.IsConnected, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<IRelationalConnectionFactory>("database", async (connections, token) =>
@@ -72,7 +72,7 @@ try
     builder.Services.AddSingleton(new ServerInstance(identity));
 
     builder.Services.Configure<DbConfig>(configuration.GetSection(nameof(DbConfig)));
-    // 정원과 강제 업데이트 기준(X05). 운영이 값만 바꿔서 다루는 것들이라 설정으로 둔다.
+    // 정원과 강제 업데이트 기준. 운영이 값만 바꿔서 다루는 것들이라 설정으로 둔다.
     builder.Services.AddSingleton(configuration.GetSection(ClientAccessOptions.SectionName).Get<ClientAccessOptions>() ?? new ClientAccessOptions());
     builder.Services.AddRelationalPersistence(configuration);
 
@@ -85,7 +85,7 @@ try
     });
     builder.Services.AddSingleton<ICharacterInfoClient, CharacterInfoClient>();
     builder.Services.AddSingleton<IGmClient, GmClient>();
-    // 운영 도구(O05)의 점검 상태·명령 방송도 같은 Redis를 쓴다. 연결은 프로세스에 하나만 둔다.
+    // 운영 도구의 점검 상태·명령 방송도 같은 Redis를 쓴다. 연결은 프로세스에 하나만 둔다.
     builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(
         configuration["DbConfig:Redis"] ?? throw new InvalidOperationException("DbConfig:Redis is required.")));
     // 헬스체크가 Redis 연결 상태를 읽어야 해서 구현체로도 꺼낼 수 있게 둔다(MasterDataProvider와 같은 방식).
@@ -94,19 +94,19 @@ try
     builder.Services.AddSingleton<IOpsStore, OpsRedisStore>();
     builder.Services.AddTransient<IAccountSanctionRepository, AccountSanctionRepository>();
     builder.Services.AddTransient<IOpsAuditLog, OpsAuditRepository>();
-    // 치팅 관찰 기록의 검토·제재 경로(P11). 감사 로그와 같은 Log DB 를 본다.
+    // 치팅 관찰 기록의 검토·제재 경로. 감사 로그와 같은 Log DB 를 본다.
     builder.Services.AddTransient<IAnomalyReview, AnomalyReviewRepository>();
-    // 아이템 복구가 근거로 삼는 게임 로그 조회(P12).
+    // 아이템 복구가 근거로 삼는 게임 로그 조회.
     builder.Services.AddTransient<IGameEventLookup, GameEventLookupRepository>();
-    // 채널 목록은 등록소가 준다(X01·X02). 로그인 서버는 Field 주소를 설정으로 알지 않는다.
-    // 등록소는 게임 Redis 와 나눌 수 있고, 여러 대에 이중으로 쓸 수도 있다(P04).
+    // 채널 목록은 등록소가 준다. 로그인 서버는 Field 주소를 설정으로 알지 않는다.
+    // 등록소는 게임 Redis 와 나눌 수 있고, 여러 대에 이중으로 쓸 수도 있다.
     builder.Services.AddSingleton(services => SharedDiscovery.ServiceRegistryConnections.Create(
         configuration[SharedDiscovery.ServiceRegistryConnections.ConfigurationKey],
         services.GetRequiredService<IConnectionMultiplexer>(),
         services.GetRequiredService<ILoggerFactory>().CreateLogger("discovery")));
     builder.Services.AddSingleton<SharedDiscovery.ServiceRegistry>();
     builder.Services.AddSingleton<IWorldChannelProvider, LoginServer.Infrastructure.Discovery.WorldChannelProvider>();
-    // 증설·축소 판단(P10). 판단만 하고 실행은 하지 않는다 — 실행은 오케스트레이터의 몫이다.
+    // 증설·축소 판단. 판단만 하고 실행은 하지 않는다 — 실행은 오케스트레이터의 몫이다.
     var scaling = configuration.GetSection(SharedDiscovery.ScalingPolicy.SectionName).Get<SharedDiscovery.ScalingPolicy>() ?? new SharedDiscovery.ScalingPolicy();
     scaling.Validate();
     builder.Services.AddSingleton(scaling);
@@ -129,12 +129,12 @@ try
     builder.Services.AddScoped<OpsService>();
 
     // 인증 미들웨어와 모델 바인더가 본문을 각각 읽는다. 어느 한쪽만 중복 키를 허용하면
-    // 인증한 AccountId와 유스케이스가 쓰는 AccountId가 달라질 수 있다(R05).
+    // 인증한 AccountId와 유스케이스가 쓰는 AccountId가 달라질 수 있다.
     builder.Services.AddControllers()
         .AddJsonOptions(options => options.JsonSerializerOptions.AllowDuplicateProperties = false);
 
-    // 유입 제한(S03). 계정 생성과 로그인은 인증 전 경로라 아무나 두드릴 수 있고,
-    // 로그인 한 번에 PBKDF2 21만 회(S01)가 돌기 때문에 그대로 두면 그 자체가 부하 통로가 된다.
+    // 유입 제한. 계정 생성과 로그인은 인증 전 경로라 아무나 두드릴 수 있고,
+    // 로그인 한 번에 PBKDF2 21만 회가 돌기 때문에 그대로 두면 그 자체가 부하 통로가 된다.
     // 나머지 경로는 인증 토큰이 필요하고 이미 계정 단위 잠금이 있어 더 느슨하게 잡는다.
     //
     // 한도를 설정으로 뺀 이유: 부하 클라이언트(tests/LoadClient)는 봇마다 계정을 새로 만들면서
@@ -165,7 +165,7 @@ try
     app.UseGameServerRequestLogging();
     app.UseRouting();
     // 엔드포인트별 제한은 라우팅 뒤에서만 메타데이터를 볼 수 있다. 인증을 먼저 끝내야
-    // 잘못된 토큰이 정상 사용자의 SSE 동시 접속 슬롯을 소비하지 않는다(R09, R10).
+    // 잘못된 토큰이 정상 사용자의 SSE 동시 접속 슬롯을 소비하지 않는다.
     app.UseMiddleware<CheckAuthenticatedUser>();
     app.UseRateLimiter();
     app.MapControllers();

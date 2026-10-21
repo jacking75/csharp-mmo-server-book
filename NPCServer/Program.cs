@@ -31,10 +31,10 @@ try
     // liveness는 lease를 보지 않는다 — 대기 중인 정상 프로세스를 죽이지 않기 위해서다.
     builder.Services.AddServiceDrain();
     builder.Services.AddHealthChecks()
-        // 종료가 시작되면 readiness가 먼저 내려간다(O01). 월드 lease 반납은 NpcLoop의 finally가 이미 한다.
+        // 종료가 시작되면 readiness가 먼저 내려간다. 월드 lease 반납은 NpcLoop의 finally가 이미 한다.
         .AddDrainCheck()
         .AddServiceCheck<NpcLoop>("npc-lease", loop => loop.Status == NpcLoopStatus.Running, GameServerHealthChecks.ReadyTag);
-    // 등록소(X02). NPCServer 도 자기 주소를 알리고 DBWorker 주소를 여기서 찾는다.
+    // 등록소. NPCServer 도 자기 주소를 알리고 DBWorker 주소를 여기서 찾는다.
     var redis = ConnectionMultiplexer.Connect(options.Redis);
     builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
     using (var startupLoggers = LoggerFactory.Create(logging => logging.AddSerilog()))

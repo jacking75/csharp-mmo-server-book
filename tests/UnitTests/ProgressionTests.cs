@@ -6,7 +6,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 성장(G04)과 스킬 습득(G06)은 서버가 계산한 결과를 캐릭터가 그대로 받는 구조다.
+/// 성장과 스킬 습득은 서버가 계산한 결과를 캐릭터가 그대로 받는 구조다.
 /// 여기서는 받은 결과가 능력치·스킬 사용 가능 여부에 어떻게 반영되는지 본다.
 /// </summary>
 public class ProgressionTests

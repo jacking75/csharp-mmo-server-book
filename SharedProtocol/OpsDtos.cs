@@ -1,7 +1,7 @@
 ﻿namespace SharedProtocol;
 
 /// <summary>
-/// 운영 명령을 서버 사이로 나르는 통로(O05). LoginServer의 운영 API가 발행하고 Gateway가 받는다.
+/// 운영 명령을 서버 사이로 나르는 통로. LoginServer의 운영 API가 발행하고 Gateway가 받는다.
 ///
 /// 접속 중인 사람에게 하는 일(공지·강제 종료·좌표 이동)은 그 세션을 쥐고 있는 Gateway만 할 수 있는데,
 /// LoginServer는 어느 Gateway가 그 세션을 쥐고 있는지 모른다. 그래서 명령을 방송하고 주인이 집어 간다.
@@ -45,7 +45,7 @@ public sealed class OpsCommand
     public float Y { get; set; }
 }
 
-/// <summary>GM 아이템 지급(O05). RequestId로 멱등하다 — 같은 지급을 두 번 눌러도 한 번만 들어간다.</summary>
+/// <summary>GM 아이템 지급. RequestId로 멱등하다 — 같은 지급을 두 번 눌러도 한 번만 들어간다.</summary>
 public sealed class GmItemGrantRequest
 {
     public int WorldId { get; set; }
@@ -57,7 +57,7 @@ public sealed class GmItemGrantRequest
 }
 
 /// <summary>
-/// 캐릭터를 다른 계정으로 옮긴다(P12). 계정 이관은 CS 문의 중에서도 되돌리기 어려운 축이라
+/// 캐릭터를 다른 계정으로 옮긴다. 계정 이관은 CS 문의 중에서도 되돌리기 어려운 축이라
 /// 요청에 <see cref="RequestId"/> 를 둔다 — 같은 이관을 두 번 눌러도 한 번만 일어난다.
 /// </summary>
 public sealed class GmCharacterTransferRequest
@@ -78,7 +78,7 @@ public sealed class GmCharacterRequest
     public long CharacterId { get; set; }
 }
 
-/// <summary>CS 문의 하나를 처리하는 데 필요한 최소한. 여기 없는 값은 게임 로그(O06)에서 본다.</summary>
+/// <summary>CS 문의 하나를 처리하는 데 필요한 최소한. 여기 없는 값은 게임 로그에서 본다.</summary>
 public sealed class GmCharacterData
 {
     public long CharacterId { get; set; }
@@ -98,7 +98,7 @@ public sealed class GmCharacterData
 }
 
 /// <summary>
-/// 사람답지 않은 조작을 봤다(P11). Field 가 올리고 DBWorker 가 Log DB 에 쌓는다.
+/// 사람답지 않은 조작을 봤다. Field 가 올리고 DBWorker 가 Log DB 에 쌓는다.
 ///
 /// 이것은 <b>제재가 아니라 관찰</b>이다. 같은 캐릭터의 같은 신호는 새 줄이 아니라 횟수가 는다 —
 /// 검토할 목록이 같은 이야기로 가득 차면 목록으로서 쓸모가 없어진다.
@@ -109,11 +109,11 @@ public sealed class AnomalyReportRequest
     public long AccountId { get; set; }
     public long CharacterId { get; set; }
 
-    /// <summary>신호의 종류. <c>input-cadence</c>·<c>kill-rate</c>·<c>invalid-attack</c>(S05).</summary>
+    /// <summary>신호의 종류. <c>input-cadence</c>·<c>kill-rate</c>·<c>invalid-attack</c>.</summary>
     public string Kind { get; set; } = string.Empty;
 }
 
-/// <summary>검토 목록의 한 줄(P11).</summary>
+/// <summary>검토 목록의 한 줄.</summary>
 public sealed class AnomalyReportEntry
 {
     public long ReportId { get; set; }
@@ -130,7 +130,7 @@ public sealed class AnomalyReportEntry
     public string ReviewNote { get; set; } = string.Empty;
 }
 
-/// <summary>검토 결과(P11). 사람이 내리는 결정이고, 그 결정만이 제재로 이어진다.</summary>
+/// <summary>검토 결과. 사람이 내리는 결정이고, 그 결정만이 제재로 이어진다.</summary>
 public static class AnomalyReviewDecision
 {
     /// <summary>보고 넘긴다. 오탐이거나 아직 판단할 자료가 모자란 경우다.</summary>
@@ -140,7 +140,7 @@ public static class AnomalyReviewDecision
     public const string Sanction = "sanction";
 }
 
-/// <summary>검토 한 건을 처리한다(P11).</summary>
+/// <summary>검토 한 건을 처리한다.</summary>
 public sealed class AnomalyReviewRequest
 {
     public long ReportId { get; set; }

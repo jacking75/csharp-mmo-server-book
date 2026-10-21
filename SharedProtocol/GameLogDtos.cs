@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace SharedProtocol;
 
 /// <summary>
-/// 게임 로그 한 줄(O06). 표를 사건 종류마다 나누지 않고 한 장으로 둔 것은 의도한 선택이다 —
+/// 게임 로그 한 줄. 표를 사건 종류마다 나누지 않고 한 장으로 둔 것은 의도한 선택이다 —
 /// 사건이 늘 때마다 스키마를 바꾸지 않아도 되고, BI 질의가 대부분 "기간 × 종류"로 시작하기 때문이다.
 /// 대신 숫자 세 칸의 뜻이 종류마다 다르므로, 그 뜻은 <see cref="GameEventType"/> 옆에 적어 둔다.
 /// </summary>
@@ -29,7 +29,7 @@ public sealed class GameLogAppendRequest
 }
 
 /// <summary>
-/// 적재하는 사건의 종류와 숫자 칸의 뜻. 로그로 답할 질문을 먼저 정하고 그에 필요한 것만 남겼다(O06).
+/// 적재하는 사건의 종류와 숫자 칸의 뜻. 로그로 답할 질문을 먼저 정하고 그에 필요한 것만 남겼다.
 /// </summary>
 public static class GameEventType
 {
@@ -51,7 +51,7 @@ public static class GameEventType
     /// <summary>재화 변동. IntA=변화량(부호 있음), IntB=변동 뒤 잔액. 재화 인플레이션을 여기서 본다.</summary>
     public const string CurrencyChange = "currency";
 
-    /// <summary>NPC 처치. IntA=NPC 종류, IntB=경험치, IntC=골드. 시간당 처치 수 이상치 판정에 쓴다(S05).</summary>
+    /// <summary>NPC 처치. IntA=NPC 종류, IntB=경험치, IntC=골드. 시간당 처치 수 이상치 판정에 쓴다.</summary>
     public const string NpcKill = "npc_kill";
 
     /// <summary>스킬 사용. IntA=스킬 ID. 스킬별 사용 빈도가 밸런싱의 근거다.</summary>

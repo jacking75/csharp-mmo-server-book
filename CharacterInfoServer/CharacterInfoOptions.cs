@@ -5,7 +5,7 @@ namespace CharacterInfoServer;
 public sealed class CharacterInfoOptions
 {
     /// <summary>
-    /// 이 서버를 부를 수 있는 쪽과 그 키(P02). 지금은 로그인 서버 하나다.
+    /// 이 서버를 부를 수 있는 쪽과 그 키. 지금은 로그인 서버 하나다.
     /// 설정 경로는 <c>CharacterInfo:InternalKeys:login</c> 이고, 회전 중에는 쉼표로 두 키를 둔다.
     /// </summary>
     public InternalKeyRing AcceptedKeys { get; set; } = InternalKeyRing.FromPairs([]);

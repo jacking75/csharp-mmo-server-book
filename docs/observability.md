@@ -2,16 +2,15 @@
 
 이 문서는 6종 서버(로컬 기본 배치 15프로세스)가 **자기 상태를 밖으로 어떻게 말하는가**를 정리한다. 로그·메트릭·헬스체크·추적 네 가지 신호의 규약, 로컬에서 보는 법, 그리고 **장애가 났을 때 무엇을 어떤 순서로 보는가**가 담겨 있다.
 
-- 대상 태스크: `production-roadmap.md`의 M01(로그) · M02(메트릭) · M03(헬스체크) · M04(추적)
 - 서버 구성은 [서버 아키텍처](architecture.md), 실행법은 [프로젝트 사용 안내](usage.md), 측정 기준선은 [부하 측정 기준선](performance-baseline.md)을 참고한다.
 
 ---
 
 ## 0. 왜 이것을 가장 먼저 만들었는가
 
-로드맵은 AOI(N01~N03)나 전투 루프(G01~G06)보다 **측정 수단을 먼저** 만들도록 정했다. 이유는 하나다 — **개선폭을 숫자로 확인하지 못하면 학습이 되지 않는다.**
+이 프로젝트는 AOI나 전투 루프보다 **측정 수단을 먼저** 만들기로 했다. 이유는 하나다 — **개선폭을 숫자로 확인하지 못하면 학습이 되지 않는다.**
 
-이 판단이 옳았다는 것이 바로 증명됐다. 부하 측정(Q03)에서 "봇 32명이 5분을 못 버틴다"는 사실을 얻었지만, **왜 그런지는 클라이언트 쪽 수치만으로 알 수 없었다.** 메트릭(M02)을 넣고 나서야 "게임 루프는 틱당 114µs만 쓰고 큐도 GC도 결백하다 → 병목은 자원이 아니라 요청을 루프에 직렬로 태우는 **구조**다"라는 결론이 나왔다([기준선 4.5절](performance-baseline.md)). 메트릭이 없었다면 엉뚱한 곳을 최적화했을 것이다.
+이 판단이 옳았다는 것이 바로 증명됐다. 부하 측정에서 "봇 32명이 5분을 못 버틴다"는 사실을 얻었지만, **왜 그런지는 클라이언트 쪽 수치만으로 알 수 없었다.** 메트릭을 넣고 나서야 "게임 루프는 틱당 114µs만 쓰고 큐도 GC도 결백하다 → 병목은 자원이 아니라 요청을 루프에 직렬로 태우는 **구조**다"라는 결론이 나왔다([기준선 4.5절](performance-baseline.md)). 메트릭이 없었다면 엉뚱한 곳을 최적화했을 것이다.
 
 ---
 
@@ -19,15 +18,15 @@
 
 네 신호를 6개 서버에 똑같이 붙이기 위해 프로젝트 하나를 뒀다. 6개 서버는 Serilog·OpenTelemetry 패키지를 **직접 참조하지 않고** 이 프로젝트만 참조한다. 관측 스택을 바꿀 때 고칠 자리를 한 곳으로 모으기 위해서다.
 
-| 파일 | 공개 API | 담당 |
+| 파일 | 공개 API | 신호 |
 | --- | --- | --- |
-| `GameServerLogging.cs` | `AddGameServerLogging(builder, serviceName)` | M01 |
-| `GameServerRequestLogging.cs` | `UseGameServerRequestLogging(params highFrequencyPaths)` | M01 |
-| `LogFields.cs` | 로그 속성 이름 상수 | M01 |
-| `GameServerMetrics.cs` | `AddGameServerMetrics(builder, serviceName, params meterNames)` · `MapGameServerMetrics()` · `ScrapePath` | M02 |
-| `AdminEndpointHost.cs` | `AddAdminEndpoints(port, configure, map)` | M02 |
-| `GameServerHealthChecks.cs` | `AddServiceCheck<T>(...)` · `MapGameServerHealthChecks()` · `LivePath`/`ReadyPath` | M03 |
-| `GameServerTracing.cs` | `AddGameServerTracing(builder, serviceName, ...)` | M04 |
+| `GameServerLogging.cs` | `AddGameServerLogging(builder, serviceName)` | | 로그 |
+| `GameServerRequestLogging.cs` | `UseGameServerRequestLogging(params highFrequencyPaths)` | | 로그 |
+| `LogFields.cs` | 로그 속성 이름 상수 | | 로그 |
+| `GameServerMetrics.cs` | `AddGameServerMetrics(builder, serviceName, params meterNames)` · `MapGameServerMetrics()` · `ScrapePath` | 메트릭 |
+| `AdminEndpointHost.cs` | `AddAdminEndpoints(port, configure, map)` | 메트릭 |
+| `GameServerHealthChecks.cs` | `AddServiceCheck<T>(...)` · `MapGameServerHealthChecks()` · `LivePath`/`ReadyPath` | 헬스체크 |
+| `GameServerTracing.cs` | `AddGameServerTracing(builder, serviceName, ...)` | 추적 |
 
 확장 메서드가 전부 `IHostApplicationBuilder`를 받는다. `WebApplication.CreateBuilder`(5개 서버)와 `Host.CreateApplicationBuilder`(Gateway)가 둘 다 이 인터페이스를 만족하므로 **한 벌로 6개 서버를 덮는다.**
 
@@ -41,7 +40,7 @@ HTTP를 직접 파싱하지 않고 진짜 `WebApplication`을 쓴 이유는, `Ma
 
 ---
 
-## 2. 로그 규약 (M01)
+## 2. 로그 규약
 
 ### 형식
 
@@ -117,11 +116,11 @@ NPCServer/logs/npc-world-2-20260909.log
 
 정상 경로에서 어떤 서버도 요청당 로그를 남기지 않았다(리포지토리는 예외 시에만 기록). 그래서 상관 ID를 넣어도 **이을 로그 줄 자체가 없었다.** 5개 웹 서버에 `UseGameServerRequestLogging()`을 넣어 요청당 한 줄(`HTTP {Method} {Path} responded {Status} in {Elapsed} ms`)을 남긴다.
 
-고빈도 경로는 인자로 넘겨 `Debug`로 낮춘다 — DBWorker의 `/internal/npcs/owner`가 그렇다. Field의 `/internal/npcs/snapshot`은 2단계 G05에서 NPC 권위가 Field로 옮겨지며 사라졌다. Gateway는 HTTP 서버가 아니므로 `FieldAdmissionProcessor`에 입장 결과 한 줄을 직접 남긴다.
+고빈도 경로는 인자로 넘겨 `Debug`로 낮춘다 — DBWorker의 `/internal/npcs/owner`가 그렇다. Field의 `/internal/npcs/snapshot`은 전투 루프를 옮기며 NPC 권위가 Field로 옮겨지며 사라졌다. Gateway는 HTTP 서버가 아니므로 `FieldAdmissionProcessor`에 입장 결과 한 줄을 직접 남긴다.
 
 ---
 
-## 3. 분산 추적과 상관 ID (M04)
+## 3. 분산 추적과 상관 ID
 
 ### 하나의 ID로 통일했다
 
@@ -142,11 +141,11 @@ M01은 처음에 자체 헤더 `X-Request-Id`와 전용 `DelegatingHandler`를 �
 
 | 흐름 | 상태 |
 | --- | --- |
-| **입장 · 맵 전이** | ✅ Gateway(TCP 진입, 루트 span) → Field → DBWorker → DB. 로드맵이 요구한 체인이 완성된다 |
+| **입장 · 맵 전이** | ✅ Gateway(TCP 진입, 루트 span) → Field → DBWorker → DB. 요청 체인이 끝까지 이어진다 |
 | **장비 변경 · 스킬 사용** | ❌ **끊긴다.** Gateway→Field 구간이 HTTP가 아니라 TCP(`ForwardPublicAsync`)이고, 상관 ID를 실으려면 `SharedProtocol` 패킷 봉투를 바꿔야 한다. 수신 처리도 틱 루프 안이라 서버 span이 없다. 이 경로는 "Field가 DBWorker를 부르는 client span"이 루트인 별도 트레이스로 시작한다 |
 | **DB 구간** | ⚠️ MySQL/PostgreSQL은 드라이버 계측(`MySqlConnector`/`Npgsql`)이 span을 만든다. **로컬 SQLite는 드라이버에 계측이 없어** DBWorker의 서버 span이 마지막 단계가 된다 |
 
-TCP 봉투에 상관 ID를 싣는 것은 **S04(프로토콜 버저닝·패킷 무결성)의 몫**이다. 억지로 잇지 않았다.
+TCP 봉투에 상관 ID를 싣는 것은 **프로토콜 버저닝·패킷 무결성 쪽의 몫**이다([패킷 규약](network-protocol.md)). 억지로 잇지 않았다.
 
 ### OTLP 내보내기
 
@@ -154,7 +153,7 @@ TCP 봉투에 상관 ID를 싣는 것은 **S04(프로토콜 버저닝·패킷 �
 
 ---
 
-## 4. 메트릭 (M02)
+## 4. 메트릭
 
 ### `/metrics`가 어디 있는가
 
@@ -164,7 +163,7 @@ TCP 봉투에 상관 ID를 싣는 것은 **S04(프로토콜 버저닝·패킷 �
 | CharacterInfo | `25212` |
 | DBWorker 월드1 / 월드2 | `25213` / `25214` |
 | Field w1m1 / w1m2 / w2m1 / w2m2 | `25218` / `25220` / `25222` / `25224` |
-| Field w1m1-ch2 / w1m2-ch2 (X01) | `25240` / `25242` |
+| Field w1m1-ch2 / w1m2-ch2 (채널 2) | `25240` / `25242` |
 | NPC 월드1 / 월드2 | `25230` / `25231` |
 | **Gateway** w1 / w1-b / w2 | **`26215` / `26216` / `26217`** (admin 리스너) |
 
@@ -196,19 +195,19 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 **DBWorker** — meter `MMORPG.DBWorker`
 `dbworker_limiter_rejected_total` · `dbworker_transaction_retries_total`(`repository`) · `dbworker_database_errors_total`(`repository`, `kind`) · `gamelog_events_accepted_total` · `gamelog_events_dropped_total`
 
-`gamelog_events_dropped_total`이 0이 아니면 게임 로그 적재가 밀리고 있다는 뜻이다(O06). 이 파이프라인은 큐가 차면 **버리는** 것이 정책이라 오류 로그가 나지 않는다 — 이 계기가 유일한 신호다. 자세한 것은 [게임 로그](game-log.md) 3절.
+`gamelog_events_dropped_total`이 0이 아니면 게임 로그 적재가 밀리고 있다는 뜻이다. 이 파이프라인은 큐가 차면 **버리는** 것이 정책이라 오류 로그가 나지 않는다 — 이 계기가 유일한 신호다. 자세한 것은 [게임 로그](game-log.md) 3절.
 
 `kind`는 F03이 넣은 `dialect.Classify()`의 분류 결과다 — **데드락 수 = `dbworker_database_errors_total{kind="Deadlock"}`**. 엔드포인트별 요청율·지연은 직접 만들지 않았다. ASP.NET Core 기본 계측의 `http_server_request_duration_seconds{http_route=...}`가 그대로 준다.
 
 **NPC** — meter `MMORPG.NPC`
 `npc_loop_delay_seconds` · `npc_count` · `npc_lease_status`(gauge, `status` = Starting/Running/Standby/Faulted, 현재 상태만 1)
 
-`npc_count`는 **이 서버가 도는 NPC 수**이고, 2단계 G05 이후 Field가 맡은 맵(`NPC:ActiveMapIds`)은 여기서 빠진다. 모든 맵에 Field가 있는 개발 구성에서는 `npc_count = 0`이 정상이다 — NPC가 없다는 뜻이 아니라 전부 Field가 소유한다는 뜻이다. `npc_snapshot_sends_total`은 스냅샷 전송이 사라지며 함께 없어졌다.
+`npc_count`는 **이 서버가 도는 NPC 수**이고, 전투 루프를 Field로 옮긴 뒤 Field가 맡은 맵(`NPC:ActiveMapIds`)은 여기서 빠진다. 모든 맵에 Field가 있는 개발 구성에서는 `npc_count = 0`이 정상이다 — NPC가 없다는 뜻이 아니라 전부 Field가 소유한다는 뜻이다. `npc_snapshot_sends_total`은 스냅샷 전송이 사라지며 함께 없어졌다.
 
 **공통** — 직접 만들지 않았다. `OpenTelemetry.Instrumentation.Runtime`이 준다:
 `dotnet_gc_collections_total{gc_heap_generation}` · `dotnet_gc_pause_time_seconds_total` · `dotnet_gc_heap_total_allocated_bytes_total`(할당률) · `dotnet_thread_pool_queue_length_total` · `dotnet_monitor_lock_contentions_total`
 
-### 틱 지연 — 이 로드맵에서 가장 중요한 단일 지표
+### 틱 지연 — 가장 중요한 단일 지표
 
 틱이 밀리면 **모든 플레이어의 체감이 동시에** 나빠진다. 그래서 두 가지를 나눠서 잰다.
 
@@ -225,7 +224,7 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 ---
 
-## 5. 헬스체크 (M03)
+## 5. 헬스체크
 
 ### liveness와 readiness는 목적이 다르다
 
@@ -243,9 +242,9 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 게임 루프 신호가 있는 서버는 Field뿐이라 나머지는 "프로세스가 응답하는가"가 그대로 liveness다.
 
-**여기에 O01이 `not-draining` 체크를 하나 더 얹었다.** 여섯 서버 전부 readiness에 붙는다. 종료가 시작되면 이 체크가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고, 이때 죽이면 저장이 끊긴다.
+**여기에 정상 종료(drain) 기능이 `not-draining` 체크를 하나 더 얹었다.** 여섯 서버 전부 readiness에 붙는다. 종료가 시작되면 이 체크가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고, 이때 죽이면 저장이 끊긴다.
 
-**NPC의 readiness가 F02와 이어진다.** F02 전에는 NPCServer가 lease 획득에 실패하면 `BackgroundService`가 조용히 끝나고 **프로세스는 정상으로 보였다** — 실전에서 가장 위험한 종류의 장애다. 지금은 `Standby`(다른 인스턴스가 lease 보유)나 `Faulted`가 readiness에 그대로 드러난다.
+**NPC의 readiness는 lease 획득 실패와 이어진다.** 예전에는 NPCServer가 lease 획득에 실패하면 `BackgroundService`가 조용히 끝나고 **프로세스는 정상으로 보였다** — 실전에서 가장 위험한 종류의 장애다. 지금은 `Standby`(다른 인스턴스가 lease 보유)나 `Faulted`가 readiness에 그대로 드러난다.
 
 응답 본문은 상태만 싣는다. 설명과 예외 메시지는 넣지 않는다(접속 문자열 유출 방지).
 
@@ -262,11 +261,11 @@ GET /health/ready → 503 {"status":"Unhealthy","checks":{"field-tick":"Healthy"
 
 빠져나오는 길이 셋이다 — ① 200 응답, ② 프로세스가 이미 죽음(즉시 실패, stderr 로그 경로 안내), ③ **기본 60초 타임아웃**. Redis가 없어 readiness가 영영 안 되는 상황에서도 무한 대기하지 않는다. 실패하면 기존 정리 경로가 띄운 프로세스를 전부 종료한다.
 
-배포 실행(`tools/deploy/Start-Deployment.ps1`)도 같은 방식으로 `ReadyUrl`을 폴링한다. `docker/` 의 헬스체크도 이 엔드포인트를 쓰도록 써 두었지만 **실행 검증은 하지 않았다**.
+배포 실행(`tools/deploy/Start-Deployment.ps1`)도 같은 방식으로 `ReadyUrl`을 폴링한다.
 
-### 종료를 시작시키는 엔드포인트 (O01)
+### 종료를 시작시키는 엔드포인트
 
-여섯 서비스(Login·CharacterInfo·DBWorker·Field·Gateway·NPC)는 `/internal/shutdown`을 받으면 drain을 시작한다(R09). 종료 요청은 `ops` 내부 키가 필요하며, 배포 스크립트는 Gateway부터 Login까지 의존성 역순으로 이 경로를 호출한다.
+여섯 서비스(Login·CharacterInfo·DBWorker·Field·Gateway·NPC)는 `/internal/shutdown`을 받으면 drain을 시작한다. 종료 요청은 `ops` 내부 키가 필요하며, 배포 스크립트는 Gateway부터 Login까지 의존성 역순으로 이 경로를 호출한다.
 
 ```
 POST /internal/shutdown   → 200  (즉시 돌아온다. 마무리는 백그라운드)
@@ -288,21 +287,32 @@ Gateway drained. Sessions=6 Remaining=0
 
 ## 6. 로컬에서 보는 법
 
+Docker 는 쓰지 않는다. 각 도구를 공식 배포판(Windows zip 또는 Linux 패키지)으로 받아 직접 실행하고, 이 저장소의 설정 파일을 가리키게 한다.
+
 ```powershell
-docker compose -f tools/observability/docker-compose.yml up -d
+# Prometheus — 로컬 서버 프로세스를 5초마다 긁는다
+prometheus --config.file=tools/observability/prometheus.yml
+
+# Grafana — 저장소의 데이터 소스·대시보드 정의를 읽게 한다
+$env:GF_PATHS_PROVISIONING = (Resolve-Path tools/observability/grafana/provisioning).Path
+$env:MMORPG_GRAFANA_DASHBOARDS = (Resolve-Path tools/observability/grafana/dashboards).Path
+grafana server --homepath <Grafana 설치 경로>
+
+# Jaeger — OTLP(4317) 로 받은 트레이스를 보여 준다
+jaeger-all-in-one --collector.otlp.enabled=true
 ```
 
 | 도구 | 주소 | 용도 |
 | --- | --- | --- |
 | Prometheus | http://localhost:9090 | 메트릭 저장·질의 |
-| Grafana | http://localhost:3000 | 대시보드(익명 접근 허용) |
+| Grafana | http://localhost:3000 | 대시보드 |
 | Jaeger | http://localhost:16686 | 트레이스 |
 
 - `prometheus.yml`이 로컬 프로세스를 전부 scrape한다(`service`·`world`·`map` 라벨). **`scrape_interval: 5s`** — 50ms 틱을 보는데 기본 15초는 너무 성기다.
 - Grafana 대시보드는 하나다(`field-tick.json`): 틱 지연 p50/p95/p99, 틱 처리 시간 p50/p95/p99, 접속 캐릭터 수, 큐 깊이, 스냅샷 대역폭. `$service` 변수로 Field 인스턴스를 고른다.
 - 추적을 보려면 서버 기동 전에 `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`을 설정해야 한다.
 
-> ⚠️ **이 구성은 실행 검증되지 않았다.** 작업 환경에 Docker가 없어 구성 파일의 포트·엔드포인트·지표 이름이 코드와 일치하는지 **대조로만** 확인했다. 9절 참고.
+> ⚠️ **이 구성은 실행 검증되지 않았다.** 구성 파일의 포트·엔드포인트·지표 이름이 코드와 일치하는지 **대조로만** 확인했다. 9절 참고.
 
 ---
 
@@ -376,7 +386,7 @@ dbworker_limiter_rejected_total          # 동시성 리미터가 거절 중이�
 histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{service=~"db-worker.*"}[1m])))
 ```
 
-`kind` 라벨이 데드락·중복키·타임아웃을 갈라 준다(F03).
+`kind` 라벨이 데드락·중복키·타임아웃을 갈라 준다.
 
 ### 5단계 — 큐가 새는가
 
@@ -386,7 +396,7 @@ increase(field_queue_dropped_total[5m])    # 주인 없는 항목이 버려지�
 increase(field_queue_rejected_total[5m])   # 큐가 꽉 차 새 항목을 거절 중
 ```
 
-`dropped`가 계속 오른다면 **Gateway 하나가 사라졌는데 그 소유 항목이 남아 있다는 뜻**이다(F06).
+`dropped`가 계속 오른다면 **Gateway 하나가 사라졌는데 그 소유 항목이 남아 있다는 뜻**이다.
 
 ### 6단계 — NPC가 멈췄는가
 
@@ -395,7 +405,7 @@ npc_lease_status{status="Standby"}   # 다른 인스턴스가 lease 보유
 npc_lease_status{status="Faulted"}   # 실패 후 백오프 중
 ```
 
-`Faulted`가 지속되면 NPC 로그에서 `Result=` 코드를 본다. F02 이후 **NPCServer는 조용히 멈추지 않고 백오프하며 lease 재획득을 반복한다**(1s→2s→4s, 최대 30s).
+`Faulted`가 지속되면 NPC 로그에서 `Result=` 코드를 본다. 현재 **NPCServer는 조용히 멈추지 않고 백오프하며 lease 재획득을 반복한다**(1s→2s→4s, 최대 30s).
 
 ---
 
@@ -432,18 +442,18 @@ app.MapGameServerHealthChecks();
 - `/health/live`·`/health/ready`의 판정 분리(DBWorker를 내린 채 Field만 띄워 확인).
 - `traceparent`를 실어 보낸 요청이 Field와 DBWorker 로그에 같은 TraceId로 남는 것. **Field의 DB 큐(`DbOperationProcessor`)를 건너서도 유지된다** — 큐가 실행 흐름을 끊으므로 enqueue 시점에 `Activity.Current`를 캡처해 배경 루프에서 복원한다.
 - DBWorker의 리미터 거절·DB 오류 분류·재시도 카운터를 의도적으로 유발해 수치 일치 확인.
-- **(O 단계에서 추가)** Redis를 띄운 상태로 Gateway·Login·CharacterInfo를 포함한 전체 기동과 `Start-Servers.ps1`의 폴링 기동을 실제로 수행했다.
-- **(O 단계에서 추가)** drain 로그(`Field drained. Characters=8 Failed=0`, `Gateway drained. Sessions=6 Remaining=0`)와 `/internal/shutdown` 후 4.9초 내 종료.
-- **(O 단계에서 추가)** 게임 로그 517줄 적재, `gamelog_events_dropped_total = 0`.
+- Redis를 띄운 상태로 Gateway·Login·CharacterInfo를 포함한 전체 기동과 `Start-Servers.ps1`의 폴링 기동을 실제로 수행했다.
+- drain 로그(`Field drained. Characters=8 Failed=0`, `Gateway drained. Sessions=6 Remaining=0`)와 `/internal/shutdown` 후 4.9초 내 종료.
+- 게임 로그 517줄 적재, `gamelog_events_dropped_total = 0`.
 
 ### 확인하지 못한 것
-- **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 작업 환경에 Docker가 없었고, 이후 **이 저장소는 Docker를 쓰지 않기로 했다**([상용과의 차이](production-gap.md) 1.5). 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증으로 남는다.** PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다. 다만 지표 자체는 각 프로세스의 `/metrics` 응답으로 검증돼 있으므로, 화면이 필요해지면 그때 8절의 스택을 세우면 된다.
+- **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 이 저장소는 Docker를 쓰지 않고, 관측 도구를 따로 설치해 띄워 보지도 않았다. 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증으로 남는다.** PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다. 다만 지표 자체는 각 프로세스의 `/metrics` 응답으로 검증돼 있으므로, 화면이 필요해지면 그때 8절의 스택을 세우면 된다.
 - **드롭 지표를 실제로 올려 보지 않았다.** `gamelog_events_dropped_total`은 정상 경로에서 0만 확인했다. 큐가 넘치는 상황을 재현해 값이 오르는 것까지는 보지 않았다.
 - 드라이버 DB span(MySQL/PostgreSQL 인스턴스를 띄우지 않았다).
 - 일부 카운터의 실제 값(`field_queue_dropped_total` 등) — 부하 중 해당 상황이 발생하지 않아 시계열이 나타나지 않았다. 카운터는 첫 증가 전까지 노출되지 않는다.
 
 ### 상용 서버라면 다르게 했을 것
-- **`/metrics`를 서비스 포트에 같이 싣지 않는다.** 지금은 LoginServer만 `0.0.0.0:25211`에 바인딩된 공개 서버라 `/metrics`가 외부에서도 읽힌다(요청 수·GC 수치 수준). 나머지 12개는 127.0.0.1 전용이라 무관하다. **S03(rate limit·시크릿 관리)에서 닫을 자리**다.
+- **`/metrics`를 서비스 포트에 같이 싣지 않는다.** 지금은 LoginServer만 `0.0.0.0:25211`에 바인딩된 공개 서버라 `/metrics`가 외부에서도 읽힌다(요청 수·GC 수치 수준). 나머지 12개는 127.0.0.1 전용이라 무관하다. **접근 제어 쪽에서 닫을 자리**다.
 - **로그를 파일이 아니라 수집기로 보낸다**(Loki·Elasticsearch 등). 13프로세스의 파일을 사람이 grep하는 것은 학습용 규모에서만 성립한다.
 - **샘플링을 건다.** 지금은 계측한 경로를 100% 추적한다. 요청량이 커지면 비용이 문제가 된다.
 - **대시보드를 역할별로 나눈다.** 지금은 Field 틱 하나뿐이다.
@@ -453,5 +463,4 @@ app.MapGameServerHealthChecks();
 ## 10. 관련 문서
 
 - [부하 측정 기준선](performance-baseline.md) — 이 관측 수단으로 얻은 첫 수치와 병목 분석
-- [실전형 게임 서버 로드맵](production-roadmap.md) — M01~M04의 원래 명세와 다음 단계
 - [서버 아키텍처](architecture.md) — 13프로세스 구성과 포트

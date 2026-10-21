@@ -78,7 +78,7 @@ public sealed class LoginApiClient
     }
 
     /// <summary>
-    /// 대기열에 선 채로 서버가 밀어 주는 순번을 받는다(P16). 되묻지 않는다 — 연결 하나를 열어 두고
+    /// 대기열에 선 채로 서버가 밀어 주는 순번을 받는다. 되묻지 않는다 — 연결 하나를 열어 두고
     /// 서버가 보내는 줄만 읽는다. 순번이 올 때마다 <paramref name="onQueued"/> 가 불리고,
     /// 자리가 나면 그때의 입장 응답을 돌려준다.
     ///
@@ -172,7 +172,7 @@ public sealed class ApiCall<T>
 
     public static ApiCall<T> Success(T value) => new() { IsSuccess = true, Value = value };
 
-    // 실패해도 본문을 그대로 들고 있는다(X05). 대기열 순번과 업데이트 주소는 "실패" 응답에 실려 오기 때문이다.
+    // 실패해도 본문을 그대로 들고 있는다. 대기열 순번과 업데이트 주소는 "실패" 응답에 실려 오기 때문이다.
     public static ApiCall<T> Fail(string message, int? errorCode = null, T value = default) => new()
     {
         IsSuccess = false,

@@ -38,7 +38,7 @@ try {
     $dbWorkerIsolationTicket = New-WorldTwoTicket
     & (Join-Path $PSScriptRoot "Stop-Servers.ps1") -Name "db-worker-world-1" -StrictDrain
     Invoke-WorldTwoPreparedTicket $dbWorkerIsolationTicket
-    Write-Host "T25 world isolation checks passed."
+    Write-Host "World isolation checks passed."
 }
 finally {
     if ($started) {

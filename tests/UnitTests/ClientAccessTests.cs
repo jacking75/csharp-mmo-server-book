@@ -4,7 +4,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 클라이언트 강제 업데이트 판정(X05). 프로토콜 버전(S04)과 달리 이쪽은 콘텐츠가 맞는지를 본다.
+/// 클라이언트 강제 업데이트 판정. 프로토콜 버전과 달리 이쪽은 콘텐츠가 맞는지를 본다.
 /// </summary>
 public class ClientAccessTests
 {

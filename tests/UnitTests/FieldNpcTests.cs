@@ -6,7 +6,7 @@ using Xunit;
 namespace UnitTests;
 
 /// <summary>
-/// 활성 맵의 NPC는 Field가 직접 소유한다(G05). HP·사망·리스폰·반격 쿨다운이 Field 틱 안에서 끝나는지 본다.
+/// 활성 맵의 NPC는 Field가 직접 소유한다. HP·사망·리스폰·반격 쿨다운이 Field 틱 안에서 끝나는지 본다.
 /// </summary>
 public class FieldNpcTests
 {

@@ -13,14 +13,14 @@ public sealed class GameLogOptions
     public string DbWorkerUrl { get; set; } = string.Empty;
     public string InternalKey { get; set; } = string.Empty;
 
-    /// <summary>이 로그를 보내는 서버의 역할(P02). 받는 쪽이 어느 키 꾸러미로 볼지 정하는 값이다.</summary>
+    /// <summary>이 로그를 보내는 서버의 역할. 받는 쪽이 어느 키 꾸러미로 볼지 정하는 값이다.</summary>
     public string CallerRole { get; set; } = string.Empty;
 
     public int WorldId { get; set; }
 }
 
 /// <summary>
-/// DB를 직접 만지지 않는 서버(Gateway·Field)가 게임 로그를 DBWorker로 보내는 통로다(O06).
+/// DB를 직접 만지지 않는 서버(Gateway·Field)가 게임 로그를 DBWorker로 보내는 통로다.
 ///
 /// 게임 루프에서 부르는 <see cref="Enqueue"/>는 메모리 큐에 넣고 끝난다 — HTTP도, 직렬화도, 대기도 없다.
 /// 실제 전송은 배경 루프가 1초마다 묶어서 한 번 보낸다. 큐가 가득 차면 버리고 그 수를 남긴다.
@@ -68,7 +68,7 @@ public sealed class GameLogClient(HttpClient client, GameLogOptions options, ILo
             await FlushAsync(token);
         }
 
-        // 종료 직전에 남은 것을 한 번 더 보낸다(O01).
+        // 종료 직전에 남은 것을 한 번 더 보낸다.
         await FlushAsync(CancellationToken.None);
     }
 

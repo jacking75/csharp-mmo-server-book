@@ -34,7 +34,7 @@ public enum QuestResult : short
     RequestConflict = 8,
 }
 
-/// <summary>퀘스트 정의(C05). Master DB의 Quest 표를 그대로 읽어 온다.</summary>
+/// <summary>퀘스트 정의. Master DB의 Quest 표를 그대로 읽어 온다.</summary>
 public sealed class QuestData
 {
     public int QuestId { get; set; }

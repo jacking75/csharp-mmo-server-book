@@ -12,7 +12,7 @@ using SharedProtocol;
 namespace LoginServer.Api.Controllers;
 
 /// <summary>
-/// 라이브 운영 API(O05). 사내 도구만 부르는 경로라 게임 클라이언트의 인증(AuthToken)이 아니라
+/// 라이브 운영 API. 사내 도구만 부르는 경로라 게임 클라이언트의 인증(AuthToken)이 아니라
 /// 운영 키 헤더로 막는다. 웹 관리자 UI는 만들지 않는다 — 이 API가 경계다.
 ///
 /// 행위자(<c>X-Ops-Actor</c>)를 요구하는 이유는 감사 로그의 첫 칸이 "누가"이기 때문이다.
@@ -27,7 +27,7 @@ public class OpsController : ControllerBase
 
     private readonly OpsService _service;
     /// <summary>
-    /// 운영 API 키(P02). 쉼표로 여러 개를 두면 회전 중 겹침 기간이다 —
+    /// 운영 API 키. 쉼표로 여러 개를 두면 회전 중 겹침 기간이다 —
     /// 새 키를 먼저 더해 두고, 도구를 모두 옮긴 뒤에 옛 키를 뺀다.
     /// </summary>
     private readonly InternalKeySet _apiKeys;
@@ -156,7 +156,7 @@ public class OpsController : ControllerBase
     }
 
     /// <summary>
-    /// 지금의 증설·축소 판단(P10). 이 API 는 <b>판단만</b> 내놓는다 —
+    /// 지금의 증설·축소 판단. 이 API 는 <b>판단만</b> 내놓는다 —
     /// 실제로 프로세스를 띄우고 내리는 것은 오케스트레이터(또는 tools/ops/Invoke-AutoScale.ps1)의 몫이다.
     ///
     /// 판단과 실행을 나눈 덕에 실행 쪽이 무엇이든 판단은 그대로 쓸 수 있고,
@@ -185,7 +185,7 @@ public class OpsController : ControllerBase
     }
 
     /// <summary>
-    /// 잃은 아이템을 되돌려 준다(P12). 게임 로그의 "잃음" 한 줄이 근거다.
+    /// 잃은 아이템을 되돌려 준다. 게임 로그의 "잃음" 한 줄이 근거다.
     /// </summary>
     [HttpPost("item/restore")]
     public async Task<IActionResult> RestoreItem(OpsItemRestoreRequest request)
@@ -199,7 +199,7 @@ public class OpsController : ControllerBase
     }
 
     /// <summary>
-    /// 캐릭터를 다른 계정으로 옮긴다(P12). 접속 중이면 거절된다.
+    /// 캐릭터를 다른 계정으로 옮긴다. 접속 중이면 거절된다.
     /// </summary>
     [HttpPost("character/transfer")]
     public async Task<IActionResult> TransferCharacter(OpsCharacterTransferRequest request)
@@ -214,7 +214,7 @@ public class OpsController : ControllerBase
     }
 
     /// <summary>
-    /// 검토를 기다리는 치팅 관찰 기록(P11). 여기까지가 "관찰"이고, 판단은 사람이 한다.
+    /// 검토를 기다리는 치팅 관찰 기록. 여기까지가 "관찰"이고, 판단은 사람이 한다.
     /// </summary>
     [HttpGet("anomaly")]
     public async Task<IActionResult> ListAnomalies([FromQuery] string status = "pending", [FromQuery] int limit = 50)
@@ -224,7 +224,7 @@ public class OpsController : ControllerBase
     }
 
     /// <summary>
-    /// 관찰 기록 하나를 검토한다(P11). 제재를 고르면 계정 정지까지 이어진다 —
+    /// 관찰 기록 하나를 검토한다. 제재를 고르면 계정 정지까지 이어진다 —
     /// 탐지 자체는 여전히 아무것도 막지 않는다.
     /// </summary>
     [HttpPost("anomaly/review")]

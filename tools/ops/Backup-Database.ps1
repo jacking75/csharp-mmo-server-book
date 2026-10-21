@@ -1,4 +1,4 @@
-﻿# DB 백업(O04).
+﻿# DB 백업.
 #
 # 실전 기준은 "백업이 있다"가 아니라 "복구해 봤다"이다. 그래서 이 스크립트는 짝인
 # Restore-Database.ps1 과 같은 매니페스트 형식을 쓰고, Invoke-RecoveryDrill.ps1 이 둘을 이어 붙여

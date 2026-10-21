@@ -120,10 +120,10 @@
 | --- | --- | :---: | --- |
 | `email` | string | ✓ | 1~50자, 이메일 형식 |
 | `password` | string | ✓ | 8~64자 |
-| `clientVersion` | string | ✓ | 서버의 `ClientBuild.Version`과 일치 |
+| `clientVersion` | string | 사실상 ✓ | 최대 20자. `ClientAccess:MinimumClientVersion` 이상이어야 한다. 최소 버전이 설정되어 있으면 보내지 않은 요청은 거절된다 |
 
 ```json
-{ "email": "user@example.com", "password": "pass1234" }
+{ "email": "user@example.com", "password": "pass1234", "clientVersion": "1.3.1" }
 ```
 
 **응답**
@@ -133,12 +133,13 @@
 | `result` | int | 0=성공 |
 | `accountId` | int64 | 계정 ID |
 | `authToken` | string | 인증 토큰 (이후 요청에 사용) |
+| `clientUpdateUrl` | string | `result`가 35(`ClientUpdateRequired`)일 때만 채워지는 업데이트 주소 |
 
 ```json
-{ "result": 0, "accountId": 1001, "authToken": "abf3kd9...x9" }
+{ "result": 0, "accountId": 1001, "authToken": "abf3kd9...x9", "clientUpdateUrl": "" }
 ```
 
-주요 오류: `7` 계정 없음 · `8` 비밀번호 불일치.
+주요 오류: `7` 계정 없음 · `8` 비밀번호 불일치 · `31` 반복 실패로 잠긴 계정 · `32` 서버 점검 · `33` 제재 중 · `35` 클라이언트 업데이트 필요.
 
 ---
 
@@ -255,7 +256,7 @@
 | --- | --- | :---: | --- |
 | `accountId` | int64 | ✓ | |
 | `authToken` | string | ✓ | |
-| `worldId` | int | ✓ | 1~2 |
+| `worldId` | int | ✓ | 1 이상. 실제 존재 여부는 서버가 검증한다(`25` InvalidWorld) |
 | `createCharacterInfo` | object | ✓ | 아래 |
 
 `createCharacterInfo`
@@ -328,9 +329,10 @@
 | `authToken` | string | ✓ |
 | `worldId` | int | ✓ |
 | `nickName` | string | ✓ |
+| `channelId` | int | | 들어갈 채널. 0이거나 생략하면 서버가 고른다 |
 
 ```json
-{ "accountId": 1001, "authToken": "abf3kd9...x9", "worldId": 1, "nickName": "hero" }
+{ "accountId": 1001, "authToken": "abf3kd9...x9", "worldId": 1, "nickName": "hero", "channelId": 0 }
 ```
 
 **응답**
@@ -341,12 +343,18 @@
 | `enterFieldToken` | string | 필드 입장용 토큰 |
 | `worldAddressIp` | string | 게이트웨이 IP |
 | `worldAddressPort` | string | 게이트웨이 포트 |
+| `channelId` | int | 실제로 배정된 채널 |
+| `queuePosition` | int | `result`가 36(`LoginQueued`)일 때만 의미가 있는 대기 순번 |
 
 ```json
-{ "result": 0, "enterFieldToken": "9kd2a1...", "worldAddressIp": "10.0.0.5", "worldAddressPort": "21000" }
+{ "result": 0, "enterFieldToken": "9kd2a1...", "worldAddressIp": "10.0.0.5", "worldAddressPort": "25215", "channelId": 1, "queuePosition": 0 }
 ```
 
-주요 오류: `5` 이미 입장 상태(중복) · `12` 캐릭터 없음 · `13` 캐릭터 정보 불일치.
+월드가 정원(`ClientAccess:WorldCapacity`, 0이면 제한 없음)을 넘으면 `36`(대기 중)과 순번이 내려오며, 클라이언트는 잠시 뒤 같은 요청을 다시 보낸다(순번은 유지된다). 주요 오류: `5` 이미 입장 상태(중복) · `12` 캐릭터 없음 · `13` 캐릭터 정보 불일치 · `34` 열려 있지 않은 채널.
+
+### 4.9 `POST /EnterFieldQueue` — 필드 입장 대기열 *(인증 ✓)*
+
+요청 본문은 `/EnterField`와 같다. 응답은 `text/event-stream`(SSE)이다. 자리가 날 때까지 순번이 바뀔 때와 15초마다 `result: 36`과 `queuePosition`을 보내고, 자리가 나면 `/EnterField`와 같은 형태의 응답을 한 번 보내고 끝난다. 최대 10분 뒤 연결을 닫으며, 다시 열면 순번을 이어받는다. 계정당 스트림은 하나이고 이미 열려 있으면 `37`(`QueueStreamBusy`)이다.
 
 ---
 
@@ -381,8 +389,21 @@
 | 22 | CharacterDressCodeMisMatch | 드레스 코드 불일치 |
 | 23 | CharacterPantsCodeMisMatch | 바지 코드 불일치 |
 | 24 | CharacterMustacheCodeMisMatch | 수염 코드 불일치 |
+| 25 | InvalidWorld | 존재하지 않는 월드 |
+| 26 | CharacterCreationDefaultsUnavailable | 캐릭터 생성 기본값을 가져오지 못함 |
+| 27 | CharacterServiceUnavailable | 캐릭터 서비스(CharacterInfoServer/DBWorker) 사용 불가 |
+| 28 | CharacterBusy | 같은 캐릭터에 대한 다른 작업이 진행 중 |
+| 29 | InvalidRequestId | 요청 ID 형식 오류 |
+| 30 | CreateAccountFailNonAsciiPassword | 폐기된 코드. 번호만 남기고 재사용하지 않는다 |
+| 31 | LoginFailLocked | 로그인 실패가 반복되어 잠긴 계정 |
+| 32 | ServerMaintenance | 서버 점검 중(화이트리스트 계정 제외) |
+| 33 | AccountSanctioned | 제재(정지) 중인 계정 |
+| 34 | InvalidChannel | 열려 있지 않은 채널 |
+| 35 | ClientUpdateRequired | 클라이언트 버전이 최소 버전보다 낮음 |
+| 36 | LoginQueued | 월드 정원 초과로 대기 중. 오류가 아니라 대기 상태 |
+| 37 | QueueStreamBusy | 이 계정의 대기열 스트림이 이미 열려 있음 |
 
-> 값은 서버 `LoginServer.Domain.ErrorCode` enum의 정의 순서(0부터)이다. enum에 항목이 추가/재배치되면 정수값이 바뀔 수 있으니, 서버와 클라이언트가 **동일한 코드 정의를 공유**하도록 관리할 것.
+> 값은 서버 `LoginServer.Domain.ErrorCode` enum의 값이다(0~29는 정의 순서, 이후는 명시한 번호, 35~37은 `SharedProtocol/LoginApiErrorCode.cs`와 공유). enum에 항목이 추가/재배치되면 정수값이 바뀔 수 있으니, 서버와 클라이언트가 **동일한 코드 정의를 공유**하도록 관리할 것.
 
 ---
 

@@ -92,7 +92,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
             var levels = await LevelCurveAsync(token);
             var stacks = await StackLimitsAsync(token);
             var skills = await ClassSkillsAsync(request.ClassCode, token);
-            // 퀘스트 정의도 Master DB의 정적 자료다. 진행도 갱신은 아래 Game 트랜잭션 안에서 함께 한다(C05).
+            // 퀘스트 정의도 Master DB의 정적 자료다. 진행도 갱신은 아래 Game 트랜잭션 안에서 함께 한다.
             var questDefinitions = request.NpcTypeId > 0 ? await quests.DefinitionsAsync(token) : [];
 
             await using var connection = await connections.OpenAsync("Game", token);
@@ -112,7 +112,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
             }
 
             var (level, exp, gold) = progress.Value;
-            // 파티가 있으면 경험치를 인원수로 나눈다. 나머지는 처치자가 갖는다(C02).
+            // 파티가 있으면 경험치를 인원수로 나눈다. 나머지는 처치자가 갖는다.
             // 골드와 아이템은 나누지 않는다 — 아이템을 나누면 그 자리가 곧 복사 버그의 통로가 된다.
             var share = request.PartyMemberIds.Count == 0 ? request.Exp : request.Exp / (request.PartyMemberIds.Count + 1);
             var ownExp = request.Exp - share * request.PartyMemberIds.Count;
@@ -162,11 +162,11 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
                 granted.Add(code);
             }
 
-            // 퀘스트 진행도를 같은 트랜잭션에서 올린다(C05). 이미 열려 있는 트랜잭션이라 왕복이 늘지 않는다.
+            // 퀘스트 진행도를 같은 트랜잭션에서 올린다. 이미 열려 있는 트랜잭션이라 왕복이 늘지 않는다.
             if (request.NpcTypeId > 0)
                 await quests.AdvanceKillProgressAsync(connection, transaction, request.CharacterId, request.NpcTypeId, questDefinitions, token);
 
-            // 레벨업으로 새로 조건을 만족한 스킬은 그 자리에서 습득한다(G06). 이미 배운 스킬은 PRIMARY KEY가 막는다.
+            // 레벨업으로 새로 조건을 만족한 스킬은 그 자리에서 습득한다. 이미 배운 스킬은 PRIMARY KEY가 막는다.
             var learned = new List<int>();
             foreach (var skill in skills.Where(skill => skill.RequiredLevel > startLevel && skill.RequiredLevel <= level))
             {
@@ -190,7 +190,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
             }, request.RequestId);
             await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token);
             await transaction.CommitAsync(token);
-            // 로그와 랭킹은 커밋이 끝난 뒤에만 건드린다. 롤백된 트랜잭션의 보상이 남으면 정산과 순위가 어긋난다(O06·C06).
+            // 로그와 랭킹은 커밋이 끝난 뒤에만 건드린다. 롤백된 트랜잭션의 보상이 남으면 정산과 순위가 어긋난다.
             LogReward(request, response.Data!, startLevel, now);
             ranking?.Record(request.CharacterId, level, killDelta: 1);
             foreach (var member in partyRewards) ranking?.Record(member.CharacterId, member.Level, killDelta: 0);
@@ -276,7 +276,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
     }
 
     /// <summary>
-    /// 커밋된 보상을 BI 로그로 남긴다(O06). 여기서 남기는 것은 DBWorker만 확실히 아는 사실 —
+    /// 커밋된 보상을 BI 로그로 남긴다. 여기서 남기는 것은 DBWorker만 확실히 아는 사실 —
     /// 실제로 오른 레벨, 실제로 들어간 아이템, 변동 뒤 잔액 — 뿐이다.
     /// NPC 종류·스킬처럼 Field만 아는 것은 Field가 따로 보낸다.
     /// </summary>

@@ -23,11 +23,11 @@ var disconnectReadyFile = GetArgument(args, "--disconnect-ready-file", string.Em
 var skipOps = args.Contains("--skip-ops", StringComparer.Ordinal);
 var bossOnly = args.Contains("--boss-only", StringComparer.Ordinal);
 var logDatabasePath = GetArgument(args, "--log-db", string.Empty);
-// Gateway 인증서 지문(P01). 주면 손교환을 하고 봉인된 연결로 붙는다 — 실제 클라이언트와 같은 경로다.
+// Gateway 인증서 지문. 주면 손교환을 하고 봉인된 연결로 붙는다 — 실제 클라이언트와 같은 경로다.
 GatewayLink.ServerThumbprint = GetArgument(args, "--gateway-thumbprint", string.Empty);
-// 대기열 순번 밀어 주기(P16)만 따로 본다. 정원이 1인 로그인 서버가 필요해 실행 방식이 다르다.
+// 대기열 순번 밀어 주기만 따로 본다. 정원이 1인 로그인 서버가 필요해 실행 방식이 다르다.
 var queuePushCheck = args.Contains("--queue-push", StringComparer.Ordinal);
-// Gateway 무중단 교체(P03). 스크립트가 이 파일을 보고 Gateway 를 내린다.
+// Gateway 무중단 교체. 스크립트가 이 파일을 보고 Gateway 를 내린다.
 var handoverReadyFile = GetArgument(args, "--handover-ready-file", string.Empty);
 // Gateway 가 "입장을 다른 Gateway 에게 넘겼다"고 알리는 값. 열거형은 Gateway 내부에 있으므로
 // 여기서는 규약으로 값을 고정한다 — docs/network-protocol.md 참고.
@@ -148,7 +148,7 @@ await VerifyGatewayEntryAndLeaveAsync(gatewayHost, 25217, accountId, ReadString(
 await VerifyMultiGatewaySnapshotsAndNpcAsync(worldOneCharacterId);
 await VerifyContentFeaturesAsync(worldOneCharacterId);
 // 채널 검사도 포털 전이보다 먼저 한다. 캐릭터가 맵 1(보통 맵)에 있어야 "고른 채널로 들어간다"를 볼 수 있다 —
-// 맵 2는 인스턴스 맵이라 채널을 사람이 고르지 않고 서버가 배정한다(X01).
+// 맵 2는 인스턴스 맵이라 채널을 사람이 고르지 않고 서버가 배정한다.
 await VerifyChannelSelectionAsync();
 await VerifyInGameChannelChangeAsync();
 // 재개 검사는 포털 전이보다 먼저 한다. 전이 검사가 캐릭터를 맵 2에 두고 끝나기 때문이다.
@@ -173,7 +173,7 @@ static async Task<JsonElement> RequireSuccessAsync(string operation, JsonElement
 }
 
 /// <summary>
-/// 내려가는 Gateway 가 입장을 다른 Gateway 에게 넘긴다(P03).
+/// 내려가는 Gateway 가 입장을 다른 Gateway 에게 넘긴다.
 ///
 /// 예전에는 Gateway 를 내리면 그 프로세스에 붙어 있던 세션이 전부 끊기고, 캐릭터도 월드에서 나갔다.
 /// 여기서 보는 것은 <b>캐릭터가 월드에 그대로 있는가</b>이다 — 다른 Gateway 로 재개 토큰을 들고 붙었을 때
@@ -209,7 +209,7 @@ async Task VerifyGatewayHandoverAsync()
 }
 
 /// <summary>
-/// 게임 안에서 채널을 바꾼다(P14).
+/// 게임 안에서 채널을 바꾼다.
 ///
 /// 재입장이 아니라 <b>서 있던 자리 그대로</b> 옮겨져야 한다. 그래서 보는 것이 셋이다 —
 /// 결과가 성공인가, 뒤이어 온 MapChanged 의 채널이 바뀌었는가, 맵과 자리는 그대로인가.
@@ -246,7 +246,7 @@ async Task VerifyInGameChannelChangeAsync()
 }
 
 /// <summary>
-/// 줄에 선 사람에게 순번을 서버가 밀어 준다(P16).
+/// 줄에 선 사람에게 순번을 서버가 밀어 준다.
 ///
 /// 정원이 1인 로그인 서버에 두 계정을 붙인다. 앞사람이 들어가 있는 동안 뒷사람은 스트림을 열어 두고
 /// <b>다시 묻지 않는다</b>. 앞사람이 나가면 그 스트림으로 입장 티켓이 그대로 내려온다.
@@ -278,7 +278,7 @@ async Task VerifyQueuePositionPushAsync()
     if (positions.Count == 0) throw new InvalidOperationException("The server did not push a queue position.");
     if (positions[0] < 1) throw new InvalidOperationException($"The pushed queue position was {positions[0]}.");
 
-    // 같은 계정은 한 스트림만 가질 수 있다. 두 번째 연결은 입장 대기 대신 명시적인 오류 한 줄로 끝난다(R10).
+    // 같은 계정은 한 스트림만 가질 수 있다. 두 번째 연결은 입장 대기 대신 명시적인 오류 한 줄로 끝난다.
     var duplicate = await ReadQueueStreamAsync(secondAccount, secondToken, secondNick, []);
     if (ReadInt32(duplicate, "result") != LoginApiErrorCode.QueueStreamBusy)
         throw new InvalidOperationException("A duplicate queue stream was not rejected for the same account.");
@@ -318,7 +318,7 @@ async Task VerifyQueuePositionPushAsync()
     Console.WriteLine($"Queue position push check passed (pushed positions: {string.Join(", ", positions)}).");
 }
 
-/// <summary>대기열 스트림을 끝까지 읽는다. 순번은 모아 두고, 입장 응답이 오면 그것을 돌려준다(P16).</summary>
+/// <summary>대기열 스트림을 끝까지 읽는다. 순번은 모아 두고, 입장 응답이 오면 그것을 돌려준다.</summary>
 async Task<JsonElement> ReadQueueStreamAsync(long queueAccountId, string queueAuthToken, string queueNickname, List<int> positions,
     CancellationToken token = default)
 {
@@ -382,9 +382,9 @@ async Task<(long AccountId, string AuthToken, string Nickname)> CreateQueueAccou
 }
 
 /// <summary>
-/// 같은 맵의 다른 채널로 들어가지는지 본다(X01).
+/// 같은 맵의 다른 채널로 들어가지는지 본다.
 ///
-/// 채널마다 Field 프로세스가 따로 있고, 그 목록은 설정이 아니라 등록소에서 온다(X02).
+/// 채널마다 Field 프로세스가 따로 있고, 그 목록은 설정이 아니라 등록소에서 온다.
 /// Field 는 자기 채널이 아닌 입장을 거절하므로, 입장 응답의 채널이 요청한 값과 같다는 것이
 /// 곧 "Gateway 가 그 채널의 Field 로 라우팅했다"는 증거다.
 /// </summary>
@@ -418,7 +418,7 @@ async Task VerifyChannelSelectionAsync()
 }
 
 /// <summary>
-/// 끊긴 세션이 재개 토큰으로 이어 붙는지 본다(N05).
+/// 끊긴 세션이 재개 토큰으로 이어 붙는지 본다.
 /// 로그인부터 다시 하지 않고, 캐릭터가 월드에 그대로 남아 있어야 한다.
 /// </summary>
 async Task VerifySessionResumeAsync(long characterId)
@@ -524,8 +524,8 @@ async Task VerifyMultiGatewaySnapshotsAndNpcAsync(long firstCharacterId)
 }
 
 /// <summary>
-/// 6단계 콘텐츠를 한 번에 확인한다 — 채팅(C01), 파티(C02), 친구·길드(C03), 상점·우편·거래(C04),
-/// 퀘스트(C05), 랭킹(C06).
+/// 6단계 콘텐츠를 한 번에 확인한다 — 채팅, 파티, 친구·길드, 상점·우편·거래,
+/// 퀘스트, 랭킹.
 ///
 /// 두 세션을 서로 다른 Gateway 에 붙여 두는 것이 요점이다. 채팅과 파티는 "다른 프로세스에 붙어 있는
 /// 사람에게 닿는가"가 전부이고, 그것을 한 Gateway 안에서만 확인하면 아무것도 확인하지 않은 것과 같다.
@@ -640,7 +640,7 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
             throw new InvalidOperationException($"Offline mail claim contract failed: {claimed.Result}/{replayed.Result}.");
     }
 
-    // ---- 채팅(C01): 다른 Gateway 에 붙은 사람에게 닿아야 한다 ----
+    // ---- 채팅: 다른 Gateway 에 붙은 사람에게 닿아야 한다 ----
     var allText = $"hello-{secondSuffix}";
     await first.SendChatAsync(ChatChannel.All, string.Empty, allText);
     var heardAll = await second.WaitForChatAsync(message => message.Message == allText);
@@ -650,7 +650,7 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     await second.SendChatAsync(ChatChannel.Whisper, nickname, whisperText);
     await first.WaitForChatAsync(message => message.Message == whisperText && message.Channel == (byte)ChatChannel.Whisper);
 
-    // ---- 파티(C02): 초대 -> 수락 -> 명단이 양쪽에 도착한다 ----
+    // ---- 파티: 초대 -> 수락 -> 명단이 양쪽에 도착한다 ----
     await first.SendPartyAsync(PartyCommand.Invite, secondNickname);
     var invite = await second.WaitForPartyInviteAsync();
     if (invite.InviterName != nickname) throw new InvalidOperationException("Party invite did not carry the inviter name.");
@@ -662,7 +662,7 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     await first.SendPartyAsync(PartyCommand.Disband, string.Empty);
     await second.WaitForPartyStateAsync(state => state.Members.Length == 0);
 
-    // ---- 친구·길드(C03): DB에 남고, 접속 여부는 Redis가 답한다 ----
+    // ---- 친구·길드: DB에 남고, 접속 여부는 Redis가 답한다 ----
     await first.SendSocialAsync(SocialCommand.FriendAdd, secondNickname);
     var friends = await first.WaitForSocialAsync(state => state.Friends.Any(friend => friend.CharacterId == secondCharacterId));
     if (!friends.Friends.Single(friend => friend.CharacterId == secondCharacterId).Online)
@@ -676,7 +676,7 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
     if (joined.GuildLeaderCharacterId != firstCharacterId)
         throw new InvalidOperationException("Guild leader was not the founder.");
 
-    // ---- 퀘스트(C05): 목록 -> 수락 ----
+    // ---- 퀘스트: 목록 -> 수락 ----
     await first.SendQuestAsync(QuestCommand.List, 0, string.Empty);
     var quests = await first.WaitForQuestListAsync();
     if (quests.Quests.Length == 0) throw new InvalidOperationException("Quest catalog was empty.");
@@ -714,18 +714,18 @@ async Task VerifyContentFeaturesAsync(long firstCharacterId)
         }
     }
 
-    // ---- 랭킹(C06) ----
+    // ---- 랭킹 ----
     await first.SendRankingAsync(RankingBoard.Level, snapshot: false);
     var ranking = await first.WaitForRankingAsync();
     if (ranking.Result != 0) throw new InvalidOperationException($"Ranking query failed with result {ranking.Result}.");
 
-    // ---- 상점·거래(C04) ----
-    // 값이 오가는 것을 보려면 팔 물건이 있어야 한다. 운영 API(O05)로 재료 아이템을 지급해 그것을 쓴다.
+    // ---- 상점·거래 ----
+    // 값이 오가는 것을 보려면 팔 물건이 있어야 한다. 운영 API로 재료 아이템을 지급해 그것을 쓴다.
     // 운영 키가 없는 환경에서는 이 구간만 건너뛴다.
     if (!skipOps)
     {
         await GrantItemAsync(opsKey!, firstCharacterId, 3001, 2);
-        // 지급은 DB를 직접 바꾸므로 Field가 들고 있던 사본을 다시 읽어야 한다(O05).
+        // 지급은 DB를 직접 바꾸므로 Field가 들고 있던 사본을 다시 읽어야 한다.
         // 그 갱신이 인벤토리 응답으로 되돌아오는 것까지가 이 검증이다.
         var refreshed = await first.WaitForAsync<EquipmentInventoryResponse>(PacketId.EquipmentInventoryResponse,
             response => response.State is not null && response.State.Items.Any(item => item.Code == 3001));
@@ -934,14 +934,14 @@ async Task PositionCharacterAsync(string internalKey, long characterId, float x,
     }
 }
 
-/// <summary>운영 API로 아이템을 지급한다(O05). 거래·상점 검증이 쓸 물건을 만드는 용도다.</summary>
+/// <summary>운영 API로 아이템을 지급한다. 거래·상점 검증이 쓸 물건을 만드는 용도다.</summary>
 /// <summary>
-/// 운영 도구가 넓어진 부분을 확인한다(P10·P11·P12).
+/// 운영 도구가 넓어진 부분을 확인한다.
 ///
 /// 세 가지를 본다.
-///   * 증설·축소 판단이 실제로 나오는가(P10) — 값이 아니라 "판단하는 쪽이 있는가"가 요점이다.
-///   * 치팅 검토 목록을 읽을 수 있는가(P11). 봇이 매크로로 판정되지 않을 수 있으므로 비어 있어도 통과다.
-///   * 아이템 복구가 <b>근거 없이는 거절하는가</b>(P12), 그리고 접속 중인 캐릭터의 계정 이관을 막는가.
+///   * 증설·축소 판단이 실제로 나오는가 — 값이 아니라 "판단하는 쪽이 있는가"가 요점이다.
+///   * 치팅 검토 목록을 읽을 수 있는가. 봇이 매크로로 판정되지 않을 수 있으므로 비어 있어도 통과다.
+///   * 아이템 복구가 <b>근거 없이는 거절하는가</b>, 그리고 접속 중인 캐릭터의 계정 이관을 막는가.
 ///
 /// 마지막 둘이 이 검증의 핵심이다. 운영 도구에서 위험한 것은 "안 되는 것"이 되는 순간이다.
 /// </summary>
@@ -1054,7 +1054,7 @@ static async Task VerifyGatewayEntryAndLeaveAsync(string host, int port, long ac
 }
 
 /// <summary>
-/// 퇴장 응답 뒤 기다리지 않고 같은 캐릭터를 다시 입장시킨다. writer lease가 실패 경로에 남으면 여기서 Busy가 된다(R03·V02).
+/// 퇴장 응답 뒤 기다리지 않고 같은 캐릭터를 다시 입장시킨다. writer lease가 실패 경로에 남으면 여기서 Busy가 된다.
 /// </summary>
 async Task VerifyLeaveAndImmediateReentryAsync(string ticket)
 {
@@ -1066,7 +1066,7 @@ async Task VerifyLeaveAndImmediateReentryAsync(string ticket)
     await VerifyGatewayEntryAndLeaveAsync(gatewayHost, gatewayPort, accountId, ReadString(reenter, "enterFieldToken"));
 
     // 저장 주기(5초) 바로 앞까지 입력을 보내 퇴장과 주기 저장이 겹치는 경로를 다섯 번 확인한다.
-    // 이동하지 않는 입력이라 포털 전이 없이 저장 타이밍만 재현한다(V02).
+    // 이동하지 않는 입력이라 포털 전이 없이 저장 타이밍만 재현한다.
     for (var attempt = 1; attempt <= 5; attempt++)
     {
         var overlap = await RequireSuccessAsync($"EnterField for periodic-save leave {attempt}",
@@ -1131,7 +1131,7 @@ static async Task<AdmissionResult> ReadAdmissionResultAsync(GatewayLink link, Ca
     }
 }
 
-/// <summary>재개 토큰으로 다시 붙는다. 성공하면 Gateway가 입장 응답을 이어서 보낸다(N05).</summary>
+/// <summary>재개 토큰으로 다시 붙는다. 성공하면 Gateway가 입장 응답을 이어서 보낸다.</summary>
 static async Task<GatewaySession> ResumeGatewayEntryAsync(string host, int port, long accountId, string resumeToken, long expectedCharacterId)
 {
     var client = new TcpClient();
@@ -1280,7 +1280,7 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
     private readonly GatewayLink _link = link;
     private bool _left;
 
-    /// <summary>입장 응답. 재개 토큰이 여기 실려 온다(N05).</summary>
+    /// <summary>입장 응답. 재개 토큰이 여기 실려 온다.</summary>
     public FieldEnterResponse Entry { get; init; } = new();
 
     /// <summary>서버에 알리지 않고 연결만 끊는다. 지하철에서 신호가 끊긴 것과 같은 상황을 만든다.</summary>
@@ -1292,7 +1292,7 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
     }
     private string _lastSnapshot = "no vision packet received";
 
-    // 시야는 Enter로 들어오고 Leave로 빠진다. 그래서 클라이언트가 "지금 무엇이 보이는가"를 직접 들고 있어야 한다(N02).
+    // 시야는 Enter로 들어오고 Leave로 빠진다. 그래서 클라이언트가 "지금 무엇이 보이는가"를 직접 들고 있어야 한다.
     private readonly Dictionary<long, PlayerEnterData> _visiblePlayers = [];
     private readonly HashSet<long> _visibleNpcs = [];
     private int _mapId;
@@ -1424,7 +1424,7 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
         }
     }
 
-    /// <summary>서버가 보낸 종료 통지의 결과 값을 받는다(P03). 연결이 먼저 끊기면 예외다.</summary>
+    /// <summary>서버가 보낸 종료 통지의 결과 값을 받는다. 연결이 먼저 끊기면 예외다.</summary>
     public async Task<short> WaitForForceCloseAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -1470,7 +1470,7 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
         return sequence;
     }
 
-    /// <summary>채널을 바꿔 달라고 하고 결과 한 통을 받는다(P14).</summary>
+    /// <summary>채널을 바꿔 달라고 하고 결과 한 통을 받는다.</summary>
     public async Task<ChannelChangeResponse> ChangeChannelAsync(int channelId)
     {
         await SendAsync(new ChannelChangeRequest { ChannelId = channelId }, PacketId.ChannelChangeRequest);
@@ -1484,7 +1484,7 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
         }
     }
 
-    /// <summary>채널 변경이 성공한 뒤 도착지를 알리는 MapChanged 를 받는다(P14).</summary>
+    /// <summary>채널 변경이 성공한 뒤 도착지를 알리는 MapChanged 를 받는다.</summary>
     public async Task<MapChanged> WaitForChannelChangedAsync(int expectedChannelId)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -1515,7 +1515,7 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
         }
     }
 
-    // ---- 6단계 콘텐츠 헬퍼 (C01~C06) --------------------------------------------------------
+    // ---- 6단계 콘텐츠 헬퍼 --------------------------------------------------------
     //
     // 세션에는 시야 패킷이 끊임없이 흘러들어오므로, 기다리는 쪽은 원하는 번호가 나올 때까지 흘려보내야 한다.
 
@@ -1657,7 +1657,7 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
 }
 
 /// <summary>
-/// Gateway 로 붙은 연결 하나. 손교환(P01)을 끝내고 봉인을 넣고 뺀다.
+/// Gateway 로 붙은 연결 하나. 손교환을 끝내고 봉인을 넣고 뺀다.
 ///
 /// 검증이 실제 클라이언트와 <b>같은 경로</b>를 밟아야 의미가 있다. 여기만 평문으로 두면
 /// "암호화를 켠 서버"를 시험한 것이 아니라 "암호화를 끈 서버"를 시험한 것이 된다.

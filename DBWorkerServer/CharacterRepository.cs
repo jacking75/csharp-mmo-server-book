@@ -88,7 +88,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             var basic = await BasicAsync(token);
             var id = await InsertCharacterAsync(connection, transaction, request.AccountId, request.Character, basic, token);
             var fields = request.Character;
-            // 캐릭터 하나를 만드는 데 왕복이 50회를 넘던 자리다(X03). 아이템 28줄을 한 줄씩 넣고
+            // 캐릭터 하나를 만드는 데 왕복이 50회를 넘던 자리다. 아이템 28줄을 한 줄씩 넣고
             // 그때마다 생성된 키를 따로 물었기 때문이다. 지금은 여러 줄 INSERT 한 번 + 키 조회 한 번이다.
             var appearanceCodes = new[] { fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor };
             var equippable = Equippable(catalog).Where(item => item.ImageNumber is >= 1 and <= 3).OrderBy(item => item.Slot).ThenBy(item => item.ImageNumber).ToList();
@@ -102,7 +102,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterLook (CharacterId, Dress, Pants, Eye, HairStyle, Mustache, Cloak, Helmet, Armor) VALUES (@id,@dress,@pants,@eye,@hair,@mustache,@cloak,@helmet,@armor)", token,
                 ("@id", id), ("@dress", fields.Dress), ("@pants", fields.Pants), ("@eye", fields.Eye), ("@hair", fields.HairStyle), ("@mustache", fields.Mustache), ("@cloak", fields.Cloak), ("@helmet", fields.Helmet), ("@armor", fields.Armor));
             await ExecuteAsync(connection, transaction, "INSERT INTO CharacterRuntime (CharacterId, MapId, PositionX, PositionY) VALUES (@id,1,1312,896)", token, ("@id", id));
-            // 시작 레벨에서 이미 조건을 만족하는 스킬은 생성과 동시에 습득 상태로 만든다(G06).
+            // 시작 레벨에서 이미 조건을 만족하는 스킬은 생성과 동시에 습득 상태로 만든다.
             await InsertCharacterSkillsAsync(connection, transaction, id, await StartingSkillsAsync(fields.ClassCode, basic.Level, token), token);
             var response = Ok(id, request.RequestId);
             await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token);
@@ -347,7 +347,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     private async Task<Basic> BasicAsync(CancellationToken token) { await using var c=await connections.OpenReadAsync("Master",token); await using var cmd=Command(c,null,"SELECT Exp,Level,Hp,Mp,LocationX,LocationY,Gold FROM CharacterInfo WHERE Code=0"); await using var r=await cmd.ExecuteReaderAsync(token); if(!await r.ReadAsync(token)) throw new InvalidOperationException(); return new Basic(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2),r.GetInt32(3),r.GetInt32(4),r.GetInt32(5),r.GetInt64(6)); }
     private async Task<long> InsertCharacterAsync(DbConnection c, DbTransaction t, long account, CharacterCreateData character, Basic b, CancellationToken token) { var sql="INSERT INTO Character (AccountId,Nickname,BodyType,ClassCode,Exp,Level,Hp,Mp,LocationX,LocationY,Gold) VALUES (@account,@name,@body,@class,@exp,@level,@hp,@mp,@x,@y,@gold)"+(dialect.Provider==DatabaseProvider.PostgreSql?" RETURNING CharacterId":""); await using var cmd=Command(c,t,sql); Add(cmd,"@account",account);Add(cmd,"@name",character.Nickname.Trim());Add(cmd,"@body",character.BodyType);Add(cmd,"@class",character.ClassCode);Add(cmd,"@exp",b.Exp);Add(cmd,"@level",b.Level);Add(cmd,"@hp",b.Hp);Add(cmd,"@mp",b.Mp);Add(cmd,"@x",b.X);Add(cmd,"@y",b.Y);Add(cmd,"@gold",b.Gold); if(dialect.Provider==DatabaseProvider.PostgreSql)return Convert.ToInt64(await cmd.ExecuteScalarAsync(token)); await cmd.ExecuteNonQueryAsync(token); await using var id=Command(c,t,dialect.Provider==DatabaseProvider.Sqlite?"SELECT last_insert_rowid()":"SELECT LAST_INSERT_ID()");return Convert.ToInt64(await id.ExecuteScalarAsync(token)); }
     /// <summary>
-    /// 아이템 여러 줄을 INSERT 한 번으로 넣는다(X03). 세 provider 모두 같은 여러 줄 VALUES 문법을 받는다.
+    /// 아이템 여러 줄을 INSERT 한 번으로 넣는다. 세 provider 모두 같은 여러 줄 VALUES 문법을 받는다.
     /// 생성된 키는 여기서 받지 않는다 — 줄마다 키를 되묻는 것이 예전 왕복 폭증의 원인이었고,
     /// 필요한 곳은 <see cref="CharacterItemIdsByCodeAsync"/>로 한 번에 되읽는다.
     /// </summary>

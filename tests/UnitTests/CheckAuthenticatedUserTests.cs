@@ -8,7 +8,7 @@ using Xunit;
 
 namespace UnitTests;
 
-/// <summary>본문을 두 번 읽는 인증 경계(R05)가 서로 다른 AccountId를 해석하지 않는지 확인한다.</summary>
+/// <summary>본문을 두 번 읽는 인증 경계가 서로 다른 AccountId를 해석하지 않는지 확인한다.</summary>
 public class CheckAuthenticatedUserTests
 {
     [Fact]

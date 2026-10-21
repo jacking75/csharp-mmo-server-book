@@ -30,7 +30,7 @@ public sealed partial class FieldScene : SceneBase
 
     private bool _showCollision;          // F1로 콜리전 영역 표시 토글
     private bool _prevF1;
-    // 채널 변경(P14). F2로 월드가 알려 준 채널 목록을 차례로 돈다.
+    // 채널 변경. F2로 월드가 알려 준 채널 목록을 차례로 돈다.
     private bool _prevF2;
     private int _channelId;
     private string _channelMessage = string.Empty;
@@ -40,14 +40,14 @@ public sealed partial class FieldScene : SceneBase
     private readonly EffectPlayer _effects = new();
     private Vector2 _dustPosition;
     private float _nextDustAt;
-    // 서버가 아직 반영했다고 알려 주지 않은 내 입력. 보정할 때 이 목록을 다시 적용한다(N06).
+    // 서버가 아직 반영했다고 알려 주지 않은 내 입력. 보정할 때 이 목록을 다시 적용한다.
     private readonly List<(uint Sequence, sbyte X, sbyte Y)> _pendingInputs = [];
     private uint _moveSequence;
     private TimeSpan _nextMoveSend;
     private TimeSpan _nextAttackAllowed;
     private TimeSpan _firstSnapshotDeadline;
     private int _mapId;
-    // 재접속 상태(N05). 끊긴 뒤 재개 토큰으로 다시 붙는 동안 화면은 안내만 띄운다.
+    // 재접속 상태. 끊긴 뒤 재개 토큰으로 다시 붙는 동안 화면은 안내만 띄운다.
     private bool _reconnecting;
     private int _reconnectAttempt;
     private TimeSpan _nextReconnectAt;
@@ -77,9 +77,9 @@ public sealed partial class FieldScene : SceneBase
 
     private const int MaxSkillSlots = 9;  // 1~9 키에 하나씩 붙인다
     private const float MoveSpeed = 240f; // 픽셀/초
-    private const float ServerTickMs = 50f;          // 서버 게임 루프 주기. 예측이 서버와 같은 눈금으로 움직여야 한다(N06).
+    private const float ServerTickMs = 50f;          // 서버 게임 루프 주기. 예측이 서버와 같은 눈금으로 움직여야 한다.
     private const float ReconcileToleranceSquared = 4f; // 2픽셀. 이보다 작은 차이는 보정하지 않는다.
-    private const int ResumeGraceSeconds = 60;       // 서버가 캐릭터를 붙잡아 두는 시간(N05).
+    private const int ResumeGraceSeconds = 60;       // 서버가 캐릭터를 붙잡아 두는 시간.
     private const float WalkSpeed = 9f;   // 걷기 위상 속도(rad/s)
     private const float CharScale = 0.35f; // 기존 0.5에서 30% 축소
     private const float FootCanvasY = 308f; // 캔버스에서 발이 닿는 y
@@ -166,7 +166,7 @@ public sealed partial class FieldScene : SceneBase
             if (_dead && reviveKey && !_prevReviveKey && _leaveTask is null) _ = RequestReviveAsync();
             _prevReviveKey = reviveKey;
             ReceiveOnlineEvents(gameTime);
-            // 남의 캐릭터는 두 갱신 사이를 메워 그린다. 내 캐릭터만 예측으로 즉시 움직인다(N06).
+            // 남의 캐릭터는 두 갱신 사이를 메워 그린다. 내 캐릭터만 예측으로 즉시 움직인다.
             _vision.Interpolate(dt);
             if (_reconnecting)
             {
@@ -264,7 +264,7 @@ public sealed partial class FieldScene : SceneBase
             _showCollision = !_showCollision;
         _prevF1 = f1;
 
-        // F2: 다음 채널로 옮긴다(P14). 재접속 중이거나 죽어 있을 때는 보내지 않는다.
+        // F2: 다음 채널로 옮긴다. 재접속 중이거나 죽어 있을 때는 보내지 않는다.
         bool f2 = kb.IsKeyDown(Keys.F2);
         if (f2 && !_prevF2 && _isOnline && !_reconnecting && !_dead) RequestNextChannel(gameTime);
         _prevF2 = f2;
@@ -318,7 +318,7 @@ public sealed partial class FieldScene : SceneBase
     }
 
     /// <summary>
-    /// 월드가 알려 준 채널 목록에서 다음 채널로 옮겨 달라고 요청한다(P14).
+    /// 월드가 알려 준 채널 목록에서 다음 채널로 옮겨 달라고 요청한다.
     /// 목록은 로그인 때 받은 것이라 그동안 채널이 늘거나 줄었을 수 있다 — 없는 채널은 서버가 거절한다.
     /// </summary>
     private void RequestNextChannel(GameTime gameTime)
@@ -522,7 +522,7 @@ public sealed partial class FieldScene : SceneBase
                 new Rectangle(0, Ctx.ScreenHeight / 2 - 120, Ctx.ScreenWidth, 30), new Color(255, 200, 140));
         if (!_isOnline || !_vision.Players.TryGetValue(_onlineEntry.CharacterId, out var self)) return;
 
-        // "같은 맵 캐릭터"가 아니라 "시야 안 캐릭터"다. AOI가 들어오면서 클라이언트가 아는 범위가 좁아졌다(N01).
+        // "같은 맵 캐릭터"가 아니라 "시야 안 캐릭터"다. AOI가 들어오면서 클라이언트가 아는 범위가 좁아졌다.
         Ui.Text(Ctx, $"Lv.{self.Level}  HP {self.Hp}/{self.MaxHp}   NPC 클릭 공격·대상 지정   1~9 스킬   시야 안 캐릭터 {_vision.Players.Count}  NPC {_vision.Npcs.Count}",
             new Vector2(20, 106), Color.White);
         // 레벨·경험치·골드와 최종 능력치는 모두 서버가 계산해 보내 준 값이다. 클라이언트는 표시만 한다.
@@ -551,7 +551,7 @@ public sealed partial class FieldScene : SceneBase
         return village;
     }
 
-    // ---- 클라이언트 예측과 서버 보정 (N06) --------------------------------------------------
+    // ---- 클라이언트 예측과 서버 보정 --------------------------------------------------
     //
     // 서버가 권위를 갖는 것은 그대로 두고, 조작감만 되찾는 표준 기법 세 가지를 쓴다.
     //
@@ -603,7 +603,7 @@ public sealed partial class FieldScene : SceneBase
         foreach (var input in _pendingInputs) ApplyInput(input.X, input.Y);
     }
 
-    // ---- 재접속 (N05) ----------------------------------------------------------------------
+    // ---- 재접속 ----------------------------------------------------------------------
 
     private void BeginReconnect(GameTime gameTime)
     {
@@ -859,7 +859,7 @@ public sealed partial class FieldScene : SceneBase
         {
             if (!Ui.Clicked(Ctx, ItemCellRect(index))) continue;
             var item = items[index];
-            // 재료는 장착할 수 없다. 클릭하면 버린다 — 인벤토리 칸을 비우는 유일한 수단이다(G05).
+            // 재료는 장착할 수 없다. 클릭하면 버린다 — 인벤토리 칸을 비우는 유일한 수단이다.
             if (item.Slot == EquipmentItemData.NoSlot) { StartDiscard(item.CharacterItemId); return; }
             var equipped = _equipmentState.Equipped.Single(value => value.Slot == item.Slot);
             var nextItemId = equipped.CharacterItemId == item.CharacterItemId ? 0 : item.CharacterItemId;
@@ -1001,7 +1001,7 @@ public sealed partial class FieldScene : SceneBase
             }
             else if (networkEvent.Type == GatewayEventType.Disconnected)
             {
-                // 예전에는 이 이벤트를 받고도 버렸다. 이제는 재개 토큰으로 이어 붙이기를 시도한다(N05).
+                // 예전에는 이 이벤트를 받고도 버렸다. 이제는 재개 토큰으로 이어 붙이기를 시도한다.
                 BeginReconnect(gameTime);
             }
             else if (networkEvent.Type == GatewayEventType.MapChanged && networkEvent.MapChanged is not null)
@@ -1017,7 +1017,7 @@ public sealed partial class FieldScene : SceneBase
             }
             else if (networkEvent.Type == GatewayEventType.ChannelChanged && networkEvent.ChannelChanged is not null)
             {
-                // 성공이면 뒤이어 오는 MapChanged가 실제 도착지다(P14). 여기서는 안내만 바꾼다.
+                // 성공이면 뒤이어 오는 MapChanged가 실제 도착지다. 여기서는 안내만 바꾼다.
                 _channelMessage = networkEvent.ChannelChanged.Result == 0
                     ? $"{networkEvent.ChannelChanged.ChannelId}채널로 이동했습니다."
                     : $"채널을 바꾸지 못했습니다. ({(ChannelChangeResult)networkEvent.ChannelChanged.Result})";

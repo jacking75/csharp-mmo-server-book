@@ -3,7 +3,7 @@ using SharedProtocol;
 namespace FieldServer.World;
 
 /// <summary>
-/// 같은 Field 안의 두 사람이 진행 중인 거래(C04).
+/// 같은 Field 안의 두 사람이 진행 중인 거래.
 ///
 /// 거래에 "서로 가까이 있어야 한다"는 제약을 걸었으므로 두 사람은 반드시 같은 Field에 있다.
 /// 그래서 세션을 Redis에 나눠 둘 이유가 없고, 게임 루프 스레드가 잠금 없이 다룰 수 있다.
@@ -18,6 +18,12 @@ public sealed class TradeSession
     public required long RightCharacterId { get; init; }
 
     public bool Accepted { get; set; }
+
+    /// <summary>
+    /// 양쪽 확정이 끝나 DBWorker 정산이 나간 상태. 정산은 루프 밖에서 끝나므로 그 사이 들어온
+    /// 확정·제안을 받아 주면 같은 거래가 두 번 정산된다. 이 동안은 어떤 명령도 받지 않는다.
+    /// </summary>
+    public bool Settling { get; set; }
     public long LeftItemId { get; private set; }
     public long LeftGold { get; private set; }
     public bool LeftConfirmed { get; private set; }

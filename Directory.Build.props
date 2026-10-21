@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <!--
-    출력 경로 규칙(O02). 예전에는 서버마다 달랐다 — LoginServer/bin/Debug/, FieldServer/bin/Debug/net10.0/,
+    출력 경로 규칙. 예전에는 서버마다 달랐다 — LoginServer/bin/Debug/, FieldServer/bin/Debug/net10.0/,
     BinDebug/Gateway/ 세 가지가 섞여 있어서 실행 스크립트·배포 절차가 서버마다 다른 경로를 외워야 했다.
     지금은 예외 없이 <프로젝트>/bin/<Configuration>/<TFM>/ 하나다. 배포는 이 경로가 아니라
     tools/deploy/Publish-Servers.ps1 이 만드는 artifacts/publish/<서비스>/ 를 쓴다.

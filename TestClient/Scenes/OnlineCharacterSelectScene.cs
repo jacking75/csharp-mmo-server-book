@@ -94,7 +94,7 @@ public sealed class OnlineCharacterSelectScene : SceneBase
         var selected = Ctx.Online.Characters[_selectedIndex];
         Start(async token =>
         {
-            // 정원이 찼으면 줄을 선다(X05). 순번은 서버가 밀어 준다(P16) — 되묻지 않는다.
+            // 정원이 찼으면 줄을 선다. 순번은 서버가 밀어 준다 — 되묻지 않는다.
             // 서버가 시한을 넘겨 스트림을 닫으면 LoginQueued 로 돌아오므로 그때만 다시 연다.
             ApiCall<EnterFieldResponse> issued;
             while (true)
@@ -107,7 +107,7 @@ public sealed class OnlineCharacterSelectScene : SceneBase
             if (!issued.IsSuccess || !int.TryParse(issued.Value.WorldAddressPort, out var port)) throw new InvalidOperationException(issued.IsSuccess ? "Gateway 주소가 올바르지 않습니다." : issued.Message);
             _message = string.Empty;
             await Ctx.Gateway.ConnectAsync(issued.Value.WorldAddressIp, port, token);
-            // 끊겼을 때 같은 곳으로 다시 붙어야 하므로 주소를 남긴다(N05).
+            // 끊겼을 때 같은 곳으로 다시 붙어야 하므로 주소를 남긴다.
             Ctx.Online.GatewayHost = issued.Value.WorldAddressIp;
             Ctx.Online.GatewayPort = port;
             var login = await Ctx.Gateway.AuthenticateAsync(Ctx.Online.AccountId, issued.Value.EnterFieldToken, token);

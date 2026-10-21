@@ -16,7 +16,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
     private readonly FieldOptions _options = options;
     private readonly FieldRuntime _runtime = runtime;
     private readonly InternalTlsOptions _tls = tls;
-    // 게임 링크로 붙는 것은 Gateway 뿐이다(P02). HTTP 경로와 같은 꾸러미를 본다.
+    // 게임 링크로 붙는 것은 Gateway 뿐이다. HTTP 경로와 같은 꾸러미를 본다.
     private readonly InternalKeyRing _acceptedKeys = acceptedKeys;
     private readonly ILogger<FieldGameServer> _logger = logger;
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
@@ -84,7 +84,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
         while (!token.IsCancellationRequested)
         {
             if (!await session.Receive.ReadFrameAsync(session.Stream, token)) return;
-            // 프레임은 링크가 되쓰는 버퍼에 그대로 있다(X04). span 지역 변수를 두면 await 를 건너뛸 수 없으므로
+            // 프레임은 링크가 되쓰는 버퍼에 그대로 있다. span 지역 변수를 두면 await 를 건너뛸 수 없으므로
             // 쓰는 자리마다 버퍼에서 다시 꺼낸다.
             var packetId = PacketHeader.ReadId(session.Receive.Frame.Span);
             if (packetId == (ushort)InternalFieldPacketId.LinkPing)
@@ -124,14 +124,14 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            // 이 요청 하나가 실패했을 뿐이므로 링크는 살려 둔다. 대신 조용히 사라지게는 두지 않는다(F03).
+            // 이 요청 하나가 실패했을 뿐이므로 링크는 살려 둔다. 대신 조용히 사라지게는 두지 않는다.
             _logger.LogWarning(exception, "Client packet handling failed. Admission={AdmissionId}", forwarded.AdmissionId);
         }
     }
 
     /// <summary>
     /// Field가 만들어 둔 것을 Gateway로 내보낸다. 시야 계산과 직렬화는 이미 게임 루프가 끝냈으므로
-    /// 여기서는 큐를 비우기만 한다(N02·N03). 게임 루프 왕복은 주기마다 한 번뿐이다.
+    /// 여기서는 큐를 비우기만 한다. 게임 루프 왕복은 주기마다 한 번뿐이다.
     /// </summary>
     private async Task SendOutboundAsync(LinkSession session, CancellationToken token)
     {
@@ -152,7 +152,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
     private sealed class LinkSession(Stream stream, string gatewayInstanceId)
     {
         private readonly SemaphoreSlim _sendLock = new(1, 1);
-        // 링크마다 하나씩 두고 계속 되쓴다(X04). 송신은 자물쇠가, 수신은 루프 하나가 순서를 보장한다.
+        // 링크마다 하나씩 두고 계속 되쓴다. 송신은 자물쇠가, 수신은 루프 하나가 순서를 보장한다.
         private readonly PacketFrameBuffer _send = new();
         public PacketFrameBuffer Receive { get; } = new();
         public Stream Stream { get; } = stream;
@@ -166,7 +166,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
         }
 
         /// <summary>
-        /// 클라이언트 패킷을 Gateway 로 넘긴다(P15). 프레임을 손으로 짜므로 빌린 버퍼의 남는 부분이 나가지 않는다.
+        /// 클라이언트 패킷을 Gateway 로 넘긴다. 프레임을 손으로 짜므로 빌린 버퍼의 남는 부분이 나가지 않는다.
         /// 프레임을 다 쓴 뒤 버퍼를 곧바로 풀에 돌려준다 — 여기가 그 버퍼의 마지막 사용처다.
         /// </summary>
         public async Task SendForwardAsync(RoutedPublicPacket routed, CancellationToken token)

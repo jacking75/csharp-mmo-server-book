@@ -5,7 +5,7 @@ using System.Text;
 namespace SharedProtocol;
 
 /// <summary>
-/// Field 가 만든 클라이언트 패킷을 Gateway 로 넘기는 링크 프레임을 손으로 짠다(P15).
+/// Field 가 만든 클라이언트 패킷을 Gateway 로 넘기는 링크 프레임을 손으로 짠다.
 ///
 /// 예전에는 <c>ForwardPublicPacket</c> 이라는 MemoryPack 타입이 이 일을 했다. 그 타입의
 /// <c>byte[] PublicPacket</c> 이 문제였다 — MemoryPack 은 배열을 <b>통째로</b> 쓰므로,
@@ -93,7 +93,7 @@ public static class ForwardPublicFrame
     }
 }
 
-/// <summary>읽어 낸 전달 프레임 하나. 패킷 바이트는 원본 버퍼를 가리키는 조각이다(P15).</summary>
+/// <summary>읽어 낸 전달 프레임 하나. 패킷 바이트는 원본 버퍼를 가리키는 조각이다.</summary>
 public readonly ref struct ForwardPublicView(string sessionId, string admissionId, long routeEpoch, ReadOnlySpan<byte> publicPacket)
 {
     public string SessionId { get; } = sessionId;

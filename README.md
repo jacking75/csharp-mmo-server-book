@@ -1,5 +1,48 @@
-﻿# C# MMORPG
-`.NET 10`과 C#으로 구현하는 다중 서버형 MMORPG 서버 프로젝트다. 로그인부터 월드 입장, 서버 권위 이동, 맵 전이, NPC 동기화, 온라인 장비 변경까지 실제 서버와 데이터베이스를 연결해 검증한다.
+﻿# C# MMORPG 서버 — 상용 품질로 배우는 온라인 게임 서버
+
+`.NET 10`과 C#으로 만든 다중 서버형 MMORPG 서버다. 로그인부터 월드 입장, 서버 권위 이동, 맵 전이, NPC·전투·스킬, 채팅·파티·거래·퀘스트까지 실제 서버 프로세스와 데이터베이스를 연결해 동작하고, 그 위에 정상 종료·장애 복구·배포·백업·관측 같은 운영 수단까지 갖췄다.
+
+이 저장소의 목적은 **온라인 게임 서버 개발을 학습하는 것**이다. 다만 동작만 보여 주는 예제 수준이 아니라 **실제 상용 서비스에 투입할 수 있는 품질**을 목표로 만들었다. 같은 요청이 두 번 오거나, 프로세스가 중간에 죽거나, 클라이언트가 값을 조작해도 소유권과 재화가 어긋나지 않게 하는 방법 — 교재에서 잘 다루지 않는 그 부분이 이 프로젝트의 중심이다.
+
+## 이 저장소에서 배울 수 있는 것
+
+- **서버 권위 게임 루프** — 50ms 고정 틱, 단일 스레드 액터형 명령 처리, 이동·전투 검증 ([게임 루프](docs/game-loop.md))
+- **세션 수명** — 로그인 토큰, 일회용 입장 티켓, 중복 접속 차단, 재접속 재개, Gateway 무중단 교체 ([세션 수명](docs/session-lifecycle.md))
+- **단일 writer와 일관성** — lease·epoch·version, 멱등 영수증, 트랜잭션으로 아이템 복사를 막는 법 ([단일 writer와 일관성](docs/single-writer-and-consistency.md))
+- **시야(AOI) 동기화** — 공간 격자와 delta 전송 ([AOI 구현](docs/aoi-implementation.md))
+- **네트워크** — 패킷 규약과 호환성, ECDHE + AES-GCM 암호화 링크 ([패킷 규약](docs/network-protocol.md), [보안](docs/security.md))
+- **수평 확장** — 월드 샤드, 맵·채널 분할, 서비스 디스커버리, 접속 대기열 ([확장](docs/scale-out.md))
+- **운영** — 정상 종료(drain), 마이그레이션, 백업·복구 훈련, 운영 API, 로그·메트릭·추적 ([운영 런북](docs/operations-runbook.md), [관측](docs/observability.md))
+- **정직한 경계** — 상용 서버와 아직 다른 점과 그 이유([상용과의 차이](docs/production-gap.md)), 만들면서 틀렸던 것과 원인([겪은 실패와 그 원인](docs/lessons-learned.md))
+
+코드와 설계를 이해하려면 아래 [문서 읽는 순서](#문서-읽는-순서)를 따라가면 된다. 낯선 용어는 [용어집](docs/glossary.md)에서 찾는다.
+
+## 빠르게 실행해 보기
+
+필요한 것: **.NET 10 SDK**, **PowerShell**, **Redis**(127.0.0.1:6379). TestClient와 로컬 실행 스크립트는 **Windows** 기준이다. 서버 자체는 Linux에서도 빌드·실행된다.
+
+```powershell
+# 0) Redis 를 띄운다. Windows 에는 공식 배포판이 없으므로 WSL 안에 설치하는 것이 가장 간단하다
+wsl sudo apt install -y redis-server
+wsl redis-server --daemonize yes
+
+# 1) 빌드
+dotnet build MMORPG.slnx -c Debug
+dotnet build TestClient/TestClient.csproj -c Debug
+
+# 2) SQLite 개발 DB 를 만들고 서버 15개 프로세스를 띄운다
+./tools/local/Initialize-Development.ps1
+$env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
+./tools/local/Start-Servers.ps1 -SkipChecks
+
+# 3) 클라이언트를 실행해 계정을 만들고 접속한다
+& ./TestClient/bin/Debug/TestClient.exe
+
+# 4) 끝나면 이 스크립트가 띄운 프로세스만 정상 종료한다
+./tools/local/Stop-Servers.ps1
+```
+
+Redis가 다른 포트에 있으면 `$env:MMORPG_REDIS = "127.0.0.1:6380"`처럼 지정한다. 단위 테스트는 `dotnet test tests/UnitTests/UnitTests.csproj`, 로컬 종합 검사는 `./tools/local/Run-Checks.ps1`로 돌린다. 자세한 실행·검증 방법은 [프로젝트 사용 안내](docs/usage.md)에 있다.
 
 ## 서버 구조 한눈에 보기
 
@@ -79,18 +122,86 @@ flowchart TB
 
 Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, 히스테리시스와 쿨다운으로 계산한다. 실제 프로세스 생성·종료는 오케스트레이터의 책임이며, 이 저장소에서는 `tools/ops/Invoke-AutoScale.ps1`이 로컬 구현을 담당한다. 서비스 등록소만 여러 Redis에 함께 기록하며, 게임 상태를 가진 Redis 자체는 아직 단일 장애 지점이다. 자세한 동작과 검증 결과는 [확장 설계](docs/scale-out.md)에 있다.
 
-## 프로젝트 목적
+## 저장소 지도
 
-이 프로젝트의 목적은 **온라인 게임 서버 개발 방법을 학습하는 것**이다.
+| 경로 | 내용 |
+| --- | --- |
+| `LoginServer/` | 계정·월드·캐릭터 HTTP API, 입장 대기열(SSE), 운영 API. ASP.NET Core |
+| `GatewayServer/` | 클라이언트 TCP 접속점. 암호화 링크, 인증, 유입 제한, Field 라우팅. SuperSocketLite2 |
+| `FieldServer/` | 맵·채널 단위 50ms 권위 루프. 이동·전투·스킬·AOI·콘텐츠 |
+| `NPCServer/` | Field가 맡지 않은 맵의 NPC 순찰·저장. 맵 lease로 분할·인계 |
+| `DBWorkerServer/` | 월드별 DB 접근 전담. 트랜잭션·멱등 영수증·writer lease |
+| `CharacterInfoServer/` | 월드를 가로지르는 캐릭터 조회 중계와 Redis 캐시 |
+| `Shared*/` | 공용 라이브러리 — 프로토콜(`SharedProtocol`), 맵 자료(`SharedWorld`), DB 방언(`SharedPersistence`), 서비스 디스커버리(`SharedDiscovery`), 로그·메트릭·추적·drain(`SharedObservability`) |
+| `TestClient/` | MonoGame(Windows) 테스트 클라이언트와 SVG 어셋, 어셋 생성 도구 |
+| `tests/` | 단위 테스트(xUnit), DB 계약 검사, 종단 검사, 헤드리스 봇 부하 클라이언트, 벤치마크 |
+| `tools/` | DB 마이그레이션·기획 자료 파이프라인·백업 도구, 로컬 실행·배포·운영 스크립트 |
+| `database/migrations/` | SQLite·MySQL·PostgreSQL 마이그레이션 원본(올리기·내리기 쌍) |
+| `data/` | 기획 자료 원본(CSV)과 맵(JSON) |
+| `docs/` | 설계·이론·운영 문서 |
 
-다만 동작만 보여 주는 학습용 저품질 서버는 만들지 않는다. **실제 상용 서비스에 투입할 수 있는 품질**을 목표로 하고, 그 제약 안에서 왜 그렇게 만들어야 하는지를 익힌다. 그래서 기능 하나를 넣을 때 다음을 함께 갖춘다.
+## 문서 읽는 순서
 
-- 장애를 견디는 설계 — 단일 writer 보장, 멱등 처리, 트랜잭션, 정상 종료(drain), 서버 이중화와 재입장.
-- 운영 수단 — 배포·마이그레이션·백업/복구 스크립트, 운영 API와 감사 로그, 구조화 로그·메트릭·추적.
-- 검증 — 단위 테스트, DB 계약 검사, 로컬 종단 검사, 헤드리스 봇 부하 측정.
-- 정직한 경계 — 못 한 것을 감추지 않고 이유와 함께 남긴다. [상용과의 차이](docs/production-gap.md)와 [겪은 실패와 그 원인](docs/lessons-learned.md)이 그 기록이다.
+이 코드와 설계를 이해하기 위해 아래 순서로 읽는 것을 권한다. 앞 단계가 뒤 단계의 전제가 되도록 배열했다. 각 문서를 읽은 뒤 오른쪽 열의 코드를 열어 보면 문서의 설명이 코드의 어디에 있는지 바로 연결된다.
 
-동시에 학습이 목적이므로 코드는 읽어서 이해되어야 한다. 최소한의 코드로 문제를 풀고, 추측성 추상화를 넣지 않으며, 이름이 의도를 드러내게 한다.
+### 1단계 — 전체 그림
+
+| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
+| --- | --- | --- | --- |
+| 1 | 이 README의 [서버 구조 한눈에 보기](#서버-구조-한눈에-보기) | 서버 6종이 무엇을 맡고 어떻게 이어지는가 | `MMORPG.slnx` |
+| 2 | [서버 아키텍처](docs/architecture.md) | 데이터는 누가 소유하는가, 로그인부터 필드 이동까지 요청이 어떤 서버를 거치는가 | 각 서버의 `Program.cs` |
+| 3 | [학습 경로와 코드 지도](docs/learning-path.md) | 큰 파일을 읽는 요령, 주제별로 먼저 볼 코드와 테스트 | `FieldServer/World/FieldRuntime.cs` |
+| — | [용어집](docs/glossary.md) | lease·epoch·멱등·drain 같은 용어 (옆에 두고 찾아본다) | — |
+
+### 2단계 — 게임 서버의 뼈대
+
+| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
+| --- | --- | --- | --- |
+| 4 | [게임 루프](docs/game-loop.md) | 50ms 고정 틱과 서버 권위, 상태를 루프 스레드 하나만 바꾸는 이유 | `FieldServer/World/FieldWorld.cs`, `FieldRuntime.cs` |
+| 5 | [패킷 규약](docs/network-protocol.md) | 패킷 헤더·ID 대역·호환성 규칙, 유입 제한 | `SharedProtocol/PacketHeader.cs`, `PacketId.cs`, `Messages.cs` |
+| 6 | [GatewayServer 구조](GatewayServer/ARCHITECTURE.md) | TCP 접속점의 수신 필터·세션·디스패처·Field 라우팅 | `GatewayServer/Networking/`, `GatewayServer/Handlers/` |
+| 7 | [세션 수명](docs/session-lifecycle.md) | 로그인 토큰 → 일회용 입장 티켓 → 계정 lease → 재개·인계·정상 종료 | `GatewayServer/Handlers/FieldAdmissionProcessor.cs`, `GatewayServer/Redis/RedisTokenStore.cs` |
+| 8 | [LoginServer HTTP API](LoginServer/docs/http-api.md), [DB 스키마](LoginServer/docs/db-schema.md) | 계정·월드·캐릭터 API 계약과 표 구조 | `LoginServer/Api/Controllers/`, `LoginServer/Application/Services/` |
+
+### 3단계 — 상용 품질의 핵심: 일관성
+
+| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
+| --- | --- | --- | --- |
+| 9 | [단일 writer와 일관성](docs/single-writer-and-consistency.md) | 같은 캐릭터를 두 프로세스가 동시에 쓰지 못하게 하는 lease·epoch·version, 멱등 영수증 | `DBWorkerServer/CharacterRepository.cs` |
+| 10 | [Redis 패턴](docs/redis-patterns.md) | Lua 원자 연산·TTL·Pub/Sub·Sorted Set을 어디에 왜 썼는가 | `LoginServer/Infrastructure/Redis/RedisStore.cs` |
+| 11 | [배압](docs/backpressure.md) | 큐마다 상한을 두고 넘치면 거절·폐기하는 정책 | `FieldServer/Infrastructure/DbOperationProcessor.cs` |
+
+### 4단계 — 월드 동기화와 게임 시스템
+
+| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
+| --- | --- | --- | --- |
+| 12 | [AOI 구현](docs/aoi-implementation.md) | 공간 격자로 "누구에게 무엇을 보낼지"를 정하고 delta만 보내는 법 | `FieldServer/World/SpatialGrid.cs`, `AoiPublisher.cs`, `SessionVision.cs` |
+| 13 | [클라이언트 예측](docs/client-prediction.md) | 예측·보정·보간이 서버 권위와 어떻게 맞물리는가 | `TestClient/Networking/OnlineVision.cs` |
+| 14 | [전투와 성장 시스템](docs/combat-system.md) | 능력치 합산·피해 공식·사망·보상 트랜잭션 | `FieldServer/World/CombatFormula.cs`, `DBWorkerServer/CombatRepository.cs` |
+| 15 | [스킬 시스템](docs/skill-system.md) | 데이터로 정의하는 스킬과 버프, 서버 검증 | `FieldServer/World/SkillCatalog.cs` |
+| 16 | [콘텐츠 규칙](docs/content-expansion.md) | 상점·퀘스트·거래·보스 규칙과 서버가 거절하는 경우 | `DBWorkerServer/EconomyRepository.cs`, `QuestRepository.cs` |
+| 17 | [기획 데이터 파이프라인](docs/data-pipeline.md) | CSV·JSON 기획 자료를 검사하고 DB에 반영하는 흐름 | `tools/DataPipeline/`, `data/` |
+
+### 5단계 — 보안·확장·운영
+
+| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
+| --- | --- | --- | --- |
+| 18 | [보안](docs/security.md) | 신뢰 경계, 암호화 링크, 쌍별 내부 키, 치팅 탐지, 남은 위험 | `SharedProtocol/ClientLinkSecurity.cs`, `InternalKeyRing.cs` |
+| 19 | [확장](docs/scale-out.md) | 채널·인스턴스, 서비스 디스커버리, 읽기 복제, 접속 대기열 | `SharedDiscovery/` |
+| 20 | [캐릭터 단위 샤딩 — 범위](docs/character-sharding-scope.md) | 월드 샤드 다음의 벽과 착수 전 범위 정의 | — |
+| 21 | [관측](docs/observability.md) | 구조화 로그·메트릭·추적·헬스체크로 장애를 찾는 순서 | `SharedObservability/` |
+| 22 | [운영 런북](docs/operations-runbook.md) | 배포·정상 종료·마이그레이션·백업 복구·키 회전 절차 | `SharedObservability/ServiceDrain.cs`, `tools/deploy/` |
+| 23 | [게임 로그](docs/game-log.md) | 게임 이벤트를 별도 Log DB에 비동기로 쌓는 구조 | `SharedObservability/GameLogClient.cs`, `DBWorkerServer/GameLogWriter.cs` |
+| 24 | [성능 기준선](docs/performance-baseline.md) | 봇 부하로 잰 수치와 병목 분석 | `tests/LoadClient/` |
+
+### 6단계 — 되돌아보기
+
+| 순서 | 문서 | 이 문서로 이해하는 것 |
+| --- | --- | --- |
+| 25 | [겪은 실패와 그 원인](docs/lessons-learned.md) | 만들면서 틀렸던 설계와 그 원인. 코드만 봐서는 "왜 이렇게까지 하는가"가 안 보이는 부분이 여기서 풀린다 |
+| 26 | [상용과의 차이](docs/production-gap.md) | 상용 서비스와 아직 다른 점과 그 이유 |
+
+그 밖에 실행·검증 방법은 [프로젝트 사용 안내](docs/usage.md), 클라이언트 그래픽 제작 규약은 [클라이언트 어셋 제작 규약과 현황](docs/client-asset-production.md), 서버별 설정은 각 프로젝트의 README에 있다.
 
 ## 현재 구현된 기능
 
@@ -163,7 +274,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 - 증설·축소를 판단하는 쪽이 있다. 채널 점유율을 보고 늘릴지 줄일지 정해 `/ops/scaling`으로 내보내며, 실행은 오케스트레이터(로컬은 `tools/ops/Invoke-AutoScale.ps1`)가 한다.
 - 내부 키가 쌍마다 다르고 무중단으로 회전한다. 받는 쪽이 겹침 기간에 두 키를 함께 받아들인다.
 - 게임 로그를 별도 Log DB에 비동기 배치로 적재한다. 접속·레벨업·아이템·재화·처치·스킬·사망 7종이다.
-- 컨테이너 파일(`docker/`)은 작성만 했고 실행 검증은 하지 않았다.
+- 컨테이너(Docker)는 쓰지 않는다. 배포 경로는 `tools/deploy/*`의 PowerShell 절차 하나이며 실제로 수행해 검증했다.
 
 ### 데이터와 안정성
 
@@ -182,7 +293,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 - 캐릭터별 체형·직업·장비 레이어를 렌더링하고 원격 사용자의 외형 변경을 반영한다.
 - 서버 없이 일곱 장비 슬롯의 그래픽과 로컬 저장·복원을 확인하는 ClientOnly 모드를 제공한다.
 - [그래픽 리소스 갤러리](gallery.html)에서 모든 SVG·PNG와 애니메이션을 타일로 보고 이름·분류·형식으로 필터링할 수 있다. 파일을 직접 열거나 `node TestClient/tools/AssetGen/serve-gallery.mjs`로 로컬 서버를 실행한다.
-- SQLite·MySQL·PostgreSQL 공통 DB 계약 검사와 15개 로컬 프로세스 종단 검사를 제공한다. 최근 전체 검증 기준 단위 테스트는 160건이다.
+- SQLite·MySQL·PostgreSQL 공통 DB 계약 검사와 15개 로컬 프로세스 종단 검사를 제공한다.
 
 ## 현재 범위의 경계
 
@@ -190,47 +301,17 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 
 관심 영역(AOI) 기반 delta 동기화와 세션 재개, 채팅·파티·친구·길드·상점·우편·거래·퀘스트·랭킹, 채널·인스턴스 던전, 서비스 디스커버리와 동적 라우팅, 읽기 복제, 접속 대기열은 구현되어 있다.
 
-검증은 xUnit 단위 테스트, 콘솔 실행형 DB 계약 검사, 로컬 종단 검사와 헤드리스 봇 부하 클라이언트로 한다. 구조화 로그·메트릭·추적·헬스체크는 `SharedObservability`에 있고 CI 파이프라인은 의도적으로 두지 않았다. **클라이언트 ↔ Gateway 구간은 ECDHE + AES-GCM, Login 구간은 HTTPS와 인증서 지문 고정으로 암호화한다.** **컨테이너 실행은 검증하지 않았다.** Prometheus·Grafana·Jaeger 표시도 작업 환경에 Docker가 없어 미검증이다.
+검증은 xUnit 단위 테스트, 콘솔 실행형 DB 계약 검사, 로컬 종단 검사와 헤드리스 봇 부하 클라이언트로 한다. 구조화 로그·메트릭·추적·헬스체크는 `SharedObservability`에 있고 CI 파이프라인은 의도적으로 두지 않았다. **클라이언트 ↔ Gateway 구간은 ECDHE + AES-GCM, Login 구간은 HTTPS와 인증서 지문 고정으로 암호화한다.** 컨테이너(Docker)는 쓰지 않는다. Prometheus·Grafana·Jaeger 설정 파일은 있지만 대시보드 표시는 실행 검증하지 않았다.
 
 **캐릭터 단위 샤딩은 없다.** 월드가 샤드 키이고, 그 다음 벽을 넘는 범위는 [캐릭터 단위 샤딩 — 범위](docs/character-sharding-scope.md)에 정리해 두었다.
 
-여기 적은 후속 범위의 구현 순서와 방법은 [실전형 게임 서버 로드맵](docs/production-roadmap.md)에 있다.
 
 ## 기술 스택
 
 - .NET 10, C#, ASP.NET Core Web API다.
-- 공개 게임 TCP는 SuperSocketLite와 MemoryPack 프로토콜을 사용한다.
+- 공개 게임 TCP는 [SuperSocketLite2](https://www.nuget.org/packages/SuperSocketLite2)(NuGet)와 MemoryPack 프로토콜을 사용한다.
 - Redis는 인증 토큰과 캐릭터 캐시, 파티 상태와 랭킹, 서버 간 메시지 버스(Pub/Sub)에 사용한다.
 - SQLite를 로컬 개발에 사용하며 MySQL 8·PostgreSQL 공통 계약을 검증한다.
-
-## 문서
-
-- 처음 읽는 순서와 코드·테스트 지도는 [학습 경로](docs/learning-path.md)에서 시작한다.
-- 낯선 운영·일관성 용어는 [용어집](docs/glossary.md)에서 확인한다.
-- 50ms 권위 루프와 actor형 커맨드 처리는 [게임 루프](docs/game-loop.md)를 본다.
-- 로그인부터 재개·인계·drain까지는 [세션 수명](docs/session-lifecycle.md)을 본다.
-- lease·epoch·version·영수증·트랜잭션은 [단일 writer와 일관성](docs/single-writer-and-consistency.md)을 본다.
-- 예측·보정·보간의 역할과 현재 경계는 [클라이언트 예측](docs/client-prediction.md)을 본다.
-- Lua·Pub/Sub·TTL·Sorted Set 선택은 [Redis 패턴](docs/redis-patterns.md)을 본다.
-- 큐별 상한·거절·폐기 정책은 [배압](docs/backpressure.md)을 본다.
-- 설치, 실행, TestClient, Login API와 로컬 검증은 [프로젝트 사용 안내](docs/usage.md)를 따른다.
-- 서버 구성, 데이터 소유권과 주요 요청 흐름은 [서버 아키텍처](docs/architecture.md)에서 확인한다.
-- 전투 수치·능력치 합산·사망·성장·드롭 규칙은 [전투와 성장 시스템](docs/combat-system.md)에서 확인한다.
-- 스킬 시스템의 데이터 모델과 실행 흐름은 [스킬 시스템](docs/skill-system.md)에서 확인한다.
-- 실전 수준 서버까지 남은 작업과 구현 방법은 [실전형 게임 서버 로드맵](docs/production-roadmap.md)을 따른다.
-- 배포·정상 종료·백업 복구·장애 대응 절차는 [운영 런북](docs/operations-runbook.md)을 따른다.
-- 기획 자료 작성과 반영 절차는 [기획 데이터 파이프라인](docs/data-pipeline.md)에서 확인한다.
-- 게임 로그 적재 구조와 BI 질의 예시는 [게임 로그](docs/game-log.md)에서 확인한다.
-- 채널·인스턴스, 서비스 디스커버리, DB 확장, 대기열은 [확장](docs/scale-out.md)에서 확인한다.
-- 이 프로젝트에서 틀렸던 것과 그 원인은 [겪은 실패와 그 원인](docs/lessons-learned.md)에 있다.
-- 상용 서버와 여전히 다른 점, 그리고 **P01~P17을 어떻게 닫았는지**는 [상용과의 차이](docs/production-gap.md)에 있다.
-- 캐릭터 단위 샤딩에 착수하기 전에 정한 범위는 [캐릭터 단위 샤딩 — 범위](docs/character-sharding-scope.md)에 있다.
-- P01~P17 뒤에 다시 조사해 찾은 **남은 결함·이론 문서 공백·검증 공백과 그 구현 방법**은 [다음 로드맵](docs/next-roadmap.md)에 있다. 다음 세션은 이 문서의 태스크 ID로 진행한다.
-- TestClient 그래픽 어셋의 현황, 부족한 어셋 목록과 SVG 제작 규약은 [클라이언트 어셋 제작 계획](docs/client-asset-plan.md)에 있다. 다음 세션은 이 문서의 어셋 ID로 진행한다.
-- 인증 흐름·신뢰 경계·위협 모델은 [보안](docs/security.md)에서 확인한다.
-- 패킷 규약과 호환성 규칙은 [패킷 규약](docs/network-protocol.md)에서 확인한다.
-- 부하 실측치와 병목 분석은 [성능 기준선](docs/performance-baseline.md)에서 확인한다.
-- 서버별 상세 설정은 각 프로젝트 README, 구현 검증 근거는 [작업 로그](working_log.md)에서 확인한다.
 
 ## 서버와 클라이언트 빌드·실행
 
@@ -387,3 +468,13 @@ export MMORPG_MAP_DIR=/opt/mmorpg/data/maps
 ```
 
 라이브 DB는 서버 시작 전에 마이그레이션과 기획 데이터 반영을 완료해야 한다. 비밀 값, provider 연결 문자열, 인증서, 서비스별 주소와 내부 키 목록은 환경변수나 비밀 저장소로 주입하며 필요한 이름은 [`tools/deploy/deployment.json`](tools/deploy/deployment.json)을 기준으로 삼는다. 기동 순서, readiness 확인과 drain 종료는 [운영 런북](docs/operations-runbook.md)을 따른다.
+
+## 기여와 문의
+
+학습 자료로 공개한 저장소다. 잘못된 설명, 버그, 보안 문제를 발견하면 이슈로 알려 주면 고맙겠다. 보안 문제는 재현 방법을 공개 이슈에 그대로 적지 말고 먼저 알려 주기 바란다.
+
+`AGENTS.md`는 이 프로젝트를 AI 코딩 도구와 함께 만들 때 쓴 작업 원칙(YAGNI·KISS·의도를 드러내는 이름 등)이다. 사람이 코드를 고칠 때도 같은 원칙을 따른다.
+
+## 라이선스
+
+[MIT 라이선스](LICENSE)로 공개한다. 외부 라이브러리는 모두 NuGet 패키지로 받으며(버전은 `Directory.Packages.props` 한 곳에서 관리) 각 패키지의 라이선스를 따른다. TestClient는 한글 표시에 Windows 시스템 폰트 "맑은 고딕"을 쓰며 폰트 파일은 저장소에 들어 있지 않다.

@@ -29,7 +29,7 @@ flowchart LR
 
 ## 큰 파일을 읽는 법
 
-`FieldRuntime.cs`는 위에서 아래로 입장과 입력, 클라이언트 패킷, 전투, 콘텐츠, 스킬, 맵 전이, 재개·인계, 퇴장·저장, 시야 순서다. 저장 경로는 `FieldRuntime.Persistence.cs`에 모아 루프 상태를 공유하는 `partial`로만 분리한다. 콘텐츠 메서드는 모두 “DB 요청 → 인벤토리 재조회 → 루프에서 적용·응답” 형태다.
+`FieldRuntime.cs`는 위에서 아래로 입장과 입력, 클라이언트 패킷, 전투, 콘텐츠, 스킬, 맵 전이, 재개·인계, 퇴장·저장, 시야 순서다. 루프 상태를 바꾸는 코드는 모두 `OnLoopAsync`로 게임 루프 스레드에 넘겨 실행하고, DB 왕복은 그 바깥에서 기다린다. 콘텐츠 메서드는 모두 “DB 요청 → 인벤토리 재조회 → 루프에서 적용·응답” 형태다.
 
 `FieldAdmissionProcessor.cs`는 요청 검증, Redis 티켓 소비, Field 후보 선택, 입장 예약, Gateway 라우팅 확정, 실패 보상, 재개·인계 순으로 읽는다. 외부 I/O와 보상 분기가 많으므로 성공 경로를 먼저 따라간 뒤 각 `catch`가 무엇을 반납하는지 본다.
 
@@ -38,5 +38,5 @@ flowchart LR
 - 현행 설계는 `architecture.md`, 이 문서, 게임 루프·세션·일관성 문서에서 시작한다.
 - 기능별 상세는 `combat-system.md`, `skill-system.md`, `network-protocol.md`, `aoi-implementation.md`에 있다.
 - 운영은 `usage.md`, `operations-runbook.md`, `observability.md`, `security.md`를 함께 본다.
-- `implementation-plan.md`, `implementation-verification.md`, `final-verification-status.md`는 당시 판단을 보존한 역사 기록이다.
+- 설계가 틀렸다가 고쳐진 과정은 [겪은 실패와 그 원인](lessons-learned.md)에 있다. 코드만 읽어서는 "왜 이렇게까지 하는가"가 잘 보이지 않는 부분이 대개 여기서 설명된다.
 - 아직 외부 제품 선택이나 대규모 실배치로 검증하지 못한 범위는 [상용과의 차이](production-gap.md)에 남긴다.

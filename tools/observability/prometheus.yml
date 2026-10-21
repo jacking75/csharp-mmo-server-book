@@ -9,44 +9,44 @@ global:
 scrape_configs:
   - job_name: field
     static_configs:
-      - targets: ["host.docker.internal:25218"]
+      - targets: ["127.0.0.1:25218"]
         labels: { service: field-world-1-map-1, world: "1", map: "1" }
-      - targets: ["host.docker.internal:25220"]
+      - targets: ["127.0.0.1:25220"]
         labels: { service: field-world-1-map-2, world: "1", map: "2" }
-      - targets: ["host.docker.internal:25222"]
+      - targets: ["127.0.0.1:25222"]
         labels: { service: field-world-2-map-1, world: "2", map: "1" }
-      - targets: ["host.docker.internal:25224"]
+      - targets: ["127.0.0.1:25224"]
         labels: { service: field-world-2-map-2, world: "2", map: "2" }
 
   - job_name: gateway
     static_configs:
-      - targets: ["host.docker.internal:26215"]
+      - targets: ["127.0.0.1:26215"]
         labels: { service: gateway-world-1, world: "1" }
-      - targets: ["host.docker.internal:26216"]
+      - targets: ["127.0.0.1:26216"]
         labels: { service: gateway-world-1-b, world: "1" }
-      - targets: ["host.docker.internal:26217"]
+      - targets: ["127.0.0.1:26217"]
         labels: { service: gateway-world-2, world: "2" }
 
   - job_name: npc
     static_configs:
-      - targets: ["host.docker.internal:25230"]
+      - targets: ["127.0.0.1:25230"]
         labels: { service: npc-world-1, world: "1" }
-      - targets: ["host.docker.internal:25231"]
+      - targets: ["127.0.0.1:25231"]
         labels: { service: npc-world-2, world: "2" }
 
   - job_name: db-worker
     static_configs:
-      - targets: ["host.docker.internal:25213"]
+      - targets: ["127.0.0.1:25213"]
         labels: { service: db-worker-world-1, world: "1" }
-      - targets: ["host.docker.internal:25214"]
+      - targets: ["127.0.0.1:25214"]
         labels: { service: db-worker-world-2, world: "2" }
 
   - job_name: login
     static_configs:
-      - targets: ["host.docker.internal:25211"]
+      - targets: ["127.0.0.1:25211"]
         labels: { service: login }
 
   - job_name: character-info
     static_configs:
-      - targets: ["host.docker.internal:25212"]
+      - targets: ["127.0.0.1:25212"]
         labels: { service: character-info }

@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace SharedProtocol;
 
 /// <summary>
-/// 서버끼리 서로를 알아보는 데 쓰는 것들(S02·S03).
+/// 서버끼리 서로를 알아보는 데 쓰는 것들.
 /// </summary>
 public static class InternalSecurity
 {
@@ -19,12 +19,12 @@ public static class InternalSecurity
     public const string KeyHeader = "X-Internal-Key";
 
     /// <summary>
-    /// 부르는 쪽이 밝히는 자기 역할(P02). 받는 쪽은 이 값으로 어느 키 꾸러미를 볼지 정한다.
+    /// 부르는 쪽이 밝히는 자기 역할. 받는 쪽은 이 값으로 어느 키 꾸러미를 볼지 정한다.
     /// 값은 <see cref="ServerIdentityOptions.Role"/> 과 같은 문자열이다 — <c>gateway</c>, <c>field</c> 처럼.
     /// </summary>
     public const string CallerHeader = "X-Internal-Caller";
 
-    /// <summary>배포·운영 도구가 서버의 종료 엔드포인트를 부를 때 쓰는 역할 이름(P02).</summary>
+    /// <summary>배포·운영 도구가 서버의 종료 엔드포인트를 부를 때 쓰는 역할 이름.</summary>
     public const string OperatorRole = "ops";
 
     /// <summary>
@@ -45,7 +45,7 @@ public static class InternalSecurity
 }
 
 /// <summary>
-/// 서버 간 TCP 링크에 TLS를 씌우기 위한 설정이다(S02).
+/// 서버 간 TCP 링크에 TLS를 씌우기 위한 설정이다.
 ///
 /// 사설 CA를 세우는 대신 인증서 지문을 고정한다(pinning). 서버 두 대가 서로만 알아보면 되는
 /// 링크라 이름 검증도 신뢰 사슬도 필요 없고, 로컬 개발에서 CA를 신뢰 저장소에 넣는 절차도 없앤다.

@@ -143,7 +143,7 @@ public sealed class PacketDispatcher
                     continue;
                 }
 
-                // 유입 제한은 처리기 앞에서 본다(S03). 여기서 버리면 Field 게임 루프와 DB까지 가는 비용이 아예 없다.
+                // 유입 제한은 처리기 앞에서 본다. 여기서 버리면 Field 게임 루프와 DB까지 가는 비용이 아예 없다.
                 if (!packet.IsInternal && !_rateLimiter.Allow(packet.SessionId, id))
                 {
                     if (_rateLimiter.ShouldClose(packet.SessionId)) _connections.Close(packet.SessionId);

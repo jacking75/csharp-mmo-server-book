@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    서버 간 TLS(S02)에 쓸 개발용 자체 서명 인증서를 만든다.
+    서버 간 TLS에 쓸 개발용 자체 서명 인증서를 만든다.
 
 .DESCRIPTION
     Gateway <-> Field 링크는 지문(thumbprint)을 고정해 서로를 알아본다. 사설 CA를 세우거나

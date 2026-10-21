@@ -3,7 +3,7 @@ using Xunit;
 
 namespace UnitTests;
 
-/// <summary>주기 저장과 퇴장이 겹쳐도 version 충돌 없이 lease를 반납한다(R03).</summary>
+/// <summary>주기 저장과 퇴장이 겹쳐도 version 충돌 없이 lease를 반납한다.</summary>
 public class FieldRuntimeLeaveTests
 {
     [Fact]

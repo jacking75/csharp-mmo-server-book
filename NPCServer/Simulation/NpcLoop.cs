@@ -8,10 +8,10 @@ public enum NpcLoopStatus { Starting, Running, Standby, Faulted }
 
 /// <summary>
 /// 맵 owner lease를 잡고 <b>Field가 맡지 않은 맵</b>의 NPC만 순찰시키고 위치를 저장한다.
-/// 활성 맵의 NPC는 FieldServer가 자기 틱 안에서 소유하므로 여기서는 손대지 않는다(G05).
+/// 활성 맵의 NPC는 FieldServer가 자기 틱 안에서 소유하므로 여기서는 손대지 않는다.
 /// 예전에는 이 루프가 전 맵의 HP까지 소유해 공격 한 번마다 Field↔NPC HTTP 왕복이 있었다.
 ///
-/// 임대 단위가 <b>월드에서 맵으로</b> 내려갔다(X02). 예전에는 행이 하나뿐인 <c>NpcWorldLease</c> 라
+/// 임대 단위가 <b>월드에서 맵으로</b> 내려갔다. 예전에는 행이 하나뿐인 <c>NpcWorldLease</c> 라
 /// 한 월드의 NPC 를 프로세스 하나가 전부 맡거나 아무것도 못 맡거나 둘 중 하나였고, 그래서
 /// NPCServer 는 월드당 1대가 강제였다. 지금은 맵마다 따로 다투므로 여러 대가 맵을 나눠 맡고,
 /// 한 대가 죽으면 그 맵만 남은 대가 가져간다.
@@ -41,7 +41,7 @@ public sealed class NpcLoop(DbWorkerClient db, NpcOptions options, TimeProvider 
         private set { _status = value; metrics.LeaseStatus(value); }
     }
 
-    /// <summary>이 프로세스가 다툴 맵. Field 가 맡은 맵(G05)은 빼고, 맵 자료에 있는 나머지 전부다.</summary>
+    /// <summary>이 프로세스가 다툴 맵. Field 가 맡은 맵은 빼고, 맵 자료에 있는 나머지 전부다.</summary>
     private int[] OwnableMaps => [.. MapCatalog.MapIds.Where(mapId => !options.ActiveMapIds.Contains(mapId)).Order()];
 
     protected override async Task ExecuteAsync(CancellationToken token)
@@ -50,7 +50,7 @@ public sealed class NpcLoop(DbWorkerClient db, NpcOptions options, TimeProvider 
         var maps = OwnableMaps;
         if (maps.Length == 0)
         {
-            // 맡을 맵이 하나도 없다 — 모든 맵을 Field 가 소유한 배치다(G05). 이것은 고장이 아니라 정상이므로
+            // 맡을 맵이 하나도 없다 — 모든 맵을 Field 가 소유한 배치다. 이것은 고장이 아니라 정상이므로
             // readiness 를 내리지 않는다. 다만 "왜 아무 일도 안 하는가"를 로그로 남겨 둔다.
             log.LogInformation("NPC has no map to own; every map is owned by a Field. ActiveMaps={ActiveMaps}",
                 string.Join(",", options.ActiveMapIds));

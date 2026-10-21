@@ -18,14 +18,14 @@ public sealed class RedisStore : IRedisStore
     private const string ReleaseIfOwnerScript = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
     private const string RenewIfOwnerScript = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('EXPIRE', KEYS[1], ARGV[2]) end return 0";
     private const int QueueStreamLeaseSeconds = 20;
-    // 연결은 DI가 소유한다. 운영 도구(O05)의 점검 상태·명령 방송이 같은 연결을 쓴다.
+    // 연결은 DI가 소유한다. 운영 도구의 점검 상태·명령 방송이 같은 연결을 쓴다.
     private readonly IConnectionMultiplexer _connection;
     private readonly ILogger<RedisStore> _logger;
 
     public RedisStore(IConnectionMultiplexer connection, ILogger<RedisStore> logger)
     { _logger = logger; _connection = connection; }
 
-    /// <summary>Redis 연결이 살아 있는가. readiness(M03)가 읽는다.</summary>
+    /// <summary>Redis 연결이 살아 있는가. readiness가 읽는다.</summary>
     public bool IsConnected => _connection.IsConnected;
 
     public async Task<ErrorCode> SetAccountInfo(long accountId, string token)
@@ -99,9 +99,9 @@ public sealed class RedisStore : IRedisStore
         catch (Exception e) { _logger.LogError(e, "Login session update failed. AccountId={AccountId}", accountId); return ErrorCode.LoginFailSetAuthToken; }
     }
 
-    // ---- 로그인 실패 잠금 (S03) -----------------------------------------------------------
+    // ---- 로그인 실패 잠금 -----------------------------------------------------------
     //
-    // 비밀번호를 PBKDF2로 바꿔도(S01) 흔한 비밀번호를 계속 찔러 보는 것은 막지 못한다. 계정마다
+    // 비밀번호를 PBKDF2로 바꿔도 흔한 비밀번호를 계속 찔러 보는 것은 막지 못한다. 계정마다
     // 실패 횟수를 세고 기준을 넘기면 잠근다. Redis에 두는 이유는 LoginServer가 여러 대여도
     // 같은 계정의 실패가 합산돼야 하기 때문이다 — 프로세스 안에 두면 서버 수만큼 시도가 늘어난다.
     //
@@ -137,7 +137,7 @@ public sealed class RedisStore : IRedisStore
     }
 
     /// <summary>
-    /// 대기열 판정(X05). 세 가지를 <b>한 번의 왕복 안에서</b> 한다 — 죽은 항목 청소, 정원 확인, 줄 세우기.
+    /// 대기열 판정. 세 가지를 <b>한 번의 왕복 안에서</b> 한다 — 죽은 항목 청소, 정원 확인, 줄 세우기.
     ///
     /// Lua 로 묶는 이유는 로그인 서버가 여러 대이기 때문이다. 나눠서 하면 두 대가 같은 빈자리를
     /// 각자 발견해 정원을 넘겨 들여보낸다.

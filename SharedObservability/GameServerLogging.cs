@@ -46,7 +46,7 @@ public static class GameServerLogging
         builder.Services.AddSerilog();
     }
 
-    // 상관 ID는 TraceId다(M04). 로그에서 본 ID를 그대로 Jaeger에 넣으면 그 요청의 span이 나온다.
+    // 상관 ID는 TraceId다. 로그에서 본 ID를 그대로 Jaeger에 넣으면 그 요청의 span이 나온다.
     // 미들웨어가 아니라 enricher인 이유는 HTTP 요청 바깥(Gateway의 TCP 처리 스레드, 배경 루프)에도 같은 규칙이 필요해서다.
     private sealed class CorrelationIdEnricher : ILogEventEnricher
     {

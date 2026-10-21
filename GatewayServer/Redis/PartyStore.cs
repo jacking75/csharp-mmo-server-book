@@ -11,7 +11,7 @@ using StackExchange.Redis;
 namespace GatewayServer.Redis;
 
 /// <summary>
-/// 파티 상태의 주인(C02).
+/// 파티 상태의 주인.
 ///
 /// 파티원은 여러 Field와 여러 Gateway에 흩어져 있으므로 어느 프로세스의 메모리도 주인이 될 수 없다.
 /// Redis에 두면 어느 Gateway가 명령을 받든 같은 상태를 보고, 프로세스가 죽어도 파티가 사라지지 않는다.

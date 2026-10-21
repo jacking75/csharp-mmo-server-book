@@ -144,7 +144,7 @@ internal static partial class DatabaseContractVerification
     }
 
     /// <summary>
-    /// 스키마를 마이그레이션으로 만든다(O03). 예전에는 <c>database/schema/{provider}</c> 의 전체 스키마를 통째로 실행해서
+    /// 스키마를 마이그레이션으로 만든다. 예전에는 <c>database/schema/{provider}</c> 의 전체 스키마를 통째로 실행해서
     /// MySQL·PostgreSQL 마이그레이션이 한 번도 실행되지 않았고, 그래서 깨져 있어도 아무도 몰랐다.
     /// 지금은 이 검증이 곧 세 Provider 마이그레이션 사다리의 실행 증거다.
     /// </summary>
@@ -166,16 +166,16 @@ internal static partial class DatabaseContractVerification
         Require(reverted.Count == expected, $"R13 game rollback reverted {reverted.Count} of {expected} migrations.");
         Require((await runner.StatusAsync("Game2", "game")).Count(status => status.Applied) == 1, "R13 rollback left extra migrations applied.");
         // 되돌린 뒤 다시 올리는 것은 "빈 DB"가 아니다(저널에 0001 이 남아 있다). 그래서 축소를 명시적으로 허락한다 —
-        // 상용에서도 그 판단은 사람이 한다(P08).
+        // 상용에서도 그 판단은 사람이 한다.
         var reapplied = await runner.UpAsync("Game2", "game", allowContract: true);
         Require(reapplied.Count == expected, $"R13 game re-apply after rollback ran {reapplied.Count} of {expected} migrations.");
 
-        // 허락 없이 축소를 얹으려 하면 막혀야 한다(P08). 이 한 줄이 무중단 배포를 지키는 실제 장치다.
+        // 허락 없이 축소를 얹으려 하면 막혀야 한다. 이 한 줄이 무중단 배포를 지키는 실제 장치다.
         await VerifyContractGuardAsync(runner, options);
     }
 
     /// <summary>
-    /// 축소 마이그레이션이 <b>돌고 있는 DB</b> 에 그냥 적용되지 않는가(P08).
+    /// 축소 마이그레이션이 <b>돌고 있는 DB</b> 에 그냥 적용되지 않는가.
     ///
     /// 사다리를 축소 직전까지만 올려 둔 뒤 그 다음 칸을 허락 없이 올려 본다. 막히면 통과다.
     /// 막지 못하면 그것은 곧 "새 앱이 뜨기 전에 옛 열이 사라지는" 배포이고, 그 순간이 장애다.

@@ -1,7 +1,7 @@
 namespace SharedProtocol;
 
 /// <summary>
-/// 채팅이 닿는 범위(C01). 범위마다 "누가 받는가"를 판정하는 근거가 다르다 —
+/// 채팅이 닿는 범위. 범위마다 "누가 받는가"를 판정하는 근거가 다르다 —
 /// 전체는 월드, 맵은 지금 서 있는 맵, 귓속말은 닉네임 하나다.
 /// </summary>
 public enum ChatChannel : byte
@@ -14,11 +14,11 @@ public enum ChatChannel : byte
 }
 
 /// <summary>
-/// 서버 사이로 채팅을 나르는 통로(C01).
+/// 서버 사이로 채팅을 나르는 통로.
 ///
 /// 같은 월드의 사람들이 여러 Gateway에 흩어져 있고, 보낸 사람의 Gateway는 받을 사람이 어디에 붙어 있는지 모른다.
 /// 그래서 Redis Pub/Sub로 방송하고 각 Gateway가 자기 세션 중 대상자에게만 내보낸다.
-/// 이 저장소에서 서버 간 메시지 버스가 처음 필요해지는 자리이고, 운영 명령(O05)도 같은 버스를 쓴다.
+/// 이 저장소에서 서버 간 메시지 버스가 처음 필요해지는 자리이고, 운영 명령도 같은 버스를 쓴다.
 /// </summary>
 public static class ChatBusChannel
 {

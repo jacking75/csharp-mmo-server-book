@@ -1,4 +1,4 @@
-﻿# 배포된 산출물을 띄운다(O02).
+﻿# 배포된 산출물을 띄운다.
 #
 # tools/local/Start-Servers.ps1 과 무엇이 다른가:
 #   - bin/Debug 가 아니라 artifacts/publish 를 띄운다.
@@ -7,14 +7,14 @@
 #
 # 필요한 환경변수:
 #   MMORPG_REDIS, MMORPG_DATA_DIR
-#   MMORPG_DISCOVERY_REDIS   — 등록소가 쓸 Redis. 쉼표로 여러 대를 적으면 이중으로 쓴다(P04).
+#   MMORPG_DISCOVERY_REDIS   — 등록소가 쓸 Redis. 쉼표로 여러 대를 적으면 이중으로 쓴다.
 #                              나누지 않을 것이면 MMORPG_REDIS 와 같은 값을 넣는다 —
 #                              이 스크립트는 빈 값을 허용하지 않는다(빈 설정으로 뜬 서버가 더 위험하다).
 #   MMORPG_INTERNAL_KEY      — 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키(ops 쌍)
-#   MMORPG_OPS_KEY           — 운영 API(O05)의 키
-#   MMORPG_CLIENT_LINK_CERT, MMORPG_CLIENT_LINK_CERT_PASSWORD — 클라이언트 구간 암호화 인증서(P01)
-#   MMORPG_LOGIN_CERT, MMORPG_LOGIN_CERT_PASSWORD, MMORPG_LOGIN_THUMBPRINT — Login HTTPS 인증서와 준비 확인용 지문(R04)
-#   쌍별 내부 키(P02) — 저장소에서 읽어 환경변수로 넣는다. 이름은 deployment.json 에 있다:
+#   MMORPG_OPS_KEY           — 운영 API의 키
+#   MMORPG_CLIENT_LINK_CERT, MMORPG_CLIENT_LINK_CERT_PASSWORD — 클라이언트 구간 암호화 인증서
+#   MMORPG_LOGIN_CERT, MMORPG_LOGIN_CERT_PASSWORD, MMORPG_LOGIN_THUMBPRINT — Login HTTPS 인증서와 준비 확인용 지문
+#   쌍별 내부 키 — 저장소에서 읽어 환경변수로 넣는다. 이름은 deployment.json 에 있다:
 #     MMORPG_KEY_LOGIN_TO_CHARACTER_INFO, MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER,
 #     MMORPG_KEY_GATEWAY_TO_DB_WORKER, MMORPG_KEY_GATEWAY_TO_FIELD,
 #     MMORPG_KEY_FIELD_TO_DB_WORKER, MMORPG_KEY_NPC_TO_DB_WORKER

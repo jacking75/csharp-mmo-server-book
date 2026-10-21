@@ -2,7 +2,7 @@
 using SharedProtocol;
 
 /// <summary>
-/// DBWorker 호출. 모든 요청이 <b>맵 번호</b>를 함께 보낸다(X02) — NPC 소유권의 단위가 월드에서 맵으로 내려갔다.
+/// DBWorker 호출. 모든 요청이 <b>맵 번호</b>를 함께 보낸다 — NPC 소유권의 단위가 월드에서 맵으로 내려갔다.
 /// </summary>
 public sealed class DbWorkerClient(HttpClient http, NpcOptions options, ILogger<DbWorkerClient> logger)
 {

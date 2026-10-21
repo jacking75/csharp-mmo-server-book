@@ -4,12 +4,12 @@ using FieldServer.Infrastructure;
 namespace FieldServer.World;
 
 // 버프·쿨다운·입력 제한은 모두 "얼마나 지났나"를 재므로 벽시계가 아니라 단조 증가 눈금(GetTimestamp)을 쓴다.
-// 사망 시각만 예외로 벽시계(Unix ms)를 함께 들고 있다 — 그 값이 DB에 저장되어 재접속을 건너 살아남아야 하기 때문이다(G03).
+// 사망 시각만 예외로 벽시계(Unix ms)를 함께 들고 있다 — 그 값이 DB에 저장되어 재접속을 건너 살아남아야 하기 때문이다.
 public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime, StatCatalog stats, TimeProvider time)
 {
     private static readonly TimeSpan InputWindow = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SaveFailureLimit = TimeSpan.FromSeconds(10);
-    // 다음 주기 저장의 기준 시각과 그때까지의 간격. 첫 간격만 캐릭터마다 다르다(R01).
+    // 다음 주기 저장의 기준 시각과 그때까지의 간격. 첫 간격만 캐릭터마다 다르다.
     private long _saveAnchorTimestamp;
     private TimeSpan _saveDelay;
 
@@ -27,19 +27,19 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public sbyte DirectionX { get; private set; }
     public sbyte DirectionY { get; private set; }
 
-    /// <summary>바라보는 방향을 1바이트 각도로 담는다. 멈추면 마지막 방향을 유지한다(N04).</summary>
+    /// <summary>바라보는 방향을 1바이트 각도로 담는다. 멈추면 마지막 방향을 유지한다.</summary>
     public byte Facing { get; private set; }
 
     /// <summary>
     /// 위치를 뺀 나머지 상태(HP·레벨·생사·버프)가 바뀔 때마다 오른다. 세션이 마지막으로 받아 간 값과
-    /// 비교해 delta에 그 묶음을 실을지 정한다(N02). DB 행 버전인 <see cref="StateVersion"/>과는 다른 것이다.
+    /// 비교해 delta에 그 묶음을 실을지 정한다. DB 행 버전인 <see cref="StateVersion"/>과는 다른 것이다.
     /// </summary>
     public long SnapshotVersion { get; private set; }
 
-    /// <summary>이 캐릭터가 자기 화면에 대해 알고 있는 것. 시야 비교의 기준이다(N01·N02).</summary>
+    /// <summary>이 캐릭터가 자기 화면에 대해 알고 있는 것. 시야 비교의 기준이다.</summary>
     public SessionVision Vision { get; } = new();
 
-    /// <summary>사람답지 않은 조작 흔적을 세어 둔다. 제재는 하지 않고 기록만 남긴다(S05).</summary>
+    /// <summary>사람답지 않은 조작 흔적을 세어 둔다. 제재는 하지 않고 기록만 남긴다.</summary>
     public AnomalyWatch Anomalies { get; } = new(time);
     public long LastInputTimestamp { get; private set; }
     public bool Dirty { get; private set; }
@@ -53,11 +53,11 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public long DeadAtUnixMs { get; private set; } = runtime.DeadAtUnixMs;
     public bool Dead => DeadAtUnixMs > 0;
 
-    /// <summary>이 캐릭터가 습득한 스킬. 습득하지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다(G06).</summary>
+    /// <summary>이 캐릭터가 습득한 스킬. 습득하지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다.</summary>
     private readonly HashSet<int> _learnedSkills = [.. runtime.LearnedSkillIds];
 
     /// <summary>
-    /// 같은 파티인 캐릭터들(C02). Gateway가 파티가 바뀔 때마다 밀어 넣는다.
+    /// 같은 파티인 캐릭터들. Gateway가 파티가 바뀔 때마다 밀어 넣는다.
     /// 파티가 없으면 비어 있다. 경험치 분배 대상을 고를 때만 쓴다.
     /// </summary>
     public IReadOnlyList<long> PartyMemberIds { get; private set; } = [];
@@ -65,7 +65,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public void SetPartyMembers(IReadOnlyList<long> memberIds) => PartyMemberIds = memberIds;
 
     /// <summary>
-    /// 골드를 DB가 말한 값으로 맞춘다(C04). Field는 골드를 스스로 바꾸지 않는다 —
+    /// 골드를 DB가 말한 값으로 맞춘다. Field는 골드를 스스로 바꾸지 않는다 —
     /// 상점·우편·거래는 모두 DBWorker 트랜잭션이 정하고, 여기서는 화면에 보일 값만 따라간다.
     /// </summary>
     public void SetGold(long gold) { Gold = gold; Touch(); }
@@ -80,7 +80,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     private readonly Dictionary<int, Cooldown> _cooldowns = [];     // SkillId -> 언제 시작한 얼마짜리 쿨다운인가
     private readonly Dictionary<byte, ActiveBuff> _buffs = [];      // 버프 종류마다 최대 한 개다
 
-    // 능력치는 직업·레벨 기본값 + 장착 장비 합계다. 매번 다시 더하지 않고 바뀐 순간에만 다시 계산한다(G02).
+    // 능력치는 직업·레벨 기본값 + 장착 장비 합계다. 매번 다시 더하지 않고 바뀐 순간에만 다시 계산한다.
     private bool _statsDirty = true;
     private bool _hpRestored;
     private ClassStatData _base = StatCatalog.Fallback;
@@ -215,7 +215,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public void StartCooldown(int skillId, int cooldownMs, long timestamp)
         => _cooldowns[skillId] = new Cooldown(timestamp, TimeSpan.FromMilliseconds(cooldownMs));
 
-    /// <summary>기본 공격에도 쿨다운이 있다. 없으면 클라이언트가 무제한으로 연타할 수 있다(G05).</summary>
+    /// <summary>기본 공격에도 쿨다운이 있다. 없으면 클라이언트가 무제한으로 연타할 수 있다.</summary>
     public bool AttackReady(long timestamp)
     {
         EnsureStats();
@@ -263,7 +263,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         return true;
     }
 
-    /// <summary>진행 중인 저장이 끝난 뒤 한 번 더 저장해야 하는 사건 상태인가(R07).</summary>
+    /// <summary>진행 중인 저장이 끝난 뒤 한 번 더 저장해야 하는 사건 상태인가.</summary>
     public bool UrgentSavePending { get; private set; }
 
     public void RequestUrgentSave() => UrgentSavePending = true;
@@ -277,7 +277,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     }
 
     /// <summary>
-    /// 첫 저장까지의 간격을 캐릭터 번호로 정한다. 연속 번호가 뭉치지 않도록 곱셈 해시를 쓴다(R01).
+    /// 첫 저장까지의 간격을 캐릭터 번호로 정한다. 연속 번호가 뭉치지 않도록 곱셈 해시를 쓴다.
     /// </summary>
     public static TimeSpan SaveOffset(long characterId, TimeSpan interval)
     {
@@ -310,14 +310,14 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     /// <summary>
     /// DBWorker 의 쓰기 임대(writer lease)를 쥔 주인 이름.
     ///
-    /// <b>Gateway 이름을 넣지 않는다</b>(P03). 이 임대를 쥔 것은 캐릭터를 들고 있는 Field 이지 Gateway 가
+    /// <b>Gateway 이름을 넣지 않는다</b>. 이 임대를 쥔 것은 캐릭터를 들고 있는 Field 이지 Gateway 가
     /// 아니고, Gateway 는 무중단 교체 중에 바뀔 수 있다. 이름에 그 값을 섞으면 주인이 바뀐 순간
     /// 저장이 전부 "남의 것"으로 거절된다 — 그 증상은 퇴장할 때 캐릭터가 저장되지 않는 것이다.
     /// 입장 번호(AdmissionId)는 그 입장이 끝날 때까지 바뀌지 않으므로 이름의 재료로 알맞다.
     /// </summary>
     public static string OwnerIdOf(string admissionId) => $"field:{admissionId}";
 
-    /// <summary>월드 상태를 한 묶음으로 읽으므로 게임 루프 스레드에서만 부른다(R03).</summary>
+    /// <summary>월드 상태를 한 묶음으로 읽으므로 게임 루프 스레드에서만 부른다.</summary>
     public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, OwnerIdOf(Admission.AdmissionId), OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs);
     public PlayerSave CreateSave() => CreateSave(MapId, X, Y);
 
@@ -335,7 +335,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
 
     public string OwnerId => OwnerIdOf(Admission.AdmissionId);
 
-    /// <summary>시야에 처음 들어온 상대에게 보낼 전체 상태를 채운다. 담을 그릇은 호출자가 재사용한다(N03).</summary>
+    /// <summary>시야에 처음 들어온 상대에게 보낼 전체 상태를 채운다. 담을 그릇은 호출자가 재사용한다.</summary>
     public void FillEnter(PlayerEnterData data, long timestamp)
     {
         data.CharacterId = Admission.CharacterId;
@@ -352,7 +352,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         data.AttackSequence = AttackSequence;
     }
 
-    /// <summary>이미 보이는 상대에게 보낼 변화를 채운다. 위치는 늘 싣고 나머지는 바뀌었을 때만 싣는다(N02·N04).</summary>
+    /// <summary>이미 보이는 상대에게 보낼 변화를 채운다. 위치는 늘 싣고 나머지는 바뀌었을 때만 싣는다.</summary>
     public void FillDelta(PlayerDeltaData data, bool includeState, long timestamp)
     {
         data.CharacterId = Admission.CharacterId;

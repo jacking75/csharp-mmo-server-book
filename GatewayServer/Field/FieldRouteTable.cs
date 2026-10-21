@@ -6,14 +6,14 @@ using System.Threading;
 namespace GatewayServer.Field;
 
 /// <summary>
-/// 이 Gateway 가 붙을 수 있는 Field 목록(X01·X02).
+/// 이 Gateway 가 붙을 수 있는 Field 목록.
 ///
 /// 두 가지가 바뀌었다.
 ///
-/// 하나, 열쇠가 <c>MapId</c> 하나에서 <c>(MapId, ChannelId)</c> 로 바뀌었다(X01). 예전에는 맵당 Field 가
+/// 하나, 열쇠가 <c>MapId</c> 하나에서 <c>(MapId, ChannelId)</c> 로 바뀌었다. 예전에는 맵당 Field 가
 /// 정확히 한 대여야 했고, 그래서 한 맵의 인원 상한이 곧 Field 한 대의 상한이었다.
 ///
-/// 둘, 목록이 <b>설정이 아니라 등록소</b>에서 온다(X02). 예전에는 Gateway 의 appsettings 에 Field 주소가
+/// 둘, 목록이 <b>설정이 아니라 등록소</b>에서 온다. 예전에는 Gateway 의 appsettings 에 Field 주소가
 /// 박혀 있어서 Field 를 한 대 더 띄우려면 Gateway 를 다시 띄워야 했다 — 그 순간 접속자가 전부 끊긴다.
 /// 지금은 <see cref="FieldRouteDiscovery"/> 가 주기적으로 등록소를 읽어 이 표를 갈아 끼운다.
 ///

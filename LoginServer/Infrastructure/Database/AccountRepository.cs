@@ -68,7 +68,7 @@ public class AccountRepository : IAccountRepository
             }
 
             // 저장된 행이 말하는 방식으로 확인한다. 예전 계정은 예전 방식으로 맞춰 보고,
-            // 맞으면 그 자리에서 새 방식으로 다시 저장한다 — 사용자에게 재가입을 요구하지 않는다(S01).
+            // 맞으면 그 자리에서 새 방식으로 다시 저장한다 — 사용자에게 재가입을 요구하지 않는다.
             var legacy = account.HashVersion <= Security.LegacyHashVersion;
             var candidate = legacy
                 ? Security.MakeLegacyHashingPassWord(account.SaltValue, pw)

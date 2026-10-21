@@ -12,7 +12,7 @@ public sealed class WorldSelectScene : SceneBase
 {
     private int _selectedIndex;
 
-    // 고른 월드의 채널 목록에서 몇 번째를 골랐는가(X01). 채널이 없는 월드는 0을 보내 서버가 고르게 한다.
+    // 고른 월드의 채널 목록에서 몇 번째를 골랐는가. 채널이 없는 월드는 0을 보내 서버가 고르게 한다.
     private int _channelIndex;
     private string _error = string.Empty;
     private CancellationTokenSource _cancellation;

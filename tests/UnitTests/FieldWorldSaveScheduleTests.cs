@@ -6,7 +6,7 @@ using Xunit;
 
 namespace UnitTests;
 
-/// <summary>주기 저장의 위상을 캐릭터마다 나누되, lease 갱신 주기는 유지한다(R01).</summary>
+/// <summary>주기 저장의 위상을 캐릭터마다 나누되, lease 갱신 주기는 유지한다.</summary>
 public class FieldWorldSaveScheduleTests
 {
     private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(5);
