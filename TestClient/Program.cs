@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 
-// 선택적 시작 씬 인자(개발용): login | select | create | field | equip
+// 선택적 시작 씬 인자(개발용): login | select | create | field | frost | cave | dialogue | equip | assets | wardrobe | wardrobe-back | wardrobe-side | weapons
 var clientOnlySmoke = args.Contains("--client-only-smoke", StringComparer.Ordinal);
 if (clientOnlySmoke)
 {

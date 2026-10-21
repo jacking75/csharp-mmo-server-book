@@ -19,4 +19,9 @@ dotnet build NPCServer/NPCServer.csproj
 dotnet run --project NPCServer/NPCServer.csproj
 ```
 
-같은 월드 DBWorker가 먼저 실행되어야 한다. 전체 구성은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.
+같은 월드 DBWorker가 먼저 실행되어야 한다.
+
+### 단독 실행에 필요한 환경변수
+
+NPC가 읽는 환경변수는 `NPC__InternalKey`, `NPC__InternalKeys__ops`, `NPC__Redis`, `Discovery__Redis`다. 기본 `Urls`는 `http://127.0.0.1:25230`이다. 공통 절차(기본 키에서 쌍별 키를 유도해 환경변수로 넣는 방법)는 [LoginServer 단독 실행 환경변수](../LoginServer/README.md#단독-실행에-필요한-환경변수)를 따른다.
+ 전체 구성은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.

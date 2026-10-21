@@ -281,7 +281,7 @@ public partial class PlayerDeltaData
 | 종류 | 기본 한도 | 해당 패킷 |
 | --- | --- | --- |
 | 이동 | 초당 40 | `MoveInput` |
-| 행동 | 초당 20 | `AttackNpcRequest`, `UseSkillRequest`, `ReviveRequest`, `ChangeEquipmentRequest`, `DiscardItemRequest`, `PartyCommandRequest`, `SocialCommandRequest`, `ShopCommandRequest`, `MailClaimRequest`, `QuestCommandRequest`, `TradeCommandRequest` |
+| 행동 | 초당 20 | `AttackNpcRequest`, `UseSkillRequest`, `ReviveRequest`, `ChangeEquipmentRequest`, `DiscardItemRequest`, `PartyCommandRequest`, `SocialCommandRequest`, `ShopCommandRequest`, `MailClaimRequest`, `QuestCommandRequest`, `TradeCommandRequest`, `ChannelChangeRequest` |
 | 채팅 | 초당 2 | `ChatRequest` |
 | 조회 | 초당 5 | 나머지(로그인·재개·퇴장·목록 조회·랭킹) |
 

@@ -12,7 +12,7 @@
 | 항목 | 값 |
 | --- | --- |
 | Base URL | `http://<host>:25211` (개발 기본값, `appsettings.json`의 `ServerAddress`) |
-| 메서드 | 모든 API **POST** |
+| 메서드 | 게임 API는 모두 **POST**, 운영자 API(`/ops/*`)는 [7절](#7-운영자-api-ops)에 따로 적는다 |
 | 요청 Content-Type | `application/json` |
 | 응답 Content-Type | `application/json; charset=utf-8` |
 | 필드 케이싱 | **요청·응답 모두 camelCase** (예: `accountId`, `authToken`, `result`) |
@@ -26,6 +26,7 @@
 - `result == 0` 이면 성공, 그 외 값은 오류 코드(→ [5. ErrorCode 표](#5-errorcode-표)).
 - 로그인 실패·캐릭터 없음 같은 **업무 오류도 HTTP 200**으로 내려오며, 본문 `result`에 오류 코드가 담긴다.
 - 모든 응답에는 `result` 필드가 포함된다.
+- 예외: `/ops/*`의 인증 실패는 401 빈 본문이다([7절](#7-운영자-api-ops)).
 
 ---
 
@@ -77,7 +78,7 @@
 | `POST /EnterField` | ✓ | 필드 입장 토큰 발급 |
 | `POST /EnterFieldQueue` | ✓ | SSE 대기 순번 push와 입장 토큰 발급 |
 
-운영자 API는 `/ops/*`이며 `X-Ops-Key`, `X-Ops-Actor` 헤더를 요구한다. `maintenance`, `notice`, `kick`, `ban`, `unban`, `teleport`, `item`, `character`, `account`, `scaling`, `item/restore`, `character/transfer`, `anomaly`, `anomaly/review`를 제공한다. 아이템 복구 요청의 `requestId`는 호환성을 위해 받지만 지급 영수증 ID는 `worldId`와 손실 `eventId`에서 서버가 결정하므로 입력값을 무시한다.
+운영자 API는 `/ops/*`이며 `X-Ops-Key`, `X-Ops-Actor` 헤더를 요구한다. 경로 14개의 메서드·필드는 [7절](#7-운영자-api-ops)에 있다. 아이템 복구 요청의 `requestId`는 호환성을 위해 받지만 지급 영수증 ID는 `worldId`와 손실 `eventId`에서 서버가 결정하므로 입력값을 무시한다.
 
 > 같은 `authToken`으로 동시에 두 요청을 보내면 뒤 요청은 `result: 4`(AuthTokenFailSetNx)로 거절될 수 있다. 요청은 순차로 보낼 것.
 
@@ -163,10 +164,11 @@
 | `worldList` | object[] | 월드 배열 |
 | `worldList[].id` | int | 월드 ID |
 | `worldList[].name` | string | 월드 이름 |
+| `worldList[].channels` | int[] | 고를 수 있는 채널 번호. 비어 있으면 그 월드의 Field가 하나도 떠 있지 않다 |
 | `result` | int | 0=성공 |
 
 ```json
-{ "worldList": [ { "name": "World1", "id": 1 }, { "name": "World2", "id": 2 } ], "result": 0 }
+{ "worldList": [ { "name": "World1", "id": 1, "channels": [1, 2] }, { "name": "World2", "id": 2, "channels": [] } ], "result": 0 }
 ```
 
 ---
@@ -233,11 +235,12 @@
 
 **응답**
 
-`defaults`에는 `bodyType`, `classCode`와 `eye`, `hairStyle`, `mustache`, `cloak`, `pants`, `dress`, `armor`, `helmet` 기본값이 들어간다. 클라이언트는 이 외형 코드를 변경하지 않고 캐릭터 생성 요청에 다시 보내며, 체형과 직업만 허용 코드 안에서 선택한다.
+`defaults`에는 고를 수 있는 헤어스타일 목록 `hairStyles[]`(`code`, `name`, `imageNumber`)와 `bodyType`, `classCode`와 `eye`, `hairStyle`, `mustache`, `cloak`, `pants`, `dress`, `armor`, `helmet` 기본값이 들어간다. 클라이언트는 이 외형 코드를 변경하지 않고 캐릭터 생성 요청에 다시 보내며, 체형과 직업만 허용 코드 안에서 선택한다.
 
 ```json
 {
   "defaults": {
+    "hairStyles": [ { "code": 1003, "name": "...", "imageNumber": 3 } ],
     "bodyType": 0, "classCode": 0, "eye": 0, "hairStyle": 1003,
     "mustache": 1007, "cloak": 1004, "pants": 1006, "dress": 1005,
     "armor": 1001, "helmet": 1002
@@ -414,3 +417,50 @@
 - `accountId`, `characterId`는 **64비트 정수(int64)**. JavaScript 등 `Number`가 53비트 정밀도인 환경에서는 큰 값이 깨질 수 있으니 필요 시 문자열/BigInt 처리.
 - 빈 값은 `null`로 내려온다 (예: 로그인 실패 시 `"authToken": null`).
 - 업무 오류는 HTTP 200 + `result`, 입력 검증 오류만 HTTP 400 + ValidationProblemDetails.
+
+---
+
+## 7. 운영자 API (`/ops/*`)
+
+사내 도구용이다. 게임 클라이언트가 쓰는 위 API와 규칙이 다르다.
+
+- 모든 요청에 `X-Ops-Key`(운영 키)와 `X-Ops-Actor`(작업자 이름, 64자 이하) 헤더가 필요하다.
+- **인증 실패는 HTTP 200 + `result`가 아니라 401 빈 본문이다.** 키가 틀렸거나, `X-Ops-Actor`가 없거나 64자를 넘거나, 서버에 `Ops:ApiKey`가 설정되지 않은 경우가 모두 같다.
+- POST는 JSON 본문, GET은 쿼리 문자열로 받는다. 응답 `result`는 5절의 `ErrorCode`가 아니라 아래 `OpsResult`다.
+- 요청의 `reason`은 256자 이하이고 감사 기록에 남는다.
+
+| 값 | 이름 | 의미 |
+| ---: | --- | --- |
+| 0 | Ok | 성공 |
+| 1 | InvalidRequest | 요청 값 오류 |
+| 2 | NotFound | 대상 없음 |
+| 3 | Unavailable | 대상 서비스 사용 불가 |
+| 4 | Busy | 지금은 할 수 없음(접속 중인 캐릭터의 계정 이관 등) |
+
+| 메서드 · 경로 | 요청 | 응답 |
+| --- | --- | --- |
+| `GET /ops/maintenance` | 없음 | `enabled`, `message`, `allowedAccountIds` |
+| `POST /ops/maintenance` | `enabled`, `message`, `allowedAccountIds`(점검 중에도 들어갈 계정), `reason` | `result` |
+| `POST /ops/notice` | `worldId`(0이면 전 월드), `message` | `result` |
+| `POST /ops/kick` | `accountId`, `reason` | `result` |
+| `POST /ops/ban` | `accountId`, `minutes`(0이면 무기한), `reason` | `result` |
+| `POST /ops/unban` | `accountId`, `reason` | `result` |
+| `POST /ops/teleport` | `worldId`, `characterId`, `mapId`, `x`, `y`, `reason` | `result` |
+| `POST /ops/item` | `worldId`, `characterId`, `itemCode`, `quantity`(1~100), `requestId`(32자리 GUID N 형식, 중복 지급 방지), `reason` | `result` |
+| `GET /ops/character?worldId=&characterId=` | 쿼리 | `result`, `characterId`, `accountId`, `nickname`, `level`, `exp`, `gold`, `mapId`, `positionX`, `positionY`, `hp`, `online`, `itemCount` |
+| `GET /ops/account?accountId=` | 쿼리 | `result`, `accountId`, `banned`, `reason`, `issuedBy`, `issuedAtUnixMs`, `endsAtUnixMs` |
+| `GET /ops/scaling` | 없음 | `result`, `worlds[].worldId`, `worlds[].decisions[]`(`action`, `mapId`, `channelId`, `serviceId`, `reason`). 판단만 내놓고 실행하지 않는다 |
+| `POST /ops/item/restore` | `worldId`, `characterId`, `eventId`(복구 근거인 게임 로그 줄), `requestId`, `reason` | `result` |
+| `POST /ops/character/transfer` | `worldId`, `characterId`, `targetAccountId`, `requestId`, `reason`. 접속 중이면 `Busy` | `result` |
+| `GET /ops/anomaly?status=pending&limit=50` | 쿼리(기본값 `pending`, 50) | `result`, `reports[]`(`reportId`, `worldId`, `accountId`, `characterId`, `kind`, `occurrences`, `firstSeenAtUnixMs`, `lastSeenAtUnixMs`, `status`, `reviewedBy`, `reviewedAtUnixMs`, `reviewNote`) |
+| `POST /ops/anomaly/review` | `reportId`, `decision`(`dismiss` 또는 `sanction`), `banMinutes`(제재 시 정지 기간, 0이면 무기한), `note`(200자 이하) | `result` |
+
+## 8. 운영 경로
+
+게임 API와 별개로 서비스 포트에 다음이 열려 있다.
+
+| 경로 | 용도 |
+| --- | --- |
+| `GET /health/live`, `GET /health/ready` | 살아 있음·준비됨 확인 |
+| `GET /metrics` | Prometheus 수집 |
+| `POST /internal/shutdown` | 서버 간 내부 키로 보호되는 정상 종료(drain) 요청 |

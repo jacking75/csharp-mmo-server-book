@@ -38,6 +38,10 @@ public sealed class ClientNetworkOptions
             options.GatewayCertificateThumbprint = thumbprint;
         if (Environment.GetEnvironmentVariable("MMORPG_LOGIN_THUMBPRINT") is { Length: > 0 } loginThumbprint)
             options.LoginCertificateThumbprint = loginThumbprint;
+        // 지문이 있다는 것은 그 인증서로 HTTPS 를 쓰라는 뜻이다. 같은 호스트·포트의 https 로 바꿔 붙는다.
+        if (!string.IsNullOrWhiteSpace(options.LoginCertificateThumbprint)
+            && Uri.TryCreate(options.LoginServerBaseUrl, UriKind.Absolute, out var loginUri) && loginUri.Scheme == Uri.UriSchemeHttp)
+            options.LoginServerBaseUrl = new UriBuilder(loginUri) { Scheme = Uri.UriSchemeHttps }.Uri.ToString();
         options.Validate();
         return options;
     }

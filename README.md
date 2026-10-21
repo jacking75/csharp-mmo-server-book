@@ -1,5 +1,7 @@
 ﻿# C# MMORPG 서버 — 상용 품질로 배우는 온라인 게임 서버
 
+> **English summary.** A multi-process MMORPG server written in C# on .NET 10 (ASP.NET Core, SuperSocketLite2, Redis, MySQL/PostgreSQL/SQLite), built as a learning repository that still aims for production quality: single-writer ownership, idempotent operations, graceful shutdown, deployment, migrations and observability. A MonoGame test client is included. **All documentation and code comments are written in Korean.**
+
 `.NET 10`과 C#으로 만든 다중 서버형 MMORPG 서버다. 로그인부터 월드 입장, 서버 권위 이동, 맵 전이, NPC·전투·스킬, 채팅·파티·거래·퀘스트까지 실제 서버 프로세스와 데이터베이스를 연결해 동작하고, 그 위에 정상 종료·장애 복구·배포·백업·관측 같은 운영 수단까지 갖췄다.
 
 이 저장소의 목적은 **온라인 게임 서버 개발을 학습하는 것**이다. 다만 동작만 보여 주는 예제 수준이 아니라 **실제 상용 서비스에 투입할 수 있는 품질**을 목표로 만들었다. 같은 요청이 두 번 오거나, 프로세스가 중간에 죽거나, 클라이언트가 값을 조작해도 소유권과 재화가 어긋나지 않게 하는 방법 — 교재에서 잘 다루지 않는 그 부분이 이 프로젝트의 중심이다.
@@ -19,12 +21,17 @@
 
 ## 빠르게 실행해 보기
 
-필요한 것: **.NET 10 SDK**, **PowerShell**, **Redis**(127.0.0.1:6379). TestClient와 로컬 실행 스크립트는 **Windows** 기준이다. 서버 자체는 Linux에서도 빌드·실행된다.
+필요한 것:
+
+- **.NET SDK 10.0.400 이상** — `global.json`이 요구한다. `dotnet --version`으로 확인한다.
+- **Windows PowerShell 5.1**(`powershell.exe`) — 로컬 실행 스크립트가 쓴다. PowerShell 7(`pwsh`)은 지원하지 않는다. 자체 서명 인증서 고정이 5.1의 `ServicePointManager` 콜백에 기대기 때문이다.
+- **Windows 11과 시스템 폰트 "맑은 고딕"** — TestClient와 로컬 실행 스크립트(`Start-Servers.ps1`을 `-SkipChecks` 없이 쓰면 TestClient까지 빌드한다)가 필요로 한다. 서버만 빌드·테스트할 때는 Linux도 된다: `dotnet build MMORPG.slnx`, `dotnet test tests/UnitTests/UnitTests.csproj`.
+- **Redis** — `127.0.0.1:6379`, 다른 주소면 `MMORPG_REDIS`로 지정한다.
 
 ```powershell
 # 0) Redis 를 띄운다. Windows 에는 공식 배포판이 없으므로 WSL 안에 설치하는 것이 가장 간단하다
 wsl sudo apt install -y redis-server
-wsl redis-server --daemonize yes
+wsl redis-server --daemonize yes      # Ubuntu는 apt 설치 때 서비스가 이미 떠서 "Address already in use"가 날 수 있다. 그러면 이미 떠 있는 것이니 넘어간다
 
 # 1) 빌드
 dotnet build MMORPG.slnx -c Debug
@@ -35,12 +42,14 @@ dotnet build TestClient/TestClient.csproj -c Debug
 $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
 ./tools/local/Start-Servers.ps1 -SkipChecks
 
-# 3) 클라이언트를 실행해 계정을 만들고 접속한다
+# 3) 클라이언트를 실행해 계정을 만들고 접속한다 (2단계와 같은 PowerShell 세션에서)
 & ./TestClient/bin/Debug/TestClient.exe
 
 # 4) 끝나면 이 스크립트가 띄운 프로세스만 정상 종료한다
 ./tools/local/Stop-Servers.ps1
 ```
+
+TestClient는 `Start-Servers.ps1`을 실행한 **같은 PowerShell 세션**에서 띄운다. Login 인증서 지문 환경변수 `MMORPG_LOGIN_THUMBPRINT`를 그 세션에서 물려받아야 https Login에 접속한다. TestClient의 기본값은 온라인 모드다. 서버 없이 로컬로만 해 보려면 실행 폴더(`TestClient/bin/Debug`)의 `SaveData.json`에 `"ClientOnly": true`를 둔다.
 
 Redis가 다른 포트에 있으면 `$env:MMORPG_REDIS = "127.0.0.1:6380"`처럼 지정한다. 단위 테스트는 `dotnet test tests/UnitTests/UnitTests.csproj`, 로컬 종합 검사는 `./tools/local/Run-Checks.ps1`로 돌린다. 자세한 실행·검증 방법은 [프로젝트 사용 안내](docs/usage.md)에 있다.
 
@@ -351,7 +360,7 @@ SQLite 파일은 `.local-data/sqlite`에 생성되고 서버 로그는 `.local-d
 
 #### 개발 B — MySQL 8로 실제 DB를 사용해 실행
 
-아래 예시는 MySQL에 `mmorpg_account`, `mmorpg_master`, `mmorpg_game_world_1`, `mmorpg_log` 데이터베이스와 권한이 제한된 개발 계정이 이미 생성되어 있다고 가정한다. 비밀번호는 README나 설정 파일에 넣지 않고 환경변수로 전달한다.
+아래 예시는 MySQL에 `mmorpg_account`, `mmorpg_master`, `mmorpg_game_world_1`, `mmorpg_game_world_2`, `mmorpg_log` 데이터베이스와 권한이 제한된 개발 계정이 이미 생성되어 있다고 가정한다. 비밀번호는 README나 설정 파일에 넣지 않고 환경변수로 전달한다.
 
 ```powershell
 $env:MMORPG_DB_PASSWORD = "개발 환경의 MySQL 비밀번호"
@@ -359,17 +368,21 @@ $dbPrefix = "Server=127.0.0.1;Port=3306;User ID=mmorpg;Password=$($env:MMORPG_DB
 $accountDb = $dbPrefix + "Database=mmorpg_account;"
 $masterDb = $dbPrefix + "Database=mmorpg_master;"
 $gameDb = $dbPrefix + "Database=mmorpg_game_world_1;"
+$gameDb2 = $dbPrefix + "Database=mmorpg_game_world_2;"
 $logDb = $dbPrefix + "Database=mmorpg_log;"
 
 $migrator = "./tools/DatabaseMigrator/bin/Debug/net10.0/DatabaseMigrator.dll"
 dotnet $migrator --provider MySql --database account --connection $accountDb --up
 dotnet $migrator --provider MySql --database master  --connection $masterDb  --up
 dotnet $migrator --provider MySql --database game    --connection $gameDb    --up
+dotnet $migrator --provider MySql --database game    --connection $gameDb2   --up
 dotnet $migrator --provider MySql --database log     --connection $logDb     --up
 
 $pipeline = "./tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll"
-dotnet $pipeline --import --provider MySql --connection-master $masterDb --connection-world-1 $gameDb
+dotnet $pipeline --import --provider MySql --connection-master $masterDb --connection-world-1 $gameDb --connection-world-2 $gameDb2
 ```
+
+`data/master/world.csv`에 월드 1·2가 있으므로 파이프라인은 월드마다 `--connection-world-N`을 요구한다. 월드 2를 쓰지 않으려면 `world.csv`에서 2행을 지운다.
 
 마이그레이션과 기획 데이터 반영이 끝나면 같은 PowerShell 세션에서 provider와 논리 DB별 연결 문자열을 주입하고 월드 1 최소 토폴로지를 시작한다. `-SkipDatabaseInitialization`은 MySQL 실행에서 불필요한 SQLite 초기화를 생략한다.
 
@@ -389,6 +402,8 @@ $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
 개발용 MySQL 연결의 `SslMode=None`은 로컬 머신 예시일 뿐이다. 원격 DB에서는 서버 인증서를 검증하는 TLS 연결 문자열을 사용해야 한다. PostgreSQL도 같은 계약을 지원하며 provider를 `PostgreSql`로 바꾸는 상세 절차는 [프로젝트 사용 안내](docs/usage.md)의 관계형 DB 전환 절을 따른다.
 
 ### 라이브 — framework-dependent 단일 파일 빌드
+
+이 절은 `tools/deploy/*`(`Publish-Servers.ps1`로 `artifacts/publish`를 만들고 `Start-Deployment.ps1`로 띄우는 절차)와 **별개의 수동 배포 형식**이다. 산출물이 `artifacts/single-file/<rid>/<서버>`의 실행 파일이므로 `Start-Deployment.ps1`로는 기동하지 않는다. Windows 서비스나 systemd 같은 프로세스 관리자를 직접 구성할 때 참고한다.
 
 타깃 머신에 .NET 10이 설치되어 있다는 전제이므로 `--self-contained false`를 사용한다. 서버 머신에는 ASP.NET Core Runtime 10이 필요하고, Windows TestClient 머신에는 .NET Desktop Runtime 10이 필요하다. 여기서 단일 파일은 **서비스 프로세스 하나당 실행 파일 하나**라는 뜻이며 인증서, 비밀 값, `data/maps`와 데이터베이스는 실행 파일 밖에서 운영한다.
 
@@ -471,7 +486,7 @@ export MMORPG_MAP_DIR=/opt/mmorpg/data/maps
 
 ## 기여와 문의
 
-학습 자료로 공개한 저장소다. 잘못된 설명, 버그, 보안 문제를 발견하면 이슈로 알려 주면 고맙겠다. 보안 문제는 재현 방법을 공개 이슈에 그대로 적지 말고 먼저 알려 주기 바란다.
+학습 자료로 공개한 저장소다. 잘못된 설명, 버그를 발견하면 이슈로 알려 주면 고맙겠다. 보안 문제는 공개 이슈에 적지 말고 [SECURITY.md](SECURITY.md)의 방법(GitHub Security 탭의 비공개 제보)으로 알려 주기 바란다.
 
 `AGENTS.md`는 이 프로젝트를 AI 코딩 도구와 함께 만들 때 쓴 작업 원칙(YAGNI·KISS·의도를 드러내는 이름 등)이다. 사람이 코드를 고칠 때도 같은 원칙을 따른다.
 

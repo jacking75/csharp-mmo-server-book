@@ -41,11 +41,19 @@ cd tools\deploy
 .\Publish-Servers.ps1 -SkipTests      # 급할 때(권장하지 않음)
 ```
 
-- 서버 6종 + `database-migrator`가 `artifacts/publish/<서비스>/`로 나온다.
+- 서버 6종 + `database-migrator` + `data-pipeline`이 `artifacts/publish/<서비스>/`로 나온다.
 - 단위 테스트가 실패하면 **아무것도 publish 하지 않는다.** 반쯤 만들어진 산출물이 배포 디렉터리에
   남는 것이 가장 나쁘다.
 - 마이그레이터를 함께 담는 이유는 배포 절차의 **첫 단계가 스키마 적용**이기 때문이다. 서버 산출물만
   옮겨 놓고 마이그레이션 도구를 개발 머신에서 돌리면, 두 벌의 버전이 어긋나는 순간을 만들 수 있다.
+- `data-pipeline`을 담는 이유는 마이그레이션 다음 단계가 **기획 자료 반영**이기 때문이다. 이것을 빼면
+  Master 표(ClassStat·NpcType 등)가 비어 서버가 뜨지 않거나 빈 월드가 된다. 개발에서는
+  `Initialize-Development.ps1`이 대신 해 주어 드러나지 않는다.
+- 배포 예시(`deployment.json`)는 **월드 1(맵 1·2, 채널 2개)만** 담는다. `data/master/world.csv`에는 월드 2도
+  있고 `Invoke-Migrations.ps1`도 월드 2 DB를 만들지만, 월드 2의 DBWorker·NPC·Field·Gateway는 예시에 없다.
+  그래서 배포에서 WorldList에 월드 2가 보여도 입장할 서버가 없다. 월드 2가 필요하면 월드 1 항목을 복제해
+  `ServiceId`·포트·월드 번호 override를 바꿔 `Processes`에 추가한다. 맵 1 Field 두 항목(`field-world-1-map-1`,
+  `field-world-1-map-1-ch2`)은 로컬과 같이 `Field__ServedMapIds__1=3`, `__2=4`로 맵 3·4도 서빙한다.
 
 ### 2.2 배포 머신에 필요한 환경변수
 
@@ -67,7 +75,7 @@ cd tools\deploy
 비밀 값은 `deployment.json`에도, 생성된 SQL에도, 로그에도 넣지 않는다.
 쌍별 키는 저장소(Vault·KMS·Secrets Manager)에서 읽어 환경변수로 넣는다 — 회전 절차는 6절.
 
-### 2.3 스키마 적용 (서버보다 먼저)
+### 2.3 스키마 적용과 기획 자료 반영 (서버보다 먼저)
 
 ```powershell
 .\Invoke-Migrations.ps1 -Provider Sqlite -DataDirectory C:\mmorpg\data
@@ -78,6 +86,21 @@ cd tools\deploy
 - 논리 DB 4벌(account / master / game / log)이 각각 자기 사다리를 갖는다. 자세한 것은 4절.
 - 스키마가 뒤처진 채로 서버가 뜨면 첫 요청에서 알 수 없는 SQL 오류가 난다. 순서가 반대가 되지 않게
   `Start-Deployment.ps1`은 마이그레이션을 하지 않는다 — 사람이 명시적으로 먼저 돌린다.
+
+스키마가 올라간 뒤 **기획 자료를 반영한다.** 월드마다 Game DB가 있으므로 `world.csv`의 월드 수만큼
+`--connection-world-N`을 준다(없으면 `--connection-world-2 인자가 필요하다.`로 멈춘다). 저장소 루트나
+`artifacts/publish`에서 실행한다 — 도구가 위로 올라가며 `data/`를 찾는다.
+
+```powershell
+dotnet artifacts\publish\data-pipeline\DataPipeline.dll --import --provider Sqlite --data-directory C:\mmorpg\data
+dotnet artifacts\publish\data-pipeline\DataPipeline.dll --import --provider MySql `
+  --connection-master "Server=db;User ID=svc;Password=$env:DB_PW;Database=master;" `
+  --connection-world-1 "Server=db;User ID=svc;Password=$env:DB_PW;Database=game_world_1;" `
+  --connection-world-2 "Server=db;User ID=svc;Password=$env:DB_PW;Database=game_world_2;"
+```
+
+- 검증에 실패하면 한 줄도 쓰지 않는다. 기준 자료는 CSV 값으로 덮어쓴다([기획 데이터 파이프라인](data-pipeline.md)).
+- 자료 반영이 끝난 뒤에 서버를 띄운다. 순서가 반대면 Master 표가 비어 있는 채로 뜬다.
 
 ### 2.4 기동
 
@@ -100,6 +123,9 @@ cd tools\deploy
 .\Stop-Deployment.ps1                        # drain 후 종료 (기본 60초 대기)
 .\Stop-Deployment.ps1 -Force                 # 기다리지 않고 죽인다 (장애 시에만)
 ```
+
+종료 요청에는 기동 때와 같은 `MMORPG_INTERNAL_KEY`가 필요하고, Login은 자체 서명 HTTPS라 `MMORPG_LOGIN_THUMBPRINT`로
+인증서를 고정한다. 기동한 창이 아닌 다른 PowerShell 창에서 내릴 때는 두 변수를 먼저 넣는다.
 
 **순서가 전부다.** `gateway → field → 나머지` 순으로 내린다. Gateway를 먼저 내려야 Field가 저장하는
 동안 새 입장이 들어오지 않는다.
@@ -151,7 +177,7 @@ database/migrations/<provider>/<database>/down/NNNN_<이름>.sql   # 되돌리�
 ```
 
 - provider: `sqlite` / `mysql` / `postgresql` — **세 벌 모두 같은 번호·같은 이름**을 갖는다.
-- database: `account`(3) / `master`(6) / `game`(7) / `log`(1) — 논리 DB마다 사다리가 따로다. 게임 DB가
+- database: `account`(3) / `master`(6) / `game`(10) / `log`(2) — 논리 DB마다 사다리가 따로다. 게임 DB가
   월드 수만큼 있어도 사다리는 하나다.
 - 적용 이력은 각 DB 안의 `SchemaMigration(MigrationId, Checksum, AppliedAtUnixMs)`에 남는다.
 
@@ -164,14 +190,14 @@ database/migrations/<provider>/<database>/down/NNNN_<이름>.sql   # 되돌리�
 ### 3.3 명령
 
 ```powershell
-# 상태 보기
-dotnet DatabaseMigrator.dll --status --provider Sqlite --data-directory C:\mmorpg\data
+# 상태 보기 (--database 와 --connection 은 필수다)
+dotnet DatabaseMigrator.dll --provider Sqlite --database game --connection "Data Source=game-world-1.db;Mode=ReadWrite;Foreign Keys=True" --data-directory C:\mmorpg\data --status
 
 # 최신까지 적용
-dotnet DatabaseMigrator.dll --up --provider Sqlite --data-directory C:\mmorpg\data
+dotnet DatabaseMigrator.dll --provider Sqlite --database game --connection "Data Source=game-world-1.db;Mode=ReadWrite;Foreign Keys=True" --data-directory C:\mmorpg\data --up
 
 # 특정 번호까지만 되돌리기(그 번호는 남는다)
-dotnet DatabaseMigrator.dll --down --provider Sqlite --data-directory C:\mmorpg\data --database game --target 5
+dotnet DatabaseMigrator.dll --provider Sqlite --database game --connection "Data Source=game-world-1.db;Mode=ReadWrite;Foreign Keys=True" --data-directory C:\mmorpg\data --down --to 5
 ```
 
 배포 머신에서는 `tools/deploy/Invoke-Migrations.ps1` 이 이 도구를 감싼다.
@@ -314,6 +340,21 @@ tools\ops\Invoke-RecoveryDrill.ps1
 **모든 호출은 성공이든 실패든 `OpsAuditLog`에 한 줄을 남긴다.** "왜 안 됐냐"는 문의에 답하려면
 성공만큼 실패가 중요하다.
 
+**호출 준비.** Login은 https 전용이고 자체 서명 인증서라 지문을 고정해야 호출된다. 아래 5.2~5.6의 예시는
+이 준비를 마친 PowerShell 세션을 전제한다(Windows PowerShell 5.1).
+
+```powershell
+# 로컬(Start-Servers.ps1을 띄운 세션)
+. tools/local/Use-PinnedCertificate.ps1 -Thumbprint (Get-Content .local-data/certs/login.thumbprint)
+$env:MMORPG_OPS_KEY = (& tools/local/Get-InternalKeyEnvironment.ps1 -BaseKey $env:MMORPG_INTERNAL_KEY)["Ops__ApiKey"]
+
+# 배포(Start-Deployment.ps1과 같은 환경변수)
+. tools/local/Use-PinnedCertificate.ps1 -Thumbprint $env:MMORPG_LOGIN_THUMBPRINT
+```
+
+로컬 운영 키는 `Start-Servers.ps1`이 만들지 않고 `MMORPG_INTERNAL_KEY`에서 유도한다. 배포에서는
+`MMORPG_OPS_KEY`가 그 값이다.
+
 명령은 Redis Pub/Sub 채널 `mmorpg:ops`로 나가고 모든 Gateway가 구독한다. 응답의 `receivers`는 그
 명령을 받은 Gateway 수다 — 0이면 명령이 아무에게도 닿지 않았다는 뜻이므로 그것만으로 이상 신호다.
 
@@ -322,10 +363,10 @@ tools\ops\Invoke-RecoveryDrill.ps1
 ```powershell
 $h = @{ "X-Ops-Key" = $env:MMORPG_OPS_KEY; "X-Ops-Actor" = "hb.choi" }   # 행위자 헤더가 없으면 401
 # 1) 10분 전 공지
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:25211/ops/notice -Headers $h `
+Invoke-RestMethod -Method Post -Uri https://127.0.0.1:25211/ops/notice -Headers $h `
   -ContentType application/json -Body '{"worldId":1,"message":"10분 뒤 점검을 시작합니다."}'
 # 2) 점검 켜기 (개발자 계정은 화이트리스트로 통과)
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:25211/ops/maintenance -Headers $h `
+Invoke-RestMethod -Method Post -Uri https://127.0.0.1:25211/ops/maintenance -Headers $h `
   -ContentType application/json -Body '{"enabled":true,"message":"점검 중입니다.","allowedAccountIds":[1],"reason":"정기 점검"}'
 # 3) 접속자가 빠진 뒤 정상 종료
 tools\deploy\Stop-Deployment.ps1
@@ -351,18 +392,18 @@ tools\deploy\Stop-Deployment.ps1
 탐지는 여전히 아무것도 막지 않는다. 막는 것은 이 절차뿐이다.
 
 ```powershell
-$key = ...   # Ops__ApiKey
+$key = $env:MMORPG_OPS_KEY   # 5.1절의 호출 준비
 $headers = @{ "X-Ops-Key" = $key; "X-Ops-Actor" = "gm-hong" }
 
 # 1) 검토를 기다리는 목록
-Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/anomaly?status=pending" -Headers $headers
+Invoke-RestMethod -Uri "https://127.0.0.1:25211/ops/anomaly?status=pending" -Headers $headers
 
 # 2) 오탐이면 넘긴다
-Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/anomaly/review" -Method Post -Headers $headers `
+Invoke-RestMethod -Uri "https://127.0.0.1:25211/ops/anomaly/review" -Method Post -Headers $headers `
     -ContentType "application/json" -Body '{"reportId":1,"decision":"dismiss","note":"무작위 간격, 사람으로 본다"}'
 
 # 3) 제재한다 — 계정 정지로 이어지고, 접속 중이면 그 자리에서 끊긴다
-Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/anomaly/review" -Method Post -Headers $headers `
+Invoke-RestMethod -Uri "https://127.0.0.1:25211/ops/anomaly/review" -Method Post -Headers $headers `
     -ContentType "application/json" -Body '{"reportId":2,"decision":"sanction","banMinutes":1440,"note":"3일 연속 kill-rate"}'
 ```
 
@@ -386,7 +427,7 @@ SELECT EventId, OccurredAtUnixMs, IntA AS ItemCode, IntB AS Quantity, Detail
 
 ```powershell
 # 2) 그 줄 번호로 복구한다. RequestId 가 멱등 키라 두 번 눌러도 한 번만 들어간다.
-Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/item/restore" -Method Post -Headers $headers `
+Invoke-RestMethod -Uri "https://127.0.0.1:25211/ops/item/restore" -Method Post -Headers $headers `
     -ContentType "application/json" `
     -Body '{"worldId":1,"characterId":4321,"eventId":9912,"requestId":"...","reason":"CS-1234"}'
 ```
@@ -396,7 +437,7 @@ Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/item/restore" -Method Post -H
 #### 계정 이관
 
 ```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/character/transfer" -Method Post -Headers $headers `
+Invoke-RestMethod -Uri "https://127.0.0.1:25211/ops/character/transfer" -Method Post -Headers $headers `
     -ContentType "application/json" `
     -Body '{"worldId":1,"characterId":4321,"targetAccountId":777,"requestId":"...","reason":"CS-1235"}'
 ```
@@ -411,7 +452,7 @@ Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/character/transfer" -Method P
 
 ```powershell
 # 지금의 판단만 본다
-Invoke-RestMethod -Uri "http://127.0.0.1:25211/ops/scaling" -Headers $headers
+Invoke-RestMethod -Uri "https://127.0.0.1:25211/ops/scaling" -Headers $headers
 
 # 판단대로 실제로 움직인다(로컬 배치)
 .\tools\ops\Invoke-AutoScale.ps1 -Apply
@@ -595,7 +636,7 @@ FROM OpsAuditLog WHERE TargetCharacterId = ? ORDER BY OccurredAtUnixMs DESC;
 | Gateway drain | `Sessions=6 Remaining=0`, 종료까지 4.9초 |
 | 마이그레이션 up → down → 재up | SQLite·MySQL·PostgreSQL 3종 모두 성공 |
 | 복구 훈련 | 백업 1.13초 / 복구 0.16초 / 행 수 일치 |
-| 운영 API 10종 | 전부 200 + 감사 로그 15줄 |
+| 운영 API (현재 경로 14개 중 당시 10종) | 전부 200 + 감사 로그 15줄 |
 | 게임 로그 적재 | 7종 517줄 |
 | 클라이언트 구간 암호화 | 봉인된 연결로 종단 검사 전 항목 통과, 평문 접속은 거절 |
 | 쌍별 키 + 회전 | 15프로세스 쌍별 키로 기동, ops 키로 drain 종료 |

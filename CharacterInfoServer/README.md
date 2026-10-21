@@ -24,3 +24,8 @@ dotnet run --project CharacterInfoServer/CharacterInfoServer.csproj
 ```
 
 로컬 전체 구성과 환경변수 예시는 [프로젝트 사용 안내](../docs/usage.md)를 따른다.
+
+### 단독 실행에 필요한 환경변수
+
+CharacterInfo가 읽는 환경변수는 `CharacterInfo__InternalKeys__login`, `CharacterInfo__InternalKeys__ops`, DBWorker 호출용 `CharacterInfo__Worlds__0__InternalKey`(월드 2까지 쓰면 `__1__`도), `CharacterInfo__Redis`, `Discovery__Redis`다. 기본 `Urls`는 `http://127.0.0.1:25212`다. 공통 절차(기본 키에서 쌍별 키를 유도해 환경변수로 넣는 방법)는 [LoginServer 단독 실행 환경변수](../LoginServer/README.md#단독-실행에-필요한-환경변수)를 따른다.
+

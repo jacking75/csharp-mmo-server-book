@@ -25,9 +25,11 @@ $services = [ordered]@{
     "npc"            = "NPCServer/NPCServer.csproj"
 }
 
-# 마이그레이션 도구도 함께 배포한다. 배포 절차의 첫 단계가 스키마 적용이기 때문이다.
+# 마이그레이션 도구와 기획 자료 파이프라인도 함께 배포한다. 배포 절차의 첫 단계가 스키마 적용이고,
+# 그다음이 기획 자료 반영이기 때문이다. 자료가 비어 있으면 서버가 뜨지 않거나 빈 월드가 된다.
 $tools = [ordered]@{
     "database-migrator" = "tools/DatabaseMigrator/DatabaseMigrator.csproj"
+    "data-pipeline"     = "tools/DataPipeline/DataPipeline.csproj"
 }
 
 Push-Location $repositoryRoot
@@ -55,7 +57,7 @@ try {
 
     Write-Host ""
     Write-Host "Published to $OutputRoot"
-    Write-Host "다음 단계: tools/deploy/Invoke-Migrations.ps1 -> tools/deploy/Start-Deployment.ps1"
+    Write-Host "다음 단계: tools/deploy/Invoke-Migrations.ps1 -> DataPipeline.dll --import -> tools/deploy/Start-Deployment.ps1"
 }
 finally {
     Pop-Location

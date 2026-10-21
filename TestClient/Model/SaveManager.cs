@@ -9,8 +9,8 @@ namespace TestClient.Model;
 /// <summary>세이브 파일의 루트. 클라이언트 전역 설정 + 캐릭터 목록.</summary>
 public sealed class SaveData
 {
-    /// <summary>true면 서버와 통신하지 않고 클라이언트 단독으로 동작한다.</summary>
-    public bool ClientOnly { get; set; } = true;
+    /// <summary>true면 서버와 통신하지 않고 클라이언트 단독으로 동작한다. 기본은 서버에 붙는 온라인 모드다.</summary>
+    public bool ClientOnly { get; set; }
 
     public List<Character> Characters { get; set; } = new();
 }
@@ -67,7 +67,8 @@ public static class SaveManager
         catch (JsonException)
         {
             var list = JsonSerializer.Deserialize<List<Character>>(json, Options) ?? new List<Character>();
-            return new SaveData { Characters = list };
+            // 옛 형식은 서버 연동 전의 로컬 캐릭터라 로컬 모드를 유지한다.
+            return new SaveData { ClientOnly = true, Characters = list };
         }
     }
 

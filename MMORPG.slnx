@@ -5,7 +5,7 @@
   둘 다 Windows 전용이라 Linux CI 러너에서 빌드되지 않는다.
     - TestClient: net10.0-windows + WinForms + MonoGame.Framework.WindowsDX.
       게다가 Content/GameFont.spritefont 가 시스템 폰트 "Malgun Gothic" 을 요구해서
-      한글 폰트가 없는 GitHub windows 러너에서도 MGCB 콘텐츠 빌드가 실패한다.
+      한글 폰트가 없는 Windows 러너에서도 MGCB 콘텐츠 빌드가 실패한다.
     - AssetGen: SkiaSharp.NativeAssets.Win32 를 쓰는 Windows 전용 SVG->PNG 도구다.
   이 둘은 tools/local/Run-Checks.ps1 의 Windows 전용 단계가 계속 빌드한다.
 -->

@@ -1,4 +1,4 @@
-# tools/local/Start-Servers.ps1이 띄우는 13프로세스를 전부 담는다.
+# tools/local/Start-Servers.ps1이 띄우는 15프로세스를 전부 담는다.
 # 포트 규칙: 웹 호스트 5종(Login/CharacterInfo/DBWorker/Field/NPC)은 서비스 포트에 /metrics를 함께 열고,
 #            웹 호스트가 아닌 Gateway는 Gateway:Port + 1000 자리에 운영 전용 리스너를 따로 연다.
 global:
@@ -17,6 +17,10 @@ scrape_configs:
         labels: { service: field-world-2-map-1, world: "2", map: "1" }
       - targets: ["127.0.0.1:25224"]
         labels: { service: field-world-2-map-2, world: "2", map: "2" }
+      - targets: ["127.0.0.1:25240"]
+        labels: { service: field-world-1-map-1-ch2, world: "1", map: "1" }
+      - targets: ["127.0.0.1:25242"]
+        labels: { service: field-world-1-map-2-ch2, world: "1", map: "2" }
 
   - job_name: gateway
     static_configs:
@@ -42,6 +46,9 @@ scrape_configs:
         labels: { service: db-worker-world-2, world: "2" }
 
   - job_name: login
+    # 로컬 Login은 https 전용이고 인증서는 자체 서명이다.
+    scheme: https
+    tls_config: { insecure_skip_verify: true }
     static_configs:
       - targets: ["127.0.0.1:25211"]
         labels: { service: login }

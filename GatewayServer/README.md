@@ -25,4 +25,9 @@ dotnet build GatewayServer/GatewayServer.csproj
 dotnet run --project GatewayServer/GatewayServer.csproj
 ```
 
-실행 전에 Redis와 같은 월드의 FieldServer가 준비되어 있어야 한다. 전체 구성은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.
+실행 전에 Redis와 같은 월드의 FieldServer가 준비되어 있어야 한다.
+
+### 단독 실행에 필요한 환경변수
+
+Gateway가 읽는 환경변수는 `Gateway__DbWorkerInternalKey`, `Gateway__FieldInternalKey`, `Gateway__InternalKeys__ops`, `Gateway__Redis`, `Discovery__Redis`와 클라이언트 구간 암호화 인증서 `ClientLink__CertificatePath`·`ClientLink__CertificatePassword`다. 개발용 인증서는 `tools/local/New-DevCertificate.ps1 -Path .local-data/certs/client-link-dev.pfx -Subject CN=mmorpg-client-link-dev`로 만들고 출력되는 지문을 클라이언트의 `MMORPG_GATEWAY_THUMBPRINT`에 준다. Redis 주소는 `appsettings.json`에서 `127.0.0.1:6379`다. 공통 절차(기본 키에서 쌍별 키를 유도해 환경변수로 넣는 방법)는 [LoginServer 단독 실행 환경변수](../LoginServer/README.md#단독-실행에-필요한-환경변수)를 따른다.
+ 전체 구성은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.

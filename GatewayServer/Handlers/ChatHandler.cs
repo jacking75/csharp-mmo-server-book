@@ -43,7 +43,7 @@ public sealed class ChatHandler(
         if (message.Length == 0 || message.Length > MaxMessageLength) return;
 
         var channel = (ChatChannel)request.Channel;
-        // 파티·길드 채팅은 소속을 알아야 대상을 정할 수 있다. 그 소속은 C02·C03이 들여온다.
+        // 파티·길드 채팅은 소속을 알아야 대상을 정할 수 있다. 그 소속은 파티·길드 기능이 들여온다.
         if (channel is ChatChannel.Party or ChatChannel.Guild)
         {
             Deny(packet.SessionId, "지금은 쓸 수 없는 채팅 범위다.");

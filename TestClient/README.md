@@ -2,7 +2,7 @@
 
 현재 온라인 클라이언트는 Login HTTPS와 Gateway 인증서 지문을 `MMORPG_LOGIN_THUMBPRINT`, `MMORPG_GATEWAY_THUMBPRINT`로 검증한다. 자기 캐릭터는 입력 즉시 예측한 뒤 `LastProcessedInputSequence`로 보정하고, 다른 엔티티는 AOI enter/delta/leave를 보간한다. 짧은 단절은 일회용 재개 토큰으로 로그인·입장 없이 복구한다.
 
-TestClient는 MonoGame WindowsDX 기반 개발 클라이언트다. `SaveData.ClientOnly=true`이면 기존 로컬 캐릭터·장비 모드로 동작하고, false이면 Login HTTP → Gateway TCP → Field snapshot 흐름을 사용한다.
+TestClient는 MonoGame WindowsDX 기반 개발 클라이언트다. 기본은 온라인 모드(`SaveData.ClientOnly`의 기본값은 false)라서 Login HTTP(S) → Gateway TCP → Field snapshot 흐름을 사용한다. 서버 없이 로컬 캐릭터·장비 모드로 쓰려면 실행 폴더(`TestClient/bin/Debug/`)의 `SaveData.json`에 `"ClientOnly": true`를 넣는다.
 
 ## 실행
 
@@ -10,7 +10,7 @@ TestClient는 MonoGame WindowsDX 기반 개발 클라이언트다. `SaveData.Cli
 dotnet run --project TestClient/TestClient.csproj
 ```
 
-`login`, `select`, `create`, `field`, `equip` 인자로 개발 시작 화면을 선택할 수 있다. 어셋 검수용으로 `assets`, `wardrobe`, `weapons`도 있다. `equip`은 저장된 캐릭터가 없어도 테스트 캐릭터를 만들어 장비 화면을 바로 연다. `--client-only-smoke`는 격리된 `MMORPG_CLIENT_SAVE_PATH`가 설정된 경우 Win32 입력 창과 IME 연결, 로컬 세이브, 모든 장비 슬롯의 저장·복원을 자동 검증한다.
+`login`, `select`, `create`, `field`, `equip` 인자로 개발 시작 화면을 선택할 수 있다. 맵 검수용으로 `frost`, `cave`, `dialogue`(대화 NPC 위치)가 있고, 어셋 검수용으로 `assets`, `wardrobe`, `wardrobe-back`, `wardrobe-side`, `weapons`가 있다. `--capture=<경로>`를 붙이면 30프레임째 화면을 저장한다. `equip`은 저장된 캐릭터가 없어도 테스트 캐릭터를 만들어 장비 화면을 바로 연다. `--client-only-smoke`는 격리된 `MMORPG_CLIENT_SAVE_PATH`가 설정된 경우 Win32 입력 창과 IME 연결, 로컬 세이브, 모든 장비 슬롯의 저장·복원을 자동 검증한다.
 
 장비 그래픽만 바로 확인하려면 다음 명령을 실행한다.
 
@@ -45,4 +45,9 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 dotnet run --project TestClient/tools/AssetGen
 dotnet run --project TestClient/tools/AssetGen -- --preview
 ```
-`MMORPG_LOGIN_THUMBPRINT`을 주면 Login URL은 HTTPS여야 하며 해당 인증서 지문만 신뢰한다. Gateway 지문(`MMORPG_GATEWAY_THUMBPRINT`)과 Login 지문은 역할과 노출 범위가 달라 별도로 둔다.
+
+## 로컬 서버와 함께 실행
+
+`tools/local/Start-Servers.ps1`이 서버를 띄우면서 `MMORPG_LOGIN_THUMBPRINT`와 `MMORPG_GATEWAY_THUMBPRINT`를 현재 PowerShell 세션의 환경변수로 채운다. 그래서 클라이언트도 **Start-Servers.ps1을 실행한 같은 PowerShell 세션**에서 띄운다. 새 창에서 띄우면 지문이 없어 Gateway 핸드셰이크 검증이 실패한다.
+
+`MMORPG_LOGIN_THUMBPRINT`가 있으면 Login은 HTTPS로 부르고 해당 인증서 지문만 신뢰한다. `clientsettings.json`의 기본 `loginServerBaseUrl`은 `http://127.0.0.1:25211`(인증서 없이 뜨는 `Start-MinimalServers.ps1`용)이며, 지문이 있으면 클라이언트가 같은 호스트·포트의 `https://`로 바꿔 붙는다(`Networking/ClientNetworkOptions.cs`). Gateway 지문과 Login 지문은 역할과 노출 범위가 달라 별도로 둔다.

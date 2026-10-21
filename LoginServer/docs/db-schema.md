@@ -11,7 +11,7 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | DB | 테이블 |
 | --- | --- |
 | Account | **Account**, AccountSanction |
-| Game(월드별) | **Character**, **CharacterItem**, **CharacterEquipment**, **CharacterLook**, CharacterRuntime, CharacterSkill, CharacterQuest, Friend, Guild, GuildMember, Mail, OperationReceipt, NpcSpawn, NpcState, NpcWorldLease, NpcMapLease |
+| Game(월드별) | **Character**, **CharacterItem**, **CharacterEquipment**, **CharacterLook**, CharacterRuntime, CharacterSkill, CharacterQuest, Friend, Guild, GuildMember, Mail, OperationReceipt, NpcSpawn, NpcState, NpcMapLease |
 | Master | **World**, **CharacterInfo**, **CharacterBasicLook**, **Level**, **Item**, **ItemType**, Skill, ClassStat, LevelExp, NpcType, NpcDrop, Quest |
 | Log | GameEvent, OpsAuditLog, AnomalyReport |
 
@@ -105,7 +105,7 @@ LoginServer는 AccountDB와 MasterDB만 직접 연다. GameDB는 CharacterInfoSe
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
-| `CharacterId` | BIGINT | FK → Character | 대상 캐릭터 |
+| `CharacterId` | BIGINT | PK, FK → Character | 대상 캐릭터 (캐릭터당 1행) |
 | `Eye` | INT | | 눈 |
 | `HairStyle` | INT | | 헤어스타일 |
 | `Mustache` | INT | | 수염 |
@@ -188,6 +188,7 @@ LoginServer는 서버 시작 시 `MasterDataProvider`로 필요한 테이블(월
 | `Price` | INT | | 구매가 (판매가는 50%) |
 | `LimitLevel` | INT | | 착용 제한 레벨 |
 | `ImageNumber` | INT | | 이미지 번호 |
+| `MaxStack` | INT | | 한 칸에 쌓을 수 있는 최대 개수 (기본 1) |
 
 ### ItemType
 아이템 타입 정의.

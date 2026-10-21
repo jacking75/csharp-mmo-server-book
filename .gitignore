@@ -441,5 +441,7 @@ FodyWeavers.xsd
 
 # 개인 작업 기록과 로컬 도구 설정 — 공개 저장소에 넣지 않는다
 working_log.md
+doc_numbers.md
+docs/public-release-review-*.md
 .claude/settings.local.json
 .playwright-cli/

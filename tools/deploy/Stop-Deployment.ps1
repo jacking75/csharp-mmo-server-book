@@ -47,6 +47,16 @@ if (-not $Force) {
         if ($StrictDrain) { $drainFailures.Add("MMORPG_INTERNAL_KEY is not set; graceful shutdown was skipped.") }
     }
     else {
+        # Login 은 자체 서명 인증서의 HTTPS 다. Start-Deployment.ps1 과 같은 MMORPG_LOGIN_THUMBPRINT 로 고정해야
+        # 다른 PowerShell 세션에서 실행해도 종료 요청이 인증서 오류로 실패하지 않는다.
+        if (@($records | Where-Object { $_.ShutdownUrl -like "https://*" }).Count -gt 0) {
+            if ([string]::IsNullOrWhiteSpace($env:MMORPG_LOGIN_THUMBPRINT)) {
+                Write-Warning "MMORPG_LOGIN_THUMBPRINT is not set. The HTTPS shutdown request will fail certificate validation."
+            }
+            else {
+                . (Join-Path $repositoryRoot "tools\local\Use-PinnedCertificate.ps1") -Thumbprint $env:MMORPG_LOGIN_THUMBPRINT
+            }
+        }
         $draining = @()
         foreach ($record in ($records | Where-Object { -not [string]::IsNullOrWhiteSpace($_.ShutdownUrl) } | Sort-Object { Get-DrainRank $_.Service })) {
             $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue

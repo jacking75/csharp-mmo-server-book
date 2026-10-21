@@ -101,6 +101,18 @@ $remainingRecords = @($allRecords | Where-Object { $null -ne $Name -and $Name.Co
 if ($null -ne $Name -and $Name.Count -gt 0 -and $records.Count -eq 0) {
     throw "No recorded local server matches: $($Name -join ', ')."
 }
+
+# 맵 1의 3채널 이상은 Start-Servers.ps1 이 포트를 채널 번호에서 유도해 띄운다(25250 + 채널 * 2).
+# 같은 규칙으로 주소를 만들어 2채널 바로 뒤에 끼운다 — 표에 손으로 적으면 채널을 늘릴 때마다 빠뜨린다.
+$extraChannelNames = @($allRecords | Where-Object { $_.Name -match '^field-world-1-map-1-ch(\d+)$' -and [int]$Matches[1] -ge 3 } |
+    Sort-Object { [int]($_.Name -replace '^.*-ch', '') } | ForEach-Object { $_.Name })
+foreach ($channelName in $extraChannelNames) {
+    $channel = [int]($channelName -replace '^.*-ch', '')
+    $shutdownUrls[$channelName] = "http://127.0.0.1:$(25250 + $channel * 2)"
+}
+$afterChannel2 = [array]::IndexOf($drainOrder, "field-world-1-map-2-ch2") + 1
+$drainOrder = @($drainOrder[0..($afterChannel2 - 1)]) + $extraChannelNames + @($drainOrder[$afterChannel2..($drainOrder.Count - 1)])
+
 if (-not $Force) {
     if ([string]::IsNullOrWhiteSpace($env:MMORPG_INTERNAL_KEY)) {
         Write-Warning "MMORPG_INTERNAL_KEY is not set. Skipping graceful shutdown."

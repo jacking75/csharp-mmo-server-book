@@ -28,6 +28,8 @@ internal static class ClientOnlySmoke
 
         using var ime = new ImeHandler(windowHandle);
         var character = Character.Create("Smoke", Gender.Male, CharacterClass.Warrior);
+        // 기본은 온라인 모드라, 격리한 세이브를 로컬 모드로 먼저 만들어 둔다.
+        SaveManager.Save(new SaveData { ClientOnly = true });
         var store = new CharacterStore();
         if (!store.ClientOnly)
         {

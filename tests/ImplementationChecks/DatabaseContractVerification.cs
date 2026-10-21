@@ -40,7 +40,7 @@ internal static partial class DatabaseContractVerification
             await InitializeSchemasAsync(options);
             await SeedAsync(options);
             await VerifyContractsAsync(options, includeRedis);
-            Console.WriteLine($"DB03 {(includeRedis ? "R01-R12" : "R01-R11 (Redis R12 skipped)")} contract checks passed for {provider}.");
+            Console.WriteLine($"DB03 {(includeRedis ? "all" : "all except Redis")} contract checks passed for {provider}.");
         }
         finally
         {
@@ -108,7 +108,7 @@ internal static partial class DatabaseContractVerification
             unknownRejected = true;
         }
 
-        Require(unknownRejected, "R01 unknown provider was accepted.");
+        Require(unknownRejected, "provider config: unknown provider was accepted.");
 
         var missing = new RelationalDatabaseOptions { Provider = provider.ToString() };
         var missingRejected = false;
@@ -121,7 +121,7 @@ internal static partial class DatabaseContractVerification
             missingRejected = true;
         }
 
-        Require(missingRejected, "R01 missing connection was accepted.");
+        Require(missingRejected, "provider config: missing connection was accepted.");
 
         var sqliteOutside = new RelationalDatabaseOptions
         {
@@ -139,7 +139,7 @@ internal static partial class DatabaseContractVerification
             outsideRejected = true;
         }
 
-        Require(outsideRejected, "R01 SQLite path escape was accepted.");
+        Require(outsideRejected, "provider config: SQLite path escape was accepted.");
         await Task.CompletedTask;
     }
 
@@ -156,19 +156,19 @@ internal static partial class DatabaseContractVerification
         foreach (var logicalName in LogicalDatabases)
         {
             var applied = await runner.UpAsync(logicalName, MigrationDatabases[logicalName]);
-            Require(applied.Count > 0, $"R13 {logicalName} migrations did not run.");
+            Require(applied.Count > 0, $"migration: {logicalName} migrations did not run.");
         }
 
         // 되돌리기 짝이 실제로 도는지도 여기서 본다. up만 검증하면 down 스크립트는 영원히 실행되지 않는다.
         // 마이그레이션이 늘어도 이 검증이 깨지지 않도록 개수는 카탈로그에서 센다.
         var expected = MigrationCatalog.Load(RepositoryPaths.FindRoot(), options.GetProvider(), "game").Count - 1;
         var reverted = await runner.DownAsync("Game2", "game", targetOrder: 1);
-        Require(reverted.Count == expected, $"R13 game rollback reverted {reverted.Count} of {expected} migrations.");
-        Require((await runner.StatusAsync("Game2", "game")).Count(status => status.Applied) == 1, "R13 rollback left extra migrations applied.");
+        Require(reverted.Count == expected, $"migration: game rollback reverted {reverted.Count} of {expected} migrations.");
+        Require((await runner.StatusAsync("Game2", "game")).Count(status => status.Applied) == 1, "migration: rollback left extra migrations applied.");
         // 되돌린 뒤 다시 올리는 것은 "빈 DB"가 아니다(저널에 0001 이 남아 있다). 그래서 축소를 명시적으로 허락한다 —
         // 상용에서도 그 판단은 사람이 한다.
         var reapplied = await runner.UpAsync("Game2", "game", allowContract: true);
-        Require(reapplied.Count == expected, $"R13 game re-apply after rollback ran {reapplied.Count} of {expected} migrations.");
+        Require(reapplied.Count == expected, $"migration: game re-apply after rollback ran {reapplied.Count} of {expected} migrations.");
 
         // 허락 없이 축소를 얹으려 하면 막혀야 한다. 이 한 줄이 무중단 배포를 지키는 실제 장치다.
         await VerifyContractGuardAsync(runner, options);
@@ -190,10 +190,10 @@ internal static partial class DatabaseContractVerification
         var blocked = false;
         try { await runner.UpAsync("Game2", "game"); }
         catch (InvalidOperationException) { blocked = true; }
-        Require(blocked, $"R13 contract migration {contract.Id} was applied without --allow-contract.");
+        Require(blocked, $"migration: contract migration {contract.Id} was applied without --allow-contract.");
 
         var allowed = await runner.UpAsync("Game2", "game", allowContract: true);
-        Require(allowed.Contains(contract.Id), $"R13 contract migration {contract.Id} did not apply even with --allow-contract.");
+        Require(allowed.Contains(contract.Id), $"migration: contract migration {contract.Id} did not apply even with --allow-contract.");
     }
 
     /// <summary>이미 최신인 DB에 다시 돌려도 아무 일이 없어야 한다. 저널이 없던 시절에는 여기서 자료가 날아갔다.</summary>
@@ -204,7 +204,7 @@ internal static partial class DatabaseContractVerification
         foreach (var logicalName in LogicalDatabases)
         {
             var applied = await runner.UpAsync(logicalName, MigrationDatabases[logicalName]);
-            Require(applied.Count == 0, $"R10 {logicalName} re-applied {applied.Count} migrations.");
+            Require(applied.Count == 0, $"migration reapply: {logicalName} re-applied {applied.Count} migrations.");
         }
     }
 
@@ -269,8 +269,8 @@ internal static partial class DatabaseContractVerification
             .Select(index => accountRepository.CreateAccountAsync($"d{Guid.NewGuid():N}"[..13] + $"-{index}@example.com", "Pass1234!"));
         var accounts = await Task.WhenAll(accountCreates);
         Require(accounts.All(result => result.ErrorCode == ErrorCode.None && result.AccountId > 0),
-            $"R03 parallel account insert failed: {string.Join(',', accounts.Select(result => $"{result.ErrorCode}:{result.AccountId}"))}");
-        Require(accounts.Select(result => result.AccountId).Distinct().Count() == accounts.Length, "R03 account IDs collided.");
+            $"concurrency: parallel account insert failed: {string.Join(',', accounts.Select(result => $"{result.ErrorCode}:{result.AccountId}"))}");
+        Require(accounts.Select(result => result.AccountId).Distinct().Count() == accounts.Length, "concurrency: account IDs collided.");
 
         var repositories = new Dictionary<int, CharacterRepository>
         {
@@ -283,15 +283,15 @@ internal static partial class DatabaseContractVerification
         var secondWorld = repositories[2];
         var first = await CreateCharacterAsync(firstWorld, 1, accountId, "한글A");
         var second = await CreateCharacterAsync(secondWorld, 2, accountId, "한글A");
-        Require(first > 0 && second > 0, "R02/R05 Unicode character create failed.");
+        Require(first > 0 && second > 0, "unicode nickname: character create failed.");
         Require((await firstWorld.ListAsync(accountId, CancellationToken.None)).Data?.Characters.Single().CharacterId == first,
-            "R11 world 1 list contract failed.");
+            "seed data: world 1 list contract failed.");
         Require((await secondWorld.ListAsync(accountId, CancellationToken.None)).Data?.Characters.Single().CharacterId == second,
-            "R02 world 2 isolation failed.");
+            "world isolation: world 2 isolation failed.");
         var typed = await CreateCharacterAsync(firstWorld, 1, accountId + 100, "Typed", (byte)CharacterBodyType.Female, (byte)CharacterClassCode.Archer);
         var typedList = await firstWorld.ListAsync(accountId + 100, CancellationToken.None);
         Require(typed > 0 && typedList.Data?.Characters.Single() is { BodyType: (byte)CharacterBodyType.Female, ClassCode: (byte)CharacterClassCode.Archer },
-            "R11 character body/class contract failed.");
+            "seed data: character body/class contract failed.");
         var typedEquipment = await firstWorld.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = typed }, CancellationToken.None);
         Require(typedEquipment.Result == 0 && typedEquipment.Data?.Appearance is
             {
@@ -302,7 +302,7 @@ internal static partial class DatabaseContractVerification
                 Bottom: 3,
                 Shield: 0,
                 Weapon: 3,
-            }, "R11 class default equipment contract failed.");
+            }, "seed data: class default equipment contract failed.");
         var typedDefaults = (await firstWorld.DefaultsAsync(CancellationToken.None)).Data!;
         var invalidIdentity = await firstWorld.CreateAsync(new CharacterCreateRequest
         {
@@ -325,17 +325,17 @@ internal static partial class DatabaseContractVerification
             },
         }, CancellationToken.None);
         Require(invalidIdentity.Result == (int)CharacterServiceResult.InvalidRequest,
-            "R05 invalid character body/class code was accepted.");
+            "constraint: invalid character body/class code was accepted.");
 
         var caseUpper = await CreateCharacterAsync(firstWorld, 1, accountId + 1, "CaseA");
         var caseLower = await CreateCharacterAsync(firstWorld, 1, accountId + 2, "casea");
-        Require(caseUpper > 0 && caseLower > 0, "R05 case-sensitive nickname contract failed.");
+        Require(caseUpper > 0 && caseLower > 0, "constraint: case-sensitive nickname contract failed.");
 
         var concurrentRequests = Enumerable.Range(0, 4)
             .Select(index => CreateCharacterAsync(firstWorld, 1, accountId + 10 + index, $"P{index}{Guid.NewGuid():N}"[..8]));
         var concurrentIds = await Task.WhenAll(concurrentRequests);
         Require(concurrentIds.All(id => id > 0) && concurrentIds.Distinct().Count() == concurrentIds.Length,
-            $"R03 parallel character IDs collided: {string.Join(',', concurrentIds)}");
+            $"concurrency: parallel character IDs collided: {string.Join(',', concurrentIds)}");
 
         await VerifyRollbackAndConstraintsAsync(factory, dialect);
         await VerifyWriterAndReplayAsync(firstWorld, factory, dialect, first);
@@ -354,7 +354,7 @@ internal static partial class DatabaseContractVerification
             await ReapplyMigrationsAsync(options);
             var preserved = await ScalarAsync(accountConnection,
                 $"SELECT COUNT(*) FROM {dialect.QuoteIdentifier("Account")} WHERE {dialect.QuoteIdentifier("Email")}=@email", ("@email", marker));
-            Require(Convert.ToInt32(preserved) == 1, "R10 schema reapply did not preserve data.");
+            Require(Convert.ToInt32(preserved) == 1, "migration reapply: schema reapply did not preserve data.");
         }
 
         if (!includeRedis) return;
@@ -362,7 +362,7 @@ internal static partial class DatabaseContractVerification
         var redisKey = $"db03:{provider}:{Guid.NewGuid():N}";
         var redisDatabase = redis.GetDatabase();
         await redisDatabase.StringSetAsync(redisKey, "ok", TimeSpan.FromSeconds(30));
-        Require(await redisDatabase.StringGetAsync(redisKey) == "ok", "R12 Redis remained unavailable with relational provider.");
+        Require(await redisDatabase.StringGetAsync(redisKey) == "ok", "redis: Redis remained unavailable with relational provider.");
         await redisDatabase.KeyDeleteAsync(redisKey);
     }
 
@@ -400,17 +400,17 @@ internal static partial class DatabaseContractVerification
         var characters = new CharacterRepository(connections, dialect, options);
         var leftId = await CreateCharacterAsync(characters, 1, accountId, $"L{Guid.NewGuid():N}"[..8]);
         var rightId = await CreateCharacterAsync(characters, 1, accountId + 1, $"R{Guid.NewGuid():N}"[..8]);
-        Require(leftId > 0 && rightId > 0, "V07 content character setup failed.");
+        Require(leftId > 0 && rightId > 0, "content contract: content character setup failed.");
 
         var q = dialect.QuoteIdentifier;
         await using (var master = await allConnections.OpenAsync("Master"))
         {
-            await ExecuteAsync(master, $"UPDATE {q("Item")} SET {q("Price")}=10,{q("Tradable")}=1 WHERE {q("Code")}=2101");
+            await ExecuteAsync(master, $"UPDATE {q("Item")} SET {q("Price")}=10,{q("Tradable")}=1 WHERE {q("Code")} IN (2101,2102)");
             await ExecuteAsync(master,
                 $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")}) VALUES (2104,'Hat','Contract Hat',0,0,1,10,2,0,4,4)");
             await ExecuteAsync(master,
                 $"INSERT INTO {q("Quest")} ({q("QuestId")},{q("Name")},{q("Kind")},{q("TargetId")},{q("TargetCount")},{q("RequiredLevel")},{q("RewardExp")},{q("RewardGold")},{q("RewardItemCode")},{q("Enabled")}) "
-                + $"SELECT 7001,'V07 Quest',0,1,1,1,1,1,0,1 WHERE NOT EXISTS (SELECT 1 FROM {q("Quest")} WHERE {q("QuestId")}=7001)");
+                + $"SELECT 7001,'Contract Quest',0,1,1,1,1,1,0,1 WHERE NOT EXISTS (SELECT 1 FROM {q("Quest")} WHERE {q("QuestId")}=7001)");
         }
         long leftItemId;
         long rightItemId;
@@ -441,14 +441,29 @@ internal static partial class DatabaseContractVerification
         var trades = await Task.WhenAll(tradeA, tradeB);
         Require(trades.Count(result => result.Result == 0) == 1
             && trades.Count(result => result.Result == (int)EconomyResult.NotFound) == 1,
-            $"V07 trade lock/order contract failed: {string.Join(',', trades.Select(result => result.Result))}");
+            $"content contract: trade lock/order contract failed: {string.Join(',', trades.Select(result => result.Result))}");
+
+        // 귀속(Tradable=0) 아이템은 거래에 내놓을 수 없다. 위 거래로 2101은 오른쪽 캐릭터 소유가 됐다.
+        long boundItemId;
+        await using (var game = await allConnections.OpenAsync("Game1"))
+        {
+            await ExecuteAsync(game, $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2103,1)", ("@id", leftId));
+            boundItemId = Convert.ToInt64(await ScalarAsync(game,
+                $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2103 ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
+        }
+        var boundTrade = await economy.TradeSettleAsync(new TradeSettleRequestData
+        {
+            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = leftId,
+            LeftCharacterItemId = boundItemId, RightCharacterId = rightId, RightCharacterItemId = leftItemId,
+        }, CancellationToken.None);
+        Require(boundTrade.Result == (int)EconomyResult.NotFound, $"content contract: bound item was tradable. Result={boundTrade.Result}");
 
         var owner = "field:v07";
         var acquired = await characters.AcquireAsync(new RuntimeAcquireRequest
         {
             WorldId = 1, CharacterId = leftId, OwnerId = owner, RequestId = Guid.NewGuid().ToString("N"),
         }, CancellationToken.None);
-        Require(acquired.Result == 0 && acquired.Data is not null, "V07 runtime acquire failed.");
+        Require(acquired.Result == 0 && acquired.Data is not null, "content contract: runtime acquire failed.");
         var ownerEpoch = acquired.Data!.OwnerEpoch;
 
         var purchases = await Task.WhenAll(
@@ -456,7 +471,7 @@ internal static partial class DatabaseContractVerification
             economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2104, Quantity = 1, ServiceId = 102 }, CancellationToken.None));
         Require(purchases.Count(result => result.Result == 0) == 1
             && purchases.Count(result => result.Result == (int)EconomyResult.NotEnoughGold) == 1,
-            $"V07 concurrent shop purchase spent gold more than once. Results={string.Join(',', purchases.Select(result => result.Result))}");
+            $"content contract: concurrent shop purchase spent gold more than once. Results={string.Join(',', purchases.Select(result => result.Result))}");
 
         var sent = await economy.MailSendAsync(new MailSendRequestData
         {
@@ -470,7 +485,7 @@ internal static partial class DatabaseContractVerification
             economy.MailClaimAsync(new MailClaimRequestData { WorldId = 1, CharacterId = leftId, MailId = mail.MailId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N") }, CancellationToken.None));
         Require(sent.Result == 0 && claims.Count(result => result.Result == 0) == 1
             && claims.Count(result => result.Result == (int)EconomyResult.AlreadyClaimed) == 1,
-            $"V07 mail claim was not exactly once. Sent={sent.Result} Claims={string.Join(',', claims.Select(result => result.Result))}");
+            $"content contract: mail claim was not exactly once. Sent={sent.Result} Claims={string.Join(',', claims.Select(result => result.Result))}");
 
         var social = new SocialRepository(connections, dialect);
         var friend = await social.ExecuteAsync(new SocialCommandRequestData
@@ -479,14 +494,14 @@ internal static partial class DatabaseContractVerification
             Target = (await characters.ListAsync(accountId + 1, CancellationToken.None)).Data!.Characters.Single().Nickname,
         }, CancellationToken.None);
         Require(friend.Result == 0 && friend.Data!.Friends.Single().CharacterId == rightId,
-            "V07 symmetric friend transaction failed.");
+            "content contract: symmetric friend transaction failed.");
 
         var removedFriend = await social.ExecuteAsync(new SocialCommandRequestData
         {
             WorldId = 1, CharacterId = leftId, Command = (byte)SocialCommand.FriendRemove,
             Target = (await characters.ListAsync(accountId + 1, CancellationToken.None)).Data!.Characters.Single().Nickname,
         }, CancellationToken.None);
-        Require(removedFriend.Result == 0, "V07 friend rollback setup failed.");
+        Require(removedFriend.Result == 0, "content contract: friend rollback setup failed.");
         await using (var game = await allConnections.OpenAsync("Game1"))
         {
             await ExecuteAsync(game,
@@ -504,7 +519,7 @@ internal static partial class DatabaseContractVerification
                 $"SELECT COUNT(*) FROM {q("Friend")} WHERE {q("CharacterId")}=@left AND {q("FriendCharacterId")}=@right",
                 ("@left", leftId), ("@right", rightId));
             Require(asymmetricDuplicate.Result == (int)SocialResult.AlreadyExists && Convert.ToInt32(forwardRows) == 0,
-                "V07 friend second-insert failure left a one-way friendship.");
+                "content contract: friend second-insert failure left a one-way friendship.");
         }
 
         await using (var game = await allConnections.OpenAsync("Game1"))
@@ -519,18 +534,18 @@ internal static partial class DatabaseContractVerification
             WorldId = 1, CharacterId = rightId, TargetAccountId = accountId + 2,
             RequestId = Guid.NewGuid().ToString("N"), Reason = "v07",
         }, CancellationToken.None);
-        Require(transfer.Result == 0, $"V07 expired lease blocked GM transfer. Result={transfer.Result}");
+        Require(transfer.Result == 0, $"content contract: expired lease blocked GM transfer. Result={transfer.Result}");
 
         var anomalies = new AnomalyRepository(connections, dialect, NullLogger<AnomalyRepository>.Instance);
         var report = new AnomalyReportRequest { WorldId = 1, AccountId = accountId, CharacterId = leftId, Kind = "v07-race" };
         var reported = await Task.WhenAll(anomalies.ReportAsync(report, CancellationToken.None), anomalies.ReportAsync(report, CancellationToken.None));
-        Require(reported.All(result => result), "V07 concurrent anomaly upsert failed.");
+        Require(reported.All(result => result), "content contract: concurrent anomaly upsert failed.");
         await using (var log = await allConnections.OpenAsync("Log"))
         {
             var occurrences = await ScalarAsync(log,
                 $"SELECT {q("Occurrences")} FROM {q("AnomalyReport")} WHERE {q("WorldId")}=1 AND {q("CharacterId")}=@id AND {q("Kind")}='v07-race'",
                 ("@id", leftId));
-            Require(Convert.ToInt32(occurrences) == 2, "V07 anomaly occurrences were not accumulated.");
+            Require(Convert.ToInt32(occurrences) == 2, "content contract: anomaly occurrences were not accumulated.");
         }
 
         var quests = new QuestRepository(connections, dialect, options);
@@ -539,9 +554,9 @@ internal static partial class DatabaseContractVerification
             WorldId = 1, CharacterId = leftId, QuestId = 7001, CommandId = Guid.NewGuid().ToString("N"),
             OwnerId = owner, OwnerEpoch = ownerEpoch,
         }, CancellationToken.None);
-        Require(acceptedQuest.Result == 0, "V07 quest accept contract failed.");
+        Require(acceptedQuest.Result == 0, "content contract: quest accept contract failed.");
         var combat = new CombatRepository(connections, dialect, options, quests);
-        Require((await combat.CatalogAsync(CancellationToken.None)).Result == 0, "V07 combat repository contract failed.");
+        Require((await combat.CatalogAsync(CancellationToken.None)).Result == 0, "content contract: combat repository contract failed.");
 
         var grantRequest = new GmItemGrantRequest
         {
@@ -551,7 +566,7 @@ internal static partial class DatabaseContractVerification
         var firstGrant = await gm.GrantItemAsync(grantRequest, CancellationToken.None);
         var replayedGrant = await gm.GrantItemAsync(grantRequest, CancellationToken.None);
         Require(firstGrant.Result == 0 && replayedGrant.Result == 0 && firstGrant.RequestId == replayedGrant.RequestId,
-            "V07 GM grant receipt replay failed.");
+            "content contract: GM grant receipt replay failed.");
     }
 
     private static async Task VerifyHairStylesAsync(CharacterRepository repository, long accountId)
@@ -596,7 +611,7 @@ internal static partial class DatabaseContractVerification
         long accountId, string nickname, byte bodyType = (byte)CharacterBodyType.Male, byte classCode = (byte)CharacterClassCode.Warrior)
     {
         var defaults = await repository.DefaultsAsync(CancellationToken.None);
-        Require(defaults.Result == 0 && defaults.Data is not null, "R11 defaults contract failed.");
+        Require(defaults.Result == 0 && defaults.Data is not null, "seed data: defaults contract failed.");
         var request = new CharacterCreateRequest
         {
             WorldId = worldId,
@@ -633,7 +648,7 @@ internal static partial class DatabaseContractVerification
             await transaction.RollbackAsync();
             var count = await ScalarAsync(connection,
                 $"SELECT COUNT(*) FROM {q("Character")} WHERE {q("Nickname")}=@name", ("@name", nickname));
-            Require(Convert.ToInt32(count) == 0, "R04 transaction rollback failed.");
+            Require(Convert.ToInt32(count) == 0, "transaction: transaction rollback failed.");
         }
 
         var foreignKeyRejected = false;
@@ -647,7 +662,7 @@ internal static partial class DatabaseContractVerification
             foreignKeyRejected = true;
         }
 
-        Require(foreignKeyRejected, "R04 foreign key violation was accepted.");
+        Require(foreignKeyRejected, "transaction: foreign key violation was accepted.");
 
         var invalidFlagRejected = false;
         try
@@ -660,7 +675,7 @@ internal static partial class DatabaseContractVerification
             invalidFlagRejected = true;
         }
 
-        Require(invalidFlagRejected, "R05 invalid flag was accepted.");
+        Require(invalidFlagRejected, "constraint: invalid flag was accepted.");
     }
 
     private static async Task VerifyWriterAndReplayAsync(
@@ -685,7 +700,7 @@ internal static partial class DatabaseContractVerification
                 OwnerId = "db03:competitor",
                 RequestId = Guid.NewGuid().ToString("N")
             }, CancellationToken.None));
-        Require(competition.Count(result => result.Result == 0) == 1, "R06 writer competition did not select one owner.");
+        Require(competition.Count(result => result.Result == 0) == 1, "writer lease: writer competition did not select one owner.");
         var acquired = competition.Single(result => result.Result == 0).Data!;
         var owner = competition[0].Result == 0 ? "db03:first" : "db03:competitor";
 
@@ -707,11 +722,11 @@ internal static partial class DatabaseContractVerification
             repository.SaveAsync(save, CancellationToken.None));
         Require(concurrentReplay.All(result => result.Result == 0)
                 && concurrentReplay.Select(result => result.Data?.StateVersion).Distinct().Count() == 1,
-            $"R07 concurrent save replay changed the result: {string.Join(',', concurrentReplay.Select(result => $"{result.Result}:{result.Data?.StateVersion}"))}");
+            $"idempotency: concurrent save replay changed the result: {string.Join(',', concurrentReplay.Select(result => $"{result.Result}:{result.Data?.StateVersion}"))}");
         var saved = concurrentReplay[0];
         var replayed = await repository.SaveAsync(save, CancellationToken.None);
         Require(replayed.Result == 0 && saved.Data?.StateVersion == replayed.Data?.StateVersion,
-            "R07 committed save replay changed the result.");
+            "idempotency: committed save replay changed the result.");
 
         var conflict = await repository.SaveAsync(new RuntimeSaveRequest
         {
@@ -725,7 +740,7 @@ internal static partial class DatabaseContractVerification
             PositionY = save.PositionY,
             RequestId = save.RequestId
         }, CancellationToken.None);
-        Require(conflict.Result == (int)CharacterServiceResult.RequestConflict, "R07 request payload conflict was not rejected.");
+        Require(conflict.Result == (int)CharacterServiceResult.RequestConflict, "idempotency: request payload conflict was not rejected.");
 
         await VerifyEquipmentContractAsync(repository, factory, dialect, characterId, owner, acquired.OwnerEpoch);
 
@@ -740,7 +755,7 @@ internal static partial class DatabaseContractVerification
             OwnerId = "db03:replacement",
             RequestId = Guid.NewGuid().ToString("N")
         }, CancellationToken.None);
-        Require(replacement.Result == 0 && replacement.Data!.OwnerEpoch > acquired.OwnerEpoch, "R08 expired writer was not replaced.");
+        Require(replacement.Result == 0 && replacement.Data!.OwnerEpoch > acquired.OwnerEpoch, "lease takeover: expired writer was not replaced.");
         var staleSave = await repository.SaveAsync(new RuntimeSaveRequest
         {
             WorldId = save.WorldId,
@@ -753,7 +768,7 @@ internal static partial class DatabaseContractVerification
             PositionY = 100,
             RequestId = Guid.NewGuid().ToString("N")
         }, CancellationToken.None);
-        Require(staleSave.Result == (int)CharacterServiceResult.VersionConflict, "R06 stale writer save was accepted.");
+        Require(staleSave.Result == (int)CharacterServiceResult.VersionConflict, "writer lease: stale writer save was accepted.");
         await repository.ReleaseAsync(new RuntimeLeaseRequest
         {
             WorldId = 1,
@@ -764,7 +779,7 @@ internal static partial class DatabaseContractVerification
         }, CancellationToken.None);
         var ownerAfterStaleRelease = Convert.ToString(await ScalarAsync(connection,
             $"SELECT {q("OwnerId")} FROM {q("CharacterRuntime")} WHERE {q("CharacterId")}=@id", ("@id", characterId)));
-        Require(ownerAfterStaleRelease == "db03:replacement", "R06 stale release changed the current owner.");
+        Require(ownerAfterStaleRelease == "db03:replacement", "writer lease: stale release changed the current owner.");
     }
 
     private static async Task VerifyEquipmentContractAsync(CharacterRepository repository, IRelationalConnectionFactory factory,
@@ -773,7 +788,7 @@ internal static partial class DatabaseContractVerification
         var loaded = await repository.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = characterId }, CancellationToken.None);
         Require(loaded.Result == 0 && loaded.Data is { Items.Length: 21, Equipped.Length: 7 }
                 && loaded.Data.Appearance.Weapon == 1,
-            "R11 equipment load/default contract failed.");
+            "seed data: equipment load/default contract failed.");
         var weaponSlot = loaded.Data!.Equipped.Single(value => value.Slot == (byte)EquipmentSlotCode.Weapon);
         var mageWeapon = loaded.Data.Items.Single(value => value.Slot == (byte)EquipmentSlotCode.Weapon && value.ResourceVariant == 2);
         var command = new EquipmentSaveRequest
@@ -791,9 +806,9 @@ internal static partial class DatabaseContractVerification
             repository.ChangeEquipmentAsync(command, CancellationToken.None));
         Require(concurrent.All(value => value.Result == 0 && value.Data?.Appearance.Weapon == 2)
                 && concurrent.Select(value => value.Data!.Equipped.Single(slot => slot.Slot == command.Slot).Version).Distinct().Count() == 1,
-            $"R07 equipment command replay was not idempotent: {string.Join(',', concurrent.Select(value => $"{value.Result}:{value.Data?.Appearance.Weapon}:{value.Data?.Equipped.SingleOrDefault(slot => slot.Slot == command.Slot)?.Version}"))}");
+            $"idempotency: equipment command replay was not idempotent: {string.Join(',', concurrent.Select(value => $"{value.Result}:{value.Data?.Appearance.Weapon}:{value.Data?.Equipped.SingleOrDefault(slot => slot.Slot == command.Slot)?.Version}"))}");
         var replay = await repository.ChangeEquipmentAsync(command, CancellationToken.None);
-        Require(replay.Result == 0 && replay.Data?.Appearance.Weapon == 2, "R07 equipment replay changed its result.");
+        Require(replay.Result == 0 && replay.Data?.Appearance.Weapon == 2, "idempotency: equipment replay changed its result.");
 
         var conflict = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
         {
@@ -801,21 +816,21 @@ internal static partial class DatabaseContractVerification
             OwnerId = command.OwnerId, OwnerEpoch = command.OwnerEpoch, Slot = command.Slot,
             CharacterItemId = 0, ExpectedVersion = command.ExpectedVersion,
         }, CancellationToken.None);
-        Require(conflict.Result == (int)CharacterServiceResult.RequestConflict, "R07 equipment payload conflict was accepted.");
+        Require(conflict.Result == (int)CharacterServiceResult.RequestConflict, "idempotency: equipment payload conflict was accepted.");
 
         var stale = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
         {
             WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), OwnerId = owner,
             OwnerEpoch = ownerEpoch, Slot = command.Slot, CharacterItemId = 0, ExpectedVersion = weaponSlot.Version,
         }, CancellationToken.None);
-        Require(stale.Result == (int)CharacterServiceResult.VersionConflict, "R06 stale equipment version was accepted.");
+        Require(stale.Result == (int)CharacterServiceResult.VersionConflict, "writer lease: stale equipment version was accepted.");
 
         var wrongOwner = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
         {
             WorldId = 1, CharacterId = characterId, CommandId = Guid.NewGuid().ToString("N"), OwnerId = "wrong-owner",
             OwnerEpoch = ownerEpoch, Slot = command.Slot, CharacterItemId = 0, ExpectedVersion = weaponSlot.Version + 1,
         }, CancellationToken.None);
-        Require(wrongOwner.Result == (int)CharacterServiceResult.OwnershipMismatch, "R06 equipment owner mismatch was accepted.");
+        Require(wrongOwner.Result == (int)CharacterServiceResult.OwnershipMismatch, "writer lease: equipment owner mismatch was accepted.");
 
         var wrongSlot = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
         {
@@ -823,7 +838,7 @@ internal static partial class DatabaseContractVerification
             OwnerEpoch = ownerEpoch, Slot = (byte)EquipmentSlotCode.Hat, CharacterItemId = mageWeapon.CharacterItemId,
             ExpectedVersion = loaded.Data.Equipped.Single(value => value.Slot == (byte)EquipmentSlotCode.Hat).Version,
         }, CancellationToken.None);
-        Require(wrongSlot.Result == (int)CharacterServiceResult.InvalidRequest, "R05 equipment slot mismatch was accepted.");
+        Require(wrongSlot.Result == (int)CharacterServiceResult.InvalidRequest, "constraint: equipment slot mismatch was accepted.");
 
         var hatSlot = loaded.Data.Equipped.Single(value => value.Slot == (byte)EquipmentSlotCode.Hat);
         var unowned = await repository.ChangeEquipmentAsync(new EquipmentSaveRequest
@@ -832,7 +847,7 @@ internal static partial class DatabaseContractVerification
             OwnerEpoch = ownerEpoch, Slot = (byte)EquipmentSlotCode.Hat, CharacterItemId = long.MaxValue,
             ExpectedVersion = hatSlot.Version,
         }, CancellationToken.None);
-        Require(unowned.Result == (int)CharacterServiceResult.InvalidRequest, "R05 unowned equipment item was accepted.");
+        Require(unowned.Result == (int)CharacterServiceResult.InvalidRequest, "constraint: unowned equipment item was accepted.");
 
         var alternateHat = loaded.Data.Items.First(value => value.Slot == (byte)EquipmentSlotCode.Hat
             && value.CharacterItemId != hatSlot.CharacterItemId);
@@ -848,7 +863,7 @@ internal static partial class DatabaseContractVerification
             OwnerEpoch = ownerEpoch, Slot = (byte)EquipmentSlotCode.Hat, CharacterItemId = alternateHat.CharacterItemId,
             ExpectedVersion = hatSlot.Version,
         }, CancellationToken.None);
-        Require(levelLimited.Result == (int)CharacterServiceResult.InvalidRequest, "R05 equipment level limit was ignored.");
+        Require(levelLimited.Result == (int)CharacterServiceResult.InvalidRequest, "constraint: equipment level limit was ignored.");
         await using (var connection = await factory.OpenAsync("Game1"))
         {
             await ExecuteAsync(connection,
@@ -857,7 +872,7 @@ internal static partial class DatabaseContractVerification
         }
 
         var restored = await repository.LoadEquipmentAsync(new EquipmentLoadRequest { WorldId = 1, CharacterId = characterId }, CancellationToken.None);
-        Require(restored.Result == 0 && restored.Data?.Appearance.Weapon == 2, "R11 equipment change was not restored.");
+        Require(restored.Result == 0 && restored.Data?.Appearance.Weapon == 2, "seed data: equipment change was not restored.");
     }
 
     private static async Task VerifyNpcContractAsync(
@@ -889,7 +904,7 @@ internal static partial class DatabaseContractVerification
             OwnerId = "npc:competitor",
             RequestId = Guid.NewGuid().ToString("N")
         }, CancellationToken.None);
-        Require(owner.Result == 0 && competitor.Result == (int)CharacterServiceResult.Busy, "R06 NPC owner competition failed.");
+        Require(owner.Result == 0 && competitor.Result == (int)CharacterServiceResult.Busy, "writer lease: NPC owner competition failed.");
 
         var failedBatch = await repository.SaveAsync(new NpcSaveRequest
         {
@@ -904,16 +919,16 @@ internal static partial class DatabaseContractVerification
                 new NpcStateData { NpcId = 999999, PositionX = 1, PositionY = 1, PatrolTarget = 0, ExpectedVersion = 0 }
             ]
         }, CancellationToken.None);
-        Require(failedBatch.Result == (int)CharacterServiceResult.NotFound, "R04 NPC batch failure was not reported.");
+        Require(failedBatch.Result == (int)CharacterServiceResult.NotFound, "transaction: NPC batch failure was not reported.");
         var q = dialect.QuoteIdentifier;
         await using var connection = await factory.OpenAsync("Game1");
         var count = await ScalarAsync(connection,
             $"SELECT COUNT(*) FROM {q("NpcState")} WHERE {q("NpcId")}=101 AND {q("PositionX")}=400");
-        Require(Convert.ToInt32(count) == 0, "R04 NPC batch failure did not roll back.");
+        Require(Convert.ToInt32(count) == 0, "transaction: NPC batch failure did not roll back.");
     }
 
     /// <summary>
-    /// F03 — 리포지토리가 DB 예외를 분류해 나누는지 본다. 중복키는 재시도해도 같은 결과이므로 즉시 업무 오류가 되고,
+    /// 리포지토리가 DB 예외를 분류해 나누는지 본다. 중복키는 재시도해도 같은 결과이므로 즉시 업무 오류가 되고,
     /// 잠금 경합은 재시도로 넘긴다.
     /// </summary>
     private static async Task VerifyDatabaseFailureClassificationAsync(
@@ -930,7 +945,7 @@ internal static partial class DatabaseContractVerification
             new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 },
             duplicateLog);
         var nickname = $"F{Guid.NewGuid():N}"[..8];
-        Require(await CreateCharacterAsync(repository, 1, accountId, nickname) > 0, "F03 duplicate key setup create failed.");
+        Require(await CreateCharacterAsync(repository, 1, accountId, nickname) > 0, "error classification: duplicate key setup create failed.");
 
         var duplicateKind = DatabaseErrorKind.Other;
         await using (var connection = await factory.OpenAsync("Game1"))
@@ -947,12 +962,12 @@ internal static partial class DatabaseContractVerification
             }
         }
 
-        Require(duplicateKind == DatabaseErrorKind.DuplicateKey, $"F03 unique violation was classified as {duplicateKind}.");
+        Require(duplicateKind == DatabaseErrorKind.DuplicateKey, $"error classification: unique violation was classified as {duplicateKind}.");
 
         var duplicate = await CreateCharacterResponseAsync(repository, 1, accountId + 1, nickname);
         Require(duplicate.Result == (int)CharacterServiceResult.RequestConflict,
-            $"F03 duplicate nickname was not an immediate business error: {duplicate.Result}.");
-        Require(duplicateLog.Contains(nameof(DatabaseErrorKind.DuplicateKey)), "F03 duplicate key classification was not logged.");
+            $"error classification: duplicate nickname was not an immediate business error: {duplicate.Result}.");
+        Require(duplicateLog.Contains(nameof(DatabaseErrorKind.DuplicateKey)), "error classification: duplicate key classification was not logged.");
 
         if (dialect.Provider != DatabaseProvider.Sqlite)
         {
@@ -965,7 +980,7 @@ internal static partial class DatabaseContractVerification
         var busyRepository = new CharacterRepository(fastFail, dialect,
             new DbWorkerOptions { WorldId = 1, WriterLeaseSeconds = 5 }, busyLog);
         var contended = await CreateCharacterAsync(busyRepository, 1, accountId + 2, $"B{Guid.NewGuid():N}"[..8]);
-        Require(contended > 0, "F03 lock contention setup create failed.");
+        Require(contended > 0, "error classification: lock contention setup create failed.");
 
         var busyKind = DatabaseErrorKind.Other;
         await using (var blocker = await factory.OpenAsync("Game1"))
@@ -984,7 +999,7 @@ internal static partial class DatabaseContractVerification
             await holding.RollbackAsync();
         }
 
-        Require(busyKind == DatabaseErrorKind.Busy, $"F03 SQLITE_BUSY was classified as {busyKind}.");
+        Require(busyKind == DatabaseErrorKind.Busy, $"error classification: SQLITE_BUSY was classified as {busyKind}.");
 
         // 첫 시도는 잠금 대기가 끝나 반드시 실패하고, 그 사이 경합이 풀리므로 재시도가 성공해야 한다.
         await using (var blocker = await factory.OpenAsync("Game1"))
@@ -1001,10 +1016,10 @@ internal static partial class DatabaseContractVerification
             await holding.RollbackAsync();
             await holding.DisposeAsync();
             var recovered = await recovering;
-            Require(recovered.Result == 0, $"F03 lock contention was not recovered by a retry: {recovered.Result}.");
+            Require(recovered.Result == 0, $"error classification: lock contention was not recovered by a retry: {recovered.Result}.");
         }
 
-        Require(busyLog.Contains(nameof(DatabaseErrorKind.Busy)), "F03 lock contention classification was not logged.");
+        Require(busyLog.Contains(nameof(DatabaseErrorKind.Busy)), "error classification: lock contention classification was not logged.");
     }
 
     /// <summary>분류 결과가 실제로 로그에 남는지 보려고 메시지를 모아 두는 검증 전용 로거다.</summary>

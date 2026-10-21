@@ -29,3 +29,8 @@ dotnet run --project DBWorkerServer/DBWorkerServer.csproj
 ```
 
 스키마 초기화와 provider별 검증은 [프로젝트 사용 안내](../docs/usage.md)를 따른다.
+
+### 단독 실행에 필요한 환경변수
+
+DBWorker가 읽는 환경변수는 호출 역할별 `DBWorker__InternalKeys__gateway`·`__field`·`__npc`·`__character-info`·`__ops`, `DBWorker__Redis`, `Discovery__Redis`, `RelationalDatabase__DataDirectory`다. 기본 `Urls`는 `http://127.0.0.1:25213`이다. 스키마·개발 데이터는 저장소 루트에서 `tools/local/Initialize-Development.ps1`로 먼저 만든다. 공통 절차(기본 키에서 쌍별 키를 유도해 환경변수로 넣는 방법)는 [LoginServer 단독 실행 환경변수](../LoginServer/README.md#단독-실행에-필요한-환경변수)를 따른다.
+

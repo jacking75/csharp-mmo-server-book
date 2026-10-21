@@ -63,6 +63,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
     private readonly ConcurrentDictionary<string, FieldAdmissionCommand> _active = new();
     // 끊겼지만 아직 돌아올 수 있는 입장. 키는 재개 토큰이다.
     private readonly ConcurrentDictionary<string, DetachedAdmission> _detached = new();
+    // 맵·채널 전이가 진행 중인 세션. 떠나온 Field 의 commit 뒤 목적지 activate 전까지는 어느 Field 에도 정식으로 없다.
+    private readonly ConcurrentDictionary<string, byte> _transferring = new();
     private readonly Thread[] _workers;
     private readonly string _gatewayInstanceId = Guid.NewGuid().ToString("N");
     private readonly Timer _renewTimer;
@@ -563,7 +565,13 @@ public sealed class FieldAdmissionProcessor : IDisposable
         if (!Guid.TryParseExact(request.TransferId, "N", out _) || !_active.TryGetValue(request.SessionId, out var current)
             || current.AdmissionId != request.AdmissionId || current.RouteEpoch != request.RouteEpoch || current.User.MapId != request.SourceMapId
             || !_routes.TryGet(request.SourceMapId, current.User.ChannelId, out var source)) return;
+        if (!_transferring.TryAdd(request.SessionId, 0)) return;
+        try { await TransferAsync(request, current, source, token); }
+        finally { _transferring.TryRemove(request.SessionId, out _); }
+    }
 
+    private async Task TransferAsync(FieldTransferRequest request, FieldAdmissionCommand current, FieldRouteOptions source, CancellationToken token)
+    {
         // 사람이 채널을 골랐으면 그 번호를 그대로 쓴다. 그러지 않았으면 맵 종류가 정한다 —
         // 보통 맵은 지금 채널을 그대로 따라가고, 인스턴스 맵은 파티 단위로 빈 자리를 배정받는다.
         var chosenChannel = request.TargetChannelId > 0;
@@ -800,7 +808,8 @@ public sealed class FieldAdmissionProcessor : IDisposable
             || result.RenewedAdmissionIds.Intersect(result.MissingAdmissionIds).Any()) { Close(routeGroup); return; }
         foreach (var item in routeGroup.Where(item => result.MissingAdmissionIds.Contains(item.Value.AdmissionId)))
         {
-            _active.TryRemove(item.Key, out _);
+            // 전이 중이거나 이미 다른 Field 로 옮겨 갔으면 떠나온 Field 에 없는 것이 정상이다. 끊으면 이동하던 사람이 튕긴다.
+            if (_transferring.ContainsKey(item.Key) || !_active.TryRemove(item)) continue;
             _tokens.Release(item.Value.User.AccountId, item.Value.User.AccountOwnerToken);
             _connections.Close(item.Key);
         }

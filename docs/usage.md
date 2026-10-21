@@ -4,8 +4,10 @@
 
 ## 준비 사항
 
-- .NET 10 SDK와 PowerShell이 필요하다. 로컬 실행·검증 스크립트는 Windows PowerShell 기준으로 작성했고, TestClient는 Windows 전용이다(MonoGame WindowsDX + WinForms, 한글 폰트로 시스템의 "맑은 고딕"을 쓴다).
-- Redis는 Windows에 공식 배포판이 없으므로 WSL 안에 설치해 띄우는 것이 가장 간단하다: `wsl sudo apt install redis-server` 후 `wsl redis-server --daemonize yes`. WSL2는 `127.0.0.1:6379`로 Windows에서 그대로 접속된다.
+- .NET SDK **10.0.400 이상**이 필요하다(`global.json`). `dotnet --version`으로 확인한다.
+- **Windows PowerShell 5.1**(`powershell.exe`)이 필요하다. 로컬 실행·검증 스크립트는 5.1 기준이고 PowerShell 7(`pwsh`)은 지원하지 않는다. Login의 자체 서명 인증서를 5.1의 `ServicePointManager` 콜백으로 고정하기 때문이다.
+- Windows 11이 필요하다. TestClient와 로컬 실행·검증 스크립트가 쓴다(MonoGame WindowsDX + WinForms, 한글 폰트로 시스템의 "맑은 고딕"). `Start-Servers.ps1`을 `-SkipChecks` 없이 쓰면 `Run-Checks.ps1`이 TestClient와 AssetGen까지 빌드하므로 같은 조건이 필요하다. 서버만 빌드·테스트할 때는 Linux도 된다: `dotnet build MMORPG.slnx`, `dotnet test tests/UnitTests/UnitTests.csproj`.
+- Redis는 Windows에 공식 배포판이 없으므로 WSL 안에 설치해 띄우는 것이 가장 간단하다: `wsl sudo apt install redis-server` 후 `wsl redis-server --daemonize yes`(Ubuntu는 설치 때 서비스가 이미 떠서 `Address already in use`가 날 수 있다. 그러면 이미 떠 있는 것이다). WSL2는 `127.0.0.1:6379`로 Windows에서 그대로 접속된다.
 - 전체 온라인 구성을 실행하려면 Redis가 `127.0.0.1:6379`에서 실행 중이어야 한다. 그 포트가 이미 다른 Redis에 잡혀 있으면 `MMORPG_REDIS` 환경변수로 주소를 바꿔 준다(예: `127.0.0.1:6380`). 실행 스크립트와 검증 도구가 같은 값을 본다.
 - 서버 간 링크는 TLS로 감싼다. `Start-Servers.ps1`이 `.local-data/certs/internal-dev.pfx`를 없으면 만들어 쓰므로 따로 준비할 것은 없다. 인증서를 다시 만들려면 `tools/local/New-DevCertificate.ps1 -Force`를 쓴다.
 - 기본 관계형 데이터베이스는 SQLite다. MySQL과 PostgreSQL은 provider 공통 계약을 검증하거나 운영 provider를 전환할 때만 필요하다.
@@ -21,10 +23,12 @@ dotnet build TestClient/TestClient.csproj -c Debug      # Windows 전용 클라�
 ./tools/local/Initialize-Development.ps1               # SQLite DB 생성·마이그레이션·기획 자료 반영
 $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")   # 로컬 전용 임의 키. 쌍별 내부 키를 여기서 유도한다
 ./tools/local/Start-Servers.ps1 -SkipChecks             # Redis 가 떠 있어야 한다. -SkipChecks 를 빼면 기동 전에 검사도 돈다
-& ./TestClient/bin/Debug/TestClient.exe
+& ./TestClient/bin/Debug/TestClient.exe                # Start-Servers.ps1 을 실행한 같은 PowerShell 세션에서
 ```
 
-`Initialize-Development.ps1`은 `.local-data/sqlite` 아래에 `account.db`, `master.db`, `game-world-1.db`, `game-world-2.db`를 만든다. 다시 실행하면 `SchemaVersion`과 기준 자료를 확인하면서 사용자 계정과 캐릭터는 보존한다. 다른 작업과 데이터를 격리하려면 `.local-data` 아래의 별도 경로를 `-DataDirectory`로 전달한다.
+TestClient는 `Start-Servers.ps1`을 실행한 **같은 PowerShell 세션**에서 띄운다. Login 인증서 지문 환경변수 `MMORPG_LOGIN_THUMBPRINT`를 그 세션에서 물려받는다. TestClient의 기본값은 온라인 모드다(`SaveData.ClientOnly` 기본값 false). 지문이 있으면 `clientsettings.json`의 http Login 주소를 같은 호스트·포트의 https로 바꿔 쓴다. 서버 없이 로컬로만 해 보려면 실행 폴더(`TestClient/bin/Debug`)의 `SaveData.json`에 `"ClientOnly": true`를 둔다.
+
+`Initialize-Development.ps1`은 `.local-data/sqlite` 아래에 `account.db`, `master.db`, `game-world-1.db`, `game-world-2.db`, `log.db`를 만든다. 다시 실행하면 `SchemaVersion`과 기준 자료를 확인하면서 사용자 계정과 캐릭터는 보존한다. 다른 작업과 데이터를 격리하려면 `.local-data` 아래의 별도 경로를 `-DataDirectory`로 전달한다.
 
 이 도구는 두 단계로 돈다 — **마이그레이션으로 스키마를 최신까지 올리고, 기획 자료 파이프라인으로 자료를 반영한다.** 이미 만들어 둔 개발 DB가 있어도 한 번 더 실행하면 부족한 마이그레이션만 적용된다. 사용자 계정과 캐릭터는 보존된다. **기존 계정의 비밀번호도 그대로 쓸 수 있다** — 다음 로그인에 성공하는 순간 새 해시로 조용히 옮겨진다.
 
@@ -59,11 +63,11 @@ DB에서 값을 직접 고쳐도 서버는 그 값을 읽는다. 다만 다음 �
 ./tools/local/Start-Servers.ps1 -DataDirectory ./.local-data/my-run
 ```
 
-`Start-Servers.ps1`은 기본적으로 로컬 검사와 DB 초기화를 수행한 뒤 다음 15개 프로세스를 숨김 창으로 시작한다. `-Map1Channels`로 월드별 Map 1 채널 수를 바꿀 수 있다.
+`Start-Servers.ps1`은 기본적으로 로컬 검사와 DB 초기화를 수행한 뒤 다음 15개 프로세스를 숨김 창으로 시작한다. `-Map1Channels`는 월드 1 Map 1의 채널 수(2 이상)다. 기본 2이고 3 이상을 주면 3번째 채널부터 FieldServer가 더 뜬다.
 
 - 공용 LoginServer와 CharacterInfoServer를 각각 1개 시작한다.
 - 월드 1과 2에 DBWorkerServer와 NPCServer를 각각 1개씩 시작한다.
-- 각 월드의 Map 1과 Map 2에 FieldServer를 각각 1개씩 시작한다.
+- 월드 1의 Map 1과 Map 2에는 채널 1·2의 FieldServer를 각각 시작하고(`field-world-1-map-1`, `field-world-1-map-1-ch2`, `field-world-1-map-2`, `field-world-1-map-2-ch2`), 월드 2의 Map 1과 Map 2에는 FieldServer를 각각 1개씩 시작한다.
 - 월드 1에 GatewayServer A/B, 월드 2에 GatewayServer A를 시작한다.
 
 시작한 프로세스의 PID, `dotnet` 실행 파일과 DLL 경로는 `.local-data/server-pids.json`에 기록된다. 표준 출력과 오류 로그는 `.local-data/server-logs`에서 확인한다.
@@ -74,11 +78,13 @@ DB에서 값을 직접 고쳐도 서버는 그 값을 읽는다. 다만 다음 �
 ./tools/local/Stop-Servers.ps1
 ```
 
+세션에 `MMORPG_INTERNAL_KEY`가 없으면 drain 요청을 건너뛰고 경고만 남긴 채 프로세스를 강제 종료한다. 정상 종료(저장 후 종료)를 하려면 `Start-Servers.ps1`을 실행한 세션에서 호출한다.
+
 종료 도구는 기록한 PID의 실행 파일과 명령행 DLL이 모두 일치할 때만 종료한다. 다른 `dotnet` 프로세스나 같은 포트를 사용하는 프로세스를 일괄 종료하지 않는다. 장애 확인을 위해 기록된 프로세스 하나만 종료할 때는 `-Name`을 사용한다.
 
 ### TestClient만 빠르게 확인할 때
 
-월드 1개, Gateway 1개, Field Map 1개만 있으면 되는 단순 클라이언트 확인은 `Start-Servers.ps1` 대신 `Start-MinimalServers.ps1`로 6개 프로세스(LoginServer, CharacterInfoServer, DBWorkerServer 월드1, FieldServer 월드1 Map1, GatewayServer 월드1, NPCServer 월드1)만 시작한다. Redis가 이미 `127.0.0.1:6379`에서 실행 중이어야 한다.
+월드 1개, Gateway 1개, Field Map 1개만 있으면 되는 단순 클라이언트 확인은 `Start-Servers.ps1` 대신 `Start-MinimalServers.ps1`로 6개 프로세스(LoginServer, CharacterInfoServer, DBWorkerServer 월드1, FieldServer 월드1 Map1, GatewayServer 월드1, NPCServer 월드1)만 시작한다. Redis가 이미 실행 중이어야 하며 주소는 `MMORPG_REDIS`를 따른다(기본 `127.0.0.1:6379`). Minimal은 인증서를 만들지 않으므로 Login은 http, Gateway는 평문으로 열리고 기동 때 readiness를 기다리지 않는다. 그래서 TestClient는 지문 없이 http 주소로 접속한다.
 
 ```powershell
 ./tools/local/Start-MinimalServers.ps1
@@ -95,7 +101,7 @@ WorldList에는 World 2도 표시되지만 해당 월드용 서버는 시작하�
 
 상단 상태 표시줄에 서버가 계산한 레벨·경험치·골드와 합산된 공격·방어가 나온다. NPC를 처치하면 경험치·골드와 드롭이 들어오고 레벨업하면 능력치가 오르며 새 스킬을 배운다. HP가 0이 되면 사망 상태가 되어 이동·공격·스킬이 모두 막히고, 화면 가운데 안내가 뜬 뒤 대기 시간이 지나면 `R` 키로 부활한다. 사망 상태는 저장되므로 죽은 직후 재접속해도 그대로다. `장비` 창의 `재료` 탭에서 드롭 아이템을 확인하고 클릭해 버릴 수 있다.
 
-개발 시작 화면은 `login`, `select`, `create`, `field`, `equip` 인자로 선택한다. 서버 없이 장비 그래픽과 로컬 저장만 확인하려면 ClientOnly 설정을 사용하고 다음 명령으로 장비 화면을 연다.
+개발 시작 화면은 `login`, `select`, `create`, `field`, `equip` 인자로 선택한다. 서버 없이 장비 그래픽과 로컬 저장만 확인하려면 실행 폴더의 `SaveData.json`에 `"ClientOnly": true`를 두고(기본값은 false, 온라인 모드) 다음 명령으로 장비 화면을 연다.
 
 ```powershell
 dotnet run --project TestClient/TestClient.csproj -- equip
@@ -105,7 +111,7 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 
 ## Login Server API
 
-설정 없는 개발 기본 주소는 `http://<host>:25211`이지만, 로컬 통합 실행(`Start-Servers.ps1`)과 배포에서는 `LoginTls`를 켜 `https://<host>:25211`만 연다. 이때 `MMORPG_LOGIN_THUMBPRINT`로 서버 인증서를 고정하며, 지문을 준 클라이언트는 HTTP 주소를 거절한다. 모든 엔드포인트는 `POST`와 `application/json`을 사용하고, 요청·응답 필드는 camelCase다. 업무 성공 여부는 응답 본문의 정수 `result`로 판단하며 `0`이 성공이다. 업무 오류는 HTTP 200, 입력 모델 검증 오류는 HTTP 400으로 응답한다.
+설정 없는 개발 기본 주소는 `http://<host>:25211`이지만, 로컬 통합 실행(`Start-Servers.ps1`)과 배포에서는 `LoginTls`를 켜 `https://<host>:25211`만 연다. 이때 `MMORPG_LOGIN_THUMBPRINT`로 서버 인증서를 고정하며, 지문을 준 클라이언트는 HTTP 주소를 거절한다(TestClient는 지문이 있으면 HTTP 주소를 같은 호스트·포트의 https로 바꿔 쓴다). `/ops/*`를 제외한 모든 엔드포인트는 `POST`와 `application/json`을 사용하고, 요청·응답 필드는 camelCase다. 업무 성공 여부는 응답 본문의 정수 `result`로 판단하며 `0`이 성공이다. 업무 오류는 HTTP 200, 입력 모델 검증 오류는 HTTP 400으로 응답한다.
 
 | 엔드포인트 | 인증 | 설명 |
 | --- | :---: | --- |
@@ -163,7 +169,7 @@ dotnet run --project TestClient/TestClient.csproj -- equip
 
 1. 대상 DB를 준비한다.
 2. 마이그레이션을 적용한다 — `tools/deploy/Invoke-Migrations.ps1 -Provider MySql -ConnectionPrefix "..."`. `database/schema/`는 삭제됐다. 스키마의 원본은 `database/migrations/<provider>/<database>/` 하나뿐이다.
-3. 기획 자료를 반영한다 — `DataPipeline.dll --import --provider MySql --connection-master "..."`. `database/fixtures/`도 삭제됐다.
+3. 기획 자료를 반영한다 — `DataPipeline.dll --import --provider MySql --connection-master "..." --connection-world-1 "..." --connection-world-2 "..."`. 월드마다 `--connection-world-N`을 요구한다(`data/master/world.csv` 기준). `database/fixtures/`도 삭제됐다.
 4. `Invoke-DatabaseProviderChecks.ps1`로 공통 저장 계약을 검증한다.
 5. 전체 서버를 종료한다.
 6. LoginServer와 월드별 DBWorker의 provider와 연결 문자열을 변경한다.

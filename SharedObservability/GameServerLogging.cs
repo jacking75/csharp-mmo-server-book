@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,10 @@ public static class GameServerLogging
     // Host.CreateApplicationBuilder(Gateway)와 WebApplication.CreateBuilder(나머지 5개) 둘 다 IHostApplicationBuilder다.
     public static void AddGameServerLogging(this IHostApplicationBuilder builder, string serviceName)
     {
+        // 표준 출력을 파일로 받는 쪽(Start-Servers.ps1의 *.stdout.log)이 한글 로그를 UTF-8로 받도록
+        // 콘솔 싱크를 만들기 전에 인코딩을 고정한다. 안 하면 Windows 콘솔 코드페이지(949)로 써진다.
+        Console.OutputEncoding = Encoding.UTF8;
+
         // WorldId는 6개 서버가 모두 갖는 ServiceIdentity 설정에서 읽는다.
         var worldId = int.TryParse(builder.Configuration["ServiceIdentity:WorldId"], out var parsed) ? parsed : 0;
 

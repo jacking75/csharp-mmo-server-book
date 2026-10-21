@@ -1,0 +1,7 @@
+# 줄 끝은 플랫폼과 무관하게 인덱스에 LF로 저장한다. 작업 트리 변환은 각자의 core.autocrlf를 따른다.
+* text=auto
+
+# 저장소에 실제로 있는 바이너리 확장자(png, ico)와 개발용 인증서(pfx).
+*.png binary
+*.ico binary
+*.pfx binary
