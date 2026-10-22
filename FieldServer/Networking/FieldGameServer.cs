@@ -58,8 +58,9 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 session.Attach(hello.GatewayInstanceId);
                 await session.SendAsync(new FieldHello { Result = 0, FieldInstanceId = _instanceId, WorldId = _options.WorldId, ChannelId = _options.ChannelId, ServedMapIds = ServedMaps() }, InternalFieldPacketId.FieldHello, token);
                 using var snapshotCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
-                var snapshotTask = SendOutboundAsync(session, snapshotCancellation.Token);
-                await ReceiveInputsAsync(session, token);
+                var snapshotTask = SendOutboundAsync(session, snapshotCancellation);
+                // 송신이 실패하면 같은 토큰으로 수신도 멈춰 링크가 닫힌다 — 핑만 받고 침묵하는 링크로 두지 않는다.
+                await ReceiveInputsAsync(session, snapshotCancellation.Token);
                 snapshotCancellation.Cancel();
                 await IgnoreCancellationAsync(snapshotTask);
             }
@@ -133,16 +134,27 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
     /// Field가 만들어 둔 것을 Gateway로 내보낸다. 시야 계산과 직렬화는 이미 게임 루프가 끝냈으므로
     /// 여기서는 큐를 비우기만 한다. 게임 루프 왕복은 주기마다 한 번뿐이다.
     /// </summary>
-    private async Task SendOutboundAsync(LinkSession session, CancellationToken token)
+    private async Task SendOutboundAsync(LinkSession session, CancellationTokenSource linkCancellation)
     {
-        using var timer = new PeriodicTimer(FieldWorld.TickPeriod);
-        while (await timer.WaitForNextTickAsync(token))
+        var token = linkCancellation.Token;
+        try
         {
-            var outbound = await _runtime.TakeOutboundAsync(session.GatewayInstanceId, token);
-            foreach (var transfer in outbound.Transfers)
-                await session.SendAsync(transfer, InternalFieldPacketId.FieldTransferRequest, token);
-            foreach (var routed in outbound.Packets)
-                await session.SendForwardAsync(routed, token);
+            using var timer = new PeriodicTimer(FieldWorld.TickPeriod);
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                var outbound = await _runtime.TakeOutboundAsync(session.GatewayInstanceId, token);
+                foreach (var transfer in outbound.Transfers)
+                    await session.SendAsync(transfer, InternalFieldPacketId.FieldTransferRequest, token);
+                foreach (var routed in outbound.Packets)
+                    await session.SendForwardAsync(routed, token);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            // 송신이 멈추면 Gateway는 아무것도 못 받는다. 링크를 닫아 Gateway가 다시 연결하게 한다.
+            _logger.LogWarning(exception, "Field game link send loop failed; closing the link. Gateway={GatewayInstanceId}", session.GatewayInstanceId);
+            linkCancellation.Cancel();
         }
     }
 

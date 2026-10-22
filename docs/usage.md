@@ -189,7 +189,7 @@ tools\deploy\Start-Deployment.ps1                       # ReadyUrl 폴링하며 
 tools\deploy\Stop-Deployment.ps1                        # gateway -> field -> 나머지 순으로 drain 종료
 ```
 
-필요한 환경변수 이름은 `tools/deploy/deployment.json`의 `${...}` 자리에 모두 적혀 있다(쌍별 내부 키 `MMORPG_KEY_*`, 운영 키 `MMORPG_INTERNAL_KEY`·`MMORPG_OPS_KEY`, `MMORPG_REDIS`, `MMORPG_DATA_DIR` 등).
+필요한 환경변수 이름은 `tools/deploy/deployment.json`의 `${...}` 자리에 모두 적혀 있다(쌍별 내부 키 `MMORPG_KEY_*`, 서비스별 종료 키 `MMORPG_SHUTDOWN_KEY_*`, Redis 값 서명 키 `MMORPG_KEY_TICKET_SIGNING`·`MMORPG_KEY_OPS_BUS`·`MMORPG_KEY_GATEWAY_BUS`, 운영 API 키 `MMORPG_OPS_KEY`, `MMORPG_REDIS`, `MMORPG_DATA_DIR` 등).
 값이 없으면 기동을 거부한다.
 
 백업과 복구 훈련:

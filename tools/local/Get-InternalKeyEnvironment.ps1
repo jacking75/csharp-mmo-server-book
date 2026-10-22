@@ -43,6 +43,10 @@ $gatewayToField = Get-PairKey "gateway->field"
 # 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키. 상대가 여럿이어도 부르는 쪽은 하나라 쌍도 하나다.
 $opsToServers = Get-PairKey "ops->servers"
 $opsToLogin = Get-PairKey "ops->login"
+# Redis에 올라가는 값의 서명 키. 값을 만드는 쪽과 읽는 쪽만 갖는다.
+$ticketSigning = Get-PairKey "login->gateway:field-ticket"
+$opsBus = Get-PairKey "login->gateway:ops-bus"
+$gatewayBus = Get-PairKey "gateway->gateway:bus"
 
 # 종료 명령을 보내는 스크립트(Stop-Servers.ps1)가 읽는다.
 $env:MMORPG_OPS_INTERNAL_KEY = $opsToServers
@@ -56,6 +60,13 @@ $env:MMORPG_OPS_INTERNAL_KEY = $opsToServers
     "Gateway__FieldInternalKey" = $gatewayToField
     "Field__DbWorkerInternalKey" = $fieldToDbWorker
     "NPC__InternalKey" = $npcToDbWorker
+
+    # Redis 값 서명 — 티켓·운영 명령은 Login이 서명하고 Gateway가 확인하며, 채팅·파티 방송은 Gateway끼리다.
+    "Security__TicketSigningKey" = $ticketSigning
+    "Security__OpsBusKey" = $opsBus
+    "Gateway__TicketSigningKey" = $ticketSigning
+    "Gateway__OpsBusKey" = $opsBus
+    "Gateway__GatewayBusKey" = $gatewayBus
 
     # 받는 쪽 — 부르는 쪽 역할마다 꾸러미가 하나씩이다. 회전 중에는 값이 "새키,옛키"가 된다.
     "CharacterInfo__InternalKeys__login" = $loginToCharacterInfo

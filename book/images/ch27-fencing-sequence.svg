@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="700" viewBox="0 0 1240 700" role="img" aria-labelledby="title description">
+<title id="title">펜싱 토큰 시퀀스</title>
+<desc id="description">A가 lease를 얻고 멈춘 사이 B가 만료 뒤 epoch 2로 lease를 얻는다. 깨어난 A의 epoch 1 저장은 DB가 거절한다.</desc>
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker>
+<marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker>
+<marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker>
+</defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.r{fill:#e11d48}.rb{font-size:14px;font-weight:700;fill:#e11d48}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start" >펜싱 토큰 OwnerEpoch: 낡은 writer의 저장이 거절되는 순서</text>
+<text class="s" x="40" y="72" text-anchor="start" >가운데 상자가 CharacterRuntime 한 행이다. 판정은 DB가 저장 SQL 한 문장 안에서 한다.</text>
+<rect x="90" y="92" width="200" height="52" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="190" y="114" text-anchor="middle" style="fill:#b45309">Field A</text>
+<text class="s" x="190" y="134" text-anchor="middle" >owner field:A</text>
+<rect x="520" y="92" width="240" height="52" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="640" y="114" text-anchor="middle" style="fill:#6d28d9">DB CharacterRuntime</text>
+<text class="s" x="640" y="134" text-anchor="middle" >시각은 DB 시계</text>
+<rect x="990" y="92" width="200" height="52" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1090" y="114" text-anchor="middle" style="fill:#b45309">Field B</text>
+<text class="s" x="1090" y="134" text-anchor="middle" >owner field:B</text>
+<line x1="190" y1="144" x2="190" y2="690" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<line x1="640" y1="144" x2="640" y2="690" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<line x1="1090" y1="144" x2="1090" y2="690" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<line x1="190" y1="190" x2="636" y2="190" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="220" cy="168" r="12" fill="#2563eb"/>
+<text class="w" x="220" y="173" text-anchor="middle" >1</text>
+<text class="l" x="242" y="174" text-anchor="start" >acquire(owner=field:A)</text>
+<text class="s" x="654" y="184" text-anchor="start" >epoch 0 → 1, 시한 = DB now + 20초</text>
+<line x1="636" y1="216" x2="190" y2="216" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<text class="s" x="242" y="210" text-anchor="start" >epoch 1, version 0</text>
+<line x1="190" y1="278" x2="636" y2="278" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="220" cy="256" r="12" fill="#2563eb"/>
+<text class="w" x="220" y="261" text-anchor="middle" >2</text>
+<text class="l" x="242" y="262" text-anchor="start" >save(epoch 1, expect v0)</text>
+<text class="s" x="654" y="272" text-anchor="start" >네 조건 모두 맞다 → v1, 시한 연장</text>
+<line x1="636" y1="304" x2="190" y2="304" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<text class="s" x="242" y="298" text-anchor="start" >성공 (version 1)</text>
+<rect x="102" y="336" width="176" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="n" x="190" y="360" text-anchor="middle" >A가 멈춘다</text>
+<text class="s" x="190" y="381" text-anchor="middle" >GC · VM 정지 · 망 단절</text>
+<text class="s" x="654" y="366" text-anchor="start" >시한 20초가 흐른다 ... 만료</text>
+<line x1="1090" y1="450" x2="644" y2="450" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="1060" cy="428" r="12" fill="#2563eb"/>
+<text class="w" x="1060" y="433" text-anchor="middle" >3</text>
+<text class="l" x="1038" y="434" text-anchor="end" >acquire(owner=field:B)</text>
+<text class="s" x="654" y="472" text-anchor="start" >만료 뒤라서 성공: epoch 1 → 2</text>
+<line x1="644" y1="486" x2="1090" y2="486" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<text class="s" x="1038" y="480" text-anchor="end" >epoch 2, version 1</text>
+<line x1="1090" y1="540" x2="644" y2="540" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="1060" cy="518" r="12" fill="#2563eb"/>
+<text class="w" x="1060" y="523" text-anchor="middle" >4</text>
+<text class="l" x="1038" y="524" text-anchor="end" >save(epoch 2, expect v1)</text>
+<text class="s" x="654" y="562" text-anchor="start" >성공 → v2</text>
+<line x1="644" y1="576" x2="1090" y2="576" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<line x1="190" y1="626" x2="636" y2="626" stroke="#e11d48" stroke-width="2" marker-end="url(#arrf)"/>
+<circle cx="220" cy="604" r="12" fill="#e11d48"/>
+<text class="w" x="220" y="609" text-anchor="middle" >5</text>
+<text class="l" x="242" y="610" text-anchor="start" style="fill:#e11d48">깨어난 A: save(epoch 1, expect v1)</text>
+<rect x="654" y="598" width="336" height="48" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="rb" x="666" y="618" text-anchor="start" >WHERE OwnerEpoch=1 → 현재 2라서 0행</text>
+<text class="s" x="666" y="636" text-anchor="start" >(OwnerId도 달라서 이중으로 막힌다)</text>
+<line x1="636" y1="662" x2="190" y2="662" stroke="#e11d48" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrf)"/>
+<text class="l" x="242" y="656" text-anchor="start" style="fill:#e11d48">VersionConflict, 행은 그대로</text>
+</svg>

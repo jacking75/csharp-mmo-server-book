@@ -70,7 +70,8 @@ public class CheckAuthenticatedUser
 
                 var userInfo = await _redis.ValidAuthToken(accountId, authToken);
                 context.Items[nameof(UserInfo)] = userInfo;
-                if (userInfo is null || userInfo.AuthToken != authToken)
+                // 토큰 대조는 ValidAuthToken 이 한다(Redis에는 해시만 있다). 맞지 않으면 null 이다.
+                if (userInfo is null)
                 {
                     await WriteError(context, ErrorCode.AuthTokenMismatch);
                     _logger.LogError("[CheckAuthenticatedUser] ErrorCode: {ErrorCode}", ErrorCode.AuthTokenMismatch);

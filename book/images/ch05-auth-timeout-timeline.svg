@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="560" viewBox="0 0 1300 560" role="img" aria-labelledby="title description">
+<title id="title">인증 타임아웃은 5초 간격 청소에 걸린다</title>
+<desc id="description">접속한 지 10초가 넘고 로그인하지 않은 세션을 5초마다 훑어 닫는다. 연결이 청소 직후에 들어오면 14.7초쯤, 직전에 들어오면 10.1초쯤에 닫히므로 실제 종료 시각은 10초에서 15초 사이다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker><marker id="arrk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">인증 타임아웃은 5초 간격 청소에 걸린다</text>
+<text class="s" x="40" y="74">빨간 선이 시간이다(0초에서 16초, 12초마다 반복). 세로 눈금은 청소가 도는 순간이다.</text>
+<line x1="120" y1="440" x2="1240" y2="440" stroke="#475569" stroke-width="2"/>
+<line x1="120.0" y1="436" x2="120.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="120.0" y="466" text-anchor="middle">0초</text>
+<line x1="260.0" y1="436" x2="260.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="260.0" y="466" text-anchor="middle">2초</text>
+<line x1="400.0" y1="436" x2="400.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="400.0" y="466" text-anchor="middle">4초</text>
+<line x1="540.0" y1="436" x2="540.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="540.0" y="466" text-anchor="middle">6초</text>
+<line x1="680.0" y1="436" x2="680.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="680.0" y="466" text-anchor="middle">8초</text>
+<line x1="820.0" y1="436" x2="820.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="820.0" y="466" text-anchor="middle">10초</text>
+<line x1="960.0" y1="436" x2="960.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="960.0" y="466" text-anchor="middle">12초</text>
+<line x1="1100.0" y1="436" x2="1100.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1100.0" y="466" text-anchor="middle">14초</text>
+<line x1="1240.0" y1="436" x2="1240.0" y2="446" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1240.0" y="466" text-anchor="middle">16초</text>
+<text class="n" x="40" y="136">연결 A</text>
+<text class="s" x="40" y="156">청소 직후</text>
+<line x1="120" y1="130" x2="1240" y2="130" stroke="#e2e8f0" stroke-width="2"/>
+<line x1="141.0" y1="130" x2="1149.0" y2="130" stroke="#15803d" stroke-width="6"/>
+<circle cx="141.0" cy="130" r="8" fill="#15803d"/>
+<text class="s" x="141.0" y="114" text-anchor="middle">접속</text>
+<line x1="449.0" y1="100" x2="449.0" y2="160" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="449.0" y="182" text-anchor="middle">나이 4.4초</text>
+<line x1="799.0" y1="100" x2="799.0" y2="160" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="799.0" y="182" text-anchor="middle">나이 9.4초</text>
+<line x1="1149.0" y1="100" x2="1149.0" y2="160" stroke="#e11d48" stroke-width="2"/>
+<text class="s" x="1149.0" y="182" text-anchor="middle">나이 14.4초</text>
+<circle cx="1149.0" cy="130" r="9" fill="#e11d48"/>
+<text class="l" x="1163.0" y="118" text-anchor="start" style="fill:#e11d48">14.7초에 닫힘</text>
+<text class="n" x="40" y="276">연결 B</text>
+<text class="s" x="40" y="296">청소 직전</text>
+<line x1="120" y1="270" x2="1240" y2="270" stroke="#e2e8f0" stroke-width="2"/>
+<line x1="120.0" y1="270" x2="827.0" y2="270" stroke="#15803d" stroke-width="6"/>
+<circle cx="120.0" cy="270" r="8" fill="#15803d"/>
+<text class="s" x="120.0" y="254" text-anchor="middle">접속</text>
+<line x1="127.0" y1="240" x2="127.0" y2="300" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="127.0" y="322" text-anchor="middle">나이 0.1초</text>
+<line x1="477.0" y1="240" x2="477.0" y2="300" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="477.0" y="322" text-anchor="middle">나이 5.1초</text>
+<line x1="827.0" y1="240" x2="827.0" y2="300" stroke="#e11d48" stroke-width="2"/>
+<text class="s" x="827.0" y="322" text-anchor="middle">나이 10.1초</text>
+<circle cx="827.0" cy="270" r="9" fill="#e11d48"/>
+<text class="l" x="841.0" y="258" text-anchor="start" style="fill:#e11d48">10.1초에 닫힘</text>
+<line x1="820.0" y1="96" x2="820.0" y2="440" stroke="#b45309" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="s" x="828.0" y="112">10초 (AuthTimeoutSeconds)</text>
+<text class="l" x="40" y="500">관측: 가만히 있던 연결 두 개가 첫 실험에서 11.2초, 11.1초에, 다시 한 실험에서 14.2초, 14.3초에 닫혔다(실습 4).</text>
+<text class="s" x="40" y="526">규칙은 "나이가 10초를 넘은 청소에서 닫는다"이므로 최대 10초에 청소 간격 5초를 더한 15초까지 걸릴 수 있다.</text>
+<line x1="120.0" y1="90" x2="120.0" y2="440" stroke="#e11d48" stroke-width="3" opacity="0.8"><animate attributeName="x1" values="120.0;1240.0" dur="12s" begin="0s" repeatCount="indefinite"/><animate attributeName="x2" values="120.0;1240.0" dur="12s" begin="0s" repeatCount="indefinite"/></line>
+</svg>

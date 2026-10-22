@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="760" viewBox="0 0 1440 760" role="img" aria-labelledby="title description">
+<title id="title">경로 2 필드에서 한 걸음 이동</title>
+<desc id="description">클라이언트가 보낸 MoveInput은 Gateway의 세션 샤드에서 검사되고 Field 링크로 전달되어 게임 루프의 명령 큐에 들어간다. 50ms 틱이 이동을 검증하고 확정하며 시야 변화만 EntityDelta로 만들어 같은 길로 돌려보낸다. DBWorker 저장은 이동마다가 아니라 5초 주기다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b91c1c"/></marker><marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6d28d9"/></marker><marker id="arrs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker><marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">경로 2 — 필드에서 한 걸음 움직이기</text>
+<text class="s" x="40" y="72" text-anchor="start">한 걸음의 왕복에 DB와 Redis는 끼지 않는다. 파란 점이 지금 움직이는 단계이고 12초마다 반복한다.</text>
+<rect x="120" y="92" width="160" height="64" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="200" y="120" text-anchor="middle" style="fill:#0369a1">클라이언트</text>
+<text class="s" x="200" y="141" text-anchor="middle">TestClient</text>
+<line x1="200" y1="156" x2="200" y2="730.0" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<rect x="380" y="92" width="160" height="64" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="460" y="120" text-anchor="middle" style="fill:#15803d">Gateway</text>
+<text class="s" x="460" y="141" text-anchor="middle">세션 샤드 스레드</text>
+<line x1="460" y1="156" x2="460" y2="730.0" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<rect x="640" y="92" width="160" height="64" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="720" y="120" text-anchor="middle" style="fill:#b45309">Field 링크</text>
+<text class="s" x="720" y="141" text-anchor="middle">수신 루프</text>
+<line x1="720" y1="156" x2="720" y2="730.0" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<rect x="900" y="92" width="160" height="64" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="980" y="120" text-anchor="middle" style="fill:#b45309">Field 게임 루프</text>
+<text class="s" x="980" y="141" text-anchor="middle">50ms 틱</text>
+<line x1="980" y1="156" x2="980" y2="730.0" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<rect x="1160" y="92" width="160" height="64" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1240" y="120" text-anchor="middle" style="fill:#6d28d9">DBWorker</text>
+<text class="s" x="1240" y="141" text-anchor="middle">DB 앞단</text>
+<line x1="1240" y1="156" x2="1240" y2="730.0" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<line x1="204" y1="196" x2="456" y2="196" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="238" y="174" width="183" height="19" fill="#ffffff" opacity="0.92"/>
+<text class="l" x="330.0" y="187" text-anchor="middle">MoveInput 12바이트 · 4장</text>
+<circle cx="40" cy="192" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.0000;0.0880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="196.5" text-anchor="middle">1</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 200 196 L 460 196" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.0000;0.0880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.0000;0.0880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<path d="M 460 248 L 500 248 L 500 270 L 460 270" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="l" x="512" y="264" text-anchor="start">입력 속도 제한(초당 30건)과 방향 값 검사 · 34장</text>
+<circle cx="40" cy="244" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.1000;0.1880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="248.5" text-anchor="middle">2</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 460 248 L 500 248 L 500 270 L 460 270" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.1000;0.1880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.1000;0.1880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="464" y1="300" x2="716" y2="300" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="457" y="278" width="266" height="19" fill="#ffffff" opacity="0.92"/>
+<text class="l" x="590.0" y="291" text-anchor="middle">ForwardMoveInput (링크 TCP) · 10장</text>
+<circle cx="40" cy="296" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.2000;0.2880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="300.5" text-anchor="middle">3</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 460 300 L 720 300" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.2000;0.2880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.2000;0.2880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="724" y1="352" x2="976" y2="352" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="778" y="330" width="143" height="19" fill="#ffffff" opacity="0.92"/>
+<text class="l" x="850.0" y="343" text-anchor="middle">명령 큐에 넣기 · 26장</text>
+<circle cx="40" cy="348" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.3000;0.3880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="352.5" text-anchor="middle">4</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 720 352 L 980 352" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3000;0.3880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.3000;0.3880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<path d="M 980 404 L 1020 404 L 1020 426 L 980 426" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="l" x="1032" y="420" text-anchor="start">틱에서 순번·속도·충돌을 검증하고 위치 확정 · 12·14장</text>
+<circle cx="40" cy="400" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.4000;0.4880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="404.5" text-anchor="middle">5</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 980 404 L 1020 404 L 1020 426 L 980 426" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.4000;0.4880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4000;0.4880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<path d="M 980 456 L 1020 456 L 1020 478 L 980 478" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="l" x="1032" y="472" text-anchor="start">두 틱마다 시야(AOI) 변화만 계산 · 16장</text>
+<circle cx="40" cy="452" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.5000;0.5880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="456.5" text-anchor="middle">6</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 980 456 L 1020 456 L 1020 478 L 980 478" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5000;0.5880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.5000;0.5880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="976" y1="508" x2="464" y2="508" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="615" y="486" width="211" height="19" fill="#ffffff" opacity="0.92"/>
+<text class="l" x="720.0" y="499" text-anchor="middle">EntityDelta (링크 TCP) · 16장</text>
+<circle cx="40" cy="504" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.6000;0.6880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="508.5" text-anchor="middle">7</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 980 508 L 460 508" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6000;0.6880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6000;0.6880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="456" y1="560" x2="204" y2="560" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<rect x="266" y="538" width="127" height="19" fill="#ffffff" opacity="0.92"/>
+<text class="l" x="330.0" y="551" text-anchor="middle">EntityDelta · 4장</text>
+<circle cx="40" cy="556" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.7000;0.7880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="560.5" text-anchor="middle">8</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 460 560 L 200 560" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.7000;0.7880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.7000;0.7880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<path d="M 200 612 L 240 612 L 240 634 L 200 634" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="l" x="252" y="628" text-anchor="start">예측 위치를 서버 위치로 보정 · 15장</text>
+<circle cx="40" cy="608" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#2563eb;#94a3b8;#94a3b8" keyTimes="0;0.8000;0.8880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="612.5" text-anchor="middle">9</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 200 612 L 240 612 L 240 634 L 200 634" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.8000;0.8880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.8000;0.8880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="984" y1="664" x2="1236" y2="664" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrs)"/>
+<rect x="981" y="642" width="258" height="19" fill="#ffffff" opacity="0.92"/>
+<text class="l" x="1110.0" y="655" text-anchor="middle">이동마다가 아니라 5초 주기 저장 · 18장</text>
+<circle cx="40" cy="660" r="12" fill="#94a3b8"><animate attributeName="fill" values="#94a3b8;#475569;#94a3b8;#94a3b8" keyTimes="0;0.9000;0.9880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<text class="w" x="40" y="664.5" text-anchor="middle">10</text>
+<circle r="7" fill="#475569" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 980 664 L 1240 664" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.9000;0.9880;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.9000;0.9880;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+</svg>

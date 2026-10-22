@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-labelledby="title description">
+<title id="title">개발 환경 준비 체크</title>
+<desc id="description">무엇을 하려는지에 따라 필요한 환경이 세 단계로 늘어나는 모습. 서버 빌드와 단위 테스트는 .NET SDK만, 전체 서버와 TestClient 실행은 Windows 11과 PowerShell 5.1과 Redis가 더 필요하고, MySQL과 PostgreSQL 검사 등은 선택</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.h{font-size:15px;font-weight:700;fill:#334155}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">개발 환경 준비 체크</text>
+<text class="s" x="40" y="72" text-anchor="start">하려는 일에 따라 필요한 것이 늘어난다. 왼쪽부터 하나씩 확인한다.</text>
+<rect x="40" y="100" width="320" height="470" rx="14" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="200" y="136" text-anchor="middle" style="fill:#15803d">1단계 서버 빌드·단위 테스트</text>
+<text class="h" x="60" y="172" text-anchor="start">필요한 것</text>
+<text class="l" x="60" y="198" text-anchor="start">.NET SDK 10.0.400 이상</text>
+<text class="l" x="60" y="222" text-anchor="start">(Windows 또는 Linux)</text>
+<text class="h" x="60" y="270" text-anchor="start">확인 명령</text>
+<rect x="60" y="282" width="280" height="34" rx="6" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text x="70" y="304" style="font-size:13px;font-family:Consolas,monospace;fill:#0f172a">dotnet --version</text>
+<text class="h" x="60" y="344" text-anchor="start">이어서 실행하는 것</text>
+<text x="60" y="368" style="font-size:12.5px;font-family:Consolas,monospace;fill:#0f172a">dotnet build MMORPG.slnx</text>
+<text x="60" y="392" style="font-size:12.5px;font-family:Consolas,monospace;fill:#0f172a">dotnet test .../UnitTests.csproj</text>
+<rect x="440" y="100" width="320" height="470" rx="14" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="600" y="136" text-anchor="middle" style="fill:#b45309">2단계 전체 서버 + TestClient</text>
+<text class="h" x="460" y="172" text-anchor="start">필요한 것</text>
+<text class="l" x="460" y="198" text-anchor="start">Windows 11, Windows PowerShell 5.1</text>
+<text class="l" x="460" y="222" text-anchor="start">Redis 127.0.0.1:6379 (WSL 안에 설치)</text>
+<text class="l" x="460" y="246" text-anchor="start">시스템 폰트 맑은 고딕</text>
+<text class="h" x="460" y="294" text-anchor="start">확인 명령</text>
+<rect x="460" y="306" width="280" height="34" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text x="470" y="328" style="font-size:13px;font-family:Consolas,monospace;fill:#0f172a">$PSVersionTable.PSVersion</text>
+<text class="h" x="460" y="368" text-anchor="start">이어서 실행하는 것</text>
+<text x="460" y="392" style="font-size:12.5px;font-family:Consolas,monospace;fill:#0f172a">Initialize-Development.ps1</text>
+<text x="460" y="416" style="font-size:12.5px;font-family:Consolas,monospace;fill:#0f172a">Start-Servers.ps1 -SkipChecks</text>
+<text x="460" y="440" style="font-size:12.5px;font-family:Consolas,monospace;fill:#0f172a">TestClient.exe</text>
+<rect x="840" y="100" width="320" height="470" rx="14" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1000" y="136" text-anchor="middle" style="fill:#475569">선택 항목</text>
+<text class="h" x="860" y="172" text-anchor="start">필요한 것</text>
+<text class="l" x="860" y="198" text-anchor="start">MySQL 8, PostgreSQL</text>
+<text class="l" x="860" y="222" text-anchor="start">(DB 계약 검사에서만 필요)</text>
+<text class="l" x="860" y="246" text-anchor="start">Node.js, 웹 브라우저</text>
+<text class="l" x="860" y="270" text-anchor="start">(어셋 갤러리 보기)</text>
+<text class="h" x="860" y="318" text-anchor="start">확인 명령</text>
+<rect x="860" y="330" width="280" height="34" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text x="870" y="352" style="font-size:13px;font-family:Consolas,monospace;fill:#0f172a">없어도 1·2단계는 된다</text>
+<text class="h" x="860" y="392" text-anchor="start">이어서 실행하는 것</text>
+<text x="860" y="416" style="font-size:12.5px;font-family:Consolas,monospace;fill:#0f172a">Invoke-DatabaseProviderChecks.ps1</text>
+<text x="860" y="440" style="font-size:12.5px;font-family:Consolas,monospace;fill:#0f172a">serve-gallery.mjs</text>
+<line x1="364" y1="335" x2="436" y2="335" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="764" y1="335" x2="836" y2="335" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<text class="s" x="40" y="606" text-anchor="start">이 장의 [직접 실행]은 1단계만 한다. 2단계의 서버 기동은 다른 작업과 포트가 겹칠 수 있어 문서 근거로만 소개한다.</text>
+</svg>

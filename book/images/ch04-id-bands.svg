@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="730" viewBox="0 0 1320 730" role="img" aria-labelledby="title description">
+<title id="title">패킷 ID 대역 지도</title>
+<desc id="description">1000번부터 2399번까지 백 단위 대역마다 실제로 쓰는 패킷 번호를 눈금으로 표시하고, 2000번대 앞쪽은 Gateway와 Field 링크 전용, 8000 이상은 Gateway 내부 전용임을 세 종류의 색으로 구분해 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.h{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}.x{font-size:22px;font-weight:700}.hx{font-family:Consolas,"Cascadia Mono",monospace;font-size:15px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">패킷 번호는 백 단위 대역으로 나눈다</text>
+<text class="s" x="40" y="72" text-anchor="start">눈금 하나가 실제로 쓰는 번호 하나다(코드에서 읽어 그렸다). 눈금이 붙어 보이는 것은 번호가 대역의 앞쪽에 몰려 있기 때문이다.</text>
+<rect x="40" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="80.0" y="140" text-anchor="middle" style="fill:#15803d">1000</text>
+<text class="m" x="80.0" y="224" text-anchor="middle" style="fill:#0f172a">손교환·인증</text>
+<text class="m" x="80.0" y="240" text-anchor="middle" style="fill:#0f172a">세션</text>
+<rect x="120" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="160.0" y="140" text-anchor="middle" style="fill:#15803d">1100</text>
+<text class="m" x="160.0" y="224" text-anchor="middle" style="fill:#0f172a">입장·퇴장</text>
+<text class="m" x="160.0" y="240" text-anchor="middle" style="fill:#0f172a">채널 변경</text>
+<rect x="200" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="240.0" y="140" text-anchor="middle" style="fill:#15803d">1200</text>
+<text class="m" x="240.0" y="224" text-anchor="middle" style="fill:#0f172a">이동·시야</text>
+<rect x="280" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="320.0" y="140" text-anchor="middle" style="fill:#15803d">1300</text>
+<text class="m" x="320.0" y="224" text-anchor="middle" style="fill:#0f172a">인벤토리</text>
+<text class="m" x="320.0" y="240" text-anchor="middle" style="fill:#0f172a">외형</text>
+<rect x="360" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="400.0" y="140" text-anchor="middle" style="fill:#15803d">1400</text>
+<text class="m" x="400.0" y="224" text-anchor="middle" style="fill:#0f172a">전투·성장</text>
+<rect x="440" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="480.0" y="140" text-anchor="middle" style="fill:#15803d">1500</text>
+<text class="m" x="480.0" y="224" text-anchor="middle" style="fill:#0f172a">운영 공지</text>
+<rect x="520" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="560.0" y="140" text-anchor="middle" style="fill:#15803d">1600</text>
+<text class="m" x="560.0" y="224" text-anchor="middle" style="fill:#0f172a">채팅</text>
+<rect x="600" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="640.0" y="140" text-anchor="middle" style="fill:#15803d">1700</text>
+<text class="m" x="640.0" y="224" text-anchor="middle" style="fill:#0f172a">파티</text>
+<rect x="680" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="720.0" y="140" text-anchor="middle" style="fill:#15803d">1800</text>
+<text class="m" x="720.0" y="224" text-anchor="middle" style="fill:#0f172a">친구·길드</text>
+<rect x="760" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="800.0" y="140" text-anchor="middle" style="fill:#15803d">1900</text>
+<text class="m" x="800.0" y="224" text-anchor="middle" style="fill:#0f172a">상점·우편</text>
+<text class="m" x="800.0" y="240" text-anchor="middle" style="fill:#0f172a">거래·봉인</text>
+<rect x="840" y="150" width="80" height="54" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="c" x="880.0" y="140" text-anchor="middle" style="fill:#b45309">2000</text>
+<text class="m" x="880.0" y="224" text-anchor="middle" style="fill:#0f172a">Gateway↔</text>
+<text class="m" x="880.0" y="240" text-anchor="middle" style="fill:#0f172a">Field 링크</text>
+<rect x="920" y="150" width="80" height="54" fill="#f1f5f9" stroke="#475569" stroke-width="2" stroke-dasharray="5 4"/>
+<text class="c" x="960.0" y="140" text-anchor="middle" style="fill:#475569">2100</text>
+<text class="m" x="960.0" y="224" text-anchor="middle" style="fill:#0f172a">비어 있음</text>
+<rect x="1000" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="1040.0" y="140" text-anchor="middle" style="fill:#15803d">2200</text>
+<text class="m" x="1040.0" y="224" text-anchor="middle" style="fill:#0f172a">퀘스트</text>
+<rect x="1080" y="150" width="80" height="54" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="1120.0" y="140" text-anchor="middle" style="fill:#15803d">2300</text>
+<text class="m" x="1120.0" y="224" text-anchor="middle" style="fill:#0f172a">랭킹</text>
+<line x1="40.4" y1="156" x2="40.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="41.2" y1="156" x2="41.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="42.0" y1="156" x2="42.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="42.8" y1="156" x2="42.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="44.4" y1="156" x2="44.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="45.2" y1="156" x2="45.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="46.0" y1="156" x2="46.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="121.2" y1="156" x2="121.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="122.0" y1="156" x2="122.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="122.8" y1="156" x2="122.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="123.6" y1="156" x2="123.6" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="124.4" y1="156" x2="124.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="201.2" y1="156" x2="201.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="202.8" y1="156" x2="202.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="208.4" y1="156" x2="208.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="209.2" y1="156" x2="209.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="210.0" y1="156" x2="210.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="281.2" y1="156" x2="281.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="282.0" y1="156" x2="282.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="282.8" y1="156" x2="282.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="283.6" y1="156" x2="283.6" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="284.4" y1="156" x2="284.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="361.2" y1="156" x2="361.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="362.0" y1="156" x2="362.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="362.8" y1="156" x2="362.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="363.6" y1="156" x2="363.6" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="364.4" y1="156" x2="364.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="365.2" y1="156" x2="365.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="366.0" y1="156" x2="366.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="366.8" y1="156" x2="366.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="367.6" y1="156" x2="367.6" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="368.4" y1="156" x2="368.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="369.2" y1="156" x2="369.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="370.0" y1="156" x2="370.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="441.2" y1="156" x2="441.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="521.2" y1="156" x2="521.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="522.0" y1="156" x2="522.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="601.2" y1="156" x2="601.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="602.0" y1="156" x2="602.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="602.8" y1="156" x2="602.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="681.2" y1="156" x2="681.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="682.0" y1="156" x2="682.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="761.2" y1="156" x2="761.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="762.0" y1="156" x2="762.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="762.8" y1="156" x2="762.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="763.6" y1="156" x2="763.6" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="764.4" y1="156" x2="764.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="765.2" y1="156" x2="765.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="768.4" y1="156" x2="768.4" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="769.2" y1="156" x2="769.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="839.6" y1="156" x2="839.6" y2="198" stroke="#e11d48" stroke-width="3"/>
+<line x1="1001.2" y1="156" x2="1001.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="1002.0" y1="156" x2="1002.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="1002.8" y1="156" x2="1002.8" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="1081.2" y1="156" x2="1081.2" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="1082.0" y1="156" x2="1082.0" y2="198" stroke="#15803d" stroke-width="3"/>
+<line x1="841.2" y1="156" x2="841.2" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="842.0" y1="156" x2="842.0" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="848.4" y1="156" x2="848.4" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="849.2" y1="156" x2="849.2" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="850.0" y1="156" x2="850.0" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="856.4" y1="156" x2="856.4" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="857.2" y1="156" x2="857.2" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="864.4" y1="156" x2="864.4" y2="198" stroke="#b45309" stroke-width="3"/>
+<line x1="202.0" y1="156" x2="202.0" y2="198" stroke="#475569" stroke-width="2" stroke-dasharray="3 3"/>
+<text class="m" x="230" y="116" text-anchor="middle" style="fill:#475569">1202 폐기</text>
+<text class="m" x="836" y="116" text-anchor="middle" style="fill:#e11d48">1999 봉인 프레임</text>
+<path d="M836 122 L836 154" stroke="#e11d48" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+<text class="x" x="1178" y="184" text-anchor="middle" style="fill:#475569">⋯</text>
+<rect x="1204" y="150" width="64" height="54" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="c" x="1236" y="140" text-anchor="middle" style="fill:#475569">8000~</text>
+<line x1="1214.7" y1="156" x2="1214.7" y2="198" stroke="#475569" stroke-width="3"/>
+<line x1="1220.4" y1="156" x2="1220.4" y2="198" stroke="#475569" stroke-width="3"/>
+<line x1="1226.8" y1="156" x2="1226.8" y2="198" stroke="#475569" stroke-width="3"/>
+<line x1="1227.5" y1="156" x2="1227.5" y2="198" stroke="#475569" stroke-width="3"/>
+<text class="m" x="1236" y="224" text-anchor="middle">Gateway</text>
+<text class="m" x="1236" y="240" text-anchor="middle">내부</text>
+<rect x="40" y="300" width="410" height="196" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="h" x="54" y="328" text-anchor="start" style="fill:#15803d">공개 패킷 (56개)</text>
+<text class="l" x="56" y="358" text-anchor="start">•</text>
+<text class="l" x="70" y="358" text-anchor="start">enum PacketId. 클라이언트가 보내거나 받는다.</text>
+<text class="l" x="70" y="379" text-anchor="start">헤더는 6바이트로 같다.</text>
+<text class="l" x="56" y="408" text-anchor="start">•</text>
+<text class="l" x="70" y="408" text-anchor="start">서버: 처리기가 없는 번호를 받으면 로그를 남기고</text>
+<text class="l" x="70" y="429" text-anchor="start">세션을 끊는다.</text>
+<text class="l" x="56" y="458" text-anchor="start">•</text>
+<text class="l" x="70" y="458" text-anchor="start">클라이언트: 모르는 번호는 무시한다. 서버가 새 패킷을</text>
+<text class="l" x="70" y="479" text-anchor="start">먼저 보내도 옛 클라이언트가 죽지 않는다.</text>
+<rect x="470" y="300" width="410" height="196" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="h" x="484" y="328" text-anchor="start" style="fill:#b45309">Gateway↔Field 링크 (8개)</text>
+<text class="l" x="486" y="358" text-anchor="start">•</text>
+<text class="l" x="500" y="358" text-anchor="start">enum InternalFieldPacketId. 서버끼리 TCP 링크</text>
+<text class="l" x="500" y="379" text-anchor="start">하나(맵·채널마다)로 주고받는다.</text>
+<text class="l" x="486" y="408" text-anchor="start">•</text>
+<text class="l" x="500" y="408" text-anchor="start">사용자가 이 번호를 보내면 Gateway에 처리기가 없어</text>
+<text class="l" x="500" y="429" text-anchor="start">세션이 끊긴다.</text>
+<text class="l" x="486" y="458" text-anchor="start">•</text>
+<text class="l" x="500" y="458" text-anchor="start">2011만 MemoryPack이 아니라 손으로 짠</text>
+<text class="l" x="500" y="479" text-anchor="start">배치다(4.3.9절).</text>
+<rect x="900" y="300" width="410" height="196" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="h" x="914" y="328" text-anchor="start" style="fill:#475569">Gateway 내부 (4개, 8000 이상)</text>
+<text class="l" x="916" y="358" text-anchor="start">•</text>
+<text class="l" x="930" y="358" text-anchor="start">enum InternalPacketId. 스레드 사이 큐에서만</text>
+<text class="l" x="930" y="379" text-anchor="start">오가는 통지(접속 해제, Redis 결과 등).</text>
+<text class="l" x="916" y="408" text-anchor="start">•</text>
+<text class="l" x="930" y="408" text-anchor="start">네트워크에서 8000 이상이 오면 번호가 정의됐든 말든</text>
+<text class="l" x="930" y="429" text-anchor="start">"위조"로 보고 끊는다.</text>
+<text class="l" x="916" y="458" text-anchor="start">•</text>
+<text class="l" x="930" y="458" text-anchor="start">선로를 타지 않으므로 6바이트 헤더만 있고 본문은</text>
+<text class="l" x="930" y="479" text-anchor="start">Payload 객체에 따로 실린다.</text>
+<rect x="40" y="524" width="1240" height="180" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="h" x="56" y="554" text-anchor="start" style="fill:#e11d48">지도에서 읽을 수 있는 약점 세 가지</text>
+<text class="l" x="56" y="582" text-anchor="start">① 주석과 실제가 다르다. PacketId.cs의 주석은 "2000번대는 클라이언트 패킷에 쓰지 않는다"고 하지만 퀘스트(2201~2203)와 랭킹(2301~2302)이 2000번대다. 실제 링크 전용은</text>
+<text class="l" x="56" y="603" text-anchor="start">2000~2099다.</text>
+<text class="l" x="56" y="630" text-anchor="start">② 대역 규칙을 강제하는 검사가 없다. 새 번호를 엉뚱한 대역(또는 2001~2030)에 붙여도 빌드와 단위 테스트가 통과한다. 문서와 주석이 유일한 안전장치다.</text>
+<text class="l" x="56" y="657" text-anchor="start">③ 8000 이상 검사는 "번호가 크다"만 본다. 정의된 번호인지는 보지 않으므로, 정의되지 않은 9999도 "내부 전용 패킷 위조"로 기록된다(4.5절 실험).</text>
+</svg>

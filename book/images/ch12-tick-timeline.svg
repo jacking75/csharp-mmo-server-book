@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="760" viewBox="0 0 1440 760" role="img" aria-labelledby="title description">
+<title id="title">50ms 고정 틱 타임라인</title>
+<desc id="description">입력 패킷이 도착하는 대로 커맨드 큐에 쌓이고, 게임 루프는 50ms마다 큐를 비운 뒤 월드를 갱신하며, 두 틱에 한 번 시야 패킷을 만들고, 링크는 다음 틱의 커맨드 단계에서 그 패킷을 가져가는 모습을 400ms 구간으로 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.k{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">50ms 고정 틱 — 입력은 쌓이고, 루프는 일정한 박자로 비운다</text>
+<text class="s" x="40" y="72">400ms(틱 8개) 구간이다. 세로선이 지금 시각이고 10초마다 처음부터 반복한다. 멈춰 봐도 모든 요소가 보인다.</text>
+<line x1="200" y1="104" x2="200" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="200" y="98" text-anchor="middle">0ms</text>
+<line x1="350" y1="104" x2="350" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="350" y="98" text-anchor="middle">50ms</text>
+<line x1="500" y1="104" x2="500" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="500" y="98" text-anchor="middle">100ms</text>
+<line x1="650" y1="104" x2="650" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="650" y="98" text-anchor="middle">150ms</text>
+<line x1="800" y1="104" x2="800" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="800" y="98" text-anchor="middle">200ms</text>
+<line x1="950" y1="104" x2="950" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="950" y="98" text-anchor="middle">250ms</text>
+<line x1="1100" y1="104" x2="1100" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1100" y="98" text-anchor="middle">300ms</text>
+<line x1="1250" y1="104" x2="1250" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1250" y="98" text-anchor="middle">350ms</text>
+<line x1="1400" y1="104" x2="1400" y2="610" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1400" y="98" text-anchor="middle">400ms</text>
+<rect x="20" y="120" width="170" height="90" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="105" y="161" text-anchor="middle" style="fill:#0369a1">입력 도착</text>
+<text class="s" x="105" y="181" text-anchor="middle">수신 스레드가 큐에 넣는다</text>
+<rect x="200" y="120" width="1200" height="90" fill="#e0f2fe" opacity="0.35"/>
+<rect x="20" y="235" width="170" height="120" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="105" y="291" text-anchor="middle" style="fill:#475569">_commands 큐</text>
+<text class="s" x="105" y="311" text-anchor="middle">다음 틱까지 기다린다</text>
+<rect x="200" y="235" width="1200" height="120" fill="#f1f5f9" opacity="0.35"/>
+<rect x="20" y="380" width="170" height="90" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="105" y="421" text-anchor="middle" style="fill:#b45309">게임 루프 스레드</text>
+<text class="s" x="105" y="441" text-anchor="middle">한 스레드만 월드를 바꾼다</text>
+<rect x="200" y="380" width="1200" height="90" fill="#fef3c7" opacity="0.35"/>
+<rect x="20" y="495" width="170" height="80" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="105" y="531" text-anchor="middle" style="fill:#15803d">Gateway 링크</text>
+<text class="s" x="105" y="551" text-anchor="middle">다음 틱에 가져간다</text>
+<rect x="200" y="495" width="1200" height="80" fill="#dcfce7" opacity="0.35"/>
+<rect x="236" y="250" width="114" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="236" cy="256" r="5" fill="#0369a1"/>
+<circle cx="236" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="236" y="170" text-anchor="middle">1</text>
+<line x1="236" y1="174" x2="236" y2="250" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="236" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.0300;0.0900;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="314" y="270" width="36" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="314" cy="276" r="5" fill="#0369a1"/>
+<circle cx="314" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="314" y="170" text-anchor="middle">2</text>
+<line x1="314" y1="174" x2="314" y2="270" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="314" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.0950;0.1550;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="413" y="290" width="87" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="413" cy="296" r="5" fill="#0369a1"/>
+<circle cx="413" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="413" y="170" text-anchor="middle">3</text>
+<line x1="413" y1="174" x2="413" y2="290" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="413" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.1775;0.2375;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="488" y="310" width="12" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="488" cy="316" r="5" fill="#0369a1"/>
+<circle cx="488" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="488" y="170" text-anchor="middle">4</text>
+<line x1="488" y1="174" x2="488" y2="310" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="488" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.2400;0.3000;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="599" y="330" width="51" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="599" cy="336" r="5" fill="#0369a1"/>
+<circle cx="599" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="599" y="170" text-anchor="middle">5</text>
+<line x1="599" y1="174" x2="599" y2="330" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="599" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.3325;0.3925;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="713" y="250" width="87" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="713" cy="256" r="5" fill="#0369a1"/>
+<circle cx="713" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="713" y="170" text-anchor="middle">6</text>
+<line x1="713" y1="174" x2="713" y2="250" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="713" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4275;0.4875;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="767" y="270" width="33" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="767" cy="276" r="5" fill="#0369a1"/>
+<circle cx="767" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="767" y="170" text-anchor="middle">7</text>
+<line x1="767" y1="174" x2="767" y2="270" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="767" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4725;0.5325;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="986" y="290" width="114" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="986" cy="296" r="5" fill="#0369a1"/>
+<circle cx="986" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="986" y="170" text-anchor="middle">8</text>
+<line x1="986" y1="174" x2="986" y2="290" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="986" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6550;0.7150;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="1130" y="310" width="120" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="1130" cy="316" r="5" fill="#0369a1"/>
+<circle cx="1130" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="1130" y="170" text-anchor="middle">9</text>
+<line x1="1130" y1="174" x2="1130" y2="310" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="1130" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.7750;0.8350;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="1211" y="330" width="39" height="12" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="1"/>
+<circle cx="1211" cy="336" r="5" fill="#0369a1"/>
+<circle cx="1211" cy="165" r="9" fill="#0369a1"/>
+<text class="k" x="1211" y="170" text-anchor="middle">10</text>
+<line x1="1211" y1="174" x2="1211" y2="330" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="2 3"/>
+<circle cx="1211" cy="165" r="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.8425;0.9025;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="200" y="395" width="16" height="60" rx="4" fill="#fcd34d" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="208" y="421" text-anchor="middle" style="fill:#0f172a">1</text>
+<rect x="197" y="389" width="22" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.0000;0.0900;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="350" y="395" width="38" height="60" rx="4" fill="#fbbf24" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="369" y="421" text-anchor="middle" style="fill:#0f172a">2</text>
+<text class="s" x="369" y="443" text-anchor="middle" style="fill:#0f172a">AOI</text>
+<rect x="347" y="389" width="44" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.1250;0.2150;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<line x1="369" y1="456" x2="500" y2="520" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 369 456 L 500 520" dur="10s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.1250;0.2500;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.1250;0.2500;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="472" y="520" width="56" height="30" rx="6" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+<text class="s" x="500" y="540" text-anchor="middle" style="fill:#0f172a">시야 패킷</text>
+<rect x="500" y="395" width="16" height="60" rx="4" fill="#fcd34d" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="508" y="421" text-anchor="middle" style="fill:#0f172a">3</text>
+<rect x="497" y="389" width="22" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.2500;0.3400;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="650" y="395" width="38" height="60" rx="4" fill="#fbbf24" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="669" y="421" text-anchor="middle" style="fill:#0f172a">4</text>
+<text class="s" x="669" y="443" text-anchor="middle" style="fill:#0f172a">AOI</text>
+<rect x="647" y="389" width="44" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.3750;0.4650;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<line x1="669" y1="456" x2="800" y2="520" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 669 456 L 800 520" dur="10s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3750;0.5000;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.3750;0.5000;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="772" y="520" width="56" height="30" rx="6" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+<text class="s" x="800" y="540" text-anchor="middle" style="fill:#0f172a">시야 패킷</text>
+<rect x="800" y="395" width="16" height="60" rx="4" fill="#fcd34d" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="808" y="421" text-anchor="middle" style="fill:#0f172a">5</text>
+<rect x="797" y="389" width="22" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.5000;0.5900;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="950" y="395" width="38" height="60" rx="4" fill="#fbbf24" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="969" y="421" text-anchor="middle" style="fill:#0f172a">6</text>
+<text class="s" x="969" y="443" text-anchor="middle" style="fill:#0f172a">AOI</text>
+<rect x="947" y="389" width="44" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6250;0.7150;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<line x1="969" y1="456" x2="1100" y2="520" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 969 456 L 1100 520" dur="10s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6250;0.7500;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6250;0.7500;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="1072" y="520" width="56" height="30" rx="6" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+<text class="s" x="1100" y="540" text-anchor="middle" style="fill:#0f172a">시야 패킷</text>
+<rect x="1100" y="395" width="16" height="60" rx="4" fill="#fcd34d" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="1108" y="421" text-anchor="middle" style="fill:#0f172a">7</text>
+<rect x="1097" y="389" width="22" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.7500;0.8400;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="1250" y="395" width="38" height="60" rx="4" fill="#fbbf24" stroke="#b45309" stroke-width="2"/>
+<text class="k" x="1269" y="421" text-anchor="middle" style="fill:#0f172a">8</text>
+<text class="s" x="1269" y="443" text-anchor="middle" style="fill:#0f172a">AOI</text>
+<rect x="1247" y="389" width="44" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.8750;0.9650;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></rect>
+<line x1="1269" y1="456" x2="1400" y2="520" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 1269 456 L 1400 520" dur="10s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.8750;1.0000;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.8750;1.0000;1" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="1372" y="520" width="56" height="30" rx="6" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+<text class="s" x="1400" y="540" text-anchor="middle" style="fill:#0f172a">시야 패킷</text>
+<line x1="200" y1="104" x2="200" y2="610" stroke="#2563eb" stroke-width="3"><animate attributeName="x1" values="200;1400" dur="10s" begin="0s" repeatCount="indefinite"/><animate attributeName="x2" values="200;1400" dur="10s" begin="0s" repeatCount="indefinite"/></line>
+<rect x="40" y="625" width="1360" height="110" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="60" y="652">읽는 법</text>
+<text class="l" x="60" y="676">· 파란 번호는 입력 도착이다. 12ms에 온 입력 1은 틱 2(50ms)가 처리하고 같은 틱에서 시야 패킷이 만들어진다. 링크는 다음 틱(100ms)의 커맨드 단계에서 그것을 가져간다.</text>
+<text class="l" x="60" y="698">· 71ms에 온 입력 3은 틱 3(100ms)이 처리하고, 시야 패킷은 틱 4(150ms)에서 만들어져 틱 5(200ms)에 가져간다. 입력 대기 0~50ms, 발행 100ms 주기, 가져가기 50ms가 겹친다.</text>
+<text class="l" x="60" y="720">· 틱 블록의 폭은 이해를 위해 크게 그렸다. 실측 틱 처리는 평균 0.1~1.6ms라 50ms 칸의 3% 이하다(12.4절의 예산 그림).</text>
+</svg>

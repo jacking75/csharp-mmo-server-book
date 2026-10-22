@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="title description">
+<title id="title">DBWorker가 멈췄을 때 레인 깊이와 틱 지연</title>
+<desc id="description">실제 Field와 DBWorker를 띄워 DBWorker를 두 번 멈추고 측정한 시계열. 정체 동안 저장 레인은 60여 건까지 차고 입장 레인은 64건까지 차지만 틱 지연 평균은 2.2ms 안팎으로 변하지 않는다. DBWorker를 다시 풀면 저장 레인은 2초 안에 비워진다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.k{font-size:13px;font-weight:700;fill:#ffffff}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">DBWorker가 멈췄을 때 — 레인은 차오르고, 게임 루프는 그대로다</text>
+<text class="s" x="40" y="74">실제 FieldServer와 DBWorkerServer를 띄워 DBWorker 프로세스를 두 번 멈췄다 풀며 /metrics를 1초 간격으로 읽었다(26.7절 실습 2). 세로선이 지금 시각이다.</text>
+<text class="n" x="40" y="112">레인 깊이(건)</text>
+<line x1="110" y1="400.0" x2="1090" y2="400.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="404.0" text-anchor="end">0</text>
+<line x1="110" y1="338.2857142857143" x2="1090" y2="338.2857142857143" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="342.2857142857143" text-anchor="end">16</text>
+<line x1="110" y1="276.57142857142856" x2="1090" y2="276.57142857142856" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="280.57142857142856" text-anchor="end">32</text>
+<line x1="110" y1="214.85714285714286" x2="1090" y2="214.85714285714286" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="218.85714285714286" text-anchor="end">48</text>
+<line x1="110" y1="153.14285714285714" x2="1090" y2="153.14285714285714" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="157.14285714285714" text-anchor="end">64</text>
+<rect x="277.7" y="120" width="326.7" height="280" fill="#fff1f2" opacity="0.8"/>
+<rect x="791.6" y="120" width="250.4" height="280" fill="#fff1f2" opacity="0.8"/>
+<text class="s" x="441.02222222222224" y="136" text-anchor="middle" style="fill:#e11d48;font-weight:700">B: 저장 정체</text>
+<text class="s" x="916.8666666666667" y="136" text-anchor="middle" style="fill:#e11d48;font-weight:700">D: 입장 폭주 + 정체</text>
+<line x1="110" y1="153.14285714285714" x2="1090" y2="153.14285714285714" stroke="#e11d48" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text class="m" x="1096" y="157.14285714285714" style="fill:#e11d48">Admission 상한 64</text>
+<line x1="110" y1="400" x2="1090" y2="400" stroke="#94a3b8" stroke-width="1.5"/>
+<polyline points="194.9,400.0 210.2,400.0 232.0,400.0 255.9,400.0 279.9,400.0 301.6,353.7 325.6,299.7 349.6,257.3 373.5,191.7 395.3,153.1 419.2,160.9 443.2,160.9 467.2,160.9 488.9,168.6 512.9,153.1 536.8,153.1 558.6,160.9 582.6,160.9 606.5,160.9 630.5,400.0 652.3,400.0 676.2,400.0 700.2,400.0 724.1,400.0 745.9,400.0 769.9,400.0 811.2,353.7 835.2,307.4 859.2,249.6 880.9,207.1 904.9,153.1 926.7,160.9 950.6,160.9 974.6,160.9 996.4,168.6 1020.3,153.1 1044.3,160.9 1068.2,400.0" fill="none" stroke="#b45309" stroke-width="3"/>
+<polyline points="194.9,400.0 210.2,400.0 232.0,400.0 255.9,400.0 279.9,400.0 301.6,400.0 325.6,400.0 349.6,400.0 373.5,400.0 395.3,400.0 419.2,400.0 443.2,400.0 467.2,400.0 488.9,400.0 512.9,400.0 536.8,400.0 558.6,400.0 582.6,400.0 606.5,400.0 630.5,400.0 652.3,400.0 676.2,400.0 700.2,400.0 724.1,400.0 745.9,400.0 769.9,400.0 811.2,153.1 835.2,153.1 859.2,153.1 880.9,157.0 904.9,157.0 926.7,160.9 950.6,160.9 974.6,160.9 996.4,164.7 1020.3,164.7 1044.3,164.7 1068.2,400.0" fill="none" stroke="#b91c1c" stroke-width="3" stroke-dasharray="8 4"/>
+<line x1="230" y1="107" x2="260" y2="107" stroke="#b45309" stroke-width="3"/>
+<text class="m" x="266" y="111">Save 레인 깊이(65명, 캐릭터당 1건만 대기)</text>
+<line x1="600" y1="107" x2="630" y2="107" stroke="#b91c1c" stroke-width="3" stroke-dasharray="8 4"/>
+<text class="m" x="636" y="111">Admission 레인 깊이(입장 80건 동시 요청)</text>
+<text class="n" x="40" y="452">틱 지연 평균(ms)</text>
+<line x1="110" y1="620.0" x2="1090" y2="620.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="624.0" text-anchor="end">0</text>
+<line x1="110" y1="590.0" x2="1090" y2="590.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="594.0" text-anchor="end">1</text>
+<line x1="110" y1="560.0" x2="1090" y2="560.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="564.0" text-anchor="end">2</text>
+<line x1="110" y1="530.0" x2="1090" y2="530.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="534.0" text-anchor="end">3</text>
+<line x1="110" y1="500.0" x2="1090" y2="500.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="504.0" text-anchor="end">4</text>
+<line x1="110" y1="470.0" x2="1090" y2="470.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 4"/>
+<text class="m" x="102" y="474.0" text-anchor="end">5</text>
+<rect x="277.7" y="470" width="326.7" height="150" fill="#fff1f2" opacity="0.8"/>
+<rect x="791.6" y="470" width="250.4" height="150" fill="#fff1f2" opacity="0.8"/>
+<polyline points="194.9,547.7 210.2,553.1 232.0,550.4 255.9,554.0 279.9,551.9 301.6,553.7 325.6,552.5 349.6,554.3 373.5,553.7 395.3,552.8 419.2,552.2 443.2,553.1 467.2,552.8 488.9,552.2 512.9,553.1 536.8,552.8 558.6,553.4 582.6,552.2 606.5,552.8 630.5,552.2 652.3,552.8 676.2,552.5 700.2,552.2 724.1,552.8 745.9,552.5 769.9,552.8 811.2,553.1 835.2,553.1 859.2,552.8 880.9,553.1 904.9,553.1 926.7,552.8 950.6,553.4 974.6,553.1 996.4,553.4 1020.3,553.1 1044.3,553.4 1068.2,553.4" fill="none" stroke="#15803d" stroke-width="3"/>
+<line x1="110" y1="620" x2="1090" y2="620" stroke="#94a3b8" stroke-width="1.5"/>
+<text class="s" x="118" y="542.0" style="fill:#15803d;font-weight:700">field.tick.delay 누적 평균 2.2ms — 정체 내내 변하지 않는다</text>
+<text class="m" x="110.0" y="640" text-anchor="middle">0s</text>
+<text class="m" x="218.88888888888889" y="640" text-anchor="middle">5s</text>
+<text class="m" x="327.77777777777777" y="640" text-anchor="middle">10s</text>
+<text class="m" x="436.6666666666667" y="640" text-anchor="middle">15s</text>
+<text class="m" x="545.5555555555555" y="640" text-anchor="middle">20s</text>
+<text class="m" x="654.4444444444445" y="640" text-anchor="middle">25s</text>
+<text class="m" x="763.3333333333334" y="640" text-anchor="middle">30s</text>
+<text class="m" x="872.2222222222222" y="640" text-anchor="middle">35s</text>
+<text class="m" x="981.1111111111111" y="640" text-anchor="middle">40s</text>
+<text class="m" x="1090.0" y="640" text-anchor="middle">45s</text>
+<line x1="110" y1="116" x2="110" y2="620" stroke="#2563eb" stroke-width="2"><animate attributeName="x1" values="110;1090" dur="9s" begin="0s" repeatCount="indefinite"/><animate attributeName="x2" values="110;1090" dur="9s" begin="0s" repeatCount="indefinite"/></line>
+<rect x="40" y="660" width="1200" height="70" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="l" x="60" y="686">읽는 법: 소비자(DBWorker 호출)가 막히면 레인은 차지만, 레인은 게임 루프와 분리되어 있어 틱이 밀리지 않는다.</text>
+<text class="l" x="60" y="710">Save 레인은 캐릭터마다 한 건만 대기하므로 65명이면 60여 건에서 멈춘다. 입장 레인은 64건이 차면 다음 요청부터 즉시 거절된다.</text>
+</svg>

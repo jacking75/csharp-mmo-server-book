@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="640" viewBox="0 0 1380 640" role="img" aria-labelledby="title description">
+<title id="title">Redis 키 지도</title>
+<desc id="description">이 저장소가 Redis에 두는 키를 주제별 세 묶음으로 보여 주고, 키마다 TTL과 쓰는 서버를 적었다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">Redis 키 지도</text>
+<text class="s" x="40" y="72">L은 LoginServer, G는 GatewayServer가 쓴다. TTL은 자동 만료 시간이다. 현재 코드의 기본값이다.</text>
+<rect x="40" y="100" width="420" height="500" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="56" y="130" text-anchor="start" style="fill:#b91c1c">인증과 입장</text>
+<text class="s" x="56" y="150" text-anchor="start">로그인 세션과 티켓 계열</text>
+<rect x="52" y="170" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="70" cy="194" r="11" fill="#15803d"/>
+<text class="w" x="70" y="199" text-anchor="middle">L</text>
+<text x="94" y="191" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">login:{계정}</text>
+<text class="s" x="94" y="209" text-anchor="start">TTL 1일</text>
+<rect x="52" y="228" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="70" cy="252" r="11" fill="#15803d"/>
+<text class="w" x="70" y="257" text-anchor="middle">L</text>
+<text x="94" y="249" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">login-generation:{계정}</text>
+<text class="s" x="94" y="267" text-anchor="start">TTL 1일</text>
+<rect x="52" y="286" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="70" cy="310" r="11" fill="#15803d"/>
+<text class="w" x="70" y="315" text-anchor="middle">L</text>
+<text x="94" y="307" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">field-ticket:{SHA256}</text>
+<text class="s" x="94" y="325" text-anchor="start">TTL 30초</text>
+<rect x="52" y="344" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="70" cy="368" r="11" fill="#15803d"/>
+<text class="w" x="70" y="373" text-anchor="middle">L</text>
+<text x="94" y="365" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">http-request:{계정}</text>
+<text class="s" x="94" y="383" text-anchor="start">TTL 30초</text>
+<rect x="52" y="402" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="70" cy="426" r="11" fill="#15803d"/>
+<text class="w" x="70" y="431" text-anchor="middle">L</text>
+<text x="94" y="423" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">login-queue-stream:{계정}</text>
+<text class="s" x="94" y="441" text-anchor="start">TTL 20초(갱신)</text>
+<rect x="52" y="460" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="70" cy="484" r="11" fill="#15803d"/>
+<text class="w" x="70" y="489" text-anchor="middle">L</text>
+<text x="94" y="481" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">login-failures:{이메일}</text>
+<text class="s" x="94" y="499" text-anchor="start">TTL 300초</text>
+<rect x="52" y="518" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="70" cy="542" r="11" fill="#15803d"/>
+<text class="w" x="70" y="547" text-anchor="middle">L</text>
+<text x="94" y="539" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">login-lock:{이메일}</text>
+<text class="s" x="94" y="557" text-anchor="start">TTL 300초</text>
+<rect x="480" y="100" width="420" height="500" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="496" y="130" text-anchor="start" style="fill:#b91c1c">접속 상태와 대기열</text>
+<text class="s" x="496" y="150" text-anchor="start">lease와 접속 표시</text>
+<rect x="492" y="170" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="510" cy="194" r="11" fill="#15803d"/>
+<text class="w" x="510" y="199" text-anchor="middle">G</text>
+<text x="534" y="191" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">online-account:{계정}</text>
+<text class="s" x="534" y="209" text-anchor="start">TTL 20초(갱신)</text>
+<rect x="492" y="228" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="510" cy="252" r="11" fill="#15803d"/>
+<text class="w" x="510" y="257" text-anchor="middle">G</text>
+<text x="534" y="249" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">online-character:{월드}:{캐릭터}</text>
+<text class="s" x="534" y="267" text-anchor="start">TTL 20초(갱신)</text>
+<rect x="492" y="286" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="510" cy="310" r="11" fill="#15803d"/>
+<text class="w" x="510" y="315" text-anchor="middle">G</text>
+<text x="534" y="307" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">online-nick:{월드}:{닉네임}</text>
+<text class="s" x="534" y="325" text-anchor="start">TTL 20초(갱신)</text>
+<rect x="492" y="344" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="510" cy="368" r="11" fill="#15803d"/>
+<text class="w" x="510" y="373" text-anchor="middle">G</text>
+<text x="534" y="365" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">world-online:{월드}  ZSET</text>
+<text class="s" x="534" y="383" text-anchor="start">TTL 없음, 오래된 점수를 잘라 정리</text>
+<rect x="492" y="402" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="510" cy="426" r="11" fill="#15803d"/>
+<text class="w" x="510" y="431" text-anchor="middle">L</text>
+<text x="534" y="423" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">login-queue:{월드}  ZSET</text>
+<text class="s" x="534" y="441" text-anchor="start">TTL 없음, 오래된 점수를 잘라 정리</text>
+<rect x="492" y="460" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="510" cy="484" r="11" fill="#15803d"/>
+<text class="w" x="510" y="489" text-anchor="middle">L</text>
+<text x="534" y="481" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">login-queue-alive:{월드}  ZSET</text>
+<text class="s" x="534" y="499" text-anchor="start">TTL 없음, 오래된 점수를 잘라 정리</text>
+<rect x="492" y="518" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="510" cy="542" r="11" fill="#15803d"/>
+<text class="w" x="510" y="547" text-anchor="middle">G</text>
+<text x="534" y="539" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">gateway-handover:{월드}:{토큰}</text>
+<text class="s" x="534" y="557" text-anchor="start">TTL 12초</text>
+<rect x="920" y="100" width="420" height="500" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="936" y="130" text-anchor="start" style="fill:#b91c1c">파티 · 인스턴스 · 등록소</text>
+<text class="s" x="936" y="150" text-anchor="start">여러 프로세스가 함께 보는 것</text>
+<rect x="932" y="170" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="950" cy="194" r="11" fill="#15803d"/>
+<text class="w" x="950" y="199" text-anchor="middle">G</text>
+<text x="974" y="191" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">party:{파티}</text>
+<text class="s" x="974" y="209" text-anchor="start">TTL 24시간</text>
+<rect x="932" y="228" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="950" cy="252" r="11" fill="#15803d"/>
+<text class="w" x="950" y="257" text-anchor="middle">G</text>
+<text x="974" y="249" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">party-of:{월드}:{캐릭터}</text>
+<text class="s" x="974" y="267" text-anchor="start">TTL 24시간</text>
+<rect x="932" y="286" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="950" cy="310" r="11" fill="#15803d"/>
+<text class="w" x="950" y="315" text-anchor="middle">G</text>
+<text x="974" y="307" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">party-invite:{월드}:{캐릭터}</text>
+<text class="s" x="974" y="325" text-anchor="start">TTL 60초</text>
+<rect x="932" y="344" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<circle cx="950" cy="368" r="11" fill="#15803d"/>
+<text class="w" x="950" y="373" text-anchor="middle">G</text>
+<text x="974" y="365" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">instance-slot / -of / -members</text>
+<text class="s" x="974" y="383" text-anchor="start">TTL 60초(갱신)</text>
+<rect x="932" y="402" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<rect x="936" y="415" width="30" height="22" rx="5" fill="#475569"/>
+<text class="w" x="951" y="431" text-anchor="middle" style="font-size:11px">공통</text>
+<text x="974" y="423" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">service:{월드}:{역할}:{id}</text>
+<text class="s" x="974" y="441" text-anchor="start">TTL 15초(심장박동)</text>
+<rect x="932" y="460" width="396" height="48" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1"/>
+<rect x="936" y="473" width="30" height="22" rx="5" fill="#475569"/>
+<text class="w" x="951" y="489" text-anchor="middle" style="font-size:11px">공통</text>
+<text x="974" y="481" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#0f172a;">service-index:{월드}:{역할}  SET</text>
+<text class="s" x="974" y="499" text-anchor="start">TTL 없음, 조회가 죽은 항목을 걷는다</text>
+<text class="s" x="40" y="626" text-anchor="start">이 장의 범위 밖: 랭킹(ranking:*)과 캐릭터 조회 캐시는 DBWorker와 CharacterInfoServer가 쓴다.</text>
+</svg>

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="800" viewBox="0 0 1440 800" role="img" aria-labelledby="title description">
+<title id="title">접속부터 봉인 레코드까지의 패킷 흐름</title>
+<desc id="description">클라이언트가 TCP로 연결하고, 평문 손교환 두 통을 주고받아 열쇠를 나눈 뒤, 이후 모든 패킷이 봉인된 SecureFrame으로 오가는 여섯 단계를 점이 움직이며 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker><marker id="arrk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">접속부터 봉인 레코드까지</text>
+<text class="s" x="40" y="74">파란 선은 평문, 초록 선은 봉인된 프레임이다. 점이 지금 움직이는 패킷이고 12초마다 처음부터 반복한다.</text>
+<rect x="380" y="96" width="180" height="64" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="470.0" y="120" text-anchor="middle" style="fill:#0369a1">클라이언트</text>
+<text class="s" x="470.0" y="140" text-anchor="middle">TestClient</text>
+<rect x="870" y="96" width="180" height="64" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="960.0" y="120" text-anchor="middle" style="fill:#15803d">Gateway</text>
+<text class="s" x="960.0" y="140" text-anchor="middle">SuperSocketLite 서버</text>
+<line x1="470" y1="160" x2="470" y2="760" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<line x1="960" y1="160" x2="960" y2="760" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<line x1="474" y1="210" x2="956" y2="210" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="l" x="715.0" y="200" text-anchor="middle">TCP 연결 (SYN, SYN-ACK, ACK)</text>
+<circle cx="500" cy="232" r="12" fill="#2563eb"/>
+<text class="w" x="500" y="237" text-anchor="middle">1</text>
+<text class="s" x="360" y="204" text-anchor="end">서버 주소로 소켓을 연다</text>
+<text class="s" x="1070" y="204" text-anchor="start">accept, 세션 생성, 접속 이벤트</text>
+<text class="s" x="1070" y="222" text-anchor="start">접속 시각 기록 (10초 시계 시작)</text>
+<circle r="7" fill="#2563eb" opacity="0"><animateMotion path="M 474 210 L 956 210" dur="12s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.0100;0.1467;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.0100;0.1467;1" calcMode="discrete" dur="12s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="474" y1="305" x2="956" y2="305" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="l" x="715.0" y="295" text-anchor="middle">SecureHandshakeRequest (101B)</text>
+<circle cx="500" cy="327" r="12" fill="#2563eb"/>
+<text class="w" x="500" y="332" text-anchor="middle">2</text>
+<text class="s" x="360" y="299" text-anchor="end">임시 ECDH 키쌍을 만든다</text>
+<text class="s" x="360" y="317" text-anchor="end">공개키 Cpub 91B를 보낸다</text>
+<text class="s" x="1070" y="299" text-anchor="start">암호화가 켜진 Gateway는</text>
+<text class="s" x="1070" y="317" text-anchor="start">이 요청 말고는 받지 않는다</text>
+<circle r="7" fill="#2563eb" opacity="0"><animateMotion path="M 474 305 L 956 305" dur="12s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.1767;0.3133;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.1767;0.3133;1" calcMode="discrete" dur="12s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="956" y1="400" x2="474" y2="400" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<text class="l" x="715.0" y="390" text-anchor="middle">SecureHandshakeResponse (1188B)</text>
+<circle cx="930" cy="422" r="12" fill="#2563eb"/>
+<text class="w" x="930" y="427" text-anchor="middle">3</text>
+<text class="s" x="360" y="394" text-anchor="end">지문 비교, 서명 검증</text>
+<text class="s" x="360" y="412" text-anchor="end">ECDH, HKDF로 열쇠 둘</text>
+<text class="s" x="1070" y="394" text-anchor="start">임시 키쌍, 서명, 인증서 821B</text>
+<text class="s" x="1070" y="412" text-anchor="start">응답을 보낸 뒤 Cipher를 건다</text>
+<circle r="7" fill="#2563eb" opacity="0"><animateMotion path="M 956 400 L 474 400" dur="12s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3433;0.4800;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.3433;0.4800;1" calcMode="discrete" dur="12s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="474" y1="495" x2="956" y2="495" stroke="#15803d" stroke-width="2" marker-end="url(#arrg)"/>
+<text class="l" x="715.0" y="485" text-anchor="middle">SecureFrame (봉인) 순번 0</text>
+<circle cx="500" cy="517" r="12" fill="#2563eb"/>
+<text class="w" x="500" y="522" text-anchor="middle">4</text>
+<text class="s" x="360" y="489" text-anchor="end">LoginRequest를 Seal</text>
+<text class="s" x="1070" y="489" text-anchor="start">TryOpen: 순번 0으로 복호</text>
+<text class="s" x="1070" y="507" text-anchor="start">열린 프레임을 처리 큐로</text>
+<circle r="7" fill="#15803d" opacity="0"><animateMotion path="M 474 495 L 956 495" dur="12s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5100;0.6467;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.5100;0.6467;1" calcMode="discrete" dur="12s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="956" y1="590" x2="474" y2="590" stroke="#15803d" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<text class="l" x="715.0" y="580" text-anchor="middle">SecureFrame (봉인) 순번 0</text>
+<circle cx="930" cy="612" r="12" fill="#2563eb"/>
+<text class="w" x="930" y="617" text-anchor="middle">5</text>
+<text class="s" x="360" y="584" text-anchor="end">TryOpen: 서버에서 클라이언트</text>
+<text class="s" x="360" y="602" text-anchor="end">방향의 순번 0으로 복호</text>
+<text class="s" x="1070" y="584" text-anchor="start">LoginResponse를 Seal</text>
+<text class="s" x="1070" y="602" text-anchor="start">(방향마다 열쇠와 순번이 따로다)</text>
+<circle r="7" fill="#15803d" opacity="0"><animateMotion path="M 956 590 L 474 590" dur="12s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6767;0.8133;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6767;0.8133;1" calcMode="discrete" dur="12s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="474" y1="685" x2="956" y2="685" stroke="#15803d" stroke-width="2" marker-end="url(#arrg)"/>
+<text class="l" x="715.0" y="675" text-anchor="middle">SecureFrame #1, #2, ... 이후 모든 패킷</text>
+<circle cx="500" cy="707" r="12" fill="#2563eb"/>
+<text class="w" x="500" y="712" text-anchor="middle">6</text>
+<text class="s" x="360" y="679" text-anchor="end">보내는 수와 받는 수를</text>
+<text class="s" x="360" y="697" text-anchor="end">양쪽이 각자 센다</text>
+<text class="s" x="1070" y="679" text-anchor="start">어긋나면 복호 실패, 연결 종료</text>
+<circle r="7" fill="#15803d" opacity="0"><animateMotion path="M 474 685 L 956 685" dur="12s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.8433;0.9800;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.8433;0.9800;1" calcMode="discrete" dur="12s" begin="0s" repeatCount="indefinite"/></circle>
+<line x1="40" y1="735" x2="60" y2="735" stroke="#2563eb" stroke-width="2"/>
+<text class="s" x="68" y="740">평문</text>
+<line x1="110" y1="735" x2="130" y2="735" stroke="#15803d" stroke-width="2"/>
+<text class="s" x="138" y="740">봉인</text>
+<line x1="190" y1="735" x2="210" y2="735" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="s" x="218" y="740">응답</text>
+<text class="s" x="40" y="776">괄호 안의 크기는 이 저장소에서 직접 재어 본 값이다(5.9 실습 1).</text>
+</svg>

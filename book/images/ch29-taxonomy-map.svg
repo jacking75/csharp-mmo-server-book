@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="700" viewBox="0 0 1240 700" role="img" aria-labelledby="title description">
+<title id="title">동시성 버그 열 가지 유형 지도</title>
+<desc id="description">동시성 버그를 열 가지 유형으로 나누고 유형마다 이 저장소의 사례 세 건과 처리 상태(고침, 설계가 막음, 남음)를 보인다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" font-weight="700" fill="#0f172a" text-anchor="start" >동시성 버그 열 가지 유형과 이 저장소의 사례</text>
+<text x="40" y="76" font-size="14" fill="#475569" text-anchor="start" >카드의 번호 색은 어떤 가정이 깨졌는지를 나타낸다. 점은 처리 상태다.</text>
+<rect x="40" y="96" width="113.16" height="28" rx="14" fill="#fef3c7" stroke="#b45309" stroke-width="2" />
+<circle cx="56" cy="110" r="7" fill="#b45309"/>
+<text x="70" y="115" font-size="13" font-weight="600" fill="#b45309" text-anchor="start" >값을 믿었다</text>
+<rect x="167.16" y="96" width="159.31" height="28" rx="14" fill="#e0f2fe" stroke="#0369a1" stroke-width="2" />
+<circle cx="183.16" cy="110" r="7" fill="#0369a1"/>
+<text x="197.16" y="115" font-size="13" font-weight="600" fill="#0369a1" text-anchor="start" >순서·시각을 믿었다</text>
+<rect x="340.47" y="96" width="176.47" height="28" rx="14" fill="#dcfce7" stroke="#15803d" stroke-width="2" />
+<circle cx="356.47" cy="110" r="7" fill="#15803d"/>
+<text x="370.47" y="115" font-size="13" font-weight="600" fill="#15803d" text-anchor="start" >한 번·끝까지를 믿었다</text>
+<rect x="530.94" y="96" width="219.63" height="28" rx="14" fill="#ede9fe" stroke="#6d28d9" stroke-width="2" />
+<circle cx="546.94" cy="110" r="7" fill="#6d28d9"/>
+<text x="560.94" y="115" font-size="13" font-weight="600" fill="#6d28d9" text-anchor="start" >나만 쓴다·받아 준다를 믿었다</text>
+<rect x="40" y="146" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="66" cy="174" r="14" fill="#b45309"/>
+<text x="66" y="179" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >1</text>
+<text x="88" y="180" font-size="16" font-weight="700" fill="#b45309" text-anchor="start" >경쟁 조건</text>
+<text x="54" y="208" font-size="12" fill="#475569" text-anchor="start" >check-then-act: 확인한 사이에</text>
+<text x="54" y="225" font-size="12" fill="#475569" text-anchor="start" >상황이 바뀐다</text>
+<circle cx="60" cy="244" r="5" fill="#15803d"/>
+<text x="72" y="248" font-size="13" fill="#0f172a" text-anchor="start" >거래 확정이 정산을 두 번</text>
+<text x="72" y="266" font-size="13" fill="#0f172a" text-anchor="start" >부른다</text>
+<circle cx="60" cy="286" r="5" fill="#0369a1"/>
+<text x="72" y="290" font-size="13" fill="#0f172a" text-anchor="start" >티켓 한 장 동시 소비 (Lua)</text>
+<circle cx="60" cy="310" r="5" fill="#0369a1"/>
+<text x="72" y="314" font-size="13" fill="#0f172a" text-anchor="start" >8 writer 동시 acquire</text>
+<text x="72" y="332" font-size="13" fill="#0f172a" text-anchor="start" >(DB)</text>
+<rect x="276" y="146" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="302" cy="174" r="14" fill="#0369a1"/>
+<text x="302" y="179" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >2</text>
+<text x="324" y="180" font-size="16" font-weight="700" fill="#0369a1" text-anchor="start" >순서 가정</text>
+<text x="290" y="208" font-size="12" fill="#475569" text-anchor="start" >이벤트가 만든 순서대로 온다고</text>
+<text x="290" y="225" font-size="12" fill="#475569" text-anchor="start" >믿었다</text>
+<circle cx="296" cy="244" r="5" fill="#e11d48"/>
+<text x="308" y="248" font-size="13" fill="#0f172a" text-anchor="start" >접속·해제 뒤바뀜 → 유령</text>
+<text x="308" y="266" font-size="13" fill="#0f172a" text-anchor="start" >세션</text>
+<circle cx="296" cy="286" r="5" fill="#e11d48"/>
+<text x="308" y="290" font-size="13" fill="#0f172a" text-anchor="start" >입장 워커 둘: Join/Leave</text>
+<text x="308" y="308" font-size="13" fill="#0f172a" text-anchor="start" >갈림</text>
+<circle cx="296" cy="328" r="5" fill="#e11d48"/>
+<text x="308" y="332" font-size="13" fill="#0f172a" text-anchor="start" >전이 중 세션 종료 → 고아</text>
+<text x="308" y="350" font-size="13" fill="#0f172a" text-anchor="start" >15초</text>
+<rect x="512" y="146" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="538" cy="174" r="14" fill="#b45309"/>
+<text x="538" y="179" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >3</text>
+<text x="560" y="180" font-size="16" font-weight="700" fill="#b45309" text-anchor="start" >읽기-수정-쓰기</text>
+<text x="526" y="208" font-size="12" fill="#475569" text-anchor="start" >읽은 값에 더해 통째로 쓴다</text>
+<circle cx="532" cy="227" r="5" fill="#15803d"/>
+<text x="544" y="231" font-size="13" fill="#0f172a" text-anchor="start" >파티 Join 갱신 손실</text>
+<circle cx="532" cy="251" r="5" fill="#0369a1"/>
+<text x="544" y="255" font-size="13" fill="#0f172a" text-anchor="start" >같은 버전 겹친 저장</text>
+<circle cx="532" cy="275" r="5" fill="#0369a1"/>
+<text x="544" y="279" font-size="13" fill="#0f172a" text-anchor="start" >상점 동시 구매 (FOR</text>
+<text x="544" y="297" font-size="13" fill="#0f172a" text-anchor="start" >UPDATE)</text>
+<rect x="748" y="146" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="774" cy="174" r="14" fill="#15803d"/>
+<text x="774" y="179" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >4</text>
+<text x="796" y="180" font-size="16" font-weight="700" fill="#15803d" text-anchor="start" >멱등·재시도</text>
+<text x="762" y="208" font-size="12" fill="#475569" text-anchor="start" >응답이 사라지면 같은 일을 또 한다</text>
+<circle cx="768" cy="227" r="5" fill="#e11d48"/>
+<text x="780" y="231" font-size="13" fill="#0f172a" text-anchor="start" >저장 응답 유실 → 영구 충돌</text>
+<circle cx="768" cy="251" r="5" fill="#e11d48"/>
+<text x="780" y="255" font-size="13" fill="#0f172a" text-anchor="start" >상점 오류 번호 혼용 → 이중</text>
+<text x="780" y="273" font-size="13" fill="#0f172a" text-anchor="start" >지출</text>
+<circle cx="768" cy="293" r="5" fill="#0369a1"/>
+<text x="780" y="297" font-size="13" fill="#0f172a" text-anchor="start" >같은 RequestId는 영수증</text>
+<text x="780" y="315" font-size="13" fill="#0f172a" text-anchor="start" >재생</text>
+<rect x="984" y="146" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="1010" cy="174" r="14" fill="#0369a1"/>
+<text x="1010" y="179" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >5</text>
+<text x="1032" y="180" font-size="16" font-weight="700" fill="#0369a1" text-anchor="start" >시계·시간</text>
+<text x="998" y="208" font-size="12" fill="#475569" text-anchor="start" >시각과 창의 경계를 믿었다</text>
+<circle cx="1004" cy="227" r="5" fill="#15803d"/>
+<text x="1016" y="231" font-size="13" fill="#0f172a" text-anchor="start" >한도 40 대 30, 고정 창 경계</text>
+<circle cx="1004" cy="251" r="5" fill="#e11d48"/>
+<text x="1016" y="255" font-size="13" fill="#0f172a" text-anchor="start" >시한만 지나도 저장 거절</text>
+<circle cx="1004" cy="275" r="5" fill="#0369a1"/>
+<text x="1016" y="279" font-size="13" fill="#0f172a" text-anchor="start" >DB 시각 기준 만료</text>
+<rect x="40" y="403" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="66" cy="431" r="14" fill="#6d28d9"/>
+<text x="66" y="436" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >6</text>
+<text x="88" y="437" font-size="16" font-weight="700" fill="#6d28d9" text-anchor="start" >락·스레드 경계</text>
+<text x="54" y="465" font-size="12" fill="#475569" text-anchor="start" >이 객체는 나만 만진다고 믿었다</text>
+<circle cx="60" cy="484" r="5" fill="#e11d48"/>
+<text x="72" y="488" font-size="13" fill="#0f172a" text-anchor="start" >RecordKill이 루프 밖에서</text>
+<text x="72" y="506" font-size="13" fill="#0f172a" text-anchor="start" >Queue 수정</text>
+<circle cx="60" cy="526" r="5" fill="#15803d"/>
+<text x="72" y="530" font-size="13" fill="#0f172a" text-anchor="start" >Renew가 HTTP 스레드에서</text>
+<text x="72" y="548" font-size="13" fill="#0f172a" text-anchor="start" >월드 수정</text>
+<circle cx="60" cy="568" r="5" fill="#e11d48"/>
+<text x="72" y="572" font-size="13" fill="#0f172a" text-anchor="start" >StatCatalog.Load 참조 둘</text>
+<rect x="276" y="403" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="302" cy="431" r="14" fill="#15803d"/>
+<text x="302" y="436" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >7</text>
+<text x="324" y="437" font-size="16" font-weight="700" fill="#15803d" text-anchor="start" >자원 반납</text>
+<text x="290" y="465" font-size="12" fill="#475569" text-anchor="start" >잡은 것은 반드시 돌려준다고</text>
+<text x="290" y="482" font-size="12" fill="#475569" text-anchor="start" >믿었다</text>
+<circle cx="296" cy="501" r="5" fill="#e11d48"/>
+<text x="308" y="505" font-size="13" fill="#0f172a" text-anchor="start" >목적지 없는 포털에서</text>
+<text x="308" y="523" font-size="13" fill="#0f172a" text-anchor="start" >얼어붙음</text>
+<circle cx="296" cy="543" r="5" fill="#15803d"/>
+<text x="308" y="547" font-size="13" fill="#0f172a" text-anchor="start" >목적지가 막혔을 때 전이</text>
+<text x="308" y="565" font-size="13" fill="#0f172a" text-anchor="start" >취소</text>
+<circle cx="296" cy="585" r="5" fill="#e11d48"/>
+<text x="308" y="589" font-size="13" fill="#0f172a" text-anchor="start" >Join 보상이 일부 경로만</text>
+<rect x="512" y="403" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="538" cy="431" r="14" fill="#6d28d9"/>
+<text x="538" y="436" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >8</text>
+<text x="560" y="437" font-size="16" font-weight="700" fill="#6d28d9" text-anchor="start" >배압·큐 포화</text>
+<text x="526" y="465" font-size="12" fill="#475569" text-anchor="start" >큐는 언제나 받아 준다고 믿었다</text>
+<circle cx="532" cy="484" r="5" fill="#15803d"/>
+<text x="544" y="488" font-size="13" fill="#0f172a" text-anchor="start" >송신 루프 침묵</text>
+<circle cx="532" cy="508" r="5" fill="#e11d48"/>
+<text x="544" y="512" font-size="13" fill="#0f172a" text-anchor="start" >DropWrite 손실을 못 센다</text>
+<circle cx="532" cy="532" r="5" fill="#15803d"/>
+<text x="544" y="536" font-size="13" fill="#0f172a" text-anchor="start" >저장 폭주가 입장을 막음</text>
+<rect x="748" y="403" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="774" cy="431" r="14" fill="#b45309"/>
+<text x="774" y="436" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" >9</text>
+<text x="796" y="437" font-size="16" font-weight="700" fill="#b45309" text-anchor="start" >상태 불일치</text>
+<text x="762" y="465" font-size="12" fill="#475569" text-anchor="start" >두 사본이 같다고 믿었다</text>
+<circle cx="768" cy="484" r="5" fill="#e11d48"/>
+<text x="780" y="488" font-size="13" fill="#0f172a" text-anchor="start" >거래 정산 실패 뒤 Field 골드</text>
+<circle cx="768" cy="508" r="5" fill="#15803d"/>
+<text x="780" y="512" font-size="13" fill="#0f172a" text-anchor="start" >전이 중 갱신이 세션을 닫음</text>
+<circle cx="768" cy="532" r="5" fill="#e11d48"/>
+<text x="780" y="536" font-size="13" fill="#0f172a" text-anchor="start" >클라이언트 속도 240 대</text>
+<text x="780" y="554" font-size="13" fill="#0f172a" text-anchor="start" >서버</text>
+<rect x="984" y="403" width="216" height="237" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+<circle cx="1010" cy="431" r="14" fill="#15803d"/>
+<text x="1010" y="436" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >10</text>
+<text x="1032" y="437" font-size="16" font-weight="700" fill="#15803d" text-anchor="start" >종료·취소 경로</text>
+<text x="998" y="465" font-size="12" fill="#475569" text-anchor="start" >끝나는 길도 정상 경로만큼</text>
+<text x="998" y="482" font-size="12" fill="#475569" text-anchor="start" >안전하다고 믿었다</text>
+<circle cx="1004" cy="501" r="5" fill="#e11d48"/>
+<text x="1016" y="505" font-size="13" fill="#0f172a" text-anchor="start" >RunTick 예외 → 저장 없이</text>
+<text x="1016" y="523" font-size="13" fill="#0f172a" text-anchor="start" >종료</text>
+<circle cx="1004" cy="543" r="5" fill="#e11d48"/>
+<text x="1016" y="547" font-size="13" fill="#0f172a" text-anchor="start" >취소한 퇴장의 부분 완료</text>
+<circle cx="1004" cy="567" r="5" fill="#e11d48"/>
+<text x="1016" y="571" font-size="13" fill="#0f172a" text-anchor="start" >Redis 5초 정지에 서버 하강</text>
+<circle cx="46" cy="666" r="6" fill="#15803d"/>
+<text x="60" y="671" font-size="13" fill="#334155" text-anchor="start" >고침: 코드가 바뀌었다</text>
+<circle cx="229.22" cy="666" r="6" fill="#0369a1"/>
+<text x="243.22" y="671" font-size="13" fill="#334155" text-anchor="start" >막힘: 설계가 막고 있다</text>
+<circle cx="416.6" cy="666" r="6" fill="#e11d48"/>
+<text x="430.6" y="671" font-size="13" fill="#334155" text-anchor="start" >남음: 아직 열려 있다 (재현 또는 도출)</text>
+</svg>

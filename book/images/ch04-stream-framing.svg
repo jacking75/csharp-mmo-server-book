@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="690" viewBox="0 0 1200 690" role="img" aria-labelledby="title description">
+<title id="title">TCP 바이트 스트림에서 패킷이 잘려 나오는 모습</title>
+<desc id="description">송신자가 보낸 패킷 세 개가 TCP에서는 경계가 다른 조각 세 개로 도착해도, 수신 필터가 6바이트 헤더에서 TotalSize를 읽어 패킷 세 개로 다시 나누는 과정을 12초 동안 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.h{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}.x{font-size:22px;font-weight:700}.hx{font-family:Consolas,"Cascadia Mono",monospace;font-size:15px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">TCP는 바이트 스트림이다: 패킷의 경계는 우리가 만든다</text>
+<text class="s" x="40" y="72" text-anchor="start">위 줄이 송신자가 쓴 바이트, 가운데 줄이 TCP가 건네주는 조각(예시)이다. 파란 틀이 수신 필터가 지금 읽는 자리이고 12초마다 반복한다.</text>
+<text class="h" x="110" y="112" text-anchor="start" style="fill:#0f172a">송신자가 쓴 바이트 30개 (패킷 3개)</text>
+<path d="M112 142 L112 136 L516 136 L516 142" fill="none" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="314.0" y="130" text-anchor="middle">패킷 1 · MoveInput · 12바이트</text>
+<rect x="110" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="127.0" y="178" text-anchor="middle" style="fill:#15803d">06</text>
+<rect x="144" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="161.0" y="178" text-anchor="middle" style="fill:#15803d">0C</text>
+<rect x="178" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="195.0" y="178" text-anchor="middle" style="fill:#15803d">00</text>
+<rect x="212" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="229.0" y="178" text-anchor="middle" style="fill:#15803d">B1</text>
+<rect x="246" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="263.0" y="178" text-anchor="middle" style="fill:#15803d">04</text>
+<rect x="280" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="297.0" y="178" text-anchor="middle" style="fill:#15803d">04</text>
+<rect x="314" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="331.0" y="178" text-anchor="middle" style="fill:#b45309">07</text>
+<rect x="348" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="365.0" y="178" text-anchor="middle" style="fill:#b45309">00</text>
+<rect x="382" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="399.0" y="178" text-anchor="middle" style="fill:#b45309">00</text>
+<rect x="416" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="433.0" y="178" text-anchor="middle" style="fill:#b45309">00</text>
+<rect x="450" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="467.0" y="178" text-anchor="middle" style="fill:#b45309">01</text>
+<rect x="484" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="501.0" y="178" text-anchor="middle" style="fill:#b45309">FF</text>
+<path d="M520 142 L520 136 L720 136 L720 142" fill="none" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="620.0" y="130" text-anchor="middle">패킷 2 · 6바이트</text>
+<rect x="518" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="535.0" y="178" text-anchor="middle" style="fill:#15803d">03</text>
+<rect x="552" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="569.0" y="178" text-anchor="middle" style="fill:#15803d">06</text>
+<rect x="586" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="603.0" y="178" text-anchor="middle" style="fill:#15803d">00</text>
+<rect x="620" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="637.0" y="178" text-anchor="middle" style="fill:#15803d">4E</text>
+<rect x="654" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="671.0" y="178" text-anchor="middle" style="fill:#15803d">04</text>
+<rect x="688" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="705.0" y="178" text-anchor="middle" style="fill:#15803d">04</text>
+<path d="M724 142 L724 136 L1128 136 L1128 142" fill="none" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="926.0" y="130" text-anchor="middle">패킷 3 · MoveInput · 12바이트</text>
+<rect x="722" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="739.0" y="178" text-anchor="middle" style="fill:#15803d">06</text>
+<rect x="756" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="773.0" y="178" text-anchor="middle" style="fill:#15803d">0C</text>
+<rect x="790" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="807.0" y="178" text-anchor="middle" style="fill:#15803d">00</text>
+<rect x="824" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="841.0" y="178" text-anchor="middle" style="fill:#15803d">B1</text>
+<rect x="858" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="875.0" y="178" text-anchor="middle" style="fill:#15803d">04</text>
+<rect x="892" y="150" width="34" height="44" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="hx" x="909.0" y="178" text-anchor="middle" style="fill:#15803d">04</text>
+<rect x="926" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="943.0" y="178" text-anchor="middle" style="fill:#b45309">08</text>
+<rect x="960" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="977.0" y="178" text-anchor="middle" style="fill:#b45309">00</text>
+<rect x="994" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="1011.0" y="178" text-anchor="middle" style="fill:#b45309">00</text>
+<rect x="1028" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="1045.0" y="178" text-anchor="middle" style="fill:#b45309">00</text>
+<rect x="1062" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="1079.0" y="178" text-anchor="middle" style="fill:#b45309">FF</text>
+<rect x="1096" y="150" width="34" height="44" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="hx" x="1113.0" y="178" text-anchor="middle" style="fill:#b45309">00</text>
+<text class="h" x="110" y="236" text-anchor="start">TCP가 건네주는 조각(경계가 다르다)</text>
+<rect x="113" y="250" width="300" height="40" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="c" x="263.0" y="275" text-anchor="middle" style="fill:#475569">recv #1 · 9바이트</text>
+<rect x="419" y="250" width="436" height="40" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="c" x="637.0" y="275" text-anchor="middle" style="fill:#475569">recv #2 · 13바이트</text>
+<rect x="861" y="250" width="266" height="40" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="c" x="994.0" y="275" text-anchor="middle" style="fill:#475569">recv #3 · 8바이트</text>
+<line x1="416" y1="194" x2="416" y2="250" stroke="#e11d48" stroke-width="2" stroke-dasharray="5 4"/>
+<line x1="858" y1="194" x2="858" y2="250" stroke="#e11d48" stroke-width="2" stroke-dasharray="5 4"/>
+<text class="s" x="422" y="312" text-anchor="start" style="fill:#e11d48">↑ 패킷 1의 한가운데서 잘렸다</text>
+<text class="s" x="864" y="312" text-anchor="start" style="fill:#e11d48">↑ 패킷 3의 한가운데서 잘렸다</text>
+<rect x="110" y="356" width="1020" height="52" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.1667;1" values="1;0;0"/>
+<text class="n" x="126" y="388" text-anchor="start">① 헤더 6바이트가 모일 때까지 읽는다. recv #1이 9바이트라 헤더는 한 번에 갖춰진다.</text>
+<rect x="106" y="144" width="212" height="56" rx="6" fill="none" stroke="#2563eb" stroke-width="4"/>
+</g>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.1667;0.3333;1" values="0;1;0;0"/>
+<text class="n" x="126" y="388" text-anchor="start">② 1~2번째 바이트 0C 00을 리틀 엔디언으로 읽으면 12. 본문은 12 − 6 = 6바이트가 더 필요하다.</text>
+<rect x="140" y="144" width="76" height="56" rx="6" fill="none" stroke="#e11d48" stroke-width="4"/>
+</g>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.3333;0.4583;1" values="0;1;0;0"/>
+<text class="n" x="126" y="388" text-anchor="start">③ 본문 6바이트가 모일 때까지 기다린다. recv #1에는 3바이트뿐이라 recv #2가 와야 한다.</text>
+<rect x="106" y="144" width="416" height="56" rx="6" fill="none" stroke="#2563eb" stroke-width="4"/>
+</g>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.4583;0.6250;1" values="0;1;0;0"/>
+<text class="n" x="126" y="388" text-anchor="start">④ 패킷 2도 같다. TotalSize = 6이면 본문 0바이트라 헤더만으로 패킷이 완성된다.</text>
+<rect x="514" y="144" width="212" height="56" rx="6" fill="none" stroke="#2563eb" stroke-width="4"/>
+</g>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.6250;0.8333;1" values="0;1;0;0"/>
+<text class="n" x="126" y="388" text-anchor="start">⑤ 패킷 3은 recv #2와 recv #3에 걸쳐 있다. 12바이트가 다 모여야 넘긴다.</text>
+<rect x="718" y="144" width="416" height="56" rx="6" fill="none" stroke="#2563eb" stroke-width="4"/>
+</g>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.8333;1" values="0;1;1"/>
+<text class="n" x="126" y="388" text-anchor="start">⑥ TotalSize가 6보다 작거나 8214보다 크면 이 자리에서 연결을 끊는다(4.5절).</text>
+</g>
+<text class="h" x="110" y="436" text-anchor="start">수신 필터가 돌려준 NetworkPacket (패킷 경계가 복원된다)</text>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.4583;1" values="0;1;1"/>
+<rect x="112" y="450" width="404" height="48" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/>
+<text class="c" x="314.0" y="480" text-anchor="middle" style="fill:#0369a1">패킷 1 · Id 1201 · 12바이트</text>
+</g>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.6250;1" values="0;1;1"/>
+<rect x="537.0" y="450" width="200" height="48" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/>
+<text class="c" x="637.0" y="480" text-anchor="middle" style="fill:#0369a1">패킷 2 · Id 1102 · 6바이트</text>
+</g>
+<g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" begin="0s" calcMode="discrete" keyTimes="0;0.8333;1" values="0;1;1"/>
+<rect x="758" y="450" width="404" height="48" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/>
+<text class="c" x="960.0" y="480" text-anchor="middle" style="fill:#0369a1">패킷 3 · Id 1201 · 12바이트</text>
+</g>
+<rect x="112" y="450" width="404" height="48" rx="10" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="537.0" y="450" width="200" height="48" rx="10" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="758" y="450" width="404" height="48" rx="10" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="40" y="548" width="330" height="104" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="56" y="578" text-anchor="start">경계는 TotalSize로만 안다</text>
+<text class="s" x="56" y="604" text-anchor="start">바이트 스트림 안에는 "여기서 끝"이라는 표시가</text>
+<text class="s" x="56" y="624" text-anchor="start">없다. 앞에 붙인 길이가 유일한 단서다.</text>
+<rect x="395" y="548" width="330" height="104" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="411" y="578" text-anchor="start">조각의 모양은 결과를 바꾸지 않는다</text>
+<text class="s" x="411" y="604" text-anchor="start">한 조각에 패킷이 둘이어도, 패킷 하나가 조각</text>
+<text class="s" x="411" y="624" text-anchor="start">셋에 걸쳐도 같은 패킷 세 개가 나온다(4.5절</text>
+<text class="s" x="411" y="644" text-anchor="start">실험).</text>
+<rect x="750" y="548" width="330" height="104" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="766" y="578" text-anchor="start">6바이트가 안 모이면 길이도 모른다</text>
+<text class="s" x="766" y="604" text-anchor="start">헤더가 덜 왔으면 아무것도 하지 않고 기다린다.</text>
+<text class="s" x="766" y="624" text-anchor="start">이 기다림에는 시간 제한이 없다.</text>
+</svg>

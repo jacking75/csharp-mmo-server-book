@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="780" viewBox="0 0 1240 780" role="img" aria-labelledby="title description">
+<title id="title">학습 과제 로드맵</title>
+<desc id="description">초급, 중급, 고급 세 계단에 학습 과제를 놓고 관련 장을 붙인 그림이다. 표시가 계단을 차례로 오르는 애니메이션이 있다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" font-weight="700" fill="#0f172a" text-anchor="start" >다음에 해 볼 학습 과제: 세 계단</text>
+<text x="40" y="76" font-size="14" font-weight="400" fill="#475569" text-anchor="start" >앞 계단의 과제가 뒤 계단의 전제다. 쉬운 것부터 하면 검증 도구가 먼저 생긴다.</text>
+<rect x="40" y="500" width="380" height="200" rx="12" fill="#dcfce7" stroke="#15803d" stroke-width="2.5" />
+<text x="58" y="536" font-size="20" font-weight="700" fill="#15803d" text-anchor="start" >초급: 읽고 고치는 것</text>
+<text x="62" y="572" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >A1 죽은 설정 정리</text>
+<text x="62" y="600" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >A2 낡은 주석·문서 정정</text>
+<text x="62" y="628" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >A3 grep으로 불일치 찾기</text>
+<text x="62" y="676" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >관련 장</text>
+<text x="62" y="696" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start" >11·27·32장, 각 장의 "문서와 코드가 어긋나는 곳"</text>
+<line x1="420" y1="510" x2="435" y2="390" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="435" y="370" width="380" height="330" rx="12" fill="#fef3c7" stroke="#b45309" stroke-width="2.5" />
+<text x="453" y="406" font-size="20" font-weight="700" fill="#b45309" text-anchor="start" >중급: 고치고 시험을 붙이는 것</text>
+<text x="457" y="442" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >B1 PostgreSQL 식별자 + 회귀 시험</text>
+<text x="457" y="470" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >B2 이동 한도 합성 시험 + 수정</text>
+<text x="457" y="498" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >B3 데이터 검증 보강</text>
+<text x="457" y="526" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >B4 송신 루프 try/catch</text>
+<text x="457" y="574" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >관련 장</text>
+<text x="457" y="594" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start" >28·30·35장, 13·26장, 23·20장, 24장</text>
+<line x1="815" y1="380" x2="830" y2="260" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="830" y="240" width="380" height="460" rx="12" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5" />
+<text x="848" y="276" font-size="20" font-weight="700" fill="#b91c1c" text-anchor="start" >고급: 설계를 바꾸는 것</text>
+<text x="852" y="312" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >C1 송신 루프·링크 복원력</text>
+<text x="852" y="340" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >C2 거래 정산 개선</text>
+<text x="852" y="368" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >C3 종료 오케스트레이션</text>
+<text x="852" y="396" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >C4 샤딩 0번 작업: 한계 측정</text>
+<text x="852" y="444" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >관련 장</text>
+<text x="852" y="464" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start" >24·26·29장, 22·27·28장, 18·25·33장, 30·31장과</text>
+<text x="852" y="482" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start" >docs/character-sharding-scope</text>
+<circle r="12" fill="#2563eb" stroke="#ffffff" stroke-width="3"><animate attributeName="cx" dur="9s" repeatCount="indefinite" begin="0s" values="230;230;625;625;1020;1020;230" keyTimes="0;0.22;0.33;0.55;0.66;0.95;1"/><animate attributeName="cy" dur="9s" repeatCount="indefinite" begin="0s" values="492;492;362;362;232;232;492" keyTimes="0;0.22;0.33;0.55;0.66;0.95;1"/></circle>
+<text x="40" y="744" font-size="14" font-weight="400" fill="#0f172a" text-anchor="start" >완료 기준은 모두 "시험이나 검사가 그 줄을 지키는가"로 잡는다. 코드를 바꾸는 과제는 먼저 실패하는 시험을 만든 뒤에 고친다.</text>
+
+</svg>

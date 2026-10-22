@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="560" viewBox="0 0 1400 560" role="img" aria-labelledby="title description">
+<title id="title">네 겹의 방어</title>
+<desc id="description">요청 하나가 데이터에 닿기까지 영수증, 트랜잭션과 격리·잠금, 조건부 UPDATE와 버전과 epoch, 제약의 네 겹을 지난다. 겹마다 잡는 것, 못 잡는 것, 이 장에서 확인한 사례를 정리했다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}.b{font-size:15px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="30" y="46" text-anchor="start">네 겹의 방어: 겹마다 잡는 실수가 다르다</text>
+<text class="s" x="30" y="70" text-anchor="start">위에서 아래로 갈수록 안쪽이다. 바깥 겹이 놓친 것을 안쪽 겹이 받는다. 어느 겹도 혼자서는 충분하지 않다.</text>
+<text class="b" x="165.0" y="106" text-anchor="middle">겹</text>
+<text class="b" x="475.0" y="106" text-anchor="middle">잡는 것</text>
+<text class="b" x="820.0" y="106" text-anchor="middle">못 잡는 것</text>
+<text class="b" x="1185.0" y="106" text-anchor="middle">이 장에서 확인한 것</text>
+<rect x="30" y="118" width="270" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<circle cx="56" cy="146" r="12" fill="#6d28d9"/>
+<text class="w" x="56" y="151" text-anchor="middle">1</text>
+<text class="n" x="78" y="152" text-anchor="start" style="fill:#6d28d9">영수증</text>
+<text class="s" x="46" y="182" text-anchor="start">같은 요청의 재전송</text>
+<rect x="310" y="118" width="330" height="100" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text class="s" x="322" y="164.0" text-anchor="start" style="fill:#0f172a">응답이 사라진 뒤 같은 키 재전송. 같은 키가</text>
+<text class="s" x="322" y="182.0" text-anchor="start" style="fill:#0f172a">동시에 둘 오는 경우</text>
+<rect x="650" y="118" width="340" height="100" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.5"/>
+<text class="s" x="662" y="164.0" text-anchor="start" style="fill:#9f1239">새 키로 다시 보낸 같은 의도. 보관 14일 뒤의</text>
+<text class="s" x="662" y="182.0" text-anchor="start" style="fill:#9f1239">재전송. 재입장 뒤(지문에 OwnerEpoch)</text>
+<rect x="1000" y="118" width="370" height="100" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="1012" y="164.0" text-anchor="start" style="fill:#0f172a">같은 키 16건 → 영수증 1행, 골드 한 번. 새 키로</text>
+<text class="s" x="1012" y="182.0" text-anchor="start" style="fill:#0f172a">사면 두 번째 구매. 15일 된 키는 재실행</text>
+<line x1="165" y1="218" x2="165" y2="228" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="30" y="228" width="270" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<circle cx="56" cy="256" r="12" fill="#6d28d9"/>
+<text class="w" x="56" y="261" text-anchor="middle">2</text>
+<text class="n" x="78" y="262" text-anchor="start" style="fill:#6d28d9">트랜잭션 + 격리·잠금</text>
+<text class="s" x="46" y="292" text-anchor="start">다른 요청의 동시 실행</text>
+<rect x="310" y="228" width="330" height="100" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text class="s" x="322" y="274.0" text-anchor="start" style="fill:#0f172a">같은 골드를 동시에 읽고 쓰는 요청, 중간에</text>
+<text class="s" x="322" y="292.0" text-anchor="start" style="fill:#0f172a">끊긴 변경(부분 커밋)</text>
+<rect x="650" y="228" width="340" height="100" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.5"/>
+<text class="s" x="662" y="274.0" text-anchor="start" style="fill:#9f1239">교착·직렬화 실패(재시도로 흡수), 3회를 넘는</text>
+<text class="s" x="662" y="292.0" text-anchor="start" style="fill:#9f1239">경합, 격리 수준을 낮춘 설정</text>
+<rect x="1000" y="228" width="370" height="100" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="1012" y="265.0" text-anchor="start" style="fill:#0f172a">READ COMMITTED + 일반 읽기는 갱신 손실(990).</text>
+<text class="s" x="1012" y="283.0" text-anchor="start" style="fill:#0f172a">FOR UPDATE면 980. 주입한 실패는 가방·골드·영수증</text>
+<text class="s" x="1012" y="301.0" text-anchor="start" style="fill:#0f172a">모두 원상태</text>
+<line x1="165" y1="328" x2="165" y2="338" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="30" y="338" width="270" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<circle cx="56" cy="366" r="12" fill="#6d28d9"/>
+<text class="w" x="56" y="371" text-anchor="middle">3</text>
+<text class="n" x="78" y="372" text-anchor="start" style="fill:#6d28d9">조건부 UPDATE·버전</text>
+<text class="s" x="46" y="402" text-anchor="start">낡은 사본, 옛 주인(epoch 포함)</text>
+<rect x="310" y="338" width="330" height="100" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text class="s" x="322" y="384.0" text-anchor="start" style="fill:#0f172a">옛 writer, 낡은 StateVersion, 이미 수령한</text>
+<text class="s" x="322" y="402.0" text-anchor="start" style="fill:#0f172a">우편, 이미 완료한 퀘스트</text>
+<rect x="650" y="338" width="340" height="100" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.5"/>
+<text class="s" x="662" y="384.0" text-anchor="start" style="fill:#9f1239">새 번호로 재전송한 저장(영구</text>
+<text class="s" x="662" y="402.0" text-anchor="start" style="fill:#9f1239">VersionConflict). lease를 안 보는 거래 정산</text>
+<rect x="1000" y="338" width="370" height="100" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="1012" y="384.0" text-anchor="start" style="fill:#0f172a">새 번호 R2로 재전송 → VersionConflict. 같은</text>
+<text class="s" x="1012" y="402.0" text-anchor="start" style="fill:#0f172a">우편을 동시에 열면 1건만 통과</text>
+<line x1="165" y1="438" x2="165" y2="448" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="30" y="448" width="270" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<circle cx="56" cy="476" r="12" fill="#6d28d9"/>
+<text class="w" x="56" y="481" text-anchor="middle">4</text>
+<text class="n" x="78" y="482" text-anchor="start" style="fill:#6d28d9">제약(UNIQUE·FK·CHECK)</text>
+<text class="s" x="46" y="512" text-anchor="start">코드가 놓친 것</text>
+<rect x="310" y="448" width="330" height="100" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text class="s" x="322" y="494.0" text-anchor="start" style="fill:#0f172a">중복(닉네임·길드 이름·한 아이템의 이중 장착),</text>
+<text class="s" x="322" y="512.0" text-anchor="start" style="fill:#0f172a">없는 부모 행</text>
+<rect x="650" y="448" width="340" height="100" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.5"/>
+<text class="s" x="662" y="494.0" text-anchor="start" style="fill:#9f1239">음수 골드(CHECK 없음), 수량</text>
+<text class="s" x="662" y="512.0" text-anchor="start" style="fill:#9f1239">0(PostgreSQL에만 CHECK), 상한 초과</text>
+<rect x="1000" y="448" width="370" height="100" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="1012" y="494.0" text-anchor="start" style="fill:#0f172a">같은 이름 길드 8건 → 1건. Gold=-5는 세 DB 모두</text>
+<text class="s" x="1012" y="512.0" text-anchor="start" style="fill:#0f172a">받아들인다</text>
+</svg>

@@ -24,7 +24,11 @@ if (-not (Test-Path -LiteralPath $pidFile)) {
 # 원소 7개가 아니라 "배열 1개"가 되므로, 먼저 변수에 받은 뒤 감싼다.
 $parsed = Get-Content -LiteralPath $pidFile -Raw -Encoding utf8 | ConvertFrom-Json
 $records = @($parsed)
-$internalKey = $env:MMORPG_INTERNAL_KEY
+# 종료 키는 받는 서비스마다 다르다: MMORPG_SHUTDOWN_KEY_LOGIN, _CHARACTER_INFO, _DB_WORKER, _FIELD, _GATEWAY, _NPC.
+function Get-ShutdownKey {
+    param([string]$Service)
+    [Environment]::GetEnvironmentVariable("MMORPG_SHUTDOWN_KEY_" + $Service.ToUpperInvariant().Replace("-", "_"))
+}
 $drainFailures = [System.Collections.Generic.List[string]]::new()
 
 # Field의 마지막 저장과 NPC의 lease 반납이 DBWorker보다 먼저 끝나야 한다.
@@ -42,44 +46,43 @@ function Get-DrainRank {
 }
 
 if (-not $Force) {
-    if ([string]::IsNullOrWhiteSpace($internalKey)) {
-        Write-Warning "MMORPG_INTERNAL_KEY is not set. Skipping graceful shutdown."
-        if ($StrictDrain) { $drainFailures.Add("MMORPG_INTERNAL_KEY is not set; graceful shutdown was skipped.") }
+    # Login 은 자체 서명 인증서의 HTTPS 다. Start-Deployment.ps1 과 같은 MMORPG_LOGIN_THUMBPRINT 로 고정해야
+    # 다른 PowerShell 세션에서 실행해도 종료 요청이 인증서 오류로 실패하지 않는다.
+    if (@($records | Where-Object { $_.ShutdownUrl -like "https://*" }).Count -gt 0) {
+        if ([string]::IsNullOrWhiteSpace($env:MMORPG_LOGIN_THUMBPRINT)) {
+            Write-Warning "MMORPG_LOGIN_THUMBPRINT is not set. The HTTPS shutdown request will fail certificate validation."
+        }
+        else {
+            . (Join-Path $repositoryRoot "tools\local\Use-PinnedCertificate.ps1") -Thumbprint $env:MMORPG_LOGIN_THUMBPRINT
+        }
     }
-    else {
-        # Login 은 자체 서명 인증서의 HTTPS 다. Start-Deployment.ps1 과 같은 MMORPG_LOGIN_THUMBPRINT 로 고정해야
-        # 다른 PowerShell 세션에서 실행해도 종료 요청이 인증서 오류로 실패하지 않는다.
-        if (@($records | Where-Object { $_.ShutdownUrl -like "https://*" }).Count -gt 0) {
-            if ([string]::IsNullOrWhiteSpace($env:MMORPG_LOGIN_THUMBPRINT)) {
-                Write-Warning "MMORPG_LOGIN_THUMBPRINT is not set. The HTTPS shutdown request will fail certificate validation."
-            }
-            else {
-                . (Join-Path $repositoryRoot "tools\local\Use-PinnedCertificate.ps1") -Thumbprint $env:MMORPG_LOGIN_THUMBPRINT
-            }
+    # 하나를 요청하면 그 프로세스가 끝날 때까지 기다린 뒤 다음으로 넘어간다.
+    # 한꺼번에 요청하면 DBWorker 가 Field 의 마지막 저장보다 먼저 닫혀 저장이 실패한다.
+    foreach ($record in ($records | Where-Object { -not [string]::IsNullOrWhiteSpace($_.ShutdownUrl) } | Sort-Object { Get-DrainRank $_.Service })) {
+        $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
+        if ($null -eq $process) { continue }
+        $internalKey = Get-ShutdownKey $record.Service
+        if ([string]::IsNullOrWhiteSpace($internalKey)) {
+            $message = "Shutdown key for $($record.Service) is not set; $($record.Name) will be terminated without draining."
+            Write-Warning $message
+            $drainFailures.Add($message)
+            continue
         }
-        $draining = @()
-        foreach ($record in ($records | Where-Object { -not [string]::IsNullOrWhiteSpace($_.ShutdownUrl) } | Sort-Object { Get-DrainRank $_.Service })) {
-            $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
-            if ($null -eq $process) { continue }
-            try {
-                Invoke-WebRequest -Uri $record.ShutdownUrl -Method Post -Headers @{ "X-Internal-Key" = $internalKey; "X-Internal-Caller" = "ops" } `
-                    -UseBasicParsing -TimeoutSec 5 | Out-Null
-                $draining += [pscustomobject]@{ Name = $record.Name; Process = $process }
-            }
-            catch {
-                $message = "Graceful shutdown request failed for $($record.Name): $($_.Exception.Message)"
-                Write-Warning $message
-                $drainFailures.Add($message)
-            }
+        try {
+            Invoke-WebRequest -Uri $record.ShutdownUrl -Method Post -Headers @{ "X-Internal-Key" = $internalKey; "X-Internal-Caller" = "ops" } `
+                -UseBasicParsing -TimeoutSec 5 | Out-Null
         }
-
-        foreach ($entry in $draining) {
-            if ($entry.Process.WaitForExit($DrainTimeoutSeconds * 1000)) { Write-Host "$($entry.Name) drained and exited." }
-            else {
-                $message = "$($entry.Name) did not exit within $DrainTimeoutSeconds seconds. It will be terminated."
-                Write-Warning $message
-                $drainFailures.Add($message)
-            }
+        catch {
+            $message = "Graceful shutdown request failed for $($record.Name): $($_.Exception.Message)"
+            Write-Warning $message
+            $drainFailures.Add($message)
+            continue
+        }
+        if ($process.WaitForExit($DrainTimeoutSeconds * 1000)) { Write-Host "$($record.Name) drained and exited." }
+        else {
+            $message = "$($record.Name) did not exit within $DrainTimeoutSeconds seconds. It will be terminated."
+            Write-Warning $message
+            $drainFailures.Add($message)
         }
     }
 }

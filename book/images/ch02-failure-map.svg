@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="640" viewBox="0 0 1320 640" role="img" aria-labelledby="title description">
+<title id="title">프로세스가 죽는 순간들</title>
+<desc id="description">로그인에서 종료까지 여섯 지점에서 프로세스가 죽거나 응답이 사라질 때 무엇이 남는지와, 이 저장소가 그것을 어떤 장치로 회수하는지를 지도로 정리한다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.k{font-size:13px;font-weight:700;fill:#ffffff}.b{font-size:15px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">프로세스가 죽는 순간들</text>
+<text class="s" x="40" y="72" text-anchor="start">정상 경로는 한 줄이다. 아래 여섯 칸이 실패 경로이고, 각 칸에는 "죽으면 무엇이 남나"와 "그래서 있는 장치"가 짝으로 있다.</text>
+<rect x="40" y="100" width="196" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<circle cx="62" cy="126" r="12" fill="#2563eb"/>
+<text class="k" x="62" y="130.5" text-anchor="middle">1</text>
+<text class="b" x="82" y="124" text-anchor="start">티켓 발급 직후</text>
+<text class="s" x="44" y="200" text-anchor="start" fill="#e11d48">무슨 일이 생기나</text>
+<rect x="40" y="208" width="196" height="180" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="50" y="232" text-anchor="start">클라이언트가 티켓을 쓰지</text>
+<text class="l" x="50" y="252" text-anchor="start">않고 사라진다</text>
+<text class="s" x="50" y="306" text-anchor="start" fill="#e11d48">남는 것</text>
+<text class="l" x="50" y="326" text-anchor="start">입장 티켓이 Redis에</text>
+<text class="l" x="50" y="346" text-anchor="start">그대로 남는다</text>
+<text class="s" x="44" y="418" text-anchor="start" fill="#15803d">그래서 있는 장치</text>
+<rect x="40" y="426" width="196" height="150" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="50" y="450" text-anchor="start">30초 TTL로 스스로</text>
+<text class="l" x="50" y="470" text-anchor="start">사라진다. 일회용이라 두</text>
+<text class="l" x="50" y="490" text-anchor="start">번 쓸 수 없다</text>
+<text class="s" x="228" y="566" text-anchor="end" fill="#15803d">자세히: 9장</text>
+<rect x="248" y="100" width="196" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<circle cx="270" cy="126" r="12" fill="#2563eb"/>
+<text class="k" x="270" y="130.5" text-anchor="middle">2</text>
+<text class="b" x="290" y="124" text-anchor="start">Gateway가 티켓을</text>
+<text class="b" x="290" y="144" text-anchor="start">소비한 뒤</text>
+<text class="s" x="252" y="200" text-anchor="start" fill="#e11d48">무슨 일이 생기나</text>
+<rect x="248" y="208" width="196" height="180" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="258" y="232" text-anchor="start">Gateway가 죽는다</text>
+<text class="s" x="258" y="306" text-anchor="start" fill="#e11d48">남는 것</text>
+<text class="l" x="258" y="326" text-anchor="start">계정이 "접속 중"으로</text>
+<text class="l" x="258" y="346" text-anchor="start">잠긴 채 남는다</text>
+<text class="s" x="252" y="418" text-anchor="start" fill="#15803d">그래서 있는 장치</text>
+<rect x="248" y="426" width="196" height="150" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="258" y="450" text-anchor="start">계정 lease(20초). 살아</text>
+<text class="l" x="258" y="470" text-anchor="start">있는 Gateway만</text>
+<text class="l" x="258" y="490" text-anchor="start">주기적으로 연장한다</text>
+<text class="s" x="436" y="566" text-anchor="end" fill="#15803d">자세히: 9·10장</text>
+<rect x="456" y="100" width="196" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<circle cx="478" cy="126" r="12" fill="#2563eb"/>
+<text class="k" x="478" y="130.5" text-anchor="middle">3</text>
+<text class="b" x="498" y="124" text-anchor="start">Field에 입장하는</text>
+<text class="b" x="498" y="144" text-anchor="start">도중</text>
+<text class="s" x="460" y="200" text-anchor="start" fill="#e11d48">무슨 일이 생기나</text>
+<rect x="456" y="208" width="196" height="180" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="466" y="232" text-anchor="start">Field가 죽거나 응답이</text>
+<text class="l" x="466" y="252" text-anchor="start">사라진다</text>
+<text class="s" x="466" y="306" text-anchor="start" fill="#e11d48">남는 것</text>
+<text class="l" x="466" y="326" text-anchor="start">캐릭터의 writer lease가</text>
+<text class="l" x="466" y="346" text-anchor="start">남는다</text>
+<text class="s" x="460" y="418" text-anchor="start" fill="#15803d">그래서 있는 장치</text>
+<rect x="456" y="426" width="196" height="150" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="466" y="450" text-anchor="start">20초 뒤 만료되면 새</text>
+<text class="l" x="466" y="470" text-anchor="start">Field가 회수한다. 세대</text>
+<text class="l" x="466" y="490" text-anchor="start">번호(epoch)가 오른다</text>
+<text class="s" x="644" y="566" text-anchor="end" fill="#15803d">자세히: 10·27장</text>
+<rect x="664" y="100" width="196" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<circle cx="686" cy="126" r="12" fill="#2563eb"/>
+<text class="k" x="686" y="130.5" text-anchor="middle">4</text>
+<text class="b" x="706" y="124" text-anchor="start">플레이 중 Field가</text>
+<text class="b" x="706" y="144" text-anchor="start">죽는다</text>
+<text class="s" x="668" y="200" text-anchor="start" fill="#e11d48">무슨 일이 생기나</text>
+<rect x="664" y="208" width="196" height="180" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="674" y="232" text-anchor="start">메모리에 있던 위치·HP가</text>
+<text class="l" x="674" y="252" text-anchor="start">사라진다</text>
+<text class="s" x="674" y="306" text-anchor="start" fill="#e11d48">남는 것</text>
+<text class="l" x="674" y="326" text-anchor="start">마지막 저장 이후의</text>
+<text class="l" x="674" y="346" text-anchor="start">위치가 사라진다</text>
+<text class="s" x="668" y="418" text-anchor="start" fill="#15803d">그래서 있는 장치</text>
+<rect x="664" y="426" width="196" height="150" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="674" y="450" text-anchor="start">5초마다 저장한다. 잃는</text>
+<text class="l" x="674" y="470" text-anchor="start">것은 최대 약 5초치</text>
+<text class="l" x="674" y="490" text-anchor="start">위치다</text>
+<text class="s" x="852" y="566" text-anchor="end" fill="#15803d">자세히: 18장</text>
+<rect x="872" y="100" width="196" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<circle cx="894" cy="126" r="12" fill="#2563eb"/>
+<text class="k" x="894" y="130.5" text-anchor="middle">5</text>
+<text class="b" x="914" y="124" text-anchor="start">보상을 지급하는</text>
+<text class="b" x="914" y="144" text-anchor="start">도중</text>
+<text class="s" x="876" y="200" text-anchor="start" fill="#e11d48">무슨 일이 생기나</text>
+<rect x="872" y="208" width="196" height="180" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="882" y="232" text-anchor="start">DBWorker가 죽거나</text>
+<text class="l" x="882" y="252" text-anchor="start">응답이 사라진다</text>
+<text class="s" x="882" y="306" text-anchor="start" fill="#e11d48">남는 것</text>
+<text class="l" x="882" y="326" text-anchor="start">골드는 줬는데 아이템은</text>
+<text class="l" x="882" y="346" text-anchor="start">안 줬거나, 재시도로 두</text>
+<text class="l" x="882" y="366" text-anchor="start">번 줄 수 있다</text>
+<text class="s" x="876" y="418" text-anchor="start" fill="#15803d">그래서 있는 장치</text>
+<rect x="872" y="426" width="196" height="150" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="882" y="450" text-anchor="start">한 트랜잭션으로 묶고,</text>
+<text class="l" x="882" y="470" text-anchor="start">멱등 키(영수증)로 두</text>
+<text class="l" x="882" y="490" text-anchor="start">번째 요청은 같은 답을</text>
+<text class="l" x="882" y="510" text-anchor="start">돌려준다</text>
+<text class="s" x="1060" y="566" text-anchor="end" fill="#15803d">자세히: 19·28장</text>
+<rect x="1080" y="100" width="196" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<circle cx="1102" cy="126" r="12" fill="#2563eb"/>
+<text class="k" x="1102" y="130.5" text-anchor="middle">6</text>
+<text class="b" x="1122" y="124" text-anchor="start">배포·재시작할 때</text>
+<text class="s" x="1084" y="200" text-anchor="start" fill="#e11d48">무슨 일이 생기나</text>
+<rect x="1080" y="208" width="196" height="180" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="1090" y="232" text-anchor="start">서버를 그냥 끊는다</text>
+<text class="s" x="1090" y="306" text-anchor="start" fill="#e11d48">남는 것</text>
+<text class="l" x="1090" y="326" text-anchor="start">진행 중이던 저장과</text>
+<text class="l" x="1090" y="346" text-anchor="start">접속이 사라진다</text>
+<text class="s" x="1084" y="418" text-anchor="start" fill="#15803d">그래서 있는 장치</text>
+<rect x="1080" y="426" width="196" height="150" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="1090" y="450" text-anchor="start">drain: 새 손님을</text>
+<text class="l" x="1090" y="470" text-anchor="start">거절하고, 진행 중인 일을</text>
+<text class="l" x="1090" y="490" text-anchor="start">끝내고 저장한 뒤</text>
+<text class="l" x="1090" y="510" text-anchor="start">종료한다</text>
+<text class="s" x="1268" y="566" text-anchor="end" fill="#15803d">자세히: 33장</text>
+<text class="b" x="40" y="614" text-anchor="start">공통 원칙: 죽은 쪽이 뒤처리를 해 주기를 기대하지 않는다. 시간이 지나면 저절로 풀리거나(TTL·lease), 다시 해도 안전하거나(멱등), 끝내고 죽는다(drain).</text>
+</svg>

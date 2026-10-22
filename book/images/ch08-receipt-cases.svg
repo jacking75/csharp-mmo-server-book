@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="640" viewBox="0 0 1440 640" role="img" aria-labelledby="title description">
+<title id="title">같은 RequestId가 두 번 오면</title>
+<desc id="description">DBWorker가 OperationReceipt 표를 보고 요청을 네 가지로 가르는 방식을 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">영수증이 요청을 가르는 네 가지 경우</text>
+<text class="s" x="40" y="72">왼쪽은 도착한 요청, 가운데는 DB가 본 것, 오른쪽은 결과다. 실제 LoginServer 경로는 매번 새 RequestId를 만들어 4번에 해당한다.</text>
+<rect x="30" y="110" width="330" height="90" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="195.0" y="134" text-anchor="middle" style="fill:#0369a1">① 첫 요청</text>
+<text class="s" x="195.0" y="154" text-anchor="middle">RequestId R1 · 지문 H1</text>
+<path d="M 360 155 L 420 155" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="420" y="110" width="430" height="90" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="635.0" y="134" text-anchor="middle" style="fill:#6d28d9">영수증 없음 → 예약 INSERT</text>
+<text class="s" x="635.0" y="154" text-anchor="middle">작업 수행 → 응답 저장 → 커밋</text>
+<path d="M 850 155 L 910 155" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="910" y="110" width="500" height="90" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1160.0" y="134" text-anchor="middle" style="fill:#15803d">result 0 · CharacterId 반환</text>
+<text class="s" x="1160.0" y="154" text-anchor="middle">정상</text>
+<rect x="30" y="228" width="330" height="90" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="195.0" y="252" text-anchor="middle" style="fill:#0369a1">② 같은 요청을 다시</text>
+<text class="s" x="195.0" y="272" text-anchor="middle">RequestId R1 · 지문 H1</text>
+<path d="M 360 273 L 420 273" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="420" y="228" width="430" height="90" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="635.0" y="252" text-anchor="middle" style="fill:#6d28d9">영수증 있음 · 지문 같음</text>
+<text class="s" x="635.0" y="272" text-anchor="middle">INSERT 없이 저장된 응답 재생</text>
+<path d="M 850 273 L 910 273" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="910" y="228" width="500" height="90" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1160.0" y="252" text-anchor="middle" style="fill:#15803d">result 0 · 같은 CharacterId</text>
+<text class="s" x="1160.0" y="272" text-anchor="middle">정상</text>
+<rect x="30" y="346" width="330" height="90" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="195.0" y="370" text-anchor="middle" style="fill:#0369a1">③ 같은 키, 다른 내용</text>
+<text class="s" x="195.0" y="390" text-anchor="middle">RequestId R1 · 지문 H2</text>
+<path d="M 360 391 L 420 391" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="420" y="346" width="430" height="90" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="635.0" y="370" text-anchor="middle" style="fill:#6d28d9">영수증 있음 · 지문 다름</text>
+<text class="s" x="635.0" y="390" text-anchor="middle">아무것도 쓰지 않는다</text>
+<path d="M 850 391 L 910 391" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="910" y="346" width="500" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="1160.0" y="370" text-anchor="middle" style="fill:#e11d48">result 9(RequestConflict) · 오류 29</text>
+<text class="s" x="1160.0" y="390" text-anchor="middle">거절</text>
+<rect x="30" y="464" width="330" height="90" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="195.0" y="488" text-anchor="middle" style="fill:#0369a1">④ 새 키, 같은 닉네임</text>
+<text class="s" x="195.0" y="508" text-anchor="middle">RequestId R2 · 지문 H3</text>
+<path d="M 360 509 L 420 509" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="420" y="464" width="430" height="90" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="635.0" y="488" text-anchor="middle" style="fill:#6d28d9">영수증 없음 → 예약 → 닉네임 UNIQUE 위반</text>
+<text class="s" x="635.0" y="508" text-anchor="middle">예외 → 트랜잭션 롤백 (예약도 사라짐)</text>
+<path d="M 850 509 L 910 509" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="910" y="464" width="500" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="1160.0" y="488" text-anchor="middle" style="fill:#e11d48">result 9(RequestConflict) · 오류 14</text>
+<text class="s" x="1160.0" y="508" text-anchor="middle">거절</text>
+<rect x="30" y="590" width="1380" height="36" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="l" x="46" y="614" text-anchor="start">영수증은 14일 뒤 정리된다(DBWorker:OperationReceiptRetentionDays). 그 안의 재시도만 재생된다.</text>
+</svg>

@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="776" viewBox="0 0 1240 776" role="img" aria-labelledby="title description">
+<title id="title">남은 일 지도</title>
+<desc id="description">보안, 일관성, 운영, 관측, 테스트, 데이터 검증, 클라이언트-서버 일치의 일곱 영역을 심각도 높음, 중간, 낮음에 놓고 약점 번호를 확인 수준에 따라 다른 모양으로 보인 지도다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" font-weight="700" fill="#0f172a" text-anchor="start" >남은 일 지도: 영역 × 심각도</text>
+<text x="40" y="76" font-size="14" font-weight="400" fill="#475569" text-anchor="start" >칸 안의 번호는 본문 표의 번호다. 채운 칸은 [재현], 연한 칸은 [코드 확인], 점선 칸은 [도출]이고, 금색 테두리는 여러 장에서 따로 확인된 것이다.</text>
+<rect x="254" y="96" width="312" height="36" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2" />
+<text x="410.0" y="120" font-size="16" font-weight="700" fill="#e11d48" text-anchor="middle" >심각도 높음</text>
+<rect x="574" y="96" width="312" height="36" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2" />
+<text x="730.0" y="120" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >심각도 중간</text>
+<rect x="894" y="96" width="312" height="36" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+<text x="1050.0" y="120" font-size="16" font-weight="700" fill="#475569" text-anchor="middle" >심각도 낮음</text>
+<rect x="40" y="150" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="181.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >보안</text>
+<rect x="260" y="160" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>S1 · 재현</title></rect>
+<text x="283.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S1</text>
+<rect x="312" y="160" width="46" height="26" rx="6" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" stroke-dasharray="4 3"><title>S2 · 도출</title></rect>
+<text x="335.0" y="178" font-size="13" font-weight="700" fill="#e11d48" text-anchor="middle" >S2</text>
+<rect x="364" y="160" width="46" height="26" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.8" ><title>S3 · 코드</title></rect>
+<text x="387.0" y="178" font-size="13" font-weight="700" fill="#e11d48" text-anchor="middle" >S3</text>
+<rect x="580" y="160" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>S4 · 코드</title></rect>
+<text x="603.0" y="178" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >S4</text>
+<rect x="632" y="160" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>S5 · 재현</title></rect>
+<text x="655.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S5</text>
+<rect x="684" y="160" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>S6 · 재현</title></rect>
+<text x="707.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S6</text>
+<rect x="736" y="160" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>S7 · 재현</title></rect>
+<text x="759.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S7</text>
+<rect x="788" y="160" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>S8 · 코드</title></rect>
+<text x="811.0" y="178" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >S8</text>
+<rect x="900" y="160" width="46" height="26" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.8" stroke-dasharray="4 3"><title>S9 · 도출</title></rect>
+<text x="923.0" y="178" font-size="13" font-weight="700" fill="#475569" text-anchor="middle" >S9</text>
+<rect x="40" y="206" width="1160" height="84" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="253.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >일관성·복원력</text>
+<rect x="260" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>C1 · 재현</title></rect>
+<text x="283.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C1</text>
+<rect x="312" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C2 · 재현</title></rect>
+<text x="335.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C2</text>
+<rect x="364" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C3 · 재현</title></rect>
+<text x="387.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C3</text>
+<rect x="416" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C4 · 재현</title></rect>
+<text x="439.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C4</text>
+<rect x="468" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C5 · 재현</title></rect>
+<text x="491.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C5</text>
+<rect x="520" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C6 · 재현</title></rect>
+<text x="543.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C6</text>
+<rect x="260" y="248" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>C7 · 재현</title></rect>
+<text x="283.0" y="266" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C7</text>
+<rect x="312" y="248" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C8 · 재현</title></rect>
+<text x="335.0" y="266" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C8</text>
+<rect x="580" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C9 · 재현</title></rect>
+<text x="603.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C9</text>
+<rect x="632" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C10 · 재현</title></rect>
+<text x="655.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C10</text>
+<rect x="684" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#ca8a04" stroke-width="3.5" ><title>C11 · 재현</title></rect>
+<text x="707.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C11</text>
+<rect x="736" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C12 · 재현</title></rect>
+<text x="759.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C12</text>
+<rect x="788" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C13 · 재현</title></rect>
+<text x="811.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C13</text>
+<rect x="840" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C14 · 재현</title></rect>
+<text x="863.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C14</text>
+<rect x="580" y="248" width="46" height="26" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4 3"><title>C15 · 도출</title></rect>
+<text x="603.0" y="266" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >C15</text>
+<rect x="40" y="294" width="1160" height="84" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="341.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >운영</text>
+<rect x="260" y="304" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>O1 · 재현</title></rect>
+<text x="283.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O1</text>
+<rect x="580" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O2 · 재현</title></rect>
+<text x="603.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O2</text>
+<rect x="632" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O3 · 재현</title></rect>
+<text x="655.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O3</text>
+<rect x="684" y="304" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>O4 · 코드</title></rect>
+<text x="707.0" y="322" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >O4</text>
+<rect x="736" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O5 · 재현</title></rect>
+<text x="759.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O5</text>
+<rect x="788" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O6 · 재현</title></rect>
+<text x="811.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O6</text>
+<rect x="840" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O7 · 재현</title></rect>
+<text x="863.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O7</text>
+<rect x="580" y="336" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O8 · 재현</title></rect>
+<text x="603.0" y="354" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O8</text>
+<rect x="632" y="336" width="46" height="26" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4 3"><title>O9 · 도출</title></rect>
+<text x="655.0" y="354" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >O9</text>
+<rect x="40" y="382" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="413.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >관측</text>
+<rect x="260" y="392" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>M1 · 재현</title></rect>
+<text x="283.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M1</text>
+<rect x="580" y="392" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>M2 · 재현</title></rect>
+<text x="603.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M2</text>
+<rect x="632" y="392" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>M3 · 코드</title></rect>
+<text x="655.0" y="410" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >M3</text>
+<rect x="684" y="392" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>M4 · 재현</title></rect>
+<text x="707.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M4</text>
+<rect x="736" y="392" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>M5 · 코드</title></rect>
+<text x="759.0" y="410" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >M5</text>
+<rect x="788" y="392" width="46" height="26" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4 3"><title>M6 · 도출</title></rect>
+<text x="811.0" y="410" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >M6</text>
+<rect x="900" y="392" width="46" height="26" rx="6" fill="#475569" stroke="#475569" stroke-width="1.8" ><title>M7 · 재현</title></rect>
+<text x="923.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M7</text>
+<rect x="40" y="438" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="469.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >테스트</text>
+<rect x="260" y="448" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>T1 · 재현</title></rect>
+<text x="283.0" y="466" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >T1</text>
+<rect x="312" y="448" width="46" height="26" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.8" ><title>T2 · 코드</title></rect>
+<text x="335.0" y="466" font-size="13" font-weight="700" fill="#e11d48" text-anchor="middle" >T2</text>
+<rect x="364" y="448" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>T3 · 재현</title></rect>
+<text x="387.0" y="466" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >T3</text>
+<rect x="580" y="448" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>T4 · 코드</title></rect>
+<text x="603.0" y="466" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >T4</text>
+<rect x="632" y="448" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>T5 · 재현</title></rect>
+<text x="655.0" y="466" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >T5</text>
+<rect x="684" y="448" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>T6 · 코드</title></rect>
+<text x="707.0" y="466" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >T6</text>
+<rect x="736" y="448" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>T7 · 코드</title></rect>
+<text x="759.0" y="466" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >T7</text>
+<rect x="40" y="494" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="525.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >데이터 검증</text>
+<rect x="260" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D1 · 재현</title></rect>
+<text x="283.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D1</text>
+<rect x="312" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D2 · 재현</title></rect>
+<text x="335.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D2</text>
+<rect x="364" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D3 · 재현</title></rect>
+<text x="387.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D3</text>
+<rect x="416" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D4 · 재현</title></rect>
+<text x="439.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D4</text>
+<rect x="580" y="504" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>D5 · 코드</title></rect>
+<text x="603.0" y="522" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >D5</text>
+<rect x="632" y="504" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>D6 · 재현</title></rect>
+<text x="655.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D6</text>
+<rect x="684" y="504" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>D7 · 코드</title></rect>
+<text x="707.0" y="522" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >D7</text>
+<rect x="736" y="504" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>D8 · 재현</title></rect>
+<text x="759.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D8</text>
+<rect x="900" y="504" width="46" height="26" rx="6" fill="#475569" stroke="#475569" stroke-width="1.8" ><title>D9 · 재현</title></rect>
+<text x="923.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D9</text>
+<rect x="40" y="550" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="581.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >클라이언트-서버 일치</text>
+<rect x="260" y="560" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>X1 · 재현</title></rect>
+<text x="283.0" y="578" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >X1</text>
+<rect x="580" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X2 · 코드</title></rect>
+<text x="603.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X2</text>
+<rect x="632" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X3 · 코드</title></rect>
+<text x="655.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X3</text>
+<rect x="684" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X4 · 코드</title></rect>
+<text x="707.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X4</text>
+<rect x="736" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X5 · 코드</title></rect>
+<text x="759.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X5</text>
+<rect x="900" y="560" width="46" height="26" rx="6" fill="#475569" stroke="#475569" stroke-width="1.8" ><title>X6 · 재현</title></rect>
+<text x="923.0" y="578" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >X6</text>
+<rect x="40" y="620" width="1160" height="116" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+<text x="58" y="648" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start" >심각도: 높음 = 돈·진행 데이터 유실, 서버·연결 전체 정지, 권한 확대, 정상 사용자의 영구 차단. 중간 = 일부 기능 오동작이나 복구 가능한 손상. 낮음 = 표시·문서·드문 조건.</text>
+<text x="58" y="674" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start" >확인 수준: 재현 = 이 책의 장이 실행·실험으로 확인(모형·복사본 포함, 조건은 각 장에 있다). 코드 확인 = 코드와 문서를 읽어 확인한 정적 사실.</text>
+<text x="58" y="696" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start" >도출 = 읽고 추론했을 뿐 실행하지 않았다.</text>
+<text x="58" y="718" font-size="13" font-weight="400" fill="#475569" text-anchor="start" >이 지도는 고칠 순서가 아니라 "어디에 무엇이 남았는가"를 보이는 것이다. 학습 과제의 순서는 36.6절에서 따로 정한다.</text>
+
+</svg>

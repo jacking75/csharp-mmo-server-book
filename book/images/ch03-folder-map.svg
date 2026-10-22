@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="770" viewBox="0 0 1440 770" role="img" aria-labelledby="title description">
+<title id="title">코드베이스 폴더 지도</title>
+<desc id="description">저장소 루트의 폴더를 세 묶음으로 나눈다. 서버 6종의 실행 프로젝트, 공용 라이브러리 5종, 그리고 시험용 클라이언트와 검증과 도구와 자료다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b91c1c"/></marker><marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6d28d9"/></marker><marker id="arrs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#15803d"/></marker><marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">코드베이스 폴더 지도</text>
+<text class="s" x="40" y="72" text-anchor="start">저장소 루트의 폴더 하나가 프로젝트 하나다. 서버는 서로를 참조하지 않고 공용 라이브러리만 참조한다.</text>
+<rect x="40" y="92" width="460" height="650" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="8 5"/>
+<text class="n" x="56" y="118" text-anchor="start" style="fill:#475569">서버 6종 — 실행 파일이 되는 프로젝트</text>
+<rect x="54" y="130" width="432" height="92" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="68" y="155" text-anchor="start" style="fill:#15803d">LoginServer/</text>
+<text class="s" x="472" y="155" text-anchor="end">7·8·9장</text>
+<text class="s" x="68" y="175" text-anchor="start">공개 HTTP. 계층형 구조</text>
+<text class="s" x="68" y="195" text-anchor="start">Api/ Application/ Domain/ Infrastructure/</text>
+<text class="s" x="68" y="215" text-anchor="start">Program.cs — 조립과 헬스·종료</text>
+<rect x="54" y="234" width="432" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="68" y="259" text-anchor="start" style="fill:#475569">CharacterInfoServer/</text>
+<text class="s" x="472" y="259" text-anchor="end">8장</text>
+<text class="s" x="68" y="279" text-anchor="start">캐릭터 목록 캐시와 월드 라우팅</text>
+<text class="s" x="68" y="299" text-anchor="start">CharacterInfoService.cs · DbWorkerClient.cs</text>
+<rect x="54" y="318" width="432" height="92" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="68" y="343" text-anchor="start" style="fill:#6d28d9">DBWorkerServer/</text>
+<text class="s" x="472" y="343" text-anchor="end">28·30장</text>
+<text class="s" x="68" y="363" text-anchor="start">DB 접근과 트랜잭션의 전부</text>
+<text class="s" x="68" y="383" text-anchor="start">*Repository.cs — 캐릭터·전투·상점·퀘스트…</text>
+<text class="s" x="68" y="403" text-anchor="start">Program.cs — /internal/* 엔드포인트</text>
+<rect x="54" y="422" width="432" height="112" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="68" y="447" text-anchor="start" style="fill:#b45309">FieldServer/</text>
+<text class="s" x="472" y="447" text-anchor="end">10~22장</text>
+<text class="s" x="68" y="467" text-anchor="start">50ms 틱 게임 세계</text>
+<text class="s" x="68" y="487" text-anchor="start">World/ — FieldRuntime·FieldWorld·AoiPublisher</text>
+<text class="s" x="68" y="507" text-anchor="start">Networking/FieldGameServer.cs — Gateway 링크</text>
+<text class="s" x="68" y="527" text-anchor="start">Infrastructure/ — DB 레인</text>
+<rect x="54" y="546" width="432" height="92" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="68" y="571" text-anchor="start" style="fill:#15803d">GatewayServer/</text>
+<text class="s" x="472" y="571" text-anchor="end">10·11·24장</text>
+<text class="s" x="68" y="591" text-anchor="start">공개 TCP, 세션과 중계</text>
+<text class="s" x="68" y="611" text-anchor="start">Networking/ Handlers/ Redis/ Field/</text>
+<text class="s" x="68" y="631" text-anchor="start">ARCHITECTURE.md — 내부 설계</text>
+<rect x="54" y="650" width="432" height="72" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="68" y="675" text-anchor="start" style="fill:#b45309">NPCServer/</text>
+<text class="s" x="472" y="675" text-anchor="end">17장</text>
+<text class="s" x="68" y="695" text-anchor="start">Field가 없는 맵의 NPC 순찰</text>
+<text class="s" x="68" y="715" text-anchor="start">Simulation/NpcLoop.cs</text>
+<rect x="520" y="92" width="400" height="650" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="8 5"/>
+<text class="n" x="536" y="118" text-anchor="start" style="fill:#475569">공용 라이브러리 5종 (6장)</text>
+<rect x="534" y="130" width="372" height="92" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="548" y="155" text-anchor="start" style="fill:#475569">SharedProtocol/</text>
+<text class="s" x="892" y="155" text-anchor="end">4·5장</text>
+<text class="s" x="548" y="175" text-anchor="start">패킷·DTO·내부 키·링크 보안</text>
+<text class="s" x="548" y="195" text-anchor="start">PacketId.cs · Messages.cs · PacketHeader.cs</text>
+<text class="s" x="548" y="215" text-anchor="start">InternalKeyRing.cs · ClientLinkSecurity.cs</text>
+<rect x="534" y="234" width="372" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="548" y="259" text-anchor="start" style="fill:#475569">SharedWorld/</text>
+<text class="s" x="892" y="259" text-anchor="end">14장</text>
+<text class="s" x="548" y="279" text-anchor="start">맵·타일·좌표 — 서버와 클라이언트가 공유</text>
+<text class="s" x="548" y="299" text-anchor="start">MapCatalog.cs · MapDefinition.cs</text>
+<rect x="534" y="318" width="372" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="548" y="343" text-anchor="start" style="fill:#475569">SharedPersistence/</text>
+<text class="s" x="892" y="343" text-anchor="end">30장</text>
+<text class="s" x="548" y="363" text-anchor="start">DB 방언·연결 공장</text>
+<text class="s" x="548" y="383" text-anchor="start">MySql·PostgreSql·Sqlite DatabaseDialect.cs</text>
+<rect x="534" y="402" width="372" height="92" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="548" y="427" text-anchor="start" style="fill:#475569">SharedDiscovery/</text>
+<text class="s" x="892" y="427" text-anchor="end">31장</text>
+<text class="s" x="548" y="447" text-anchor="start">서비스 등록소·박동·증설 판단</text>
+<text class="s" x="548" y="467" text-anchor="start">ServiceRegistry.cs · ServiceHeartbeat.cs</text>
+<text class="s" x="548" y="487" text-anchor="start">ScalingAdvisor.cs</text>
+<rect x="534" y="506" width="372" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="548" y="531" text-anchor="start" style="fill:#475569">SharedObservability/</text>
+<text class="s" x="892" y="531" text-anchor="end">25·32장</text>
+<text class="s" x="548" y="551" text-anchor="start">로그·지표·추적·헬스·drain</text>
+<text class="s" x="548" y="571" text-anchor="start">GameServerHealthChecks.cs · ServiceDrain.cs</text>
+<rect x="940" y="92" width="460" height="650" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="8 5"/>
+<text class="n" x="956" y="118" text-anchor="start" style="fill:#475569">클라이언트·검증·도구·자료</text>
+<rect x="954" y="130" width="432" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="968" y="155" text-anchor="start" style="fill:#475569">TestClient/</text>
+<text class="s" x="1372" y="155" text-anchor="end">15장</text>
+<text class="s" x="968" y="175" text-anchor="start">서버를 시험하는 그래픽 클라이언트</text>
+<text class="s" x="968" y="195" text-anchor="start">Scenes/ Networking/ — 온라인과 오프라인 모드</text>
+<rect x="954" y="214" width="432" height="92" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="968" y="239" text-anchor="start" style="fill:#475569">tests/</text>
+<text class="s" x="1372" y="239" text-anchor="end">35장</text>
+<text class="s" x="968" y="259" text-anchor="start">검증 5종</text>
+<text class="s" x="968" y="279" text-anchor="start">UnitTests · EndToEndChecks · ImplementationChecks</text>
+<text class="s" x="968" y="299" text-anchor="start">LoadClient · Benchmarks</text>
+<rect x="954" y="318" width="432" height="112" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="968" y="343" text-anchor="start" style="fill:#475569">tools/</text>
+<text class="s" x="1372" y="343" text-anchor="end">30·33장</text>
+<text class="s" x="968" y="363" text-anchor="start">기동·배포·마이그레이션·백업 도구</text>
+<text class="s" x="968" y="383" text-anchor="start">local/ — Start-Servers.ps1 등 기동·검사 스크립트</text>
+<text class="s" x="968" y="403" text-anchor="start">deploy/ — deployment.json과 배포 체인</text>
+<text class="s" x="968" y="423" text-anchor="start">DatabaseSetup · DatabaseMigrator · DataPipeline</text>
+<rect x="954" y="442" width="432" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="968" y="467" text-anchor="start" style="fill:#475569">database/migrations/</text>
+<text class="s" x="1372" y="467" text-anchor="end">30장</text>
+<text class="s" x="968" y="487" text-anchor="start">DB 방언별 스키마 변경 이력</text>
+<text class="s" x="968" y="507" text-anchor="start">mysql/ postgresql/ sqlite/ — 각각 account·game·log·master</text>
+<rect x="954" y="526" width="432" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="968" y="551" text-anchor="start" style="fill:#475569">data/</text>
+<text class="s" x="1372" y="551" text-anchor="end">23장</text>
+<text class="s" x="968" y="571" text-anchor="start">기획 자료 원본</text>
+<text class="s" x="968" y="591" text-anchor="start">maps/*.json · master/*.csv · game/npc_spawn.csv</text>
+<rect x="954" y="610" width="432" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="968" y="635" text-anchor="start" style="fill:#475569">docs/ · book/</text>
+<text class="s" x="1372" y="635" text-anchor="end">—</text>
+<text class="s" x="968" y="655" text-anchor="start">결정과 근거(docs), 이 책(book)</text>
+<text class="s" x="968" y="675" text-anchor="start">docs/architecture.md가 서버 구성의 참고서</text>
+</svg>

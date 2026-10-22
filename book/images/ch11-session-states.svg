@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-labelledby="title description">
+<title id="title">세션 상태도</title>
+<desc id="description">Gateway 안에서 한 세션이 접속, 토큰 확인, 입장 중, 활성, 끊김 유예, 인계 기록, 퇴장으로 옮겨 가는 길을 번호 화살표로 보여 준다. 각 상태는 FieldAdmissionProcessor와 LoginHandler의 자료 구조 하나에 대응한다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">세션의 한 평생 — Gateway 안의 상태</text>
+<text class="s" x="40" y="72">상자 아래 줄은 그 상태를 실제로 들고 있는 자료 구조다. 초록은 Gateway, 노랑은 Field가 하는 정리, 빨강은 Redis다. 번호 뜻은 아래 표에 있다.</text>
+<rect x="40" y="130" width="200" height="78" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="140.0" y="158" text-anchor="middle" style="fill:#15803d">접속 (미인증)</text>
+<text class="s" x="140.0" y="178" text-anchor="middle">ClientConnectionRegistry</text>
+<text class="s" x="140.0" y="194" text-anchor="middle">10초 안에 로그인</text>
+<rect x="340" y="130" width="200" height="78" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="440.0" y="158" text-anchor="middle" style="fill:#15803d">토큰 확인 중</text>
+<text class="s" x="440.0" y="178" text-anchor="middle">_pendingLogins</text>
+<text class="s" x="440.0" y="194" text-anchor="middle">Redis 스레드가 티켓 소비</text>
+<rect x="640" y="130" width="200" height="78" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="740.0" y="158" text-anchor="middle" style="fill:#15803d">입장 중</text>
+<text class="s" x="740.0" y="178" text-anchor="middle">_pending</text>
+<text class="s" x="740.0" y="194" text-anchor="middle">Field 응답 대기</text>
+<rect x="940" y="130" width="200" height="78" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1040.0" y="158" text-anchor="middle" style="fill:#15803d">활성</text>
+<text class="s" x="1040.0" y="178" text-anchor="middle">_active</text>
+<text class="s" x="1040.0" y="194" text-anchor="middle">5초마다 lease 갱신</text>
+<line x1="240" y1="169" x2="340" y2="169" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="290.0" cy="169" r="12" fill="#2563eb"/><text class="w" x="290.0" y="173" text-anchor="middle">1</text>
+<line x1="540" y1="169" x2="640" y2="169" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="590.0" cy="169" r="12" fill="#2563eb"/><text class="w" x="590.0" y="173" text-anchor="middle">2</text>
+<line x1="840" y1="169" x2="940" y2="169" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="890.0" cy="169" r="12" fill="#2563eb"/><text class="w" x="890.0" y="173" text-anchor="middle">3</text>
+<rect x="640" y="360" width="200" height="78" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="740.0" y="388" text-anchor="middle" style="fill:#15803d">끊김 · 유예</text>
+<text class="s" x="740.0" y="408" text-anchor="middle">_detached (키 = 재개 토큰)</text>
+<text class="s" x="740.0" y="424" text-anchor="middle">최대 60초</text>
+<rect x="940" y="360" width="200" height="78" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="1040.0" y="388" text-anchor="middle" style="fill:#b91c1c">인계 기록</text>
+<text class="s" x="1040.0" y="408" text-anchor="middle">gateway-handover:{월드}:{토큰}</text>
+<text class="s" x="1040.0" y="424" text-anchor="middle">Redis 12초, GETDEL</text>
+<rect x="1200" y="360" width="160" height="78" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1280.0" y="388" text-anchor="middle" style="fill:#b45309">퇴장</text>
+<text class="s" x="1280.0" y="408" text-anchor="middle">Field 저장 + lease 반납</text>
+<text class="s" x="1280.0" y="424" text-anchor="middle">계정 lease 반납</text>
+<rect x="940" y="580" width="200" height="78" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1040.0" y="608" text-anchor="middle" style="fill:#15803d">다른 Gateway</text>
+<text class="s" x="1040.0" y="628" text-anchor="middle">입장 중 → 활성</text>
+<text class="s" x="1040.0" y="644" text-anchor="middle">평소의 입장과 같은 길</text>
+<path d="M 990 208 L 990 300 L 790 300 L 790 360" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="890" cy="300" r="12" fill="#2563eb"/><text class="w" x="890" y="304" text-anchor="middle">4</text>
+<line x1="690" y1="360" x2="690" y2="208" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<circle cx="690" cy="285" r="12" fill="#2563eb"/><text class="w" x="690" y="289" text-anchor="middle">5</text>
+<line x1="1090" y1="208" x2="1090" y2="360" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="1090" cy="285" r="12" fill="#2563eb"/><text class="w" x="1090" y="289" text-anchor="middle">6</text>
+<line x1="840" y1="399" x2="940" y2="399" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="890" cy="399" r="12" fill="#2563eb"/><text class="w" x="890" y="403" text-anchor="middle">7</text>
+<line x1="1040" y1="438" x2="1040" y2="580" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+<circle cx="1040" cy="500" r="12" fill="#2563eb"/><text class="w" x="1040" y="504" text-anchor="middle">8</text>
+<path d="M 740 438 L 740 740 L 1280 740 L 1280 438" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<circle cx="740" cy="600" r="12" fill="#e11d48"/><text class="w" x="740" y="604" text-anchor="middle">9</text>
+<path d="M 1140 169 L 1280 169 L 1280 360" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<circle cx="1280" cy="250" r="12" fill="#e11d48"/><text class="w" x="1280" y="254" text-anchor="middle">10</text>
+<rect x="40" y="772" width="1320" height="118" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<circle cx="66" cy="792" r="10" fill="#2563eb"/><text class="w" x="66" y="796" text-anchor="middle">1</text>
+<text class="l" x="84" y="796">접속 후 LoginRequest(계정 ID + 티켓)</text>
+<circle cx="66" cy="814" r="10" fill="#2563eb"/><text class="w" x="66" y="818" text-anchor="middle">2</text>
+<text class="l" x="84" y="818">티켓 소비 성공 → 입장 시작(Begin)</text>
+<circle cx="66" cy="836" r="10" fill="#2563eb"/><text class="w" x="66" y="840" text-anchor="middle">3</text>
+<text class="l" x="84" y="840">FieldEnterResponse 성공 → Activate</text>
+<circle cx="66" cy="858" r="10" fill="#2563eb"/><text class="w" x="66" y="862" text-anchor="middle">4</text>
+<text class="l" x="84" y="862">활성 세션의 연결이 끊김(재개 토큰이 있고 유예가 켜져 있을 때)</text>
+<circle cx="66" cy="880" r="10" fill="#2563eb"/><text class="w" x="66" y="884" text-anchor="middle">5</text>
+<text class="l" x="84" y="884">ResumeRequest — 새 세션 ID가 같은 입장을 이어받는다</text>
+<circle cx="726" cy="792" r="10" fill="#2563eb"/><text class="w" x="726" y="796" text-anchor="middle">6</text>
+<text class="l" x="744" y="796">Gateway drain — 기록 저장에 성공한 활성 입장</text>
+<circle cx="726" cy="814" r="10" fill="#2563eb"/><text class="w" x="726" y="818" text-anchor="middle">7</text>
+<text class="l" x="744" y="818">Gateway drain — 끊긴 채 기다리던 입장도 같이</text>
+<circle cx="726" cy="836" r="10" fill="#2563eb"/><text class="w" x="726" y="840" text-anchor="middle">8</text>
+<text class="l" x="744" y="840">다른 Gateway가 ResumeRequest로 기록을 GETDEL</text>
+<circle cx="726" cy="858" r="10" fill="#e11d48"/><text class="w" x="726" y="862" text-anchor="middle">9</text>
+<text class="l" x="744" y="862">유예 60초 만료 또는 lease 갱신 실패(Field가 먼저 걷어간 경우 포함)</text>
+<circle cx="726" cy="880" r="10" fill="#e11d48"/><text class="w" x="726" y="884" text-anchor="middle">10</text>
+<text class="l" x="744" y="884">로그아웃 · 운영 kick · Field가 갱신 거절 · 입장 중 끊김</text>
+</svg>

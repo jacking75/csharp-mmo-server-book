@@ -21,19 +21,27 @@ namespace GatewayServer.Redis;
 /// 두 키를 함께 고쳐야 하므로(파티 본문과 "이 캐릭터가 어느 파티인가") 쓰기는 전부 Lua로 원자적으로 한다.
 /// 두 명이 동시에 서로를 초대·수락하면 그 사이가 곧 파티 두 개가 생기는 자리다.
 /// </summary>
-public sealed class PartyStore(IConnectionMultiplexer redis, ILogger<PartyStore> logger)
+public sealed class PartyStore(IConnectionMultiplexer redis, GatewayOptions options, ILogger<PartyStore> logger)
 {
+    private readonly MessageSigner _signer = new(options.GatewayBusKey);
+
     /// <summary>파티 최대 인원. 넘으면 수락이 거절된다.</summary>
     public const int MaxMembers = 4;
 
     private static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan PartyLifetime = TimeSpan.FromHours(24);
 
+    // 읽은 뒤 쓰기까지 사이에 다른 Gateway가 본문을 바꾸면 그 변경을 덮어쓴다(갱신 손실).
+    // 그래서 본문을 읽었을 때의 값(ARGV[4])과 지금 값이 같을 때만 쓰고, 다르면 -2로 알려 호출자가 다시 읽게 한다.
+    private const int MaxWriteAttempts = 5;
+    private const long ConflictResult = -2;
+
     // 파티 본문을 쓰고 "이 캐릭터의 파티" 색인을 함께 건다. 이미 다른 파티에 속해 있으면 아무것도 하지 않는다.
     private const string JoinScript = @"
 if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
 local raw = redis.call('GET', KEYS[1])
 if not raw then return -1 end
+if raw ~= ARGV[4] then return -2 end
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3])
 redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
 return 1";
@@ -41,6 +49,7 @@ return 1";
     // 본문과 색인을 함께 지운다. 남은 사람이 없으면 본문도 지운다.
     private const string LeaveScript = @"
 if redis.call('GET', KEYS[2]) ~= ARGV[2] then return 0 end
+if redis.call('GET', KEYS[1]) ~= ARGV[4] then return -2 end
 redis.call('DEL', KEYS[2])
 if ARGV[1] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3]) end
 return 1";
@@ -57,6 +66,12 @@ return 1";
             return partyId.HasValue ? Read(partyId.ToString()) : null;
         }
         catch (RedisException exception) { logger.LogWarning(exception, "Party lookup failed. Character={CharacterId}", characterId); return null; }
+    }
+
+    private string ReadRaw(string partyId)
+    {
+        var raw = redis.GetDatabase().StringGet(PartyKey(partyId));
+        return raw.HasValue ? raw.ToString() : null;
     }
 
     public PartyStateData Read(string partyId)
@@ -111,10 +126,11 @@ return 1";
         {
             var database = redis.GetDatabase();
             // 본문을 먼저 만들어야 Lua가 "없는 파티"로 보지 않는다. 색인이 걸리지 않으면 본문은 지운다.
-            database.StringSet(PartyKey(state.PartyId), JsonSerializer.Serialize(state), PartyLifetime);
+            var raw = JsonSerializer.Serialize(state);
+            database.StringSet(PartyKey(state.PartyId), raw, PartyLifetime);
             var result = (long)database.ScriptEvaluate(JoinScript,
                 [PartyKey(state.PartyId), MemberKey(worldId, leaderCharacterId)],
-                [JsonSerializer.Serialize(state), state.PartyId, (long)PartyLifetime.TotalSeconds]);
+                [raw, state.PartyId, (long)PartyLifetime.TotalSeconds, raw]);
             if (result == 1) { RefreshLifetime(state); return state; }
             database.KeyDelete(PartyKey(state.PartyId));
             return null;
@@ -125,43 +141,66 @@ return 1";
     /// <summary>파티에 넣는다. 이미 다른 파티에 있거나 파티가 사라졌으면 null이다.</summary>
     public PartyStateData Join(string partyId, int worldId, long characterId, string name)
     {
-        var state = Read(partyId);
-        if (state is null || state.WorldId != worldId || state.Members.Count >= MaxMembers) return null;
-        if (state.Members.Any(member => member.CharacterId == characterId)) return state;
-        state.Members.Add(new PartyMemberData { CharacterId = characterId, Name = name });
-
         try
         {
-            var result = (long)redis.GetDatabase().ScriptEvaluate(JoinScript,
-                [PartyKey(partyId), MemberKey(worldId, characterId)],
-                [JsonSerializer.Serialize(state), partyId, (long)PartyLifetime.TotalSeconds]);
-            if (result != 1) return null;
-            RefreshLifetime(state);
-            return state;
+            // 읽은 값이 그대로일 때만 쓴다. 다른 사람이 먼저 들어왔으면(-2) 다시 읽어 그 위에 더한다.
+            for (var attempt = 0; attempt < MaxWriteAttempts; attempt++)
+            {
+                var raw = ReadRaw(partyId);
+                var state = raw is null ? null : JsonSerializer.Deserialize<PartyStateData>(raw);
+                if (state is null || state.WorldId != worldId || state.Members.Count >= MaxMembers) return null;
+                if (state.Members.Any(member => member.CharacterId == characterId)) return state;
+                state.Members.Add(new PartyMemberData { CharacterId = characterId, Name = name });
+
+                var result = (long)redis.GetDatabase().ScriptEvaluate(JoinScript,
+                    [PartyKey(partyId), MemberKey(worldId, characterId)],
+                    [JsonSerializer.Serialize(state), partyId, (long)PartyLifetime.TotalSeconds, raw]);
+                if (result == ConflictResult) continue;
+                if (result != 1) return null;
+                RefreshLifetime(state);
+                return state;
+            }
+            logger.LogWarning("Party join gave up after repeated conflicts. Party={PartyId} Character={CharacterId}", partyId, characterId);
+            return null;
         }
-        catch (RedisException exception) { logger.LogWarning(exception, "Party join failed. Character={CharacterId}", characterId); return null; }
+        catch (Exception exception) when (exception is RedisException or JsonException)
+        {
+            logger.LogWarning(exception, "Party join failed. Character={CharacterId}", characterId);
+            return null;
+        }
     }
 
     /// <summary>파티에서 뺀다. 남은 사람이 한 명 이하면 파티를 지운다 — 혼자 남은 파티는 파티가 아니다.</summary>
     public PartyStateData Leave(string partyId, int worldId, long characterId)
     {
-        var state = Read(partyId);
-        if (state is null) return null;
-        state.Members.RemoveAll(member => member.CharacterId == characterId);
-        var survives = state.Members.Count >= 2;
-        if (survives && state.LeaderCharacterId == characterId) state.LeaderCharacterId = state.Members[0].CharacterId;
-
         try
         {
-            redis.GetDatabase().ScriptEvaluate(LeaveScript,
-                [PartyKey(partyId), MemberKey(worldId, characterId)],
-                [survives ? JsonSerializer.Serialize(state) : string.Empty, partyId, (long)PartyLifetime.TotalSeconds]);
-            if (survives) { RefreshLifetime(state); return state; }
-            // 마지막 한 명의 색인도 함께 걷는다. 그러지 않으면 사라진 파티를 가리키는 색인이 남는다.
-            foreach (var member in state.Members) redis.GetDatabase().KeyDelete(MemberKey(worldId, member.CharacterId));
+            for (var attempt = 0; attempt < MaxWriteAttempts; attempt++)
+            {
+                var raw = ReadRaw(partyId);
+                var state = raw is null ? null : JsonSerializer.Deserialize<PartyStateData>(raw);
+                if (state is null) return null;
+                state.Members.RemoveAll(member => member.CharacterId == characterId);
+                var survives = state.Members.Count >= 2;
+                if (survives && state.LeaderCharacterId == characterId) state.LeaderCharacterId = state.Members[0].CharacterId;
+
+                var result = (long)redis.GetDatabase().ScriptEvaluate(LeaveScript,
+                    [PartyKey(partyId), MemberKey(worldId, characterId)],
+                    [survives ? JsonSerializer.Serialize(state) : string.Empty, partyId, (long)PartyLifetime.TotalSeconds, raw]);
+                if (result == ConflictResult) continue;
+                if (survives) { RefreshLifetime(state); return state; }
+                // 마지막 한 명의 색인도 함께 걷는다. 그러지 않으면 사라진 파티를 가리키는 색인이 남는다.
+                foreach (var member in state.Members) redis.GetDatabase().KeyDelete(MemberKey(worldId, member.CharacterId));
+                return null;
+            }
+            logger.LogWarning("Party leave gave up after repeated conflicts. Party={PartyId} Character={CharacterId}", partyId, characterId);
             return null;
         }
-        catch (RedisException exception) { logger.LogWarning(exception, "Party leave failed. Character={CharacterId}", characterId); return null; }
+        catch (Exception exception) when (exception is RedisException or JsonException)
+        {
+            logger.LogWarning(exception, "Party leave failed. Character={CharacterId}", characterId);
+            return null;
+        }
     }
 
     /// <summary>파티를 통째로 지운다. 파티장만 할 수 있다(호출 전에 확인한다).</summary>
@@ -178,7 +217,7 @@ return 1";
 
     public void Publish(PartyBroadcast broadcast)
     {
-        try { redis.GetSubscriber().Publish(RedisChannel.Literal(PartyBusChannel.Name), JsonSerializer.Serialize(broadcast)); }
+        try { redis.GetSubscriber().Publish(RedisChannel.Literal(PartyBusChannel.Name), _signer.Wrap(JsonSerializer.Serialize(broadcast))); }
         catch (RedisException exception) { logger.LogWarning(exception, "Party publish failed. Kind={Kind}", broadcast.Kind); }
     }
 

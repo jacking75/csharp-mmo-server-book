@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title description">
+<title id="title">NPC 소유 지도</title>
+<desc id="description">맵마다 NPC의 주인은 하나다. 기본 개발 구성에서는 모든 맵을 Field가 소유해 NPCServer가 맡을 맵이 없고, Field가 없는 맵이 생기면 그 맵만 NPCServer가 DBWorker의 맵 lease를 얻어 순찰한다. Field와 NPCServer 사이에는 직접 통신이 없고 둘은 DBWorker 뒤의 표에서만 만난다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">NPC는 누가 들고 있나 — 맵마다 주인은 하나다</text>
+<text class="s" x="40" y="72" text-anchor="start">Field와 NPCServer는 서로를 부르지 않는다. 둘이 만나는 곳은 DBWorker 뒤의 표뿐이다. 월드 1의 NPC는 맵 1에 7, 맵 2에 2, 맵 3에 4, 맵 4에 3마리다.</text>
+<rect x="40" y="96" width="580" height="330" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="60" y="126" text-anchor="start">기본 개발 구성</text>
+<text class="s" x="60" y="146" text-anchor="start">tools/local/Start-Servers.ps1 — 모든 맵에 Field가 있다</text>
+<rect x="660" y="96" width="580" height="330" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="680" y="126" text-anchor="start">맵 2·3·4를 맡는 Field가 없다면</text>
+<text class="s" x="680" y="146" text-anchor="start">가정 배치 — 17.6.5절에서 이 배치를 실제로 실행했다</text>
+<rect x="60" y="170" width="250" height="110" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="185.0" y="196" text-anchor="middle" style="fill:#b45309">Field A</text>
+<text class="s" x="185.0" y="216" text-anchor="middle">ServedMapIds = 1, 3, 4</text>
+<text class="s" x="185.0" y="234" text-anchor="middle">NPC 14마리를 메모리에서 소유</text>
+<rect x="75" y="244" width="60" height="28" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="c" x="105.0" y="263.0" text-anchor="middle" style="fill:#b45309">맵 1</text>
+<rect x="145" y="244" width="60" height="28" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="c" x="175.0" y="263.0" text-anchor="middle" style="fill:#b45309">맵 3</text>
+<rect x="215" y="244" width="60" height="28" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="c" x="245.0" y="263.0" text-anchor="middle" style="fill:#b45309">맵 4</text>
+<rect x="335" y="170" width="250" height="110" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="460.0" y="196" text-anchor="middle" style="fill:#b45309">Field B</text>
+<text class="s" x="460.0" y="216" text-anchor="middle">ServedMapIds = 2</text>
+<text class="s" x="460.0" y="234" text-anchor="middle">NPC 2마리를 메모리에서 소유</text>
+<rect x="430" y="244" width="60" height="28" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="c" x="460.0" y="263.0" text-anchor="middle" style="fill:#b45309">맵 2</text>
+<rect x="205" y="305" width="240" height="100" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="n" x="325.0" y="331" text-anchor="middle" style="fill:#475569">NPCServer</text>
+<text class="s" x="325.0" y="351" text-anchor="middle">OwnableMaps = 빈 집합</text>
+<text class="s" x="325.0" y="369" text-anchor="middle">npc.count = 0</text>
+<text class="s" x="325.0" y="387" text-anchor="middle">로그: no map to own</text>
+<rect x="680" y="170" width="250" height="110" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="805.0" y="196" text-anchor="middle" style="fill:#b45309">Field A</text>
+<text class="s" x="805.0" y="216" text-anchor="middle">ServedMapIds = 1</text>
+<text class="s" x="805.0" y="234" text-anchor="middle">NPC 7마리를 메모리에서 소유</text>
+<rect x="775" y="244" width="60" height="28" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="c" x="805.0" y="263.0" text-anchor="middle" style="fill:#b45309">맵 1</text>
+<rect x="955" y="170" width="265" height="110" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1087.5" y="196" text-anchor="middle" style="fill:#475569">NPCServer</text>
+<text class="s" x="1087.5" y="216" text-anchor="middle">맵 2 · 3 · 4 lease 3개, NPC 9마리</text>
+<text class="s" x="1087.5" y="234" text-anchor="middle">100ms 순찰, 5초 저장</text>
+<rect x="975" y="244" width="60" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="c" x="1005.0" y="263.0" text-anchor="middle" style="fill:#475569">맵 2</text>
+<rect x="1045" y="244" width="60" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="c" x="1075.0" y="263.0" text-anchor="middle" style="fill:#475569">맵 3</text>
+<rect x="1115" y="244" width="60" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="c" x="1145.0" y="263.0" text-anchor="middle" style="fill:#475569">맵 4</text>
+<rect x="680" y="310" width="540" height="90" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="n" x="950.0" y="336" text-anchor="middle" style="fill:#475569">이 맵들에는 Field가 없다</text>
+<text class="s" x="950.0" y="356" text-anchor="middle">접속자도 없으므로 순찰은 아무에게도 보이지 않고</text>
+<text class="s" x="950.0" y="374" text-anchor="middle">저장한 위치는 DB에만 남는다</text>
+<rect x="40" y="470" width="1200" height="130" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="640.0" y="496" text-anchor="middle" style="fill:#6d28d9">DBWorkerServer와 Game DB</text>
+<text class="s" x="640.0" y="516" text-anchor="middle">NpcSpawn(배치, 기획 자료) · NpcState(NPCServer가 저장한 순찰 위치) · NpcMapLease(맵마다 한 행, 주인과 epoch)</text>
+<text class="s" x="640.0" y="534" text-anchor="middle">Field는 시작할 때 NpcSpawn만 읽는다(lease 없음). NPCServer는 acquire → load → save → renew → release를 쓴다.</text>
+<text class="s" x="640.0" y="552" text-anchor="middle">Field는 NpcState를 읽지도 쓰지도 않는다 — Field가 맡은 맵의 NPC 위치는 어디에도 저장되지 않는다.</text>
+<line x1="185" y1="280" x2="185" y2="470" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="460" y1="280" x2="460" y2="470" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="805" y1="280" x2="805" y2="470" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="1200" y1="280" x2="1200" y2="470" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="m" x="193" y="445" text-anchor="start">시작 때 1회 읽기</text>
+<text class="m" x="468" y="445" text-anchor="start">시작 때 1회 읽기</text>
+<text class="m" x="813" y="445" text-anchor="start">시작 때 1회 읽기</text>
+<text class="m" x="1100" y="445" text-anchor="start">lease·저장</text>
+</svg>

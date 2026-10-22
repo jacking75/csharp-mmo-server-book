@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="800" viewBox="0 0 1320 800" role="img" aria-labelledby="title description">
+<title id="title">상태 소유 지도</title>
+<desc id="description">열마다 클라이언트, Gateway와 Redis, Field 메모리, DB가 있고 행마다 상태 하나가 있다. 각 칸은 그 곳이 원본인지 사본인지 없는지를 표시한다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">상태 소유 지도: 누가 원본을 쥐고 있나</text>
+<text class="s" x="40" y="72">● 원본(권위)   ◐ 늦은 저장본   ○ 사본·표시용   — 없음.  접속 중인 캐릭터의 원본은 대부분 Field 메모리이고 DB는 뒤따라온다.</text>
+<rect x="470" y="100" width="180" height="40" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="560" y="126" text-anchor="middle" style="fill:#0369a1">클라이언트</text>
+<rect x="670" y="100" width="180" height="40" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="760" y="126" text-anchor="middle" style="fill:#15803d">Gateway · Redis</text>
+<rect x="870" y="100" width="180" height="40" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="960" y="126" text-anchor="middle" style="fill:#b45309">Field 메모리</text>
+<rect x="1070" y="100" width="180" height="40" rx="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1160" y="126" text-anchor="middle" style="fill:#6d28d9">DB (MySQL)</text>
+<rect x="40" y="150" width="1240" height="46" fill="#f8fafc"/>
+<text class="l" x="54" y="178" text-anchor="start">위치 · 맵</text>
+<circle cx="560" cy="173" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="179" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="173" r="14" fill="#b45309"/>
+<circle cx="1160" cy="173" r="14" fill="#ffffff" stroke="#6d28d9" stroke-width="2.5"/><path d="M1160 159 A14 14 0 0 1 1160 187 Z" fill="#6d28d9"/>
+<text class="s" x="1262" y="178" text-anchor="end"></text>
+<text class="l" x="54" y="224" text-anchor="start">HP · 사망 시각</text>
+<circle cx="560" cy="219" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="225" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="219" r="14" fill="#b45309"/>
+<circle cx="1160" cy="219" r="14" fill="#ffffff" stroke="#6d28d9" stroke-width="2.5"/><path d="M1160 205 A14 14 0 0 1 1160 233 Z" fill="#6d28d9"/>
+<text class="s" x="1262" y="224" text-anchor="end"></text>
+<rect x="40" y="242" width="1240" height="46" fill="#f8fafc"/>
+<text class="l" x="54" y="270" text-anchor="start">레벨 · 경험치 · 골드</text>
+<circle cx="560" cy="265" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="271" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="265" r="12" fill="#ffffff" stroke="#b45309" stroke-width="2.5"/>
+<circle cx="1160" cy="265" r="14" fill="#6d28d9"/>
+<text class="s" x="1262" y="270" text-anchor="end"></text>
+<text class="l" x="54" y="316" text-anchor="start">장비 · 소지품</text>
+<circle cx="560" cy="311" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="317" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="311" r="12" fill="#ffffff" stroke="#b45309" stroke-width="2.5"/>
+<circle cx="1160" cy="311" r="14" fill="#6d28d9"/>
+<text class="s" x="1262" y="316" text-anchor="end"></text>
+<rect x="40" y="334" width="1240" height="46" fill="#f8fafc"/>
+<text class="l" x="54" y="362" text-anchor="start">습득한 스킬</text>
+<circle cx="560" cy="357" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="363" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="357" r="12" fill="#ffffff" stroke="#b45309" stroke-width="2.5"/>
+<circle cx="1160" cy="357" r="14" fill="#6d28d9"/>
+<text class="s" x="1262" y="362" text-anchor="end"></text>
+<text class="l" x="54" y="408" text-anchor="start">버프 · 쿨다운</text>
+<circle cx="560" cy="403" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="409" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="403" r="14" fill="#b45309"/>
+<text class="l" x="1160" y="409" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="s" x="1262" y="408" text-anchor="end"></text>
+<rect x="40" y="426" width="1240" height="46" fill="#f8fafc"/>
+<text class="l" x="54" y="454" text-anchor="start">이동 입력 (방향·순번)</text>
+<circle cx="560" cy="449" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="455" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="449" r="14" fill="#b45309"/>
+<text class="l" x="1160" y="455" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="s" x="1262" y="454" text-anchor="end"></text>
+<text class="l" x="54" y="500" text-anchor="start">시야 기억 (SessionVision)</text>
+<circle cx="560" cy="495" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="501" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="495" r="14" fill="#b45309"/>
+<text class="l" x="1160" y="501" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="s" x="1262" y="500" text-anchor="end"></text>
+<rect x="40" y="518" width="1240" height="46" fill="#f8fafc"/>
+<text class="l" x="54" y="546" text-anchor="start">NPC HP · 위치</text>
+<circle cx="560" cy="541" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="547" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="541" r="14" fill="#b45309"/>
+<text class="l" x="1160" y="547" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="s" x="1262" y="546" text-anchor="end"></text>
+<text class="l" x="54" y="592" text-anchor="start">거래 세션</text>
+<circle cx="560" cy="587" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<text class="l" x="760" y="593" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="587" r="14" fill="#b45309"/>
+<text class="l" x="1160" y="593" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="s" x="1262" y="592" text-anchor="end"></text>
+<rect x="40" y="610" width="1240" height="46" fill="#f8fafc"/>
+<text class="l" x="54" y="638" text-anchor="start">파티 명단</text>
+<circle cx="560" cy="633" r="12" fill="#ffffff" stroke="#0369a1" stroke-width="2.5"/>
+<circle cx="760" cy="633" r="14" fill="#15803d"/>
+<circle cx="960" cy="633" r="12" fill="#ffffff" stroke="#b45309" stroke-width="2.5"/>
+<text class="l" x="1160" y="639" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="s" x="1262" y="638" text-anchor="end"></text>
+<text class="l" x="54" y="684" text-anchor="start">입장 기록 (AdmissionId)</text>
+<text class="l" x="560" y="685" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="760" cy="679" r="12" fill="#ffffff" stroke="#15803d" stroke-width="2.5"/>
+<circle cx="960" cy="679" r="14" fill="#b45309"/>
+<text class="l" x="1160" y="685" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="s" x="1262" y="684" text-anchor="end"></text>
+<rect x="40" y="702" width="1240" height="46" fill="#f8fafc"/>
+<text class="l" x="54" y="730" text-anchor="start">writer lease (OwnerId·Epoch)</text>
+<text class="l" x="560" y="731" text-anchor="middle" style="fill:#94a3b8">—</text>
+<text class="l" x="760" y="731" text-anchor="middle" style="fill:#94a3b8">—</text>
+<circle cx="960" cy="725" r="12" fill="#ffffff" stroke="#b45309" stroke-width="2.5"/>
+<circle cx="1160" cy="725" r="14" fill="#6d28d9"/>
+<text class="s" x="1262" y="730" text-anchor="end"></text>
+<text class="s" x="260" y="178" text-anchor="start">DB는 5초 주기 저장본</text>
+<text class="s" x="260" y="224" text-anchor="start">사망·부활은 즉시 저장</text>
+<text class="s" x="260" y="270" text-anchor="start">Field는 DB 결과를 따라간다</text>
+<text class="s" x="260" y="316" text-anchor="start">ChangeEquipment로 사본 교체</text>
+<text class="s" x="260" y="362" text-anchor="start">PlayerState._learnedSkills</text>
+<text class="s" x="260" y="408" text-anchor="start">재입장하면 사라진다</text>
+<text class="s" x="260" y="454" text-anchor="start">마지막 입력만 쥔다</text>
+<text class="s" x="260" y="500" text-anchor="start">클라이언트가 안다고 믿는 것</text>
+<text class="s" x="260" y="546" text-anchor="start">DB에는 스폰 정의만 있다</text>
+<text class="s" x="260" y="592" text-anchor="start">정산 순간만 DB 트랜잭션</text>
+<text class="s" x="260" y="638" text-anchor="start">Gateway가 Field에 밀어 넣는다</text>
+<text class="s" x="260" y="684" text-anchor="start">Gateway는 _active 사본을 든다</text>
+<text class="s" x="260" y="730" text-anchor="start">Field는 epoch 사본으로 저장한다</text>
+<text class="l" x="40" y="778" text-anchor="start">원본이 Field 메모리인 행은 프로세스가 죽으면 마지막 저장 이후의 변화를 잃는다. 원본이 DB인 행은 트랜잭션이 끝난 값만 남는다.</text>
+</svg>

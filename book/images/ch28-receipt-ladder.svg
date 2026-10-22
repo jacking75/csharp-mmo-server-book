@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title description">
+<title id="title">영수증 판정 사다리</title>
+<desc id="description">요청이 도착하면 같은 RequestId의 영수증 행이 있는지 본다. 없으면 영수증을 예약하고 본체를 실행해 커밋하며, 있으면 종류와 지문이 같은지에 따라 저장한 응답을 재생하거나 RequestConflict로 거절한다. 예약이 동시 경쟁에서 지면 롤백하고 재시도하고, 본체 검사가 실패하면 롤백되어 영수증도 남지 않는다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}.b{font-size:15px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="30" y="46" text-anchor="start">영수증 판정 사다리: 같은 키가 오면 무엇을 하나</text>
+<text class="s" x="30" y="70" text-anchor="start">트랜잭션 안에서 위에서 아래로 한 번 판정한다. 연두는 성공, 붉은색은 거절·실패다.</text>
+<rect x="30" y="245" width="190" height="80" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="125.0" y="270.0" text-anchor="middle" style="fill:#0369a1">요청 도착</text>
+<text class="s" x="125.0" y="292.0" text-anchor="middle">RequestId = X</text>
+<text class="s" x="125.0" y="312.0" text-anchor="middle">요청 지문 = H</text>
+<line x1="222" y1="285" x2="238" y2="285" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<polygon points="340,223 440,285 340,347 240,285" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="c" x="340" y="282" text-anchor="middle" style="fill:#b45309">X 행이</text>
+<text class="c" x="340" y="300" text-anchor="middle" style="fill:#b45309">있는가?</text>
+<path d="M 340 223 L 340 120 L 528 120" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="c" x="352" y="190" text-anchor="start" style="fill:#b45309">있음</text>
+<polygon points="640,58 752,120 640,182 528,120" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="c" x="640" y="117" text-anchor="middle" style="fill:#b45309">종류와 지문이</text>
+<text class="c" x="640" y="135" text-anchor="middle" style="fill:#b45309">같은가?</text>
+<line x1="752" y1="120" x2="858" y2="92" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="c" x="800" y="92" text-anchor="middle" style="fill:#15803d">같음</text>
+<path d="M 640 182 L 640 200 L 858 200" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="c" x="660" y="218" text-anchor="start" style="fill:#e11d48">다름</text>
+<rect x="860" y="56" width="380" height="76" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1050.0" y="79.0" text-anchor="middle" style="fill:#15803d">저장한 응답을 그대로 재생</text>
+<text class="s" x="1050.0" y="101.0" text-anchor="middle">본체를 실행하지 않는다. 골드·가방은 그대로</text>
+<text class="s" x="1050.0" y="121.0" text-anchor="middle">응답의 값은 저장 당시의 값이다</text>
+<rect x="860" y="166" width="380" height="76" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="1050.0" y="189.0" text-anchor="middle" style="fill:#e11d48">RequestConflict</text>
+<text class="s" x="1050.0" y="211.0" text-anchor="middle">같은 키에 다른 내용, 또는 다른 종류의 명령</text>
+<text class="s" x="1050.0" y="231.0" text-anchor="middle">상점 12 · 캐릭터 9 · 퀘스트 8</text>
+<path d="M 340 347 L 340 405 L 498 405" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="c" x="352" y="380" text-anchor="start" style="fill:#b45309">없음</text>
+<rect x="500" y="370" width="210" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="605.0" y="390.0" text-anchor="middle" style="fill:#6d28d9">영수증 예약 INSERT</text>
+<text class="s" x="605.0" y="412.0" text-anchor="middle">RequestId가 기본키라</text>
+<text class="s" x="605.0" y="432.0" text-anchor="middle">한쪽만 성공한다</text>
+<line x1="712" y1="405" x2="788" y2="405" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="c" x="750" y="395" text-anchor="middle" style="fill:#15803d">성공</text>
+<rect x="790" y="370" width="230" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="905.0" y="390.0" text-anchor="middle" style="fill:#6d28d9">소유권 확인 · 본체</text>
+<text class="s" x="905.0" y="412.0" text-anchor="middle">영수증 완료</text>
+<text class="s" x="905.0" y="432.0" text-anchor="middle">COMMIT</text>
+<line x1="1022" y1="405" x2="1068" y2="405" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1070" y="370" width="180" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1160.0" y="390.0" text-anchor="middle" style="fill:#15803d">응답 반환</text>
+<text class="s" x="1160.0" y="412.0" text-anchor="middle">result 0</text>
+<text class="s" x="1160.0" y="432.0" text-anchor="middle">응답을 영수증에 저장</text>
+<line x1="605" y1="442" x2="605" y2="498" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<text class="c" x="618" y="474" text-anchor="start" style="fill:#e11d48">같은 키 동시 경쟁에서 진다</text>
+<rect x="430" y="500" width="360" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="610.0" y="520.0" text-anchor="middle" style="fill:#e11d48">충돌: 롤백 후 재시도</text>
+<text class="s" x="610.0" y="542.0" text-anchor="middle">MySQL 교착 1213 · PostgreSQL 40001 · 중복키</text>
+<text class="s" x="610.0" y="562.0" text-anchor="middle">롤백, 최대 3회 시도(사이 대기 20~40ms, 40~60ms)</text>
+<text class="s" x="610.0" y="582.0" text-anchor="middle">다시 오면 &#x27;있음&#x27;에서 재생된다</text>
+<path d="M 430 545 L 125 545 L 125 327" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<text class="c" x="280" y="535" text-anchor="middle" style="fill:#e11d48">처음부터 다시</text>
+<line x1="900" y1="442" x2="940" y2="498" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<text class="c" x="960" y="470" text-anchor="start" style="fill:#e11d48">검사 실패</text>
+<rect x="830" y="500" width="400" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="1030.0" y="520.0" text-anchor="middle" style="fill:#e11d48">본체 검사 실패</text>
+<text class="s" x="1030.0" y="542.0" text-anchor="middle">골드 부족 · 용량 초과 · lease 불일치 등</text>
+<text class="s" x="1030.0" y="562.0" text-anchor="middle">롤백되어 예약한 영수증도 사라진다</text>
+<text class="s" x="1030.0" y="582.0" text-anchor="middle">실패는 기억하지 않는다 → 같은 키 재전송은 새로 판정</text>
+</svg>

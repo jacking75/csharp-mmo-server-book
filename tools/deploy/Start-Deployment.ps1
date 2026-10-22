@@ -10,7 +10,9 @@
 #   MMORPG_DISCOVERY_REDIS   — 등록소가 쓸 Redis. 쉼표로 여러 대를 적으면 이중으로 쓴다.
 #                              나누지 않을 것이면 MMORPG_REDIS 와 같은 값을 넣는다 —
 #                              이 스크립트는 빈 값을 허용하지 않는다(빈 설정으로 뜬 서버가 더 위험하다).
-#   MMORPG_INTERNAL_KEY      — 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키(ops 쌍)
+#   MMORPG_SHUTDOWN_KEY_LOGIN, _CHARACTER_INFO, _DB_WORKER, _FIELD, _GATEWAY, _NPC
+#                            — 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키(ops 쌍). 받는 서비스마다 다르다.
+#                              한 서비스가 뚫려도 그 값으로 다른 서비스의 운영 경로를 부를 수 없게 하려는 것이다.
 #   MMORPG_OPS_KEY           — 운영 API의 키
 #   MMORPG_CLIENT_LINK_CERT, MMORPG_CLIENT_LINK_CERT_PASSWORD — 클라이언트 구간 암호화 인증서
 #   MMORPG_LOGIN_CERT, MMORPG_LOGIN_CERT_PASSWORD, MMORPG_LOGIN_THUMBPRINT — Login HTTPS 인증서와 준비 확인용 지문
@@ -18,6 +20,7 @@
 #     MMORPG_KEY_LOGIN_TO_CHARACTER_INFO, MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER,
 #     MMORPG_KEY_GATEWAY_TO_DB_WORKER, MMORPG_KEY_GATEWAY_TO_FIELD,
 #     MMORPG_KEY_FIELD_TO_DB_WORKER, MMORPG_KEY_NPC_TO_DB_WORKER
+#   Redis 값 서명 키 — MMORPG_KEY_TICKET_SIGNING, MMORPG_KEY_OPS_BUS (Login·Gateway), MMORPG_KEY_GATEWAY_BUS (Gateway)
 param(
     [string]$Manifest = "",
     [string]$PublishRoot = "",
@@ -101,6 +104,10 @@ try {
         if (-not (Test-Path -LiteralPath $assembly)) { throw "Published assembly is missing: $assembly" }
 
         $environment = $commonEnvironment.Clone()
+        # 키는 그 서비스에 필요한 것만 받는다. 공통 환경에 두면 프로세스 하나가 뚫렸을 때 모든 키가 같이 샌다.
+        foreach ($entry in (ConvertTo-Hashtable $service.Environment).GetEnumerator()) {
+            $environment[$entry.Key] = $entry.Value
+        }
         foreach ($entry in (ConvertTo-Hashtable $process.Environment).GetEnumerator()) {
             $environment[$entry.Key] = $entry.Value
         }

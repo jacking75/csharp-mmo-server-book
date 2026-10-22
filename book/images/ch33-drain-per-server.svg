@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1376" height="700" viewBox="0 0 1376 700" role="img" aria-labelledby="title description">
+<title id="title">서버별 종료 시퀀스</title>
+<desc id="description">여섯 서버가 종료 요청을 받은 뒤 거치는 단계를 가로 줄로 맞춰 비교한 표 모양의 그림. 서버마다 웹 서버가 닫히는 방식, readiness 유예 시간, 서버별 drain 작업, 그 뒤에 멈추는 것이 다르고, 스크립트 순위는 Gateway 0, Field 1, NPC 2, DBWorker 3, CharacterInfo 4, Login 5이다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">서버별 종료 시퀀스 — 같은 틀, 다른 마무리</text>
+<text class="s" x="40" y="72" text-anchor="start">같은 틀(ServiceDrainService)에 서버마다 마무리 작업만 다르게 꽂는다. 가로 줄은 시간 순서다. 값은 코드의 인자와 이 장의 실행 관찰이다.</text>
+<rect x="38" y="100" width="200" height="38" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="138.0" y="125" text-anchor="middle" style="fill:#15803d">Gateway</text>
+<circle cx="54" cy="119" r="11" fill="#15803d"/>
+<text class="w" x="54" y="124" text-anchor="middle" style="fill:#ffffff">0</text>
+<rect x="252" y="100" width="200" height="38" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="352.0" y="125" text-anchor="middle" style="fill:#b45309">Field</text>
+<circle cx="268" cy="119" r="11" fill="#b45309"/>
+<text class="w" x="268" y="124" text-anchor="middle" style="fill:#ffffff">1</text>
+<rect x="466" y="100" width="200" height="38" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="566.0" y="125" text-anchor="middle" style="fill:#475569">NPCServer</text>
+<circle cx="482" cy="119" r="11" fill="#475569"/>
+<text class="w" x="482" y="124" text-anchor="middle" style="fill:#ffffff">2</text>
+<rect x="680" y="100" width="200" height="38" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="780.0" y="125" text-anchor="middle" style="fill:#6d28d9">DBWorker</text>
+<circle cx="696" cy="119" r="11" fill="#6d28d9"/>
+<text class="w" x="696" y="124" text-anchor="middle" style="fill:#ffffff">3</text>
+<rect x="894" y="100" width="200" height="38" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="994.0" y="125" text-anchor="middle" style="fill:#475569">CharacterInfo</text>
+<circle cx="910" cy="119" r="11" fill="#475569"/>
+<text class="w" x="910" y="124" text-anchor="middle" style="fill:#ffffff">4</text>
+<rect x="1108" y="100" width="200" height="38" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1208.0" y="125" text-anchor="middle" style="fill:#15803d">Login</text>
+<circle cx="1124" cy="119" r="11" fill="#15803d"/>
+<text class="w" x="1124" y="124" text-anchor="middle" style="fill:#ffffff">5</text>
+<text class="c" x="38" y="162" text-anchor="start" style="fill:#475569">종료 요청 수락</text>
+<rect x="38" y="170" width="1270" height="40" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="673.0" y="195" text-anchor="middle">여섯 서버 모두 같다: POST /internal/shutdown (ops 키만 통과) → 200을 먼저 보낸 뒤 StopApplication</text>
+<text class="c" x="38" y="234" text-anchor="start" style="fill:#475569">웹 서버</text>
+<rect x="38" y="242" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="138.0" y="268" text-anchor="middle">관리 포트가 따로 남는다:</text>
+<text class="s" x="138.0" y="285" text-anchor="middle">readiness 503</text>
+<rect x="252" y="242" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="352.0" y="268" text-anchor="middle">먼저 닫힌다: 응답 없음</text>
+<rect x="466" y="242" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="566.0" y="268" text-anchor="middle">약 0.7초 뒤 응답 없음(관측)</text>
+<rect x="680" y="242" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="780.0" y="268" text-anchor="middle">먼저 닫힌다: 응답 없음</text>
+<rect x="894" y="242" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="994.0" y="268" text-anchor="middle">먼저 닫힌다(도출)</text>
+<rect x="1108" y="242" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="1208.0" y="268" text-anchor="middle">먼저 닫힌다(도출)</text>
+<text class="c" x="38" y="318" text-anchor="start" style="fill:#475569">readiness 유예</text>
+<rect x="38" y="326" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="138.0" y="352" text-anchor="middle">0초</text>
+<rect x="252" y="326" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="352.0" y="352" text-anchor="middle">0.5초</text>
+<rect x="466" y="326" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="566.0" y="352" text-anchor="middle">0.5초</text>
+<rect x="680" y="326" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="780.0" y="352" text-anchor="middle">2초</text>
+<rect x="894" y="326" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="994.0" y="352" text-anchor="middle">0.5초</text>
+<rect x="1108" y="326" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="1208.0" y="352" text-anchor="middle">0.5초</text>
+<text class="c" x="38" y="402" text-anchor="start" style="fill:#475569">서버별 drain 작업</text>
+<rect x="38" y="410" width="200" height="66" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="s" x="138.0" y="436" text-anchor="middle">입장 인계 또는 퇴장 반납,</text>
+<text class="s" x="138.0" y="453" text-anchor="middle">연결 닫기</text>
+<rect x="252" y="410" width="200" height="66" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="352.0" y="436" text-anchor="middle">캐릭터마다 저장 + lease 반납</text>
+<rect x="466" y="410" width="200" height="66" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="566.0" y="436" text-anchor="middle">없음</text>
+<rect x="680" y="410" width="200" height="66" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="780.0" y="436" text-anchor="middle">없음</text>
+<rect x="894" y="410" width="200" height="66" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="994.0" y="436" text-anchor="middle">없음</text>
+<rect x="1108" y="410" width="200" height="66" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="1208.0" y="436" text-anchor="middle">없음</text>
+<text class="c" x="38" y="496" text-anchor="start" style="fill:#475569">이어서 멈추는 것</text>
+<rect x="38" y="504" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="138.0" y="530" text-anchor="middle">접속·구독·로그 서비스</text>
+<rect x="252" y="504" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="352.0" y="530" text-anchor="middle">게임 루프·DB 큐·게임 서버</text>
+<rect x="466" y="504" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="566.0" y="530" text-anchor="middle">NpcLoop finally: lease</text>
+<text class="s" x="566.0" y="547" text-anchor="middle">반납</text>
+<rect x="680" y="504" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="780.0" y="530" text-anchor="middle">GameLogWriter 마지막 비우기</text>
+<rect x="894" y="504" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="994.0" y="530" text-anchor="middle">처리 중이던 HTTP 요청</text>
+<rect x="1108" y="504" width="200" height="56" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="s" x="1208.0" y="530" text-anchor="middle">처리 중이던 HTTP 요청</text>
+<rect x="38" y="592" width="1300" height="76" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="54" y="618" text-anchor="start" style="fill:#e11d48">요청은 0→5 순위로 거의 동시에 간다. 그래서 순위 3(DBWorker)의 웹 서버가 순위 1(Field)의 저장 전에 닫힌다</text>
+<text class="s" x="54" y="640" text-anchor="start">관측: 종료 요청 직후 DBWorker readiness가 응답 없음이 되기까지 약 0.03초. DBWorker의 유예 2초는 웹 서버가 닫힌 뒤에 흐른다.</text>
+<text class="s" x="54" y="658" text-anchor="start">"등록 해제는 맨 마지막"(ServiceHeartbeat)과 "웹 서버가 먼저 닫힘"은 25장 25.3.4~25.3.7절에서 코드로 확인한 사실이다.</text>
+</svg>

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="700" viewBox="0 0 1320 700" role="img" aria-labelledby="title description">
+<title id="title">세 방언 비교</title>
+<desc id="description">SQLite, MySQL, PostgreSQL이 식별자 따옴표, 현재 시각, 잠금, 오류 번호에서 어떻게 다른지 한 표로 비교한다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">방언 비교: 같은 일을 세 DB가 다르게 한다</text>
+<text class="s" x="40" y="72">IDatabaseDialect 한 곳에 모은 차이다. 아래 값은 코드와 실제 세 DB에서 확인한 결과다.</text>
+<rect x="40" y="100" width="250" height="40" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="165.0" y="125.0" text-anchor="middle" style="fill:#475569">항목</text>
+<rect x="300" y="100" width="290" height="40" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="445.0" y="125.0" text-anchor="middle" style="fill:#15803d">SQLite</text>
+<rect x="600" y="100" width="360" height="40" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="780.0" y="125.0" text-anchor="middle" style="fill:#b45309">MySQL 8</text>
+<rect x="970" y="100" width="320" height="40" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="1130.0" y="125.0" text-anchor="middle" style="fill:#0369a1">PostgreSQL 18</text>
+<rect x="40" y="150" width="1250" height="52" fill="#f8fafc" stroke="#e2e8f0"/>
+<text class="n" x="52" y="181" text-anchor="start">식별자 따옴표</text>
+<text class="l" x="310" y="181" text-anchor="start">"Character"</text>
+<text class="l" x="600" y="181" text-anchor="start">`Character`</text>
+<text class="l" x="970" y="181" text-anchor="start">"Character"</text>
+<rect x="40" y="202" width="1250" height="52" fill="#ffffff" stroke="#e2e8f0"/>
+<text class="n" x="52" y="233" text-anchor="start">현재 시각(DB)</text>
+<text class="l" x="310" y="233" text-anchor="start">unixepoch('subsec')*1000</text>
+<text class="l" x="600" y="233" text-anchor="start">UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000</text>
+<text class="l" x="970" y="233" text-anchor="start">EXTRACT(EPOCH FROM clock_timestamp())*1000</text>
+<rect x="40" y="254" width="1250" height="52" fill="#f8fafc" stroke="#e2e8f0"/>
+<text class="n" x="52" y="285" text-anchor="start">쓰기 트랜잭션</text>
+<text class="l" x="310" y="285" text-anchor="start">BeginTransaction(deferred:false)</text>
+<text class="l" x="600" y="285" text-anchor="start">Serializable</text>
+<text class="l" x="970" y="285" text-anchor="start">Serializable</text>
+<rect x="40" y="306" width="1250" height="52" fill="#ffffff" stroke="#e2e8f0"/>
+<text class="n" x="52" y="337" text-anchor="start">쓰기 잠금 범위</text>
+<text class="l" x="310" y="337" text-anchor="start">파일 전체: 쓰는 쪽은 한 명</text>
+<text class="l" x="600" y="337" text-anchor="start">행 (InnoDB)</text>
+<text class="l" x="970" y="337" text-anchor="start">행 (MVCC)</text>
+<rect x="40" y="358" width="1250" height="52" fill="#f8fafc" stroke="#e2e8f0"/>
+<text class="n" x="52" y="389" text-anchor="start">SELECT … FOR UPDATE</text>
+<text class="l" x="310" y="389" text-anchor="start">붙이지 않는다</text>
+<text class="l" x="600" y="389" text-anchor="start">붙인다</text>
+<text class="l" x="970" y="389" text-anchor="start">붙인다</text>
+<rect x="40" y="410" width="1250" height="52" fill="#ffffff" stroke="#e2e8f0"/>
+<text class="n" x="52" y="441" text-anchor="start">중복 키</text>
+<text class="l" x="310" y="441" text-anchor="start">확장 코드 1555 · 2067</text>
+<text class="l" x="600" y="441" text-anchor="start">번호 1062</text>
+<text class="l" x="970" y="441" text-anchor="start">SQLSTATE 23505</text>
+<rect x="40" y="462" width="1250" height="52" fill="#f8fafc" stroke="#e2e8f0"/>
+<text class="n" x="52" y="493" text-anchor="start">외래 키 위반</text>
+<text class="l" x="310" y="493" text-anchor="start">확장 코드 787</text>
+<text class="l" x="600" y="493" text-anchor="start">번호 1451 · 1452</text>
+<text class="l" x="970" y="493" text-anchor="start">SQLSTATE 23503</text>
+<rect x="40" y="514" width="1250" height="52" fill="#ffffff" stroke="#e2e8f0"/>
+<text class="n" x="52" y="545" text-anchor="start">바쁨·교착</text>
+<text class="l" x="310" y="545" text-anchor="start">기본 코드 5·6 → Busy</text>
+<text class="l" x="600" y="545" text-anchor="start">1205 Busy · 1213 Deadlock</text>
+<text class="l" x="970" y="545" text-anchor="start">40001 Serialization · 40P01 Deadlock</text>
+<rect x="40" y="566" width="1250" height="52" fill="#f8fafc" stroke="#e2e8f0"/>
+<text class="n" x="52" y="597" text-anchor="start">따옴표 없는 이름</text>
+<text class="l" x="310" y="597" text-anchor="start">대소문자 무시, 통과</text>
+<text class="l" x="600" y="597" text-anchor="start">통과 (Windows는 소문자로 접힘)</text>
+<text class="l" x="970" y="597" text-anchor="start">소문자로 접혀 42P01 실패</text>
+<text class="s" x="40" y="650" text-anchor="start">표의 마지막 두 줄이 코드 구조를 정한다: 오류는 Classify가 한 종류로 모으고, 이름은 SqlIdentifierQuoter가 목록에 있는 식별자만 방언 따옴표로 감싼다.</text>
+<text class="s" x="40" y="672" text-anchor="start">근거: SharedPersistence/*DatabaseDialect.cs, DBWorkerServer/SqlIdentifierQuoter.cs, EconomyRepository.cs:274. 마지막 줄은 세 DB에서 직접 실행한 결과(30.7절 실습 2).</text>
+</svg>

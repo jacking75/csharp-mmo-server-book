@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SharedProtocol;
 using StackExchange.Redis;
@@ -33,10 +34,14 @@ public sealed class OpsRedisStore : IOpsStore
     private MaintenanceState _cached = new();
     private long _cachedAtTimestamp;
 
-    public OpsRedisStore(IConnectionMultiplexer connection, ILogger<OpsRedisStore> logger)
+    // 운영 명령에 서명을 붙여 방송한다. Gateway는 서명이 맞는 명령만 실행한다.
+    private readonly MessageSigner _busSigner;
+
+    public OpsRedisStore(IConnectionMultiplexer connection, ILogger<OpsRedisStore> logger, IConfiguration configuration)
     {
         _connection = connection;
         _logger = logger;
+        _busSigner = new MessageSigner(configuration["Security:OpsBusKey"] ?? string.Empty);
     }
 
     public async Task<MaintenanceState> GetMaintenanceAsync()
@@ -84,7 +89,7 @@ public sealed class OpsRedisStore : IOpsStore
         try
         {
             return await _connection.GetSubscriber().PublishAsync(
-                RedisChannel.Literal(OpsChannel.Name), JsonSerializer.Serialize(command));
+                RedisChannel.Literal(OpsChannel.Name), _busSigner.Wrap(JsonSerializer.Serialize(command)));
         }
         catch (Exception e)
         {

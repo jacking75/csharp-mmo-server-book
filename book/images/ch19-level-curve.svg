@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title description">
+<title id="title">레벨 곡선</title>
+<desc id="description">레벨 1에서 9까지 다음 레벨로 가는 데 필요한 경험치를 막대로 보여 주고, 누적 경험치와 슬라임, 들개, 동굴 박쥐를 몇 마리 잡아야 하는지를 표로 함께 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.v{font-size:13px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">레벨 곡선 — 다음 레벨까지 필요한 경험치</text>
+<text class="s" x="40" y="72">출처: data/master/level_exp.csv (1~9레벨 값, 10레벨은 NeedExp=0인 최고 레벨). 처치 수는 NpcType 표의 ExpReward로 나눠 올림한 값이다.</text>
+<line x1="150" y1="440.0" x2="926" y2="440.0" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="142" y="444.0" text-anchor="end">0</text>
+<line x1="150" y1="346.2" x2="926" y2="346.2" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="142" y="350.2" text-anchor="end">1000</text>
+<line x1="150" y1="252.5" x2="926" y2="252.5" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="142" y="256.5" text-anchor="end">2000</text>
+<line x1="150" y1="158.8" x2="926" y2="158.8" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="142" y="162.8" text-anchor="end">3000</text>
+<rect x="170" y="430.6" width="60" height="9.4" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="200.0" y="422.6" text-anchor="middle" style="fill:#b45309">100</text>
+<text class="n" x="200.0" y="464" text-anchor="middle">Lv.1→2</text>
+<rect x="254" y="417.5" width="60" height="22.5" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="284.0" y="409.5" text-anchor="middle" style="fill:#b45309">240</text>
+<text class="n" x="284.0" y="464" text-anchor="middle">Lv.2→3</text>
+<rect x="338" y="399.7" width="60" height="40.3" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="368.0" y="391.7" text-anchor="middle" style="fill:#b45309">430</text>
+<text class="n" x="368.0" y="464" text-anchor="middle">Lv.3→4</text>
+<rect x="422" y="376.2" width="60" height="63.8" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="452.0" y="368.2" text-anchor="middle" style="fill:#b45309">680</text>
+<text class="n" x="452.0" y="464" text-anchor="middle">Lv.4→5</text>
+<rect x="506" y="346.2" width="60" height="93.8" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="536.0" y="338.2" text-anchor="middle" style="fill:#b45309">1000</text>
+<text class="n" x="536.0" y="464" text-anchor="middle">Lv.5→6</text>
+<rect x="590" y="308.8" width="60" height="131.2" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="620.0" y="300.8" text-anchor="middle" style="fill:#b45309">1400</text>
+<text class="n" x="620.0" y="464" text-anchor="middle">Lv.6→7</text>
+<rect x="674" y="261.9" width="60" height="178.1" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="704.0" y="253.9" text-anchor="middle" style="fill:#b45309">1900</text>
+<text class="n" x="704.0" y="464" text-anchor="middle">Lv.7→8</text>
+<rect x="758" y="205.6" width="60" height="234.4" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="788.0" y="197.6" text-anchor="middle" style="fill:#b45309">2500</text>
+<text class="n" x="788.0" y="464" text-anchor="middle">Lv.8→9</text>
+<rect x="842" y="140.0" width="60" height="300.0" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="v" x="872.0" y="132.0" text-anchor="middle" style="fill:#b45309">3200</text>
+<text class="n" x="872.0" y="464" text-anchor="middle">Lv.9→10</text>
+<rect x="20" y="479" width="906" height="26" fill="#f1f5f9"/>
+<text class="l" x="150" y="498" text-anchor="end" style="font-weight:700">누적 경험치</text>
+<text class="l" x="200.0" y="498" text-anchor="middle">100</text>
+<text class="l" x="284.0" y="498" text-anchor="middle">340</text>
+<text class="l" x="368.0" y="498" text-anchor="middle">770</text>
+<text class="l" x="452.0" y="498" text-anchor="middle">1450</text>
+<text class="l" x="536.0" y="498" text-anchor="middle">2450</text>
+<text class="l" x="620.0" y="498" text-anchor="middle">3850</text>
+<text class="l" x="704.0" y="498" text-anchor="middle">5750</text>
+<text class="l" x="788.0" y="498" text-anchor="middle">8250</text>
+<text class="l" x="872.0" y="498" text-anchor="middle">11450</text>
+<text class="l" x="150" y="526" text-anchor="end" style="font-weight:700">슬라임 (25)</text>
+<text class="l" x="200.0" y="526" text-anchor="middle">4</text>
+<text class="l" x="284.0" y="526" text-anchor="middle">10</text>
+<text class="l" x="368.0" y="526" text-anchor="middle">18</text>
+<text class="l" x="452.0" y="526" text-anchor="middle">28</text>
+<text class="l" x="536.0" y="526" text-anchor="middle">40</text>
+<text class="l" x="620.0" y="526" text-anchor="middle">56</text>
+<text class="l" x="704.0" y="526" text-anchor="middle">76</text>
+<text class="l" x="788.0" y="526" text-anchor="middle">100</text>
+<text class="l" x="872.0" y="526" text-anchor="middle">128</text>
+<rect x="20" y="535" width="906" height="26" fill="#f1f5f9"/>
+<text class="l" x="150" y="554" text-anchor="end" style="font-weight:700">들개 (40)</text>
+<text class="l" x="200.0" y="554" text-anchor="middle">3</text>
+<text class="l" x="284.0" y="554" text-anchor="middle">6</text>
+<text class="l" x="368.0" y="554" text-anchor="middle">11</text>
+<text class="l" x="452.0" y="554" text-anchor="middle">17</text>
+<text class="l" x="536.0" y="554" text-anchor="middle">25</text>
+<text class="l" x="620.0" y="554" text-anchor="middle">35</text>
+<text class="l" x="704.0" y="554" text-anchor="middle">48</text>
+<text class="l" x="788.0" y="554" text-anchor="middle">63</text>
+<text class="l" x="872.0" y="554" text-anchor="middle">80</text>
+<text class="l" x="150" y="582" text-anchor="end" style="font-weight:700">동굴 박쥐 (65)</text>
+<text class="l" x="200.0" y="582" text-anchor="middle">2</text>
+<text class="l" x="284.0" y="582" text-anchor="middle">4</text>
+<text class="l" x="368.0" y="582" text-anchor="middle">7</text>
+<text class="l" x="452.0" y="582" text-anchor="middle">11</text>
+<text class="l" x="536.0" y="582" text-anchor="middle">16</text>
+<text class="l" x="620.0" y="582" text-anchor="middle">22</text>
+<text class="l" x="704.0" y="582" text-anchor="middle">30</text>
+<text class="l" x="788.0" y="582" text-anchor="middle">39</text>
+<text class="l" x="872.0" y="582" text-anchor="middle">50</text>
+<text class="s" x="20" y="618">슬라임·들개·박쥐 행은 그 레벨을 한 단계 올리는 데 필요한 처치 수(몫을 올림)다.</text>
+<rect x="950" y="110" width="210" height="150" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="966" y="138">읽는 법</text>
+<text class="l" x="966" y="160">막대: 이 레벨에서 다음</text>
+<text class="l" x="966" y="182">레벨로 가는 데 필요한 양.</text>
+<text class="l" x="966" y="204">레벨이 오르면 남은 경험치는</text>
+<text class="l" x="966" y="226">그대로 이월되고, 한 번에</text>
+<text class="l" x="966" y="248">여러 레벨도 넘을 수 있다.</text>
+<rect x="950" y="280" width="210" height="130" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="966" y="308">Lv.10은 최고 레벨</text>
+<text class="l" x="966" y="330">NeedExp = 0 이라 더 쌓이는</text>
+<text class="l" x="966" y="352">경험치는 레벨을 올리지</text>
+<text class="l" x="966" y="374">않는다. 값은 그대로</text>
+<text class="l" x="966" y="396">쌓이기만 한다.</text>
+</svg>

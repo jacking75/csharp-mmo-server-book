@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="640" viewBox="0 0 1320 640" role="img" aria-labelledby="title description">
+<title id="title">월드 샤드</title>
+<desc id="description">월드마다 DBWorker와 Game DB가 한 벌씩이고 Account, Master, Log는 월드가 함께 쓴다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">월드가 샤드 키: 월드마다 DBWorker와 Game DB 한 벌</text>
+<text class="s" x="40" y="72">월드 1 묶음과 월드 2 묶음은 서로의 Game DB를 보지 못한다. 아래 보라색 DB 셋만 월드가 공유한다.</text>
+<rect x="40" y="100" width="400" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="240.0" y="124" text-anchor="middle" style="fill:#15803d">LoginServer + CharacterInfoServer</text>
+<text class="s" x="240.0" y="143" text-anchor="middle">월드 번호 → DBWorker 주소 표는 CharacterInfo가 갖는다</text>
+<rect x="520" y="100" width="760" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="900.0" y="124" text-anchor="middle" style="fill:#475569">서비스 등록소(Redis)</text>
+<text class="s" x="900.0" y="143" text-anchor="middle">DBWorker는 시작할 때 자기 주소를 올리고, Field·Gateway·NPC가 시작할 때 한 번 읽는다</text>
+<rect x="40" y="220" width="580" height="330" rx="14" fill="#fafafa" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="n" x="56" y="246" text-anchor="start">월드 1</text>
+<rect x="60" y="266" width="160" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="140.0" y="290" text-anchor="middle" style="fill:#15803d">Gateway</text>
+<text class="s" x="140.0" y="309" text-anchor="middle">월드 1 입구</text>
+<rect x="250" y="266" width="160" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="330.0" y="290" text-anchor="middle" style="fill:#b45309">Field</text>
+<text class="s" x="330.0" y="309" text-anchor="middle">맵·채널별 여러 대</text>
+<rect x="440" y="266" width="160" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="520.0" y="290" text-anchor="middle" style="fill:#b45309">NPCServer</text>
+<text class="s" x="520.0" y="309" text-anchor="middle">맵 단위 lease</text>
+<rect x="170" y="390" width="320" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="330.0" y="414" text-anchor="middle" style="fill:#6d28d9">DBWorker 월드 1</text>
+<text class="s" x="330.0" y="433" text-anchor="middle">WorldId가 다른 요청은 WorldMismatch</text>
+<rect x="170" y="480" width="320" height="56" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="330.0" y="513.0" text-anchor="middle" style="fill:#6d28d9">Game DB 월드 1</text>
+<line x1="140" y1="336" x2="270" y2="388" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="330" y1="336" x2="330" y2="388" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="520" y1="336" x2="390" y2="388" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="330" y1="460" x2="330" y2="478" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="700" y="220" width="580" height="330" rx="14" fill="#fafafa" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="n" x="716" y="246" text-anchor="start">월드 2</text>
+<rect x="720" y="266" width="160" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="800.0" y="290" text-anchor="middle" style="fill:#15803d">Gateway</text>
+<text class="s" x="800.0" y="309" text-anchor="middle">월드 2 입구</text>
+<rect x="910" y="266" width="160" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="990.0" y="290" text-anchor="middle" style="fill:#b45309">Field</text>
+<text class="s" x="990.0" y="309" text-anchor="middle">맵·채널별 여러 대</text>
+<rect x="1100" y="266" width="160" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1180.0" y="290" text-anchor="middle" style="fill:#b45309">NPCServer</text>
+<text class="s" x="1180.0" y="309" text-anchor="middle">맵 단위 lease</text>
+<rect x="830" y="390" width="320" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="990.0" y="414" text-anchor="middle" style="fill:#6d28d9">DBWorker 월드 2</text>
+<text class="s" x="990.0" y="433" text-anchor="middle">WorldId가 다른 요청은 WorldMismatch</text>
+<rect x="830" y="480" width="320" height="56" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="990.0" y="513.0" text-anchor="middle" style="fill:#6d28d9">Game DB 월드 2</text>
+<line x1="800" y1="336" x2="930" y2="388" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="990" y1="336" x2="990" y2="388" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="1180" y1="336" x2="1050" y2="388" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="990" y1="460" x2="990" y2="478" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="240" y1="170" x2="240" y2="218" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="900" y1="170" x2="900" y2="218" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="40" y="580" width="1240" height="44" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="l" x="660" y="608" text-anchor="middle" style="fill:#6d28d9;font-weight:700">공유: Account DB · Master DB(읽기 복제 가능) · Log DB   —   월드를 건너는 트랜잭션은 없다(거래·파티 보상은 한 월드 안)</text>
+</svg>

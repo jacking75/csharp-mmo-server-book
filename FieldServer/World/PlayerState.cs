@@ -1,4 +1,5 @@
 ﻿using SharedProtocol;
+using SharedWorld;
 using FieldServer.Infrastructure;
 
 namespace FieldServer.World;
@@ -8,6 +9,8 @@ namespace FieldServer.World;
 public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime, StatCatalog stats, TimeProvider time)
 {
     private static readonly TimeSpan InputWindow = TimeSpan.FromSeconds(1);
+    /// <summary>1초 창에서 받는 이동 입력 수. Gateway의 이동 유입 한도는 이 값 이하여야 한다.</summary>
+    public const int MaxInputsPerSecond = 30;
     private static readonly TimeSpan SaveFailureLimit = TimeSpan.FromSeconds(10);
     // 다음 주기 저장의 기준 시각과 그때까지의 간격. 첫 간격만 캐릭터마다 다르다.
     private long _saveAnchorTimestamp;
@@ -132,7 +135,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     {
         if (Dead || MovementBlocked || Transferring || input.DirectionX is < -1 or > 1 || input.DirectionY is < -1 or > 1 || input.Sequence <= LastInputSequence) return false;
         if (_time.GetElapsedTime(_inputWindowStart, timestamp) >= InputWindow) { _inputWindowStart = timestamp; _inputCount = 0; }
-        if (++_inputCount > 30)
+        if (++_inputCount > MaxInputsPerSecond)
         {
             if (++_inputViolations >= 3) MovementBlocked = true;
             return false;
@@ -235,7 +238,9 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     /// <summary>같은 종류의 버프는 덮어써서 지속 시간을 새로 시작한다.</summary>
     public void ApplyBuff(SkillData skill, long timestamp)
     {
-        _buffs[skill.BuffKind] = new ActiveBuff(skill.SkillId, skill.BuffValue, timestamp, TimeSpan.FromMilliseconds(skill.DurationMs));
+        // 표 검증이 막지만, 표가 어떻게 들어오든 이동 속도 버프가 벽 통과 걸음이 되지 않도록 한 번 더 묶는다.
+        var value = Math.Clamp(skill.BuffValue, 0, SkillBuffLimits.MaxPercent(skill.BuffKind));
+        _buffs[skill.BuffKind] = new ActiveBuff(skill.SkillId, value, timestamp, TimeSpan.FromMilliseconds(skill.DurationMs));
         Touch();
     }
 

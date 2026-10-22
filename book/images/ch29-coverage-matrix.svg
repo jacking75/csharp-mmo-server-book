@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="740" viewBox="0 0 1240 740" role="img" aria-labelledby="title description">
+<title id="title">검증 계층이 유형을 잡는 정도</title>
+<desc id="description">단위 시험, 구현 검사, DB 계약 검사, 종단 검사, 부하 시험의 다섯 계층이 동시성 버그 열 가지 유형을 얼마나 잡는지 세 단계 기호로 보이는 표.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" font-weight="700" fill="#0f172a" text-anchor="start" >검증 다섯 계층이 열 가지 유형을 잡는 정도</text>
+<text x="40" y="76" font-size="14" fill="#475569" text-anchor="start" >이 저장소에 지금 있는 시험 기준이다. 기호는 &quot;그 유형의 버그가 들어오면 이 계층이 빨간불을 켜는가&quot;를 뜻한다.</text>
+<rect x="273" y="100" width="104" height="56" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+<text x="325.0" y="122" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle" >단위 시험</text>
+<text x="325.0" y="142" font-size="11" fill="#475569" text-anchor="middle" >xunit 192건</text>
+<rect x="383" y="100" width="104" height="56" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+<text x="435.0" y="122" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle" >구현 검사</text>
+<text x="435.0" y="142" font-size="11" fill="#475569" text-anchor="middle" >Redis·가짜 서버</text>
+<rect x="493" y="100" width="104" height="56" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+<text x="545.0" y="122" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle" >DB 계약 검사</text>
+<text x="545.0" y="142" font-size="11" fill="#475569" text-anchor="middle" >3종 DB 동시 호출</text>
+<rect x="603" y="100" width="104" height="56" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+<text x="655.0" y="122" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle" >종단 검사</text>
+<text x="655.0" y="142" font-size="11" fill="#475569" text-anchor="middle" >실제 서버 15개</text>
+<rect x="713" y="100" width="104" height="56" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+<text x="765.0" y="122" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle" >부하 시험</text>
+<text x="765.0" y="142" font-size="11" fill="#475569" text-anchor="middle" >LoadClient 봇</text>
+<text x="836" y="133" font-size="14" font-weight="700" fill="#0f172a" text-anchor="start" >못 잡는 이유 (요약)</text>
+<rect x="40" y="168" width="1160" height="50" fill="#f8fafc"/>
+<text x="50" y="199" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >1 경쟁 조건</text>
+<circle cx="325.0" cy="193.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M325.0 182.0 A11 11 0 0 0 325.0 204.0 Z" fill="#b45309"/>
+<circle cx="435.0" cy="193.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M435.0 182.0 A11 11 0 0 0 435.0 204.0 Z" fill="#b45309"/>
+<circle cx="545.0" cy="193.0" r="11" fill="#15803d"/>
+<circle cx="655.0" cy="193.0" r="11" fill="#15803d"/>
+<circle cx="765.0" cy="193.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M760.0 188.0 L770.0 198.0 M770.0 188.0 L760.0 198.0" stroke="#e11d48" stroke-width="2"/>
+<text x="836" y="199" font-size="13" fill="#334155" text-anchor="start" >거래 확정 겹침 시험이 없다</text>
+<text x="50" y="249" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >2 순서 가정</text>
+<circle cx="325.0" cy="243.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M320.0 238.0 L330.0 248.0 M330.0 238.0 L320.0 248.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="435.0" cy="243.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M430.0 238.0 L440.0 248.0 M440.0 238.0 L430.0 248.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="545.0" cy="243.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M540.0 238.0 L550.0 248.0 M550.0 238.0 L540.0 248.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="655.0" cy="243.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M655.0 232.0 A11 11 0 0 0 655.0 254.0 Z" fill="#b45309"/>
+<circle cx="765.0" cy="243.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M765.0 232.0 A11 11 0 0 0 765.0 254.0 Z" fill="#b45309"/>
+<text x="836" y="249" font-size="13" fill="#334155" text-anchor="start" >풀 스레드 이벤트가 겹쳐야 한다</text>
+<rect x="40" y="268" width="1160" height="50" fill="#f8fafc"/>
+<text x="50" y="299" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >3 읽기-수정-쓰기</text>
+<circle cx="325.0" cy="293.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M320.0 288.0 L330.0 298.0 M330.0 288.0 L320.0 298.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="435.0" cy="293.0" r="11" fill="#15803d"/>
+<circle cx="545.0" cy="293.0" r="11" fill="#15803d"/>
+<circle cx="655.0" cy="293.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M650.0 288.0 L660.0 298.0 M660.0 288.0 L650.0 298.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="765.0" cy="293.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M760.0 288.0 L770.0 298.0 M770.0 288.0 L760.0 298.0" stroke="#e11d48" stroke-width="2"/>
+<text x="836" y="299" font-size="13" fill="#334155" text-anchor="start" >Redis 쪽 갱신은 구현 검사 하나뿐</text>
+<text x="50" y="349" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >4 멱등·재시도</text>
+<circle cx="325.0" cy="343.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M320.0 338.0 L330.0 348.0 M330.0 338.0 L320.0 348.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="435.0" cy="343.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M435.0 332.0 A11 11 0 0 0 435.0 354.0 Z" fill="#b45309"/>
+<circle cx="545.0" cy="343.0" r="11" fill="#15803d"/>
+<circle cx="655.0" cy="343.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M650.0 338.0 L660.0 348.0 M660.0 338.0 L650.0 348.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="765.0" cy="343.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M760.0 338.0 L770.0 348.0 M770.0 338.0 L760.0 348.0" stroke="#e11d48" stroke-width="2"/>
+<text x="836" y="349" font-size="13" fill="#334155" text-anchor="start" >Field의 재시도는 시험이 없다</text>
+<rect x="40" y="368" width="1160" height="50" fill="#f8fafc"/>
+<text x="50" y="399" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >5 시계·시간</text>
+<circle cx="325.0" cy="393.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M325.0 382.0 A11 11 0 0 0 325.0 404.0 Z" fill="#b45309"/>
+<circle cx="435.0" cy="393.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M435.0 382.0 A11 11 0 0 0 435.0 404.0 Z" fill="#b45309"/>
+<circle cx="545.0" cy="393.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M545.0 382.0 A11 11 0 0 0 545.0 404.0 Z" fill="#b45309"/>
+<circle cx="655.0" cy="393.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M650.0 388.0 L660.0 398.0 M660.0 388.0 L650.0 398.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="765.0" cy="393.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M760.0 388.0 L770.0 398.0 M770.0 388.0 L760.0 398.0" stroke="#e11d48" stroke-width="2"/>
+<text x="836" y="399" font-size="13" fill="#334155" text-anchor="start" >값 어긋남은 상수 비교 한 줄뿐</text>
+<text x="50" y="449" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >6 락·스레드 경계</text>
+<circle cx="325.0" cy="443.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M325.0 432.0 A11 11 0 0 0 325.0 454.0 Z" fill="#b45309"/>
+<circle cx="435.0" cy="443.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M430.0 438.0 L440.0 448.0 M440.0 438.0 L430.0 448.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="545.0" cy="443.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M540.0 438.0 L550.0 448.0 M550.0 438.0 L540.0 448.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="655.0" cy="443.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M650.0 438.0 L660.0 448.0 M660.0 438.0 L650.0 448.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="765.0" cy="443.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M765.0 432.0 A11 11 0 0 0 765.0 454.0 Z" fill="#b45309"/>
+<text x="836" y="449" font-size="13" fill="#334155" text-anchor="start" >다른 스레드가 만지는 상황이 없다</text>
+<rect x="40" y="468" width="1160" height="50" fill="#f8fafc"/>
+<text x="50" y="499" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >7 자원 반납</text>
+<circle cx="325.0" cy="493.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M325.0 482.0 A11 11 0 0 0 325.0 504.0 Z" fill="#b45309"/>
+<circle cx="435.0" cy="493.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M435.0 482.0 A11 11 0 0 0 435.0 504.0 Z" fill="#b45309"/>
+<circle cx="545.0" cy="493.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M545.0 482.0 A11 11 0 0 0 545.0 504.0 Z" fill="#b45309"/>
+<circle cx="655.0" cy="493.0" r="11" fill="#15803d"/>
+<circle cx="765.0" cy="493.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M765.0 482.0 A11 11 0 0 0 765.0 504.0 Z" fill="#b45309"/>
+<text x="836" y="499" font-size="13" fill="#334155" text-anchor="start" >실패 경로 대부분이 비어 있다</text>
+<text x="50" y="549" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >8 배압·큐 포화</text>
+<circle cx="325.0" cy="543.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M325.0 532.0 A11 11 0 0 0 325.0 554.0 Z" fill="#b45309"/>
+<circle cx="435.0" cy="543.0" r="11" fill="#15803d"/>
+<circle cx="545.0" cy="543.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M540.0 538.0 L550.0 548.0 M550.0 538.0 L540.0 548.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="655.0" cy="543.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M650.0 538.0 L660.0 548.0 M660.0 538.0 L650.0 548.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="765.0" cy="543.0" r="11" fill="#15803d"/>
+<text x="836" y="549" font-size="13" fill="#334155" text-anchor="start" >송신 루프와 로그 큐는 시험이 없다</text>
+<rect x="40" y="568" width="1160" height="50" fill="#f8fafc"/>
+<text x="50" y="599" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >9 상태 불일치</text>
+<circle cx="325.0" cy="593.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M325.0 582.0 A11 11 0 0 0 325.0 604.0 Z" fill="#b45309"/>
+<circle cx="435.0" cy="593.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M430.0 588.0 L440.0 598.0 M440.0 588.0 L430.0 598.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="545.0" cy="593.0" r="11" fill="#15803d"/>
+<circle cx="655.0" cy="593.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M655.0 582.0 A11 11 0 0 0 655.0 604.0 Z" fill="#b45309"/>
+<circle cx="765.0" cy="593.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M760.0 588.0 L770.0 598.0 M770.0 588.0 L760.0 598.0" stroke="#e11d48" stroke-width="2"/>
+<text x="836" y="599" font-size="13" fill="#334155" text-anchor="start" >실패 주입으로 Field와 DB를 비교 안 함</text>
+<text x="50" y="649" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start" >10 종료·취소</text>
+<circle cx="325.0" cy="643.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M325.0 632.0 A11 11 0 0 0 325.0 654.0 Z" fill="#b45309"/>
+<circle cx="435.0" cy="643.0" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M435.0 632.0 A11 11 0 0 0 435.0 654.0 Z" fill="#b45309"/>
+<circle cx="545.0" cy="643.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M540.0 638.0 L550.0 648.0 M550.0 638.0 L540.0 648.0" stroke="#e11d48" stroke-width="2"/>
+<circle cx="655.0" cy="643.0" r="11" fill="#15803d"/>
+<circle cx="765.0" cy="643.0" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M760.0 638.0 L770.0 648.0 M770.0 638.0 L760.0 648.0" stroke="#e11d48" stroke-width="2"/>
+<text x="836" y="649" font-size="13" fill="#334155" text-anchor="start" >도중 실패·시한 초과는 시험이 없다</text>
+<circle cx="51" cy="692" r="11" fill="#15803d"/>
+<text x="70" y="697" font-size="13" fill="#334155" text-anchor="start" >잡는 시험이 있다 (그 유형의 대표 경로를 실제로 겨냥)</text>
+<circle cx="471" cy="692" r="11" fill="#ffffff" stroke="#b45309" stroke-width="2"/><path d="M471 681 A11 11 0 0 0 471 703 Z" fill="#b45309"/>
+<text x="490" y="697" font-size="13" fill="#334155" text-anchor="start" >일부만 (한쪽 부품, 일부 경로, 우연히)</text>
+<circle cx="801" cy="692" r="11" fill="#ffffff" stroke="#e11d48" stroke-width="2"/><path d="M796 687 L806 697 M806 687 L796 697" stroke="#e11d48" stroke-width="2"/>
+<text x="820" y="697" font-size="13" fill="#334155" text-anchor="start" >잡는 시험이 없다</text>
+</svg>

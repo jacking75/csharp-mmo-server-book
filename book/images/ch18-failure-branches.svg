@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="760" viewBox="0 0 1360 760" role="img" aria-labelledby="title description">
+<title id="title">전이 단계별 실패 분기</title>
+<desc id="description">전이의 다섯 상태와 각 단계에서 실패했을 때 가는 곳을 보여 준다. prepare와 commit 앞 단계의 실패는 cancel로 출발지에 돌아오고, commit 뒤의 실패는 연결 종료로 끝나며 DB에는 이미 도착 맵이 저장되어 있다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.f{font-size:13px;fill:#be123c}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">전이의 실패 분기</text>
+<text class="s" x="40" y="72">파란 화살표는 성공 경로, 붉은 화살표는 실패 경로다. 상자 아래 줄은 그 상태에서 누가 무엇을 쥐고 있는지다.</text>
+<rect x="40" y="120" width="165" height="110" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="122.5" y="146" text-anchor="middle" style="fill:#b45309">A에서 정상</text>
+<text class="s" x="122.5" y="168" text-anchor="middle">A: 입장 항목, DB lease</text>
+<rect x="320" y="120" width="165" height="110" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="402.5" y="146" text-anchor="middle" style="fill:#b45309">전이 요청됨</text>
+<text class="s" x="402.5" y="168" text-anchor="middle">A: Transferring=true</text>
+<text class="s" x="402.5" y="185" text-anchor="middle">(이동·전투 입력 차단)</text>
+<rect x="600" y="120" width="165" height="110" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="682.5" y="146" text-anchor="middle" style="fill:#b45309">B가 예약함</text>
+<text class="s" x="682.5" y="168" text-anchor="middle">A: 그대로 쥔다</text>
+<text class="s" x="682.5" y="185" text-anchor="middle">B: 예약 10초</text>
+<rect x="880" y="120" width="165" height="110" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="962.5" y="146" text-anchor="middle" style="fill:#6d28d9">A가 넘겨 줌</text>
+<text class="s" x="962.5" y="168" text-anchor="middle">DB: 맵=B, lease 비어</text>
+<text class="s" x="962.5" y="185" text-anchor="middle">있음</text>
+<text class="s" x="962.5" y="202" text-anchor="middle">A: 항목 제거</text>
+<rect x="1160" y="120" width="165" height="110" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1242.5" y="146" text-anchor="middle" style="fill:#b45309">B에서 정상</text>
+<text class="s" x="1242.5" y="168" text-anchor="middle">B: 새 입장 항목</text>
+<text class="s" x="1242.5" y="185" text-anchor="middle">DB lease epoch+1</text>
+<line x1="207" y1="175.0" x2="316" y2="175.0" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="262.5" y="167.0" text-anchor="middle">포털·채널 요청</text>
+<line x1="487" y1="175.0" x2="596" y2="175.0" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="542.5" y="167.0" text-anchor="middle">prepare 성공</text>
+<line x1="767" y1="175.0" x2="876" y2="175.0" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="822.5" y="167.0" text-anchor="middle">commit 성공</text>
+<line x1="1047" y1="175.0" x2="1156" y2="175.0" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="1102.5" y="167.0" text-anchor="middle">activate 성공</text>
+<polyline points="380,230 380,300 90,300 90,234" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arrf)"/>
+<text class="f" x="100" y="292">prepare 실패 → cancel</text>
+<polyline points="660,230 660,350 160,350 160,234" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arrf)"/>
+<text class="f" x="170" y="342">commit 실패(도착 칸 막힘, 저장 실패) → cancel</text>
+<text class="s" x="40" y="385">cancel은 A의 Transferring만 푼다. A는 아직 항목과 lease를 쥐고 있어서 그대로 이어진다.</text>
+<rect x="800" y="470" width="520" height="110" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="1060.0" y="496" text-anchor="middle" style="fill:#e11d48">연결 종료 (Gateway가 세션을 닫는다)</text>
+<text class="s" x="1060.0" y="518" text-anchor="middle">commit 뒤 activate 실패 · commit 응답 유실 후 갱신이 "없음"을 받음</text>
+<text class="s" x="1060.0" y="535" text-anchor="middle">DB에는 이미 도착 맵. 재로그인하면 B에서 시작한다. activate 실패는 계정 lease를</text>
+<text class="s" x="1060.0" y="552" text-anchor="middle">반납하지 않아 TTL(20초)이 회수한다.</text>
+<polyline points="990,230 990,466" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arrf)"/>
+<text class="f" x="1000" y="330">activate 실패</text>
+<polyline points="920,230 920,466" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arrf)"/>
+<text class="f" x="910" y="330" text-anchor="end">commit 응답 유실</text>
+<rect x="40" y="470" width="600" height="110" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="340.0" y="496" text-anchor="middle" style="fill:#475569">어느 단계에서든 프로세스가 죽으면</text>
+<text class="s" x="340.0" y="518" text-anchor="middle">DB lease 시한(저장마다 20초 연장)이 지나야 다른 Field가 얻을 수 있다.</text>
+<text class="s" x="340.0" y="535" text-anchor="middle">재입장 상태는 마지막으로 성공한 저장 시점이다. 위치·HP는 최대 약 5초를 잃는다.</text>
+<rect x="40" y="620" width="1280" height="96" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="l" x="56" y="648">경계는 commit이다. commit의 저장이 성공하기 전의 실패는 모두 "아무 일도 없었다"로 접을 수 있고, 성공한 뒤에는 도착지가 정본이다.</text>
+<text class="s" x="56" y="672">표시되지 않은 실패도 있다. prepare가 성공했는데 아무도 activate하지 않으면 예약은 10초 뒤 정리 주기에 사라진다(18.5.2절).</text>
+<text class="s" x="56" y="696">Gateway가 죽으면 갱신이 끊긴다. commit 앞이면 A가 15초 뒤 만료 정리로 저장·반납하고, commit 뒤면 DB가 이미 도착 맵이다(18.5.5절).</text>
+</svg>

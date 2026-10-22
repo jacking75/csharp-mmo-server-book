@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="780" viewBox="0 0 1440 780" role="img" aria-labelledby="title description">
+<title id="title">방어 계층도</title>
+<desc id="description">요청이 지나는 여섯 겹의 방어: 전송, 프레임과 형식, 신원, 속도, 서버 권위, 관찰과 조치. 앞쪽일수록 싸게 판단하고 연결을 끊거나 버리며 뒤쪽일수록 신호를 쌓는다.</desc>
+<defs><linearGradient id="cost" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#fca5a5"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.b{font-size:14px;font-weight:700}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">방어는 여섯 겹이고, 싼 판단이 앞에 선다</text>
+<text class="s" x="40" y="72">위의 화살표가 요청이 지나는 길이고, 아래 상자가 각 겹에서 걸러진 요청의 운명이다. 순서는 대략이며 서버마다 조금 다르다.</text>
+<line x1="30" y1="128" x2="1410" y2="128" stroke="#2563eb" stroke-width="3" marker-end="url(#arr)"/>
+<text class="n" x="40" y="116" style="fill:#2563eb">클라이언트가 보낸 바이트</text>
+<text class="n" x="1400" y="116" text-anchor="end" style="fill:#b45309">Field 게임 루프와 DB</text>
+<rect x="53" y="200" width="204" height="270" rx="12" fill="#ecfeff" stroke="#475569" stroke-width="2"/>
+<circle cx="77" cy="226" r="12" fill="#2563eb"/><text class="w" x="77" y="230.5" text-anchor="middle">1</text>
+<text class="n" x="97" y="232" style="font-size:17px">전송</text>
+<text class="s" x="245" y="232" text-anchor="end">34.4절</text>
+<text class="s" x="65" y="262" style="fill:#0f172a;font-weight:700">ECDHE + AES-GCM</text>
+<text class="s" x="65" y="292">걸러 내는 것</text>
+<text class="l" x="75" y="316">· 도청</text>
+<text class="l" x="75" y="340">· 변조</text>
+<text class="l" x="75" y="364">· 재생</text>
+<text class="l" x="75" y="388">· 평문 강등</text>
+<text class="s" x="65" y="432">지키는 자원</text>
+<text class="b" x="65" y="456">대역폭·기밀</text>
+<line x1="155" y1="128" x2="155" y2="200" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrg)"/>
+<line x1="155" y1="470" x2="155" y2="520" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<rect x="53" y="520" width="204" height="72" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="b" x="155.0" y="556" text-anchor="middle" style="fill:#e11d48">연결 종료</text>
+<rect x="279" y="200" width="204" height="270" rx="12" fill="#f0fdf4" stroke="#475569" stroke-width="2"/>
+<circle cx="303" cy="226" r="12" fill="#2563eb"/><text class="w" x="303" y="230.5" text-anchor="middle">2</text>
+<text class="n" x="323" y="232" style="font-size:17px">프레임·형식</text>
+<text class="s" x="471" y="232" text-anchor="end">34.5절</text>
+<text class="s" x="291" y="262" style="fill:#0f172a;font-weight:700">길이·ID·버전·역직렬화</text>
+<text class="s" x="291" y="292">걸러 내는 것</text>
+<text class="l" x="301" y="316">· 길이 범위 밖</text>
+<text class="l" x="301" y="340">· 내부 전용 ID</text>
+<text class="l" x="301" y="364">· 모르는 ID</text>
+<text class="l" x="301" y="388">· 버전 불일치</text>
+<text class="s" x="291" y="432">지키는 자원</text>
+<text class="b" x="291" y="456">메모리</text>
+<line x1="381" y1="128" x2="381" y2="200" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrg)"/>
+<line x1="381" y1="470" x2="381" y2="520" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<rect x="279" y="520" width="204" height="72" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="b" x="381.0" y="556" text-anchor="middle" style="fill:#e11d48">연결 종료</text>
+<rect x="505" y="200" width="204" height="270" rx="12" fill="#f7fee7" stroke="#475569" stroke-width="2"/>
+<circle cx="529" cy="226" r="12" fill="#2563eb"/><text class="w" x="529" y="230.5" text-anchor="middle">3</text>
+<text class="n" x="549" y="232" style="font-size:17px">신원</text>
+<text class="s" x="697" y="232" text-anchor="end">34.3절</text>
+<text class="s" x="517" y="262" style="fill:#0f172a;font-weight:700">티켓·토큰·내부 키</text>
+<text class="s" x="517" y="292">걸러 내는 것</text>
+<text class="l" x="527" y="316">· 없는 티켓</text>
+<text class="l" x="527" y="340">· 남의 계정</text>
+<text class="l" x="527" y="364">· 만료·재사용</text>
+<text class="l" x="527" y="388">· 키 불일치</text>
+<text class="s" x="517" y="432">지키는 자원</text>
+<text class="b" x="517" y="456">계정</text>
+<line x1="607" y1="128" x2="607" y2="200" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrg)"/>
+<line x1="607" y1="470" x2="607" y2="520" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<rect x="505" y="520" width="204" height="72" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="b" x="607.0" y="556" text-anchor="middle" style="fill:#e11d48">오류 코드 또는 종료</text>
+<rect x="731" y="200" width="204" height="270" rx="12" fill="#fefce8" stroke="#475569" stroke-width="2"/>
+<circle cx="755" cy="226" r="12" fill="#2563eb"/><text class="w" x="755" y="230.5" text-anchor="middle">4</text>
+<text class="n" x="775" y="232" style="font-size:17px">속도</text>
+<text class="s" x="923" y="232" text-anchor="end">34.6절</text>
+<text class="s" x="743" y="262" style="fill:#0f172a;font-weight:700">토큰 버킷·IP 제한</text>
+<text class="s" x="743" y="292">걸러 내는 것</text>
+<text class="l" x="753" y="316">· 패킷 폭주</text>
+<text class="l" x="753" y="340">· 로그인 폭주</text>
+<text class="l" x="753" y="364">· 연결 점유</text>
+<text class="s" x="743" y="432">지키는 자원</text>
+<text class="b" x="743" y="456">CPU·큐</text>
+<line x1="833" y1="128" x2="833" y2="200" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrg)"/>
+<line x1="833" y1="470" x2="833" y2="520" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<rect x="731" y="520" width="204" height="72" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="b" x="833.0" y="556" text-anchor="middle" style="fill:#e11d48">조용히 버림, 지속하면 종료</text>
+<rect x="957" y="200" width="204" height="270" rx="12" fill="#fff7ed" stroke="#475569" stroke-width="2"/>
+<circle cx="981" cy="226" r="12" fill="#2563eb"/><text class="w" x="981" y="230.5" text-anchor="middle">5</text>
+<text class="n" x="1001" y="232" style="font-size:17px">서버 권위</text>
+<text class="s" x="1149" y="232" text-anchor="end">34.7절</text>
+<text class="s" x="969" y="262" style="fill:#0f172a;font-weight:700">순번·사거리·영수증·lease</text>
+<text class="s" x="969" y="292">걸러 내는 것</text>
+<text class="l" x="979" y="316">· 오래된 순번</text>
+<text class="l" x="979" y="340">· 사거리 밖</text>
+<text class="l" x="979" y="364">· 이중 요청</text>
+<text class="l" x="979" y="388">· 옛 주인의 쓰기</text>
+<text class="s" x="969" y="432">지키는 자원</text>
+<text class="b" x="969" y="456">게임 상태·DB</text>
+<line x1="1059" y1="128" x2="1059" y2="200" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrg)"/>
+<line x1="1059" y1="470" x2="1059" y2="520" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<rect x="957" y="520" width="204" height="72" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="b" x="1059.0" y="556" text-anchor="middle" style="fill:#e11d48">거절 + 횟수를 센다</text>
+<rect x="1183" y="200" width="204" height="270" rx="12" fill="#fef2f2" stroke="#475569" stroke-width="2"/>
+<circle cx="1207" cy="226" r="12" fill="#2563eb"/><text class="w" x="1207" y="230.5" text-anchor="middle">6</text>
+<text class="n" x="1227" y="232" style="font-size:17px">관찰·조치</text>
+<text class="s" x="1375" y="232" text-anchor="end">34.8절</text>
+<text class="s" x="1195" y="262" style="fill:#0f172a;font-weight:700">AnomalyWatch → 사람</text>
+<text class="s" x="1195" y="292">걸러 내는 것</text>
+<text class="l" x="1205" y="316">· 봇·매크로 패턴</text>
+<text class="l" x="1205" y="340">· 비정상 처치 속도</text>
+<text class="l" x="1205" y="364">· 거절의 누적</text>
+<text class="s" x="1195" y="432">지키는 자원</text>
+<text class="b" x="1195" y="456">사람의 시간</text>
+<line x1="1285" y1="128" x2="1285" y2="200" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrg)"/>
+<line x1="1285" y1="470" x2="1285" y2="520" stroke="#e11d48" stroke-width="2" marker-end="url(#arrr)"/>
+<rect x="1183" y="520" width="204" height="72" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="b" x="1285.0" y="556" text-anchor="middle" style="fill:#e11d48">신호 → 검토 → 정지</text>
+<rect x="53" y="690" width="1334" height="14" rx="7" fill="url(#cost)"/>
+<text class="s" x="53" y="726">판단 비용이 싸다: 프레임 길이를 보는 데는 계산이 거의 들지 않는다</text>
+<text class="s" x="1387" y="726" text-anchor="end">판단 비용이 비싸다: 월드 상태와 사람의 검토가 필요하다</text>
+</svg>

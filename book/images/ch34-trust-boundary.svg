@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title description">
+<title id="title">신뢰 경계도</title>
+<desc id="description">인터넷의 클라이언트, 공개 진입점인 Login과 Gateway, 내부 서버, 저장소, 사내 운영 도구 사이의 경계마다 서버가 무엇을 확인하는지 번호로 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.b{font-size:14px;font-weight:700}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">신뢰 경계: 선마다 무엇을 확인하는가</text>
+<text class="s" x="40" y="72">점선 상자가 신뢰 구역이고 번호 화살표가 경계를 넘는 길이다. 아래 표가 번호별 확인 내용이다.</text>
+<rect x="24" y="100" width="260" height="380" rx="14" fill="#fff1f2" fill-opacity="0.35" stroke="#e11d48" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="b" x="38" y="126" style="fill:#e11d48">인터넷 (신뢰하지 않는다)</text>
+<rect x="24" y="510" width="260" height="210" rx="14" fill="#f1f5f9" fill-opacity="0.35" stroke="#475569" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="b" x="38" y="536" style="fill:#475569">사내 운영</text>
+<rect x="324" y="100" width="280" height="620" rx="14" fill="#dcfce7" fill-opacity="0.35" stroke="#15803d" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="b" x="338" y="126" style="fill:#15803d">공개 진입점</text>
+<rect x="644" y="100" width="400" height="620" rx="14" fill="#fef3c7" fill-opacity="0.35" stroke="#b45309" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="b" x="658" y="126" style="fill:#b45309">내부 서버 (쌍별 키)</text>
+<rect x="1084" y="100" width="332" height="620" rx="14" fill="#fee2e2" fill-opacity="0.35" stroke="#b91c1c" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="b" x="1098" y="126" style="fill:#b91c1c">저장소</text>
+<rect x="44" y="250" width="220" height="100" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="154.0" y="298.0" text-anchor="middle" style="fill:#0369a1;font-size:16px">게임 클라이언트</text>
+<text class="s" x="154.0" y="318.0" text-anchor="middle">변조·위조 가능</text>
+<rect x="53" y="387" width="202" height="19" rx="4" fill="#ffffff" fill-opacity="0.92"/><text class="s" x="154" y="400" text-anchor="middle" style="fill:#e11d48">선 위에는 누구든 끼어들 수 있다</text>
+<rect x="44" y="570" width="220" height="100" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="154.0" y="618.0" text-anchor="middle" style="fill:#475569;font-size:16px">운영 도구</text>
+<text class="s" x="154.0" y="638.0" text-anchor="middle">사람이 쓰는 키</text>
+<rect x="344" y="170" width="240" height="100" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="464.0" y="218.0" text-anchor="middle" style="fill:#15803d;font-size:16px">Gateway</text>
+<text class="s" x="464.0" y="238.0" text-anchor="middle">TCP 공개 진입점</text>
+<rect x="344" y="400" width="240" height="100" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="464.0" y="448.0" text-anchor="middle" style="fill:#15803d;font-size:16px">LoginServer</text>
+<text class="s" x="464.0" y="468.0" text-anchor="middle">HTTP 공개 진입점</text>
+<rect x="664" y="170" width="170" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="749.0" y="218.0" text-anchor="middle" style="fill:#b45309;font-size:16px">Field</text>
+<text class="s" x="749.0" y="238.0" text-anchor="middle">게임 상태</text>
+<rect x="864" y="170" width="160" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="944.0" y="218.0" text-anchor="middle" style="fill:#b45309;font-size:16px">NPCServer</text>
+<text class="s" x="944.0" y="238.0" text-anchor="middle">NPC 시뮬레이션</text>
+<rect x="664" y="400" width="170" height="100" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="749.0" y="448.0" text-anchor="middle" style="fill:#475569;font-size:16px">CharacterInfo</text>
+<text class="s" x="749.0" y="468.0" text-anchor="middle">캐릭터 조회·생성</text>
+<rect x="864" y="400" width="160" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="944.0" y="448.0" text-anchor="middle" style="fill:#6d28d9;font-size:16px">DBWorker</text>
+<text class="s" x="944.0" y="468.0" text-anchor="middle">DB 유일 접근</text>
+<rect x="1104" y="170" width="292" height="100" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="1250.0" y="218.0" text-anchor="middle" style="fill:#b91c1c;font-size:16px">Redis</text>
+<text class="s" x="1250.0" y="238.0" text-anchor="middle">티켓·토큰·lease·명령 채널</text>
+<rect x="1104" y="400" width="292" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1250.0" y="448.0" text-anchor="middle" style="fill:#6d28d9;font-size:16px">MySQL</text>
+<text class="s" x="1250.0" y="468.0" text-anchor="middle">계정·캐릭터·로그</text>
+<line x1="264" y1="285" x2="344" y2="225" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="304" cy="238" r="12" fill="#2563eb"/><text class="w" x="304" y="242.5" text-anchor="middle">2</text>
+<line x1="264" y1="320" x2="344" y2="440" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="304" cy="388" r="12" fill="#2563eb"/><text class="w" x="304" y="392.5" text-anchor="middle">1</text>
+<line x1="584" y1="220" x2="664" y2="220" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="624" cy="204" r="12" fill="#2563eb"/><text class="w" x="624" y="208.5" text-anchor="middle">3</text>
+<path d="M584 450 L664 450" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="749" y1="270" x2="889" y2="400" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="790" cy="322" r="12" fill="#2563eb"/><text class="w" x="790" y="326.5" text-anchor="middle">4</text>
+<line x1="944" y1="270" x2="944" y2="400" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="834" y1="450" x2="864" y2="450" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="1024" y1="450" x2="1104" y2="450" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="1064" cy="434" r="12" fill="#2563eb"/><text class="w" x="1064" y="438.5" text-anchor="middle">5</text>
+<path d="M464 170 L464 142 L1250 142 L1250 170" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<circle cx="860" cy="142" r="12" fill="#475569"/><text class="w" x="860" y="146.5" text-anchor="middle">5</text>
+<path d="M264 620 L430 620 L430 502" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<circle cx="346" cy="620" r="12" fill="#475569"/><text class="w" x="346" y="624.5" text-anchor="middle">6</text>
+<rect x="24" y="740" width="1392" height="140" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<circle cx="56" cy="766" r="12" fill="#2563eb"/><text class="w" x="56" y="770.5" text-anchor="middle">1</text>
+<text class="b" x="76" y="770">클라이언트 → Login</text>
+<text class="s" x="244" y="770">이메일·비밀번호, 이후 accountId+authToken. 설정하면 HTTPS와 지문 고정</text>
+<circle cx="56" cy="800" r="12" fill="#2563eb"/><text class="w" x="56" y="804.5" text-anchor="middle">2</text>
+<text class="b" x="76" y="804">클라이언트 → Gateway</text>
+<text class="s" x="244" y="804">일회용 티켓과 재개 토큰. 구간은 ECDHE+AES-GCM 봉인</text>
+<circle cx="56" cy="834" r="12" fill="#2563eb"/><text class="w" x="56" y="838.5" text-anchor="middle">3</text>
+<text class="b" x="76" y="838">Gateway → Field</text>
+<text class="s" x="244" y="838">지문 고정 TLS 안에서 GatewayHello의 내부 키</text>
+<circle cx="746" cy="766" r="12" fill="#2563eb"/><text class="w" x="746" y="770.5" text-anchor="middle">4</text>
+<text class="b" x="766" y="770">서버 → 서버 HTTP</text>
+<text class="s" x="934" y="770">X-Internal-Caller와 그 역할의 키. TLS는 없다</text>
+<circle cx="746" cy="800" r="12" fill="#475569"/><text class="w" x="746" y="804.5" text-anchor="middle">5</text>
+<text class="b" x="766" y="804">서버 → Redis, DB</text>
+<text class="s" x="934" y="804">개발은 무인증. Redis에 쓸 수 있으면 티켓·명령을 위조할 수 있다</text>
+<circle cx="746" cy="834" r="12" fill="#475569"/><text class="w" x="746" y="838.5" text-anchor="middle">6</text>
+<text class="b" x="766" y="838">운영 도구 → Login</text>
+<text class="s" x="934" y="838">X-Ops-Key와 자기 신고 행위자 이름</text>
+</svg>

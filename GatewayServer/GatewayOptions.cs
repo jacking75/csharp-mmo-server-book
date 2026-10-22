@@ -61,6 +61,12 @@ public sealed class GatewayOptions
     public string DbWorkerInternalKey { get; set; }
 
     public string FieldInternalKey { get; set; }
+
+    // Redis에 올라가는 값의 서명 키. 값을 만드는 쪽과 읽는 쪽만 같은 키를 갖는다.
+    // 티켓은 Login↔Gateway, 운영 명령은 Login↔Gateway, 채팅·파티 방송은 Gateway끼리다.
+    public string TicketSigningKey { get; set; }
+    public string OpsBusKey { get; set; }
+    public string GatewayBusKey { get; set; }
     public int FieldAdmissionQueueCapacity { get; set; }
     public int FieldAdmissionWorkerCount { get; set; }
     public int FieldAdmissionTimeoutSeconds { get; set; }
@@ -82,7 +88,9 @@ public sealed class GatewayOptions
     public int ResumeGraceSeconds { get; set; } = 60;
 
     // 세션 하나가 초당 보낼 수 있는 패킷 수. 종류별로 나눈다.
-    public int MoveInputRatePerSecond { get; set; } = 40;
+    // 이동은 Field의 PlayerState.SetInput 한도(초당 30)보다 크면 안 된다. 크면 Gateway를 통과한 정상 입력이
+    // Field에서 한도 위반으로 쌓여 이동이 영구 차단된다.
+    public int MoveInputRatePerSecond { get; set; } = 30;
     public int ActionRatePerSecond { get; set; } = 20;
     public int QueryRatePerSecond { get; set; } = 5;
 
@@ -116,6 +124,8 @@ public sealed class GatewayOptions
         if (Port is < 1 or > 65535) throw new InvalidOperationException("Gateway:Port is invalid.");
         if (string.IsNullOrWhiteSpace(Redis)) throw new InvalidOperationException("Gateway:Redis is required.");
         if (string.IsNullOrWhiteSpace(FieldInternalKey)) throw new InvalidOperationException("Gateway:FieldInternalKey is required.");
+        if (string.IsNullOrWhiteSpace(TicketSigningKey) || string.IsNullOrWhiteSpace(OpsBusKey) || string.IsNullOrWhiteSpace(GatewayBusKey))
+            throw new InvalidOperationException("Gateway:TicketSigningKey, Gateway:OpsBusKey and Gateway:GatewayBusKey are required.");
         if (FieldAdmissionQueueCapacity <= 0 || FieldAdmissionWorkerCount <= 0 || FieldAdmissionTimeoutSeconds <= 0)
             throw new InvalidOperationException("Gateway Field admission settings are invalid.");
         if (FieldRenewIntervalSeconds <= 0 || FieldRenewConfirmationSeconds <= 0 || FieldRenewConfirmationSeconds >= AccountLeaseSeconds)

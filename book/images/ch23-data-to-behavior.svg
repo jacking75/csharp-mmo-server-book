@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="610" viewBox="0 0 1320 610" role="img" aria-labelledby="title description">
+<title id="title">데이터 한 줄이 번지는 길</title>
+<desc id="description">npc_type.csv의 한 줄이 Master DB와 DBWorker, Field 카탈로그를 거쳐 NPC의 체력, 반격, 보상, 드롭, 클라이언트 그림으로 번지는 경로.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">CSV 한 줄이 서버 동작이 되는 길</text>
+<text class="s" x="40" y="72" text-anchor="start">예: npc_type.csv의 오우거 군주(NpcTypeId 7). 위 줄은 데이터가 옮겨 가는 길이고, 아래 줄은 그 값이 퍼지는 곳이다.</text>
+<rect x="40" y="110" width="216" height="100" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="148.0" y="134" text-anchor="middle" style="fill:#475569">npc_type.csv 한 줄</text>
+<text class="s" x="148.0" y="154" text-anchor="middle">7,오우거 군주,1800,65,22,</text>
+<text class="s" x="148.0" y="172" text-anchor="middle">600,220,120000,1500</text>
+<circle cx="54" cy="104" r="12" fill="#2563eb"/>
+<text class="w" x="54" y="109" text-anchor="middle">1</text>
+<path d="M 258 160 L 294 160" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="296" y="110" width="216" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="404.0" y="134" text-anchor="middle" style="fill:#6d28d9">Master DB NpcType</text>
+<text class="s" x="404.0" y="154" text-anchor="middle">import가 UPSERT한 행</text>
+<text class="s" x="404.0" y="172" text-anchor="middle">NpcTypeId=7 (기본 키)</text>
+<circle cx="310" cy="104" r="12" fill="#2563eb"/>
+<text class="w" x="310" y="109" text-anchor="middle">2</text>
+<path d="M 514 160 L 550 160" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="552" y="110" width="216" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="660.0" y="134" text-anchor="middle" style="fill:#6d28d9">DBWorker</text>
+<text class="s" x="660.0" y="154" text-anchor="middle">CatalogAsync가 SELECT</text>
+<text class="s" x="660.0" y="172" text-anchor="middle">표 전체를 한 번에 응답</text>
+<circle cx="566" cy="104" r="12" fill="#2563eb"/>
+<text class="w" x="566" y="109" text-anchor="middle">3</text>
+<path d="M 770 160 L 806 160" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="808" y="110" width="216" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="916.0" y="134" text-anchor="middle" style="fill:#b45309">Field 카탈로그</text>
+<text class="s" x="916.0" y="154" text-anchor="middle">NpcTypeCatalog.Load가</text>
+<text class="s" x="916.0" y="172" text-anchor="middle">_types[7]에 담아 둠</text>
+<circle cx="822" cy="104" r="12" fill="#2563eb"/>
+<text class="w" x="822" y="109" text-anchor="middle">4</text>
+<path d="M 1026 160 L 1062 160" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1064" y="110" width="216" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1172.0" y="134" text-anchor="middle" style="fill:#b45309">FieldNpc</text>
+<text class="s" x="1172.0" y="154" text-anchor="middle">new FieldNpc(spawn, type)</text>
+<text class="s" x="1172.0" y="172" text-anchor="middle">Hp = MaxHp = 1800</text>
+<circle cx="1078" cy="104" r="12" fill="#2563eb"/>
+<text class="w" x="1078" y="109" text-anchor="middle">5</text>
+<text class="s" x="40" y="236" text-anchor="start" style="fill:#475569">기획자가 고치는 곳</text>
+<text class="s" x="808" y="236" text-anchor="start" style="fill:#b45309">서버는 기동 때 한 번 읽는다 (재기동 필요)</text>
+<path d="M 1172 212 L 1172 262 L 185 262" fill="none" stroke="#2563eb" stroke-width="2"/>
+<path d="M 185 262 L 185 312" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 501 262 L 501 312" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 817 262 L 817 312" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 1133 262 L 1133 312" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="40" y="316" width="290" height="140" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="185" y="342" text-anchor="middle" style="fill:#b45309">반격과 피해</text>
+<text class="l" x="56" y="372" text-anchor="start">Attack 65: 반격 피해</text>
+<text class="l" x="56" y="392" text-anchor="start">Defence 22: 받는 피해 감소</text>
+<text class="l" x="56" y="412" text-anchor="start">AttackCooldownMs: 반격 간격</text>
+<text class="l" x="56" y="432" text-anchor="start">RespawnMs: 죽은 뒤 재생성 대기</text>
+<rect x="356" y="316" width="290" height="140" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="501" y="342" text-anchor="middle" style="fill:#6d28d9">처치 보상</text>
+<text class="l" x="372" y="372" text-anchor="start">ExpReward 600, GoldReward 220</text>
+<text class="l" x="372" y="392" text-anchor="start">처치 때 보상 요청에 실려</text>
+<text class="l" x="372" y="412" text-anchor="start">DBWorker가 한 트랜잭션으로</text>
+<text class="l" x="372" y="432" text-anchor="start">경험치·골드·아이템을 반영</text>
+<rect x="672" y="316" width="290" height="140" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="817" y="342" text-anchor="middle" style="fill:#6d28d9">드롭</text>
+<text class="l" x="688" y="372" text-anchor="start">npc_drop.csv에서 NpcTypeId가</text>
+<text class="l" x="688" y="392" text-anchor="start">7인 41줄이 이 NPC의 드롭 표</text>
+<text class="l" x="688" y="412" text-anchor="start">RollDrops가 줄마다 독립 판정</text>
+<text class="l" x="688" y="432" text-anchor="start">(Permille은 천분율)</text>
+<rect x="988" y="316" width="290" height="140" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="1133" y="342" text-anchor="middle" style="fill:#0369a1">클라이언트에 보이는 모습</text>
+<text class="l" x="1004" y="372" text-anchor="start">MaxHp·NpcTypeId가 시야 패킷에</text>
+<text class="l" x="1004" y="392" text-anchor="start">npc-visuals.json에 7이 없으면</text>
+<text class="l" x="1004" y="412" text-anchor="start">"알 수 없는 NPC 7"과 회색 그림</text>
+<text class="l" x="1004" y="432" text-anchor="start">(서버 자료만으로는 안 끝난다)</text>
+<rect x="40" y="486" width="1240" height="92" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="60" y="514" text-anchor="start" style="fill:#e11d48">이 길이 끊기면</text>
+<text class="l" x="60" y="538" text-anchor="start">3번에서 표를 못 읽으면 Field는 Fallback(체력 30, 공격 5, 보상 0)으로 계속 동작한다. 오류도 readiness도 없고 로그 한 줄뿐이다.</text>
+<text class="l" x="60" y="560" text-anchor="start">4번 클라이언트 그림 정보가 없는 새 NPC 종류는 서버에서는 정상인데 화면에서만 회색 대체 그림이 된다.</text>
+</svg>

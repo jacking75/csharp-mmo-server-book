@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title description">
+<title id="title">엔티티 한 명분의 크기</title>
+<desc id="description">처음 볼 때의 전체 상태 88바이트, 위치만 바뀐 delta 15바이트, 위치와 상태가 함께 바뀐 delta 36바이트, 시야에서 사라질 때 ID 8바이트를 막대 길이로 비교하고, 패킷 한 통의 고정 틀 크기를 함께 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.k{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">엔티티 한 명분은 88바이트에서 15바이트로</text>
+<text class="s" x="40" y="72">MemoryPack으로 직렬화한 실측 크기다(저장소 밖 측정 프로그램, 닉네임 Tester, 기본 외형). 막대 길이는 바이트에 비례한다(1바이트 = 6픽셀).</text>
+<text class="n" x="256" y="136" text-anchor="end">처음 볼 때 (Enter)</text>
+<rect x="270" y="110" width="528" height="36" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text class="n" x="534.0" y="134" text-anchor="middle" style="fill:#15803d">88B</text>
+<text class="s" x="810" y="133">전체 상태 + 외형 + 닉네임</text>
+<text class="n" x="256" y="190" text-anchor="end">움직임만 (Delta)</text>
+<rect x="270" y="164" width="90" height="36" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/>
+<text class="n" x="315.0" y="188" text-anchor="middle" style="fill:#0369a1">15B</text>
+<text class="s" x="372" y="187">위치와 방향만. 상태 칸은 1바이트(null) 표식</text>
+<text class="n" x="256" y="244" text-anchor="end">움직임과 상태 (Delta + State)</text>
+<rect x="270" y="218" width="216" height="36" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/>
+<text class="n" x="378.0" y="242" text-anchor="middle" style="fill:#0369a1">36B</text>
+<text class="s" x="498" y="241">체력 등이 바뀐 주기에만 상태 묶음이 붙는다</text>
+<text class="n" x="256" y="298" text-anchor="end">사라질 때 (Leave)</text>
+<rect x="270" y="272" width="48" height="36" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
+<text class="n" x="294.0" y="296" text-anchor="middle" style="fill:#e11d48">8B</text>
+<text class="s" x="330" y="295">CharacterId만</text>
+<text class="n" x="256" y="352" text-anchor="end">안 움직일 때</text>
+<text class="n" x="270" y="350" style="fill:#475569">0B</text>
+<text class="s" x="310" y="349">아무것도 보내지 않는다 (엔티티 몫 0바이트)</text>
+<text class="n" x="40" y="400">위치만 바뀐 Delta 15바이트의 안쪽</text>
+<rect x="40" y="414" width="22" height="40" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="s" x="51.0" y="439" text-anchor="middle" style="font-weight:700;fill:#475569">1</text>
+<text class="s" x="51.0" y="474" text-anchor="middle">멤버 수</text>
+<rect x="62" y="414" width="176" height="40" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="s" x="150.0" y="439" text-anchor="middle" style="font-weight:700;fill:#0369a1">8</text>
+<text class="s" x="150.0" y="474" text-anchor="middle">CharacterId</text>
+<rect x="238" y="414" width="44" height="40" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="s" x="260.0" y="439" text-anchor="middle" style="font-weight:700;fill:#0369a1">2</text>
+<text class="s" x="260.0" y="474" text-anchor="middle">X</text>
+<rect x="282" y="414" width="44" height="40" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="s" x="304.0" y="439" text-anchor="middle" style="font-weight:700;fill:#0369a1">2</text>
+<text class="s" x="304.0" y="474" text-anchor="middle">Y</text>
+<rect x="326" y="414" width="22" height="40" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="s" x="337.0" y="439" text-anchor="middle" style="font-weight:700;fill:#0369a1">1</text>
+<text class="s" x="337.0" y="474" text-anchor="middle">방향</text>
+<rect x="348" y="414" width="22" height="40" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="s" x="359.0" y="439" text-anchor="middle" style="font-weight:700;fill:#475569">1</text>
+<text class="s" x="359.0" y="490" text-anchor="middle">State</text>
+<text class="s" x="420" y="432">MemoryPack은 객체 앞에 멤버 수 1바이트를 쓴다.</text>
+<text class="s" x="420" y="452">State가 null이면 그 칸은 1바이트 표식 하나다.</text>
+<text class="n" x="40" y="520">패킷 한 통의 고정 틀(헤더와 필드)은 항목 수와 상관없이 든다</text>
+<text class="l" x="260" y="553" text-anchor="end">EntityDelta, 항목 0개</text>
+<rect x="270" y="536" width="147.2" height="24" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="s" x="427.2" y="553">틀 46B + 항목 0B = 46B</text>
+<text class="l" x="260" y="587" text-anchor="end">EntityDelta, 위치 항목 1개</text>
+<rect x="270" y="570" width="147.2" height="24" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<rect x="417.2" y="570" width="48.0" height="24" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="s" x="475.2" y="587">틀 46B + 항목 15B = 61B</text>
+<text class="l" x="260" y="621" text-anchor="end">EntityLeave, 항목 1개</text>
+<rect x="270" y="604" width="108.8" height="24" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<rect x="378.8" y="604" width="25.6" height="24" rx="4" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="s" x="414.4" y="621">틀 34B + 항목 8B = 42B</text>
+<text class="l" x="260" y="655" text-anchor="end">EntityEnter, 항목 1개</text>
+<rect x="270" y="638" width="121.6" height="24" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<rect x="391.6" y="638" width="281.6" height="24" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="s" x="683.2" y="655">틀 38B + 항목 88B = 126B</text>
+<text class="s" x="40" y="684">틀의 6바이트는 패킷 헤더이고 나머지는 MapId·RouteEpoch·ServerTick(Delta는 자기 위치와 입력 번호도) 같은 통 공통 필드다.</text>
+</svg>

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560" viewBox="0 0 1280 560" role="img" aria-labelledby="title description">
+<title id="title">NPCServer 맵 lease 인계 타임라인</title>
+<desc id="description">NPCServer A가 맵 2, 3, 4의 lease를 epoch 1로 쥐고 5초마다 갱신하다가 13시 16분 43초에 강제 종료되었다. 대기 중이던 B는 lease가 만료된 13시 17분 2초에 세 맵을 epoch 2로 한꺼번에 가져갔고, 정상 종료한 13시 17분 25초에 lease를 반납했다. A가 죽은 뒤 약 19초 동안 이 맵들의 NPC는 아무도 시뮬레이션하지 않았다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">A가 죽으면 B가 가져간다 — 19초의 공백이 있다</text>
+<text class="s" x="40" y="72" text-anchor="start">실행 확인(집필 중 직접 실행). 시각은 서버 로그와 DB 조회의 13시 16분~17분 값이다. WriterLeaseSeconds = 20, 갱신은 5초마다다.</text>
+<line x1="200" y1="104" x2="200" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="200" y="98" text-anchor="middle">13:16:20</text>
+<line x1="340" y1="104" x2="340" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="340" y="98" text-anchor="middle">13:16:30</text>
+<line x1="480" y1="104" x2="480" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="480" y="98" text-anchor="middle">13:16:40</text>
+<line x1="620" y1="104" x2="620" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="620" y="98" text-anchor="middle">13:16:50</text>
+<line x1="760" y1="104" x2="760" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="760" y="98" text-anchor="middle">13:17:00</text>
+<line x1="900" y1="104" x2="900" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="900" y="98" text-anchor="middle">13:17:10</text>
+<line x1="1040" y1="104" x2="1040" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1040" y="98" text-anchor="middle">13:17:20</text>
+<line x1="1180" y1="104" x2="1180" y2="470" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1180" y="98" text-anchor="middle">13:17:30</text>
+<rect x="20" y="120" width="165" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="102" y="160.0" text-anchor="middle" style="fill:#475569">NPCServer A</text>
+<rect x="200" y="120" width="1000" height="70" fill="#f1f5f9" opacity="0.35"/>
+<rect x="20" y="215" width="165" height="90" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="102" y="265.0" text-anchor="middle" style="fill:#6d28d9">맵 lease (DB)</text>
+<rect x="200" y="215" width="1000" height="90" fill="#ede9fe" opacity="0.35"/>
+<rect x="20" y="330" width="165" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="102" y="370.0" text-anchor="middle" style="fill:#475569">NPCServer B</text>
+<rect x="200" y="330" width="1000" height="70" fill="#f1f5f9" opacity="0.35"/>
+<rect x="200" y="140" width="322" height="30" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="c" x="361.0" y="160" text-anchor="middle" style="fill:#15803d">Running — 100ms 순찰, 5초 저장·갱신</text>
+<line x1="514" y1="140" x2="530" y2="170" stroke="#e11d48" stroke-width="4"/><line x1="530" y1="140" x2="514" y2="170" stroke="#e11d48" stroke-width="4"/>
+<text class="c" x="538" y="160" text-anchor="start" style="fill:#e11d48">13:16:43 강제 종료</text>
+<rect x="200" y="232" width="294" height="26" rx="6" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="c" x="347.0" y="250" text-anchor="middle" style="fill:#6d28d9">A 소유, epoch 1</text>
+<rect x="494" y="232" width="294" height="26" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text class="c" x="641.0" y="250" text-anchor="middle" style="fill:#e11d48">마지막 갱신(13:16:41) 뒤 20초 — 만료 대기</text>
+<rect x="788" y="232" width="320.60000000000014" height="26" rx="6" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="c" x="948.3000000000001" y="250" text-anchor="middle" style="fill:#6d28d9">B 소유, epoch 2</text>
+<text class="c" x="784" y="284" text-anchor="end" style="fill:#6d28d9">13:17:02.000 acquire 성공</text>
+<text class="c" x="1250" y="300" text-anchor="end" style="fill:#6d28d9">13:17:25 release — OwnerId만 NULL, epoch 2 유지</text>
+<rect x="233.59999999999997" y="354" width="554.4000000000001" height="30" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text class="c" x="510.79999999999995" y="374" text-anchor="middle" style="fill:#475569">Standby — 1초마다 acquire 시도, 전부 Busy</text>
+<rect x="788" y="354" width="320.60000000000014" height="30" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="c" x="948.3000000000001" y="374" text-anchor="middle" style="fill:#15803d">Running — 맵 2·3·4</text>
+<text class="c" x="233.59999999999997" y="346" text-anchor="start" style="fill:#475569">13:16:22 B 기동</text>
+<line x1="522" y1="420" x2="788" y2="420" stroke="#e11d48" stroke-width="3"/>
+<line x1="522" y1="410" x2="522" y2="430" stroke="#e11d48" stroke-width="3"/><line x1="788" y1="410" x2="788" y2="430" stroke="#e11d48" stroke-width="3"/>
+<text class="c" x="655.0" y="452" text-anchor="middle" style="fill:#e11d48">약 19초 동안 이 맵들의 NPC는 아무도 움직이지 않는다</text>
+<text class="s" x="40" y="500" text-anchor="start">인계 뒤 B는 NpcState에서 A가 마지막으로 저장한 위치를 읽어 이어 간다(StateVersion이 5에서 16으로 계속 증가). 이 NPC들을 보는 클라이언트는 없다 — 이 맵들에 Field가 없기 때문이다.</text>
+<text class="s" x="40" y="522" text-anchor="start">A의 마지막 저장 이후 최대 5초의 이동은 잃는다. 순찰 위치라 문제가 없지만, 같은 방식을 HP에 쓰면 이 5초가 곧 유실 창이다.</text>
+</svg>

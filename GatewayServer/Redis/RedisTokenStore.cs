@@ -20,12 +20,14 @@ public sealed class RedisTokenStore
     private readonly IConnectionMultiplexer _connection;
     private readonly ILogger<RedisTokenStore> _logger;
     private readonly int _leaseMilliseconds;
+    private readonly MessageSigner _ticketSigner;
 
     public RedisTokenStore(IConnectionMultiplexer connection, IOptions<GatewayOptions> options, ILogger<RedisTokenStore> logger)
     {
         _logger = logger;
         _connection = connection;
         _leaseMilliseconds = Math.Clamp(options.Value.AccountLeaseSeconds, 5, 120) * 1000;
+        _ticketSigner = new MessageSigner(options.Value.TicketSigningKey);
     }
 
     /// <summary>Redis 연결이 살아 있는가. readiness가 읽는다.</summary>
@@ -40,7 +42,7 @@ public sealed class RedisTokenStore
                 [$"field-ticket:{TokenHash(ticket)}", $"login-generation:{accountId}", $"online-account:{accountId}"], [owner, _leaseMilliseconds, accountId]);
             var code = result is { Length: > 0 } ? (long)result[0] : -1;
             if (code != 4 || result.Length != 2) return new(null, string.Empty, false, false);
-            return TryParseTicket((string)result[1]!, out var parsed)
+            return TryParseTicket((string)result[1]!, _ticketSigner, out var parsed)
                 ? new(parsed, owner, false, true) : new(null, string.Empty, true, false);
         }
         catch (Exception e) { _logger.LogError(e, "Field ticket consume failed. AccountId={AccountId}", accountId); return new(null, string.Empty, true, false); }
@@ -103,11 +105,13 @@ public sealed class RedisTokenStore
         catch (Exception e) { _logger.LogWarning(e, "Account lease release failed. AccountId={AccountId}", accountId); }
     }
 
-    private static bool TryParseTicket(string value, out FieldTicket ticket)
+    private static bool TryParseTicket(string value, MessageSigner signer, out FieldTicket ticket)
     {
         ticket = null;
         var parts = value.Split('|');
-        if (parts.Length != 7 || !long.TryParse(parts[0], out var accountId) || !long.TryParse(parts[2], out var characterId) || !int.TryParse(parts[3], out var worldId)
+        // 마지막 조각은 Login이 붙인 서명이다. Redis에 쓸 수 있는 쪽이 만든 티켓은 여기서 걸러진다.
+        if (parts.Length != 8 || !signer.Verify(string.Join('|', parts[..7]), parts[7])
+            || !long.TryParse(parts[0], out var accountId) || !long.TryParse(parts[2], out var characterId) || !int.TryParse(parts[3], out var worldId)
             || !int.TryParse(parts[4], out var channelId) || !int.TryParse(parts[5], out var mapId) || accountId <= 0 || characterId <= 0 || worldId <= 0 || channelId <= 0 || mapId <= 0) return false;
         try { ticket = new(accountId, characterId, Encoding.UTF8.GetString(Convert.FromBase64String(parts[6])), worldId, channelId, mapId); return !string.IsNullOrWhiteSpace(ticket.NickName); }
         catch (FormatException) { return false; }

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="610" viewBox="0 0 1320 610" role="img" aria-labelledby="title description">
+<title id="title">피해 계산 도식</title>
+<desc id="description">플레이어가 NPC를 칠 때는 직업 기본 공격과 장비 공격을 더하고 공격력 버프를 곱한 값에서 NPC 방어를 뺀 뒤 최소 1을 보장하며, NPC가 반격할 때는 NPC 공격에서 플레이어 방어를 빼고 방어 버프 비율로 줄인 뒤 역시 최소 1을 보장하는 과정을 예시 숫자와 함께 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.v{font-size:13px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">피해 계산 — 두 방향, 같은 식</text>
+<text class="s" x="40" y="72">예시: 전사 Lv.5(표의 공격 22·방어 13), 장비 공격 +8·방어 +4, 공격력 버프 +20%, 방어 버프 30%, 상대는 들개(공격 8·방어 2). 장비·버프 값은 설명용으로 정했다.</text>
+<text class="n" x="40" y="120" style="fill:#b45309">① 플레이어 → NPC (기본 공격. 스킬이면 위력이 공격력 위에 얹힌다)</text>
+<rect x="40" y="130" width="170" height="96" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="125.0" y="156" text-anchor="middle" style="fill:#b45309">직업·레벨 기본</text>
+<text class="l" x="125.0" y="178" text-anchor="middle" style="fill:#0f172a">22</text>
+<text class="l" x="125.0" y="200" text-anchor="middle" style="fill:#0f172a">ClassStat 표</text>
+<text x="232" y="186" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">+</text>
+<rect x="255" y="130" width="170" height="96" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="340.0" y="156" text-anchor="middle" style="fill:#b45309">장착 장비 합</text>
+<text class="l" x="340.0" y="178" text-anchor="middle" style="fill:#0f172a">8</text>
+<text class="l" x="340.0" y="200" text-anchor="middle" style="fill:#0f172a">공격 보너스</text>
+<text x="447" y="186" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">=</text>
+<rect x="470" y="130" width="170" height="96" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="555.0" y="156" text-anchor="middle" style="fill:#b45309">버프 반영 공격</text>
+<text class="l" x="555.0" y="178" text-anchor="middle" style="fill:#0f172a">36</text>
+<text class="l" x="555.0" y="200" text-anchor="middle" style="fill:#0f172a">30 + 30×20/100</text>
+<text x="662" y="186" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">−</text>
+<rect x="685" y="130" width="150" height="96" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="760.0" y="156" text-anchor="middle" style="fill:#0369a1">NPC 방어</text>
+<text class="l" x="760.0" y="178" text-anchor="middle" style="fill:#0f172a">2</text>
+<text class="l" x="760.0" y="200" text-anchor="middle" style="fill:#0f172a">NpcType 표</text>
+<text x="857" y="186" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">→</text>
+<rect x="880" y="130" width="180" height="96" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="970.0" y="156" text-anchor="middle" style="fill:#15803d">max(1, 36−2)</text>
+<text class="l" x="970.0" y="178" text-anchor="middle" style="fill:#0f172a">= 34</text>
+<text class="l" x="970.0" y="200" text-anchor="middle" style="fill:#0f172a">최소 1 보장</text>
+<text x="1082" y="186" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">→</text>
+<rect x="1105" y="130" width="170" height="96" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="1190.0" y="156" text-anchor="middle" style="fill:#b91c1c">NPC HP 감소</text>
+<text class="l" x="1190.0" y="178" text-anchor="middle" style="fill:#0f172a">34</text>
+<text class="l" x="1190.0" y="200" text-anchor="middle" style="fill:#0f172a">남은 HP까지만</text>
+<text class="n" x="40" y="320" style="fill:#b45309">② NPC → 플레이어 (반격)</text>
+<rect x="40" y="330" width="170" height="96" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="125.0" y="356" text-anchor="middle" style="fill:#0369a1">NPC 공격</text>
+<text class="l" x="125.0" y="378" text-anchor="middle" style="fill:#0f172a">8</text>
+<text class="l" x="125.0" y="400" text-anchor="middle" style="fill:#0f172a">NpcType 표</text>
+<text x="232" y="386" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">−</text>
+<rect x="255" y="330" width="170" height="96" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="340.0" y="356" text-anchor="middle" style="fill:#b45309">내 방어</text>
+<text class="l" x="340.0" y="378" text-anchor="middle" style="fill:#0f172a">13 + 4 = 17</text>
+<text class="l" x="340.0" y="400" text-anchor="middle" style="fill:#0f172a">표 + 장비 합</text>
+<text x="447" y="386" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">→</text>
+<rect x="470" y="330" width="170" height="96" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="555.0" y="356" text-anchor="middle" style="fill:#15803d">Damage</text>
+<text class="l" x="555.0" y="378" text-anchor="middle" style="fill:#0f172a">max(1, 8−17)</text>
+<text class="l" x="555.0" y="400" text-anchor="middle" style="fill:#0f172a">= 1</text>
+<text x="662" y="386" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">→</text>
+<rect x="685" y="330" width="150" height="96" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="760.0" y="356" text-anchor="middle" style="fill:#15803d">Reduce</text>
+<text class="l" x="760.0" y="378" text-anchor="middle" style="fill:#0f172a">max(1, 1−0)</text>
+<text class="l" x="760.0" y="400" text-anchor="middle" style="fill:#0f172a">방어 버프 30%</text>
+<text x="857" y="386" text-anchor="middle" style="font-size:26px;font-weight:700;fill:#475569">→</text>
+<rect x="880" y="330" width="180" height="96" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="970.0" y="356" text-anchor="middle" style="fill:#b91c1c">플레이어 HP 감소</text>
+<text class="l" x="970.0" y="378" text-anchor="middle" style="fill:#0f172a">1</text>
+<text class="l" x="970.0" y="400" text-anchor="middle" style="fill:#0f172a">남은 HP까지만</text>
+<rect x="40" y="470" width="1235" height="110" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="60" y="498">읽을 것</text>
+<text class="l" x="60" y="522">· 공식은 두 함수(Damage, Reduce)뿐이고 난수가 없다. 같은 입력이면 항상 같은 피해가 나온다.</text>
+<text class="l" x="60" y="546">· 공격력 버프는 공격에만, 방어 버프는 받는 피해를 백분율로 깎는 데만 쓰인다(방어력에 더하지 않는다).</text>
+<text class="l" x="60" y="570">· 어느 단계에서든 결과는 최소 1이다. 방어가 높아도 전투가 끝나지 않는 교착은 생기지 않는다.</text>
+</svg>

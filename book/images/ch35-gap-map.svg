@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="820" viewBox="0 0 1240 820" role="img" aria-labelledby="title description">
+<title id="title">검증 공백 지도</title>
+<desc id="description">영역 열네 개가 단위 테스트, 구현 검사, DB 계약 검사, 종단 검사, 부하 시험에서 어디까지 다뤄지는지를 있음, 일부, 없음으로 표시한 지도다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="46" font-size="26" font-weight="700" fill="#0f172a" text-anchor="start" >검증 공백 지도: 영역 × 계층</text>
+<text x="40" y="72" font-size="13" fill="#475569" text-anchor="start" >● 있음  ◐ 일부(대표 경로나 한 조각)  ✕ 없음. 앞 장들이 확인한 사실과 이 장이 tests/를 읽어 확인한 것을 합쳤다.</text>
+<rect x="40" y="100" width="1180" height="36" rx="8" fill="#0f172a" stroke="#0f172a" stroke-width="2" />
+<text x="54" y="124" font-size="14" font-weight="700" fill="#ffffff" text-anchor="start" >영역</text>
+<text x="545.0" y="124" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle" >단위</text>
+<text x="695.0" y="124" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle" >구현 검사</text>
+<text x="845.0" y="124" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle" >DB 계약</text>
+<text x="995.0" y="124" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle" >종단</text>
+<text x="1145.0" y="124" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle" >부하</text>
+<rect x="40" y="136" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="164" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >패킷 헤더·직렬화·전달 허용 목록</text>
+<rect x="500" y="142" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="545.0" y="165" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="650" y="142" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="695.0" y="165" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="800" y="142" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="165" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="142" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="995.0" y="165" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="1100" y="142" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="165" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="180" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="208" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >로그인·계정(해시·잠금·입력 검증)</text>
+<rect x="500" y="186" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="545.0" y="209" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="650" y="186" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="209" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="186" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="845.0" y="209" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="950" y="186" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="995.0" y="209" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="1100" y="186" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="209" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="224" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="252" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >입장 티켓·Redis Lua(소비·계정 lease)</text>
+<rect x="500" y="230" width="90" height="32" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" />
+<text x="545.0" y="253" font-size="16" font-weight="700" fill="#e11d48" text-anchor="middle" >✕</text>
+<rect x="650" y="230" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="695.0" y="253" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="800" y="230" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="253" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="230" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="995.0" y="253" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="1100" y="230" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="253" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="268" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="296" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >세션 수명·재접속·대기열</text>
+<rect x="500" y="274" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="545.0" y="297" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="650" y="274" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="297" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="274" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="297" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="274" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="995.0" y="297" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="1100" y="274" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="297" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="312" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="340" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >틱·이동·입력 검증</text>
+<rect x="500" y="318" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="545.0" y="341" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="650" y="318" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="341" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="318" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="341" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="318" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="995.0" y="341" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="1100" y="318" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="1145.0" y="341" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="40" y="356" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="384" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >클라이언트 예측·보정·보간</text>
+<rect x="500" y="362" width="90" height="32" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" />
+<text x="545.0" y="385" font-size="16" font-weight="700" fill="#e11d48" text-anchor="middle" >✕</text>
+<rect x="650" y="362" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="385" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="362" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="385" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="362" width="90" height="32" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" />
+<text x="995.0" y="385" font-size="16" font-weight="700" fill="#e11d48" text-anchor="middle" >✕</text>
+<rect x="1100" y="362" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="385" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="400" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="428" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >AOI(시야)</text>
+<rect x="500" y="406" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="545.0" y="429" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="650" y="406" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="429" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="406" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="429" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="406" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="995.0" y="429" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="1100" y="406" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="1145.0" y="429" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="40" y="444" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="472" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >맵 전이·퇴장·저장</text>
+<rect x="500" y="450" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="545.0" y="473" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="650" y="450" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="695.0" y="473" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="800" y="450" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="845.0" y="473" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="950" y="450" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="995.0" y="473" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="1100" y="450" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="473" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="488" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="516" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >전투·스킬·보상</text>
+<rect x="500" y="494" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="545.0" y="517" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="650" y="494" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="517" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="494" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="845.0" y="517" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="950" y="494" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="995.0" y="517" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="1100" y="494" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="517" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="532" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="560" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >상점·거래·퀘스트·파티·채팅</text>
+<rect x="500" y="538" width="90" height="32" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" />
+<text x="545.0" y="561" font-size="16" font-weight="700" fill="#e11d48" text-anchor="middle" >✕</text>
+<rect x="650" y="538" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="561" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="538" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="845.0" y="561" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="950" y="538" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="995.0" y="561" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="1100" y="538" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="561" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="576" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="604" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >writer lease·멱등·트랜잭션</text>
+<rect x="500" y="582" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="545.0" y="605" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="650" y="582" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="695.0" y="605" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="800" y="582" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="845.0" y="605" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="950" y="582" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="995.0" y="605" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="1100" y="582" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="605" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="620" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="648" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >마이그레이션·방언·격리 수준</text>
+<rect x="500" y="626" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="545.0" y="649" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="650" y="626" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="695.0" y="649" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="800" y="626" width="90" height="32" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" />
+<text x="845.0" y="649" font-size="16" font-weight="700" fill="#15803d" text-anchor="middle" >●</text>
+<rect x="950" y="626" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="995.0" y="649" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="1100" y="626" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="649" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="40" y="664" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="692" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >관측(로그·메트릭·헬스·drain)</text>
+<rect x="500" y="670" width="90" height="32" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" />
+<text x="545.0" y="693" font-size="16" font-weight="700" fill="#e11d48" text-anchor="middle" >✕</text>
+<rect x="650" y="670" width="90" height="32" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" />
+<text x="695.0" y="693" font-size="16" font-weight="700" fill="#e11d48" text-anchor="middle" >✕</text>
+<rect x="800" y="670" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="693" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="670" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="995.0" y="693" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="1100" y="670" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="1145.0" y="693" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="40" y="708" width="1180" height="44" rx="0" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="736" font-size="14" font-weight="600" fill="#0f172a" text-anchor="start" >확장·디스커버리·증설 판단</text>
+<rect x="500" y="714" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="545.0" y="737" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="650" y="714" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="695.0" y="737" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="800" y="714" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="845.0" y="737" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<rect x="950" y="714" width="90" height="32" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+<text x="995.0" y="737" font-size="16" font-weight="700" fill="#b45309" text-anchor="middle" >◐</text>
+<rect x="1100" y="714" width="90" height="32" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1145.0" y="737" font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle" >·</text>
+<text x="40" y="780" font-size="13" fill="#475569" text-anchor="start" >· 는 그 계층이 원래 그 영역을 겨냥하지 않는다는 뜻이다(없어서 문제인 칸이 아니다). 빨간 칸이 이 장이 총정리하는 공백이다.</text>
+</svg>

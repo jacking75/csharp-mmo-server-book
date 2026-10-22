@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SharedProtocol;
 using StackExchange.Redis;
@@ -22,8 +23,14 @@ public sealed class RedisStore : IRedisStore
     private readonly IConnectionMultiplexer _connection;
     private readonly ILogger<RedisStore> _logger;
 
-    public RedisStore(IConnectionMultiplexer connection, ILogger<RedisStore> logger)
-    { _logger = logger; _connection = connection; }
+    // 티켓 본문에 서명을 붙여 Redis에 쓴다. Gateway만 같은 키로 확인하므로 Redis에 쓸 수 있는 쪽이 티켓을 만들어 넣지 못한다.
+    private readonly MessageSigner _ticketSigner;
+
+    public RedisStore(IConnectionMultiplexer connection, ILogger<RedisStore> logger, IConfiguration configuration)
+    {
+        _logger = logger; _connection = connection;
+        _ticketSigner = new MessageSigner(configuration["Security:TicketSigningKey"] ?? string.Empty);
+    }
 
     /// <summary>Redis 연결이 살아 있는가. readiness가 읽는다.</summary>
     public bool IsConnected => _connection.IsConnected;
@@ -32,7 +39,8 @@ public sealed class RedisStore : IRedisStore
     {
         try
         {
-            var user = new UserInfo { AccountId = accountId, AuthToken = token };
+            // Redis에는 토큰 원문이 아니라 해시만 둔다. Redis를 읽을 수 있는 쪽이 남의 토큰으로 로그인하지 못하게 한다.
+            var user = new UserInfo { AccountId = accountId, AuthToken = TokenHash(token) };
             var generation = Guid.NewGuid().ToString("N");
             user.LoginGeneration = generation;
             await _connection.GetDatabase().ScriptEvaluateAsync(SetLoginScript,
@@ -45,7 +53,14 @@ public sealed class RedisStore : IRedisStore
 
     public async Task<UserInfo> ValidAuthToken(long accountId, string token)
     {
-        try { var value = await _connection.GetDatabase().StringGetAsync(RedisKeyDefs.LoginKey(accountId)); return value.HasValue ? JsonSerializer.Deserialize<UserInfo>(value.ToString()) : null; }
+        try
+        {
+            var value = await _connection.GetDatabase().StringGetAsync(RedisKeyDefs.LoginKey(accountId));
+            if (!value.HasValue) return null;
+            var user = JsonSerializer.Deserialize<UserInfo>(value.ToString());
+            // 저장된 값은 해시다. 객체에는 해시를 그대로 두어야 이후 SetChangeUserInfo 가 원문을 다시 쓰지 않는다.
+            return user is not null && !string.IsNullOrEmpty(token) && HashMatches(user.AuthToken, token) ? user : null;
+        }
         catch (Exception e) { _logger.LogError(e, "Login session lookup failed. AccountId={AccountId}", accountId); return null; }
     }
 
@@ -57,7 +72,7 @@ public sealed class RedisStore : IRedisStore
                 Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(user.NickName)));
             var result = await _connection.GetDatabase().ScriptEvaluateAsync(IssueTicketScript,
                 [RedisKeyDefs.LoginGeneration(user.AccountId), RedisKeyDefs.FieldTicket(TokenHash(ticket)), RedisKeyDefs.OnlineAccount(user.AccountId)],
-                [payload, ExpiryTimes.FieldTicketSeconds]);
+                [payload + "|" + _ticketSigner.Sign(payload), ExpiryTimes.FieldTicketSeconds]);
             return (long)result == 1 ? ErrorCode.None : ErrorCode.DuplicatedLogin;
         }
         catch (Exception e) { _logger.LogError(e, "Field ticket issuance failed. AccountId={AccountId}", user.AccountId); return ErrorCode.LoginFailSetAuthToken; }
@@ -199,6 +214,9 @@ return {0, rank + 1}";
 
     /// <summary>이 횟수만큼 연속으로 틀리면 잠근다.</summary>
     private const int LoginFailureLimit = 10;
+
+    private static bool HashMatches(string storedHash, string token)
+        => storedHash is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(storedHash), Encoding.UTF8.GetBytes(TokenHash(token)));
 
     private static string TokenHash(string ticket) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();
 }

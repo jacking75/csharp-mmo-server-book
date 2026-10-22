@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="640" viewBox="0 0 1360 640" role="img" aria-labelledby="title description">
+<title id="title">강제 종료 뒤 등록이 사라지는 시간(실측)</title>
+<desc id="description">Field A와 B가 5초마다 박동해 TTL이 15초로 되돌아가는 톱니 모양을 그린다. B를 강제 종료하자 B의 TTL은 박동 없이 0까지 줄었고, 종료 약 12초 뒤 키가 사라졌다. 색인의 멤버 수는 2로 남아 있었다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">강제 종료한 Field의 등록은 몇 초 만에 사라지는가</text>
+<text class="s" x="40" y="72" text-anchor="start">1초마다 redis-cli로 잰 PTTL(31.11 실습 1). A는 계속 살아 있고 B는 16:42:26경 강제 종료했다. 같은 Redis, 색인은 service-index:1:field.</text>
+<line x1="110.0" y1="420.0" x2="1280.0" y2="420.0" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="425.0" text-anchor="end">0초</text>
+<line x1="110.0" y1="323.3" x2="1280.0" y2="323.3" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="328.3333333333333" text-anchor="end">5초</text>
+<line x1="110.0" y1="226.7" x2="1280.0" y2="226.7" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="231.66666666666666" text-anchor="end">10초</text>
+<line x1="110.0" y1="130.0" x2="1280.0" y2="130.0" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="135.0" text-anchor="end">15초</text>
+<line x1="110.0" y1="420.0" x2="1280.0" y2="420.0" stroke="#475569" stroke-width="2"/>
+<line x1="110.0" y1="130.0" x2="110.0" y2="420.0" stroke="#475569" stroke-width="2"/>
+<text class="m" x="40" y="120" text-anchor="start">남은 TTL</text>
+<line x1="110.0" y1="420.0" x2="110.0" y2="426.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="110.0" y="442" text-anchor="middle">16:42:23</text>
+<line x1="364.3" y1="420.0" x2="364.3" y2="426.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="364.3478260869565" y="442" text-anchor="middle">16:42:28</text>
+<line x1="618.7" y1="420.0" x2="618.7" y2="426.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="618.695652173913" y="442" text-anchor="middle">16:42:33</text>
+<line x1="873.0" y1="420.0" x2="873.0" y2="426.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="873.0434782608696" y="442" text-anchor="middle">16:42:38</text>
+<line x1="1127.4" y1="420.0" x2="1127.4" y2="426.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="1127.391304347826" y="442" text-anchor="middle">16:42:43</text>
+<line x1="1280.0" y1="420.0" x2="1280.0" y2="426.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="1280.0" y="442" text-anchor="middle">16:42:46</text>
+<polyline points="110.0,206.8 160.9,226.3 211.7,148.6 262.6,168.0 313.5,187.6 364.3,207.1 415.2,130.0 466.1,149.5 517.0,169.0 567.8,188.5 618.7,208.0 669.6,130.9 720.4,150.3 771.3,169.8 822.2,189.3 873.0,208.8 923.9,132.4 974.8,151.9 1025.7,171.4 1076.5,190.8 1127.4,210.3 1178.3,133.7 1229.1,153.2 1280.0,172.8" fill="none" stroke="#15803d" stroke-width="3"/>
+<polyline points="110.0,225.4 160.9,147.7 211.7,167.2 262.6,186.7 313.5,206.3 364.3,225.8 415.2,245.2 466.1,264.7 517.0,284.2 567.8,303.7 618.7,323.2 669.6,342.7 720.4,362.2 771.3,381.7 822.2,401.2 873.0,420.0 923.9,420.0 974.8,420.0 1025.7,420.0 1076.5,420.0 1127.4,420.0 1178.3,420.0 1229.1,420.0 1280.0,420.0" fill="none" stroke="#e11d48" stroke-width="3"/>
+<circle cx="110.0" cy="206.8" r="3.5" fill="#15803d"/>
+<circle cx="110.0" cy="225.4" r="3.5" fill="#e11d48"/>
+<circle cx="160.9" cy="226.3" r="3.5" fill="#15803d"/>
+<circle cx="160.9" cy="147.7" r="3.5" fill="#e11d48"/>
+<circle cx="211.7" cy="148.6" r="3.5" fill="#15803d"/>
+<circle cx="211.7" cy="167.2" r="3.5" fill="#e11d48"/>
+<circle cx="262.6" cy="168.0" r="3.5" fill="#15803d"/>
+<circle cx="262.6" cy="186.7" r="3.5" fill="#e11d48"/>
+<circle cx="313.5" cy="187.6" r="3.5" fill="#15803d"/>
+<circle cx="313.5" cy="206.3" r="3.5" fill="#e11d48"/>
+<circle cx="364.3" cy="207.1" r="3.5" fill="#15803d"/>
+<circle cx="364.3" cy="225.8" r="3.5" fill="#e11d48"/>
+<circle cx="415.2" cy="130.0" r="3.5" fill="#15803d"/>
+<circle cx="415.2" cy="245.2" r="3.5" fill="#e11d48"/>
+<circle cx="466.1" cy="149.5" r="3.5" fill="#15803d"/>
+<circle cx="466.1" cy="264.7" r="3.5" fill="#e11d48"/>
+<circle cx="517.0" cy="169.0" r="3.5" fill="#15803d"/>
+<circle cx="517.0" cy="284.2" r="3.5" fill="#e11d48"/>
+<circle cx="567.8" cy="188.5" r="3.5" fill="#15803d"/>
+<circle cx="567.8" cy="303.7" r="3.5" fill="#e11d48"/>
+<circle cx="618.7" cy="208.0" r="3.5" fill="#15803d"/>
+<circle cx="618.7" cy="323.2" r="3.5" fill="#e11d48"/>
+<circle cx="669.6" cy="130.9" r="3.5" fill="#15803d"/>
+<circle cx="669.6" cy="342.7" r="3.5" fill="#e11d48"/>
+<circle cx="720.4" cy="150.3" r="3.5" fill="#15803d"/>
+<circle cx="720.4" cy="362.2" r="3.5" fill="#e11d48"/>
+<circle cx="771.3" cy="169.8" r="3.5" fill="#15803d"/>
+<circle cx="771.3" cy="381.7" r="3.5" fill="#e11d48"/>
+<circle cx="822.2" cy="189.3" r="3.5" fill="#15803d"/>
+<circle cx="822.2" cy="401.2" r="3.5" fill="#e11d48"/>
+<circle cx="873.0" cy="208.8" r="3.5" fill="#15803d"/>
+<circle cx="873.0" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="923.9" cy="132.4" r="3.5" fill="#15803d"/>
+<circle cx="923.9" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="974.8" cy="151.9" r="3.5" fill="#15803d"/>
+<circle cx="974.8" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="1025.7" cy="171.4" r="3.5" fill="#15803d"/>
+<circle cx="1025.7" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="1076.5" cy="190.8" r="3.5" fill="#15803d"/>
+<circle cx="1076.5" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="1127.4" cy="210.3" r="3.5" fill="#15803d"/>
+<circle cx="1127.4" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="1178.3" cy="133.7" r="3.5" fill="#15803d"/>
+<circle cx="1178.3" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="1229.1" cy="153.2" r="3.5" fill="#15803d"/>
+<circle cx="1229.1" cy="420.0" r="3.5" fill="#e11d48"/>
+<circle cx="1280.0" cy="172.8" r="3.5" fill="#15803d"/>
+<circle cx="1280.0" cy="420.0" r="3.5" fill="#e11d48"/>
+<line x1="262.6" y1="124.0" x2="262.6" y2="420.0" stroke="#e11d48" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="c" x="254.60869565217388" y="142" text-anchor="end" style="fill:#e11d48">B 강제 종료</text>
+<line x1="873.0" y1="124.0" x2="873.0" y2="420.0" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="c" x="881.0434782608696" y="323.3333333333333" text-anchor="start" style="fill:#475569">B의 키 만료 (16:42:38)</text>
+<text class="c" x="274.6086956521739" y="354.26666666666665" text-anchor="start" style="fill:#15803d">초록 A: 5초마다 TTL이 15초로 되돌아간다</text>
+<text class="c" x="274.6086956521739" y="377.4666666666667" text-anchor="start" style="fill:#e11d48">빨강 B: 박동이 없어 곧게 줄어든다</text>
+<text class="n" x="40" y="500" text-anchor="start">색인 멤버 수</text>
+<rect x="110.0" y="512.0" width="1170.0" height="40.0" rx="6" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<text class="c" x="695.0" y="538" text-anchor="middle" style="fill:#b91c1c">SCARD service-index:1:field = 2  (B가 사라진 뒤에도 그대로)</text>
+<text class="l" x="40" y="590" text-anchor="start">키가 사라진 뒤에도 색인에는 B가 남는다. 정리는 다음 조회(ServiceRegistry.Lookup)가 한다. 이 시험에서는 Lookup 한 번 뒤 색인이 {ch31-field-a}만 남았다.</text>
+<text class="l" x="40" y="614" text-anchor="start">박동 직후에 죽으면 15초 가까이, 박동 직전에 죽으면 10초 안팎이 걸린다. 이 실행은 마지막 박동 약 2초 뒤에 종료해 약 12초가 걸렸다.</text>
+</svg>

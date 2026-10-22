@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="800" viewBox="0 0 1440 800" role="img" aria-labelledby="title description">
+<title id="title">증설 판단 타임라인</title>
+<desc id="description">ScalingAdvisor에 15초 간격 표본 37개를 넣은 결과. 점유율이 80% 이상인 표본이 세 번 이어진 60초에 ScaleOut이 나오고, 300초 쿨다운 동안은 아무 판단도 하지 않으며, 점유율이 25% 이하이고 채널 2가 완전히 빈 495초에 ScaleIn이 나온다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">증설은 세 번 확인하고, 축소는 빈 채널만</text>
+<text class="s" x="40" y="72" text-anchor="start">가짜 시계로 15초마다 표본을 넣은 실행 결과(31.11 실습 3). 인원 변화는 시나리오가 정한 값이고 판단과 이유 문장은 코드가 낸 것이다.</text>
+<rect x="245.1" y="150.0" width="675.7" height="320.0" rx="0" fill="#f1f5f9"/>
+<text class="c" x="582.972972972973" y="170" text-anchor="middle" style="fill:#475569">쿨다운 300초 — 이 동안은 점유율을 세지도 않는다</text>
+<line x1="110.0" y1="470.0" x2="1360.0" y2="470.0" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="475.0" text-anchor="end">0%</text>
+<line x1="110.0" y1="390.0" x2="1360.0" y2="390.0" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="395.0" text-anchor="end">25%</text>
+<line x1="110.0" y1="310.0" x2="1360.0" y2="310.0" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="315.0" text-anchor="end">50%</text>
+<line x1="110.0" y1="214.0" x2="1360.0" y2="214.0" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="219.0" text-anchor="end">80%</text>
+<line x1="110.0" y1="150.0" x2="1360.0" y2="150.0" stroke="#e2e8f0" stroke-width="1"/>
+<text class="m" x="100" y="155.0" text-anchor="end">100%</text>
+<line x1="110.0" y1="470.0" x2="110.0" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="110.0" y="492" text-anchor="middle">0초</text>
+<line x1="245.1" y1="470.0" x2="245.1" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="245.13513513513513" y="492" text-anchor="middle">60초</text>
+<line x1="380.3" y1="470.0" x2="380.3" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="380.27027027027026" y="492" text-anchor="middle">120초</text>
+<line x1="515.4" y1="470.0" x2="515.4" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="515.4054054054054" y="492" text-anchor="middle">180초</text>
+<line x1="650.5" y1="470.0" x2="650.5" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="650.5405405405405" y="492" text-anchor="middle">240초</text>
+<line x1="785.7" y1="470.0" x2="785.7" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="785.6756756756756" y="492" text-anchor="middle">300초</text>
+<line x1="920.8" y1="470.0" x2="920.8" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="920.8108108108108" y="492" text-anchor="middle">360초</text>
+<line x1="1055.9" y1="470.0" x2="1055.9" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="1055.9459459459458" y="492" text-anchor="middle">420초</text>
+<line x1="1191.1" y1="470.0" x2="1191.1" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="1191.081081081081" y="492" text-anchor="middle">480초</text>
+<line x1="1326.2" y1="470.0" x2="1326.2" y2="476.0" stroke="#475569" stroke-width="1"/>
+<text class="m" x="1326.2162162162163" y="492" text-anchor="middle">540초</text>
+<line x1="110.0" y1="470.0" x2="1360.0" y2="470.0" stroke="#475569" stroke-width="2"/>
+<line x1="110.0" y1="150.0" x2="110.0" y2="470.0" stroke="#475569" stroke-width="2"/>
+<line x1="110.0" y1="214.0" x2="1360.0" y2="214.0" stroke="#e11d48" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="m" x="1356" y="206.0" text-anchor="end" style="fill:#e11d48">고수위 80% (이상이 3번 연속이면 늘린다)</text>
+<line x1="110.0" y1="390.0" x2="1360.0" y2="390.0" stroke="#0369a1" stroke-width="2" stroke-dasharray="8 5"/>
+<text class="m" x="1356" y="382.0" text-anchor="end" style="fill:#0369a1">저수위 25% (이하가 3번 연속이면 줄일 후보)</text>
+<polyline points="110.0,310.0 143.8,230.0 177.6,206.0 211.4,198.0 245.1,190.0 278.9,185.2 312.7,185.2 346.5,326.0 380.3,326.0 414.1,326.0 447.8,326.0 481.6,286.0 515.4,286.0 549.2,286.0 583.0,286.0 616.8,286.0 650.5,286.0 684.3,286.0 718.1,286.0 751.9,286.0 785.7,286.0 819.5,286.0 853.2,286.0 887.0,286.0 920.8,286.0 954.6,286.0 988.4,286.0 1022.2,286.0 1055.9,286.0 1089.7,410.0 1123.5,440.4 1157.3,455.6 1191.1,460.4 1224.9,463.6 1258.6,465.2 1292.4,466.0 1326.2,466.0" fill="none" stroke="#b45309" stroke-width="3"/>
+<circle cx="110.0" cy="310.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="143.8" cy="230.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="177.6" cy="206.0" r="4.5" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="211.4" cy="198.0" r="4.5" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="245.1" cy="190.0" r="4.5" fill="#e11d48" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="278.9" cy="185.2" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="312.7" cy="185.2" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="346.5" cy="326.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="380.3" cy="326.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="414.1" cy="326.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="447.8" cy="326.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="481.6" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="515.4" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="549.2" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="583.0" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="616.8" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="650.5" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="684.3" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="718.1" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="751.9" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="785.7" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="819.5" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="853.2" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="887.0" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="920.8" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="954.6" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="988.4" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1022.2" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1055.9" cy="286.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1089.7" cy="410.0" r="4.5" fill="#0369a1" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1123.5" cy="440.4" r="4.5" fill="#0369a1" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1157.3" cy="455.6" r="4.5" fill="#0369a1" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1191.1" cy="460.4" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1224.9" cy="463.6" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1258.6" cy="465.2" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1292.4" cy="466.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="1326.2" cy="466.0" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1.5"/>
+<text class="m" x="177.56756756756755" y="192.0" text-anchor="middle" style="fill:#e11d48">고 1</text>
+<text class="m" x="211.35135135135135" y="184.0" text-anchor="middle" style="fill:#e11d48">고 2</text>
+<text class="m" x="245.13513513513513" y="176.0" text-anchor="middle" style="fill:#e11d48">고 3</text>
+<text class="m" x="1100.7297297297296" y="404.0" text-anchor="start" style="fill:#0369a1">저 1</text>
+<text class="m" x="1134.5135135135135" y="434.4" text-anchor="start" style="fill:#0369a1">저 2</text>
+<text class="m" x="1168.2972972972973" y="449.6" text-anchor="start" style="fill:#0369a1">저 3</text>
+<line x1="245.1" y1="140.0" x2="245.1" y2="470.0" stroke="#e11d48" stroke-width="2"/>
+<rect x="95.1" y="94" width="300" height="42" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="c" x="245.13513513513513" y="112" text-anchor="middle" style="fill:#e11d48">ScaleOut 채널 2 (t=60초)</text>
+<text class="s" x="245.13513513513513" y="128" text-anchor="middle">175/200 (88%), 3번 연속</text>
+<line x1="1224.9" y1="140.0" x2="1224.9" y2="470.0" stroke="#0369a1" stroke-width="2"/>
+<rect x="1074.9" y="94" width="300" height="42" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="c" x="1224.8648648648648" y="112" text-anchor="middle" style="fill:#0369a1">ScaleIn 채널 2 (t=495초)</text>
+<text class="s" x="1224.8648648648648" y="128" text-anchor="middle">8/400 (2%), 채널 2가 비었다</text>
+<text class="m" x="1356" y="336.0" text-anchor="end" style="fill:#475569">465초: 가장 한산한 채널에 3명이 남아 보류</text>
+<text class="m" x="1356" y="354.0" text-anchor="end" style="fill:#475569">480초: 2명이 남아 보류</text>
+<text class="n" x="40" y="544" text-anchor="start">채널 수</text>
+<rect x="110.0" y="554.0" width="236.5" height="34.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="c" x="228.24324324324323" y="577" text-anchor="middle">1개</text>
+<rect x="346.5" y="554.0" width="878.4" height="34.0" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="c" x="785.6756756756756" y="577" text-anchor="middle">2개</text>
+<rect x="1224.9" y="554.0" width="135.1" height="34.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="c" x="1292.4324324324325" y="577" text-anchor="middle">1개</text>
+<text class="m" x="245.13513513513513" y="612" text-anchor="start" style="fill:#475569">▲ 오케스트레이터가 Field를 띄운다 (이 시나리오는 45초 걸린다고 가정)</text>
+<text class="m" x="1224.8648648648648" y="612" text-anchor="start" style="fill:#475569">▲ 정상 종료(drain)</text>
+<text class="n" x="40" y="690" text-anchor="start">읽는 법</text>
+<text class="l" x="40" y="720" text-anchor="start">고 1~3: 점유율이 80% 이상인 표본. 세 번째에 움직인다. 82%·85%·88%가 연속이었기 때문에 한 번 튄 값으로는 움직이지 않는다.</text>
+<text class="l" x="40" y="744" text-anchor="start">쿨다운: 방금 움직였으면 300초(20표본) 동안 판단을 하지 않는다. 새 채널이 사람을 받기까지의 시간을 벌고, 늘렸다 줄였다 하는 떨림을 막는다.</text>
+<text class="l" x="40" y="768" text-anchor="start">저 1~3: 점유율이 25% 이하인 표본. 세 번 채워졌지만 가장 한산한 채널에 사람이 남아 있어(3명, 2명) 두 번 보류하고, 비어 버린 495초에 내린다.</text>
+</svg>

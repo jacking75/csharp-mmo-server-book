@@ -153,6 +153,21 @@ public sealed class GameDataSet
             if (item.Price < 0 || item.Tradable is < 0 or > 1 || item.LimitLevel < 1 || item.Attack < 0 || item.Defence < 0)
                 report.Error("item.csv", item.Line, $"가격·레벨·능력치·거래 설정이 잘못되었다: {item.Code}");
 
+        foreach (var skill in Skills)
+        {
+            var where = $"SkillId {skill.SkillId}";
+            if (skill.Kind is < 0 or > 2 || skill.Target is < 0 or > 1 || skill.BuffKind is < 0 or > 3 || skill.Enabled is < 0 or > 1)
+                report.Error("skill.csv", 0, $"{where}: Kind·Target·BuffKind·Enabled 가 정의된 값이 아니다.");
+            if (skill.Power < 0 || skill.RangePixels < 0 || skill.CooldownMs < 0 || skill.DurationMs < 0 || skill.RequiredLevel < 1)
+                report.Error("skill.csv", 0, $"{where}: 위력·사거리·쿨다운·지속·필요 레벨이 잘못되었다.");
+            if (skill.Kind == 0 && (skill.Target != 0 || skill.RangePixels <= 0))
+                report.Error("skill.csv", 0, $"{where}: 피해 스킬은 대상이 적이고 사거리가 있어야 한다.");
+            if (skill.Kind == 2 && (skill.BuffKind == 0 || skill.DurationMs <= 0))
+                report.Error("skill.csv", 0, $"{where}: 버프 스킬은 BuffKind 와 지속 시간이 있어야 한다.");
+            if (skill.BuffKind is >= 1 and <= 3 && (skill.BuffValue < 0 || skill.BuffValue > SkillBuffLimits.MaxPercent(skill.BuffKind)))
+                report.Error("skill.csv", 0, $"{where}: 버프 값이 0~{SkillBuffLimits.MaxPercent(skill.BuffKind)}% 를 벗어났다: {skill.BuffValue}");
+        }
+
         foreach (var drop in NpcDrops)
         {
             if (!npcTypes.Contains(drop.NpcTypeId)) report.Error("npc_drop.csv", drop.Line, $"없는 NpcTypeId 다: {drop.NpcTypeId}");

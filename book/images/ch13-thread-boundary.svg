@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="770" viewBox="0 0 1400 770" role="img" aria-labelledby="title description">
+<title id="title">상태를 바꾸는 길은 하나다</title>
+<desc id="description">여러 스레드에서 오는 요청은 명령 큐에 줄을 서고, 게임 루프가 한 틱에 하나씩 꺼내 FieldWorld의 가변 상태를 바꾸며, 바깥으로는 바이트 사본과 저장용 레코드만 나간다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">상태를 바꾸는 길은 하나다</text>
+<text class="s" x="40" y="72">파란 점은 요청이 큐를 거쳐 루프로 들어가는 모습, 초록·보라 점은 결과가 사본으로 나가는 모습이다(8초 반복).</text>
+<rect x="40" y="100" width="300" height="92" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="54" y="126" text-anchor="start" style="fill:#15803d">Gateway 게임 링크</text>
+<text class="l" x="54" y="150" text-anchor="start">ReceiveInputsAsync  이동·클라이언트 패킷</text>
+<rect x="40" y="212" width="300" height="92" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="54" y="238" text-anchor="start" style="fill:#15803d">HTTP 요청 스레드</text>
+<text class="l" x="54" y="262" text-anchor="start">join · leave · resume · party ...</text>
+<rect x="40" y="324" width="300" height="92" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="54" y="350" text-anchor="start" style="fill:#6d28d9">DB 응답 뒤의 await</text>
+<text class="l" x="54" y="374" text-anchor="start">저장 완료 · 보상 결과 · 장비 사본</text>
+<rect x="40" y="436" width="300" height="92" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="54" y="462" text-anchor="start" style="fill:#475569">AdmissionCleanupService</text>
+<text class="l" x="54" y="486" text-anchor="start">1초마다 CleanExpiredAsync</text>
+<rect x="400" y="180" width="270" height="170" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="414" y="206" text-anchor="start">_commands</text>
+<text class="m" x="414" y="228" text-anchor="start">ConcurrentQueue&lt;Action&gt;</text>
+<rect x="414" y="250" width="32" height="32" rx="5" fill="#ffffff" stroke="#475569" stroke-width="2"/><rect x="454" y="250" width="32" height="32" rx="5" fill="#ffffff" stroke="#475569" stroke-width="2"/><rect x="494" y="250" width="32" height="32" rx="5" fill="#ffffff" stroke="#475569" stroke-width="2"/><rect x="534" y="250" width="32" height="32" rx="5" fill="#ffffff" stroke="#475569" stroke-width="2"/><rect x="574" y="250" width="32" height="32" rx="5" fill="#ffffff" stroke="#475569" stroke-width="2"/><rect x="614" y="250" width="32" height="32" rx="5" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<text class="s" x="414" y="312" text-anchor="start">상한 8,192건. 넘으면 거절한다</text>
+<text class="s" x="414" y="332" text-anchor="start">(MaxPendingCommands)</text>
+<rect x="730" y="100" width="420" height="480" rx="10" fill="#fffbeb" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="744" y="126" text-anchor="start" style="fill:#b45309">게임 루프 (RunTick)</text>
+<text class="s" x="744" y="146" text-anchor="start">타이머 한 번에 한 틱. 틱끼리 겹치지 않는다</text>
+<rect x="746" y="164" width="388" height="32" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/><text class="l" x="758" y="185" text-anchor="start">1 큐를 비우며 명령 실행 (RunCommand)</text>
+<rect x="746" y="204" width="388" height="32" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/><text class="l" x="758" y="225" text-anchor="start">2 FieldWorld.Tick  NPC · 버프 · 이동 · 격자</text>
+<rect x="746" y="244" width="388" height="32" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/><text class="l" x="758" y="265" text-anchor="start">3 포털 검사  전이 요청 큐에 넣기</text>
+<rect x="746" y="284" width="388" height="32" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/><text class="l" x="758" y="305" text-anchor="start">4 PublishVision  세션별 Enter · Delta · Leave</text>
+<rect x="746" y="324" width="388" height="32" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/><text class="l" x="758" y="345" text-anchor="start">5 CollectDueSaves  저장 차례 고르기</text>
+
+<rect x="746" y="384" width="388" height="176" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="760" y="410" text-anchor="start" style="fill:#b45309">가변 상태 (이 안에서만 바뀐다)</text>
+<text class="l" x="760" y="438" text-anchor="start">FieldWorld._players · _npcs · 두 격자</text>
+<text class="l" x="760" y="462" text-anchor="start">PlayerState  위치 · HP · 버프 · 쿨다운</text>
+<text class="l" x="760" y="486" text-anchor="start">FieldNpc  HP · 위치 · 리스폰</text>
+<text class="l" x="760" y="510" text-anchor="start">SessionVision  세션이 받아 간 것</text>
+<text class="l" x="760" y="534" text-anchor="start">FieldRuntime._trades · _savesInFlight</text>
+<rect x="1200" y="140" width="170" height="110" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1214" y="166" text-anchor="start" style="fill:#15803d">_publicPackets</text>
+<text class="l" x="1214" y="190" text-anchor="start">직렬화한 바이트</text>
+<text class="l" x="1214" y="212" text-anchor="start">사본 → Gateway 링크</text>
+<rect x="1200" y="340" width="170" height="110" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1214" y="366" text-anchor="start" style="fill:#6d28d9">PlayerSave</text>
+<text class="l" x="1214" y="390" text-anchor="start">record, 값만 담는다</text>
+<text class="l" x="1214" y="412" text-anchor="start">→ DB 큐 → DBWorker</text>
+<rect x="400" y="440" width="270" height="150" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="414" y="466" text-anchor="start" style="fill:#b45309">AdmissionRegistry</text>
+<text class="l" x="414" y="490" text-anchor="start">lock(_gate)로 지키는 장부</text>
+<text class="l" x="414" y="512" text-anchor="start">HTTP 스레드의 Renew가</text>
+<text class="l" x="414" y="534" text-anchor="start">루프 밖에서 직접 읽고 쓴다</text>
+<line x1="340" y1="146" x2="400" y2="215" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="340" y1="258" x2="400" y2="258" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="340" y1="370" x2="400" y2="300" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="340" y1="482" x2="400" y2="330" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="670" y1="265" x2="730" y2="265" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="700" y="255" text-anchor="middle">꺼낸다</text>
+<line x1="1150" y1="195" x2="1200" y2="195" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="1150" y1="395" x2="1200" y2="395" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="340" y1="300" x2="400" y2="480" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<line x1="730" y1="500" x2="670" y2="500" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<text class="s" x="700" y="524" text-anchor="middle">Join · Leave</text>
+<text class="l" x="40" y="650" text-anchor="start">들어오는 요청은 하나의 큐를 거치므로 상태 변경이 직렬화된다. 잠금 없이 가변 상태를 쓸 수 있는 이유다.</text>
+<text class="l" x="40" y="680" text-anchor="start">예외는 두 가지다. 등록소는 lock으로 HTTP 스레드와 나눠 쓰고, 지표용 카운터는 Interlocked로 읽는다(13.5.4절).</text>
+<text class="l" x="40" y="710" text-anchor="start">나가는 것은 사본이다. PlayerSave와 직렬화한 패킷은 루프가 만들어 던진 뒤에는 아무도 고치지 않는다.</text>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 340 146 L 440 240 L 730 270 L 900 440" dur="8s" begin="0s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.04;0.88;1" dur="8s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 340 258 L 440 262 L 730 275 L 900 450" dur="8s" begin="1.5s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.04;0.88;1" dur="8s" begin="1.5s" repeatCount="indefinite"/></circle>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 340 370 L 440 275 L 730 280 L 900 460" dur="8s" begin="3.0s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.04;0.88;1" dur="8s" begin="3.0s" repeatCount="indefinite"/></circle>
+<circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 340 482 L 440 285 L 730 285 L 900 470" dur="8s" begin="4.5s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.04;0.88;1" dur="8s" begin="4.5s" repeatCount="indefinite"/></circle>
+<circle r="7" fill="#15803d" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 1000 300 L 1150 195 L 1200 195" dur="6s" begin="2.0s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.04;0.88;1" dur="6s" begin="2.0s" repeatCount="indefinite"/></circle>
+<circle r="7" fill="#6d28d9" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 1000 520 L 1100 395 L 1200 395" dur="6s" begin="5.0s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.04;0.88;1" dur="6s" begin="5.0s" repeatCount="indefinite"/></circle>
+</svg>

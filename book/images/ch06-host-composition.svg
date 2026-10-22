@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="860" viewBox="0 0 1440 860" role="img" aria-labelledby="title description">
+<title id="title">서버가 기동하며 Shared가 차례로 붙는 모습</title>
+<desc id="description">NPCServer의 Program.cs를 위에서 아래로 읽는 순서대로 Shared 구성 요소가 붙고, 호스티드 서비스는 등록 순서로 시작해 역순으로 멈춘다는 것을 12초 애니메이션으로 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.m{font-size:12px;fill:#475569}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">서버가 기동하며 Shared가 차례로 붙는 모습 (NPCServer)</text>
+<text class="s" x="40" y="72">왼쪽은 Program.cs의 호출 순서, 오른쪽은 호스티드 서비스 스택이다. 시작은 등록 순서, 종료는 역순이다. 12초마다 반복한다.</text>
+<rect x="40" y="110" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#e0f2fe;#ffffff;#ffffff" keyTimes="0;0.0333;0.0750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.0333;0.0750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.0333;0.0750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="133.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="137.0" text-anchor="middle">1</text>
+<rect x="88" y="119" width="168" height="28" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text class="m" x="172" y="138" text-anchor="middle" style="fill:#0369a1;font-weight:700">SharedProtocol</text>
+<text class="c" x="272" y="139">identity.Validate("npc", true)</text>
+<text class="m" x="818" y="138" text-anchor="end">Program.cs:22</text>
+<rect x="40" y="162" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.0750;0.1167;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.0750;0.1167;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.0750;0.1167;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="185.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="189.0" text-anchor="middle">2</text>
+<rect x="88" y="171" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="190" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="191">AddGameServerLogging</text>
+<text class="m" x="818" y="190" text-anchor="end">Program.cs:26</text>
+<rect x="40" y="214" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.1167;0.1583;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.1167;0.1583;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.1167;0.1583;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="237.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="241.0" text-anchor="middle">3</text>
+<rect x="88" y="223" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="242" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="243">AddGameServerMetrics</text>
+<text class="m" x="818" y="242" text-anchor="end">Program.cs:28</text>
+<rect x="40" y="266" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.1583;0.2000;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.1583;0.2000;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.1583;0.2000;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="289.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="293.0" text-anchor="middle">4</text>
+<rect x="88" y="275" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="294" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="295">AddGameServerTracing</text>
+<text class="m" x="818" y="294" text-anchor="end">Program.cs:29</text>
+<rect x="40" y="318" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.2000;0.2417;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.2000;0.2417;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.2000;0.2417;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="341.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="345.0" text-anchor="middle">5</text>
+<rect x="88" y="327" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="346" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="347">AddServiceDrain · AddHealthChecks · AddDrainCheck</text>
+<text class="m" x="818" y="346" text-anchor="end">Program.cs:32-36</text>
+<rect x="40" y="370" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#fee2e2;#ffffff;#ffffff" keyTimes="0;0.2417;0.2833;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.2417;0.2833;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.2417;0.2833;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="393.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="397.0" text-anchor="middle">6</text>
+<rect x="88" y="379" width="168" height="28" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<text class="m" x="172" y="398" text-anchor="middle" style="fill:#b91c1c;font-weight:700">SharedDiscovery</text>
+<text class="c" x="272" y="399">ServiceRegistryConnections.Create · ResolveAtStartup</text>
+<text class="m" x="818" y="398" text-anchor="end">Program.cs:42-45</text>
+<rect x="40" y="422" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#fee2e2;#ffffff;#ffffff" keyTimes="0;0.2833;0.3250;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.2833;0.3250;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.2833;0.3250;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="445.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="449.0" text-anchor="middle">7</text>
+<rect x="88" y="431" width="168" height="28" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<text class="m" x="172" y="450" text-anchor="middle" style="fill:#b91c1c;font-weight:700">SharedDiscovery</text>
+<text class="c" x="272" y="442">AddServiceDiscovery</text>
+<text class="m" x="272" y="460">ServiceHeartbeat를 호스티드 서비스로 등록한다</text>
+<text class="m" x="818" y="450" text-anchor="end">Program.cs:47-54</text>
+<rect x="40" y="474" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#fef3c7;#ffffff;#ffffff" keyTimes="0;0.3250;0.3667;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.3250;0.3667;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.3250;0.3667;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="497.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="501.0" text-anchor="middle">8</text>
+<rect x="88" y="483" width="168" height="28" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="m" x="172" y="502" text-anchor="middle" style="fill:#b45309;font-weight:700">서버 고유 코드</text>
+<text class="c" x="272" y="494">AddHostedService(NpcLoop)</text>
+<text class="m" x="272" y="512">서버가 직접 만든 루프를 등록한다</text>
+<text class="m" x="818" y="502" text-anchor="end">Program.cs:65-66</text>
+<rect x="40" y="526" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.3667;0.4083;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.3667;0.4083;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.3667;0.4083;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="549.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="553.0" text-anchor="middle">9</text>
+<rect x="88" y="535" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="554" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="546">AddServiceDrainHandler</text>
+<text class="m" x="272" y="564">다른 호스티드 서비스보다 뒤에 부른다</text>
+<text class="m" x="818" y="554" text-anchor="end">Program.cs:67</text>
+<line x1="40" y1="600" x2="830" y2="600" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="m" x="435.0" y="594" text-anchor="middle" style="fill:#475569;font-weight:700">builder.Build()  — 여기서부터 요청 파이프라인</text>
+<rect x="40" y="612" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.4083;0.4500;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.4083;0.4500;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.4083;0.4500;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="635.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="639.0" text-anchor="middle">10</text>
+<rect x="88" y="621" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="640" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="641">app.UseGameServerRequestLogging</text>
+<text class="m" x="818" y="640" text-anchor="end">Program.cs:70</text>
+<rect x="40" y="664" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.4500;0.4917;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.4500;0.4917;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.4500;0.4917;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="687.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="691.0" text-anchor="middle">11</text>
+<rect x="88" y="673" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="692" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="693">app.MapGameServerMetrics</text>
+<text class="m" x="818" y="692" text-anchor="end">Program.cs:71</text>
+<rect x="40" y="716" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.4917;0.5333;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.4917;0.5333;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.4917;0.5333;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="739.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="743.0" text-anchor="middle">12</text>
+<rect x="88" y="725" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="744" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="745">app.MapGameServerHealthChecks</text>
+<text class="m" x="818" y="744" text-anchor="end">Program.cs:72</text>
+<rect x="40" y="768" width="790" height="46" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"><animate attributeName="fill" values="#ffffff;#f1f5f9;#ffffff;#ffffff" keyTimes="0;0.5333;0.5750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke" values="#cbd5e1;#2563eb;#cbd5e1;#cbd5e1" keyTimes="0;0.5333;0.5750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="1.5;3;1.5;1.5" keyTimes="0;0.5333;0.5750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<circle cx="64" cy="791.0" r="12" fill="#64748b"/>
+<text class="w" x="64" y="795.0" text-anchor="middle">13</text>
+<rect x="88" y="777" width="168" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="m" x="172" y="796" text-anchor="middle" style="fill:#475569;font-weight:700">SharedObservability</text>
+<text class="c" x="272" y="797">app.MapServiceShutdown</text>
+<text class="m" x="818" y="796" text-anchor="end">Program.cs:73</text>
+<text class="n" x="880" y="100">호스티드 서비스 스택 — 위에서 아래로 시작, 아래에서 위로 종료</text>
+<text class="s" x="880" y="120">파랗게 두꺼워지는 때가 시작, 회색으로 변하는 때가 종료다.</text>
+<rect x="880" y="140" width="520" height="104" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"><animate attributeName="stroke" values="#b91c1c;#2563eb;#b91c1c;#b91c1c" keyTimes="0;0.2833;0.3250;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="2;5;2;2" keyTimes="0;0.2833;0.3250;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="fill" values="#fee2e2;#cbd5e1;#fee2e2;#fee2e2" keyTimes="0;0.8333;0.9750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<text class="n" x="898" y="172" style="fill:#b91c1c">ServiceHeartbeat</text>
+<text class="s" x="898" y="194">SharedDiscovery</text>
+<text class="l" x="898" y="216" style="font-weight:700">시작 ①</text>
+<text class="l" x="978" y="216">→</text>
+<text class="l" x="1004" y="216" style="font-weight:700">종료 ③ — 가장 나중에 멈춘다</text>
+<text class="m" x="898" y="236">등록하는 줄: 왼쪽 7번</text>
+<rect x="880" y="268" width="520" height="104" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"><animate attributeName="stroke" values="#b45309;#2563eb;#b45309;#b45309" keyTimes="0;0.3250;0.3667;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="2;5;2;2" keyTimes="0;0.3250;0.3667;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="fill" values="#fef3c7;#cbd5e1;#fef3c7;#fef3c7" keyTimes="0;0.7500;0.9750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<text class="n" x="898" y="300" style="fill:#b45309">NpcLoop</text>
+<text class="s" x="898" y="322">서버 고유 코드</text>
+<text class="l" x="898" y="344" style="font-weight:700">시작 ②</text>
+<text class="l" x="978" y="344">→</text>
+<text class="l" x="1004" y="344" style="font-weight:700">종료 ②</text>
+<text class="m" x="898" y="364">등록하는 줄: 왼쪽 8번</text>
+<rect x="880" y="396" width="520" height="104" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"><animate attributeName="stroke" values="#475569;#2563eb;#475569;#475569" keyTimes="0;0.3667;0.4083;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="stroke-width" values="2;5;2;2" keyTimes="0;0.3667;0.4083;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/><animate attributeName="fill" values="#f1f5f9;#cbd5e1;#f1f5f9;#f1f5f9" keyTimes="0;0.6667;0.9750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></rect>
+<text class="n" x="898" y="428" style="fill:#475569">ServiceDrainService</text>
+<text class="s" x="898" y="450">SharedObservability</text>
+<text class="l" x="898" y="472" style="font-weight:700">시작 ③</text>
+<text class="l" x="978" y="472">→</text>
+<text class="l" x="1004" y="472" style="font-weight:700">종료 ① — 직접 등록한 것 중 가장 먼저</text>
+<text class="m" x="898" y="492">등록하는 줄: 왼쪽 9번</text>
+<rect x="880" y="520" width="520" height="230" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="898" y="548">이 순서가 왜 중요한가</text>
+<text class="s" x="898" y="574">• ServiceDrainService는 마지막에 등록하므로 직접 등록한 서비스 중 가장 먼저</text>
+<text class="s" x="898" y="592">   멈춘다. 그 시점에는 게임 루프·DB 큐·네트워크가 아직 살아 있어 마무리 저장이</text>
+<text class="s" x="898" y="610">   돌 수 있다. (웹 서버 자체는 더 뒤에 등록되어 더 먼저 멈춘다. 25.3.4절)</text>
+<text class="s" x="898" y="634">• ServiceHeartbeat는 앞쪽에 등록해 가장 나중에 멈춘다. 종료가 끝날 때까지 자기</text>
+<text class="s" x="898" y="652">   주소가 등록소에 남아 있어야 남은 요청이 도착한다.</text>
+<text class="s" x="898" y="676">• "앞에 부른다 / 뒤에 부른다"는 Program.cs의 약속이다. 이 순서를 지키는지</text>
+<text class="s" x="898" y="694">   검사하는 코드는 없다. 프레임워크가 등록하는 다른 호스티드</text>
+<text class="s" x="898" y="712">   서비스(OpenTelemetry 등)는 그림에서 뺐다.</text>
+</svg>

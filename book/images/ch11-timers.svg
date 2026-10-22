@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="780" viewBox="0 0 1360 780" role="img" aria-labelledby="title description">
+<title id="title">끊긴 뒤의 시계들</title>
+<desc id="description">연결이 끊긴 시각을 0으로 두고, Gateway가 살아 있을 때와 Gateway가 죽었을 때 Field lease, 계정 lease, 재개 유예가 각각 언제까지 유지되고 언제 정리되는지를 시간 축 위에 나란히 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">끊긴 뒤의 시계들</text>
+<text class="s" x="40" y="72">가로축은 초다. 값은 코드의 기본 설정이고(5초 갱신, Field 15초, 계정 20초, 유예 60초) 마지막으로 갱신에 성공한 시각을 0으로 잰다.</text>
+<text class="n" x="40" y="116" style="fill:#15803d">A. 클라이언트 연결만 끊겼다 (Gateway는 살아 있다)</text>
+<text class="l" x="40" y="168">Gateway 갱신 (5초 주기)</text>
+<circle cx="375.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="450.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="525.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="600.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="675.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="750.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="825.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="900.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="975.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="1050.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="1125.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="1200.0" cy="163" r="6" fill="#2563eb"/>
+<circle cx="300.0" cy="163" r="8" fill="#e11d48"/><text class="s" x="300.0" y="144" text-anchor="middle">끊김</text>
+<text class="l" x="40" y="218">Field 입장 lease (15초)</text>
+<rect x="300.0" y="200" width="900.0" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="c" x="750.0" y="218" text-anchor="middle" style="fill:#b45309">갱신 때마다 15초씩 늘어난다 — 만료되지 않는다</text>
+<text class="l" x="40" y="262">계정 lease (20초)</text>
+<rect x="300.0" y="244" width="900.0" height="26" rx="6" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="c" x="750.0" y="262" text-anchor="middle" style="fill:#b91c1c">갱신 때마다 20초씩 늘어난다 — 다른 기기는 로그인 못 한다</text>
+<text class="l" x="40" y="306">재개 유예 (60초)</text>
+<rect x="300.0" y="288" width="900.0" height="26" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="c" x="750.0" y="306" text-anchor="middle" style="fill:#15803d">이 안에 재개 토큰을 들고 오면 같은 캐릭터로 이어진다</text>
+<line x1="1200.0" y1="140" x2="1200.0" y2="322" stroke="#e11d48" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="c" x="1208.0" y="190" style="fill:#e11d48">60초</text>
+<text class="s" x="1208.0" y="208">정식 퇴장:</text>
+<text class="s" x="1208.0" y="224">저장 · 반납</text>
+<line x1="300" y1="340" x2="1200.0" y2="340" stroke="#94a3b8" stroke-width="2"/>
+<line x1="300.0" y1="335" x2="300.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="300.0" y="362" text-anchor="middle">0초</text>
+<line x1="375.0" y1="335" x2="375.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="375.0" y="362" text-anchor="middle">5초</text>
+<line x1="450.0" y1="335" x2="450.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="450.0" y="362" text-anchor="middle">10초</text>
+<line x1="525.0" y1="335" x2="525.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="525.0" y="362" text-anchor="middle">15초</text>
+<line x1="600.0" y1="335" x2="600.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="600.0" y="362" text-anchor="middle">20초</text>
+<line x1="675.0" y1="335" x2="675.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="675.0" y="362" text-anchor="middle">25초</text>
+<line x1="750.0" y1="335" x2="750.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="750.0" y="362" text-anchor="middle">30초</text>
+<line x1="825.0" y1="335" x2="825.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="825.0" y="362" text-anchor="middle">35초</text>
+<line x1="900.0" y1="335" x2="900.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="900.0" y="362" text-anchor="middle">40초</text>
+<line x1="975.0" y1="335" x2="975.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="975.0" y="362" text-anchor="middle">45초</text>
+<line x1="1050.0" y1="335" x2="1050.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1050.0" y="362" text-anchor="middle">50초</text>
+<line x1="1125.0" y1="335" x2="1125.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1125.0" y="362" text-anchor="middle">55초</text>
+<line x1="1200.0" y1="335" x2="1200.0" y2="345" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1200.0" y="362" text-anchor="middle">60초</text>
+<text class="n" x="40" y="414" style="fill:#e11d48">B. Gateway 프로세스가 갑자기 죽었다 (인계 기록 없음)</text>
+<text class="l" x="40" y="464">Gateway 갱신</text>
+<circle cx="300.0" cy="459" r="8" fill="#e11d48"/><text class="s" x="314.0" y="463">여기서 멈춘다</text>
+<text class="l" x="40" y="508">Field 입장 lease (15초)</text>
+<rect x="300.0" y="490" width="225.0" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="c" x="412.5" y="508" text-anchor="middle" style="fill:#b45309">남은 시한</text>
+<rect x="525.0" y="490" width="675.0" height="26" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="c" x="862.5" y="508" text-anchor="middle" style="fill:#475569">만료 → 저장 후 제거 (정리 1초 주기)</text>
+<text class="l" x="40" y="552">계정 lease (20초)</text>
+<rect x="300.0" y="534" width="300.0" height="26" rx="6" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="c" x="450.0" y="552" text-anchor="middle" style="fill:#b91c1c">남은 TTL</text>
+<rect x="600.0" y="534" width="600.0" height="26" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="c" x="900.0" y="552" text-anchor="middle" style="fill:#475569">TTL로 사라짐 → 새 로그인 가능</text>
+<text class="l" x="40" y="596">재개 요청</text>
+<rect x="300.0" y="578" width="900.0" height="26" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="c" x="750.0" y="596" text-anchor="middle" style="fill:#e11d48">다른 Gateway에는 _detached도 인계 기록도 없다 → 항상 ResumeRejected</text>
+<line x1="300" y1="640" x2="1200.0" y2="640" stroke="#94a3b8" stroke-width="2"/>
+<line x1="300.0" y1="635" x2="300.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="300.0" y="662" text-anchor="middle">0초</text>
+<line x1="375.0" y1="635" x2="375.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="375.0" y="662" text-anchor="middle">5초</text>
+<line x1="450.0" y1="635" x2="450.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="450.0" y="662" text-anchor="middle">10초</text>
+<line x1="525.0" y1="635" x2="525.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="525.0" y="662" text-anchor="middle">15초</text>
+<line x1="600.0" y1="635" x2="600.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="600.0" y="662" text-anchor="middle">20초</text>
+<line x1="675.0" y1="635" x2="675.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="675.0" y="662" text-anchor="middle">25초</text>
+<line x1="750.0" y1="635" x2="750.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="750.0" y="662" text-anchor="middle">30초</text>
+<line x1="825.0" y1="635" x2="825.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="825.0" y="662" text-anchor="middle">35초</text>
+<line x1="900.0" y1="635" x2="900.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="900.0" y="662" text-anchor="middle">40초</text>
+<line x1="975.0" y1="635" x2="975.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="975.0" y="662" text-anchor="middle">45초</text>
+<line x1="1050.0" y1="635" x2="1050.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1050.0" y="662" text-anchor="middle">50초</text>
+<line x1="1125.0" y1="635" x2="1125.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1125.0" y="662" text-anchor="middle">55초</text>
+<line x1="1200.0" y1="635" x2="1200.0" y2="645" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1200.0" y="662" text-anchor="middle">60초</text>
+<rect x="40" y="690" width="1280" height="64" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="l" x="56" y="716">Field lease(15초)가 계정 lease(20초)보다 짧아서, 캐릭터가 저장되고 쓰기 권한이 반납된 뒤에야 새 로그인이 열린다.</text>
+<text class="s" x="56" y="738">최악의 경우 마지막 갱신은 끊김(또는 크래시)보다 최대 5초 앞서므로, 실제로 잠기는 시간은 그만큼 짧아진다.</text>
+</svg>

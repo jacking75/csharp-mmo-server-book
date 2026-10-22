@@ -8,6 +8,8 @@
     "비밀 값은 이 파일에 두지 않는다 — ${VAR} 는 배포 머신의 환경변수에서 읽는다.",
     "",
     "내부 키는 쌍마다 다르다. 부르는 쪽은 자기 키 하나만 알고, 받는 쪽은 부르는 쪽 역할마다 꾸러미를 갖는다.",
+    "키는 그 키가 필요한 서비스의 Services.<이름>.Environment 에만 둔다. 공통 Environment 에 두면 모든 프로세스가 모든 키를 갖게 되어,",
+    "Gateway 한 대가 뚫렸을 때 DBWorker 의 운영 경로까지 열린다. 종료 키(ops 쌍)도 받는 서비스마다 다르다 — MMORPG_SHUTDOWN_KEY_<서비스>.",
     "회전은 받는 쪽 값에 쉼표로 새 키를 더하고(1) 부르는 쪽을 옮긴 뒤(2) 옛 키를 빼는(3) 순서다 —",
     "어느 걸음에서도 전부를 동시에 재시작하지 않는다. 절차는 docs/operations-runbook.md 6절.",
     "",
@@ -16,16 +18,64 @@
     "월드 2를 배포하려면 월드 1 항목을 복제해 ServiceId·포트·월드 번호 override 를 바꿔 추가한다.",
     "맵 1 Field 는 마을 Field 로서 맵 3·4 도 서빙한다 — Start-Servers.ps1 과 같은 Field__ServedMapIds 를 준다."
   ],
-
   "Services": {
-    "login": { "Assembly": "LoginServer.dll" },
-    "character-info": { "Assembly": "CharacterInfoServer.dll" },
-    "db-worker": { "Assembly": "DBWorkerServer.dll" },
-    "field": { "Assembly": "FieldServer.dll" },
-    "gateway": { "Assembly": "GatewayServer.dll" },
-    "npc": { "Assembly": "NPCServer.dll" }
+    "login": {
+      "Assembly": "LoginServer.dll",
+      "Environment": {
+        "CharacterInfo__InternalKey": "${MMORPG_KEY_LOGIN_TO_CHARACTER_INFO}",
+        "Login__InternalKeys__ops": "${MMORPG_SHUTDOWN_KEY_LOGIN}",
+        "Ops__ApiKey": "${MMORPG_OPS_KEY}",
+        "Security__TicketSigningKey": "${MMORPG_KEY_TICKET_SIGNING}",
+        "Security__OpsBusKey": "${MMORPG_KEY_OPS_BUS}"
+      }
+    },
+    "character-info": {
+      "Assembly": "CharacterInfoServer.dll",
+      "Environment": {
+        "CharacterInfo__InternalKeys__login": "${MMORPG_KEY_LOGIN_TO_CHARACTER_INFO}",
+        "CharacterInfo__Worlds__0__InternalKey": "${MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER}",
+        "CharacterInfo__InternalKeys__ops": "${MMORPG_SHUTDOWN_KEY_CHARACTER_INFO}"
+      }
+    },
+    "db-worker": {
+      "Assembly": "DBWorkerServer.dll",
+      "Environment": {
+        "DBWorker__InternalKeys__character-info": "${MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER}",
+        "DBWorker__InternalKeys__gateway": "${MMORPG_KEY_GATEWAY_TO_DB_WORKER}",
+        "DBWorker__InternalKeys__field": "${MMORPG_KEY_FIELD_TO_DB_WORKER}",
+        "DBWorker__InternalKeys__npc": "${MMORPG_KEY_NPC_TO_DB_WORKER}",
+        "DBWorker__InternalKeys__ops": "${MMORPG_SHUTDOWN_KEY_DB_WORKER}"
+      }
+    },
+    "field": {
+      "Assembly": "FieldServer.dll",
+      "Environment": {
+        "Field__DbWorkerInternalKey": "${MMORPG_KEY_FIELD_TO_DB_WORKER}",
+        "Field__InternalKeys__gateway": "${MMORPG_KEY_GATEWAY_TO_FIELD}",
+        "Field__InternalKeys__ops": "${MMORPG_SHUTDOWN_KEY_FIELD}"
+      }
+    },
+    "gateway": {
+      "Assembly": "GatewayServer.dll",
+      "Environment": {
+        "Gateway__DbWorkerInternalKey": "${MMORPG_KEY_GATEWAY_TO_DB_WORKER}",
+        "Gateway__FieldInternalKey": "${MMORPG_KEY_GATEWAY_TO_FIELD}",
+        "Gateway__InternalKeys__ops": "${MMORPG_SHUTDOWN_KEY_GATEWAY}",
+        "ClientLink__CertificatePath": "${MMORPG_CLIENT_LINK_CERT}",
+        "ClientLink__CertificatePassword": "${MMORPG_CLIENT_LINK_CERT_PASSWORD}",
+        "Gateway__TicketSigningKey": "${MMORPG_KEY_TICKET_SIGNING}",
+        "Gateway__OpsBusKey": "${MMORPG_KEY_OPS_BUS}",
+        "Gateway__GatewayBusKey": "${MMORPG_KEY_GATEWAY_BUS}"
+      }
+    },
+    "npc": {
+      "Assembly": "NPCServer.dll",
+      "Environment": {
+        "NPC__InternalKey": "${MMORPG_KEY_NPC_TO_DB_WORKER}",
+        "NPC__InternalKeys__ops": "${MMORPG_SHUTDOWN_KEY_NPC}"
+      }
+    }
   },
-
   "Environment": {
     "RelationalDatabase__DataDirectory": "${MMORPG_DATA_DIR}",
     "DbConfig__Redis": "${MMORPG_REDIS}",
@@ -34,33 +84,8 @@
     "DBWorker__Redis": "${MMORPG_REDIS}",
     "Field__Redis": "${MMORPG_REDIS}",
     "NPC__Redis": "${MMORPG_REDIS}",
-    "CharacterInfo__Redis": "${MMORPG_REDIS}",
-    "ClientLink__CertificatePath": "${MMORPG_CLIENT_LINK_CERT}",
-    "ClientLink__CertificatePassword": "${MMORPG_CLIENT_LINK_CERT_PASSWORD}",
-
-    "CharacterInfo__InternalKey": "${MMORPG_KEY_LOGIN_TO_CHARACTER_INFO}",
-    "CharacterInfo__Worlds__0__InternalKey": "${MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER}",
-    "Gateway__DbWorkerInternalKey": "${MMORPG_KEY_GATEWAY_TO_DB_WORKER}",
-    "Gateway__FieldInternalKey": "${MMORPG_KEY_GATEWAY_TO_FIELD}",
-    "Field__DbWorkerInternalKey": "${MMORPG_KEY_FIELD_TO_DB_WORKER}",
-    "NPC__InternalKey": "${MMORPG_KEY_NPC_TO_DB_WORKER}",
-
-    "CharacterInfo__InternalKeys__login": "${MMORPG_KEY_LOGIN_TO_CHARACTER_INFO}",
-    "DBWorker__InternalKeys__character-info": "${MMORPG_KEY_CHARACTER_INFO_TO_DB_WORKER}",
-    "DBWorker__InternalKeys__gateway": "${MMORPG_KEY_GATEWAY_TO_DB_WORKER}",
-    "DBWorker__InternalKeys__field": "${MMORPG_KEY_FIELD_TO_DB_WORKER}",
-    "DBWorker__InternalKeys__npc": "${MMORPG_KEY_NPC_TO_DB_WORKER}",
-    "DBWorker__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
-    "CharacterInfo__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
-    "Field__InternalKeys__gateway": "${MMORPG_KEY_GATEWAY_TO_FIELD}",
-    "Field__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
-    "Gateway__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
-    "NPC__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
-    "Login__InternalKeys__ops": "${MMORPG_INTERNAL_KEY}",
-
-    "Ops__ApiKey": "${MMORPG_OPS_KEY}"
+    "CharacterInfo__Redis": "${MMORPG_REDIS}"
   },
-
   "Processes": [
     {
       "Name": "login",
@@ -165,7 +190,6 @@
       "Environment": {}
     }
   ],
-
   "$shutdownOrder": [
     "Gateway 를 먼저 내려야 Field 가 저장하는 사이에 새 입장이 들어오지 않는다.",
     "Stop-Deployment.ps1 이 이 순서를 지킨다: gateway -> field -> npc -> db-worker -> character-info -> login."

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="640" viewBox="0 0 1300 640" role="img" aria-labelledby="title description">
+<title id="title">전투 함성의 쿨다운과 버프 타임라인</title>
+<desc id="description">전투 함성은 쿨다운 15초 지속 10초다. 0초에 사용이 승인되면 쿨다운과 버프가 함께 시작한다. 10초에 버프 시간이 끝나 다음 ExpireBuffs 틱에서 제거되고 공격력이 14에서 10으로 돌아간다. 10초에서 15초 사이는 버프는 끝났지만 쿨다운 중이다. 15초에 쿨다운이 끝나 다시 쓸 수 있다. 재생선이 시간 축을 따라 움직인다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<defs><pattern id="ticks" width="3.3125" height="20" patternUnits="userSpaceOnUse"><rect width="0.8" height="20" fill="#b45309"/></pattern></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.b{font-size:14px;font-weight:700}.w{font-size:13px;font-weight:700;fill:#ffffff}.x{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">쿨다운과 버프의 시간 (전투 함성 1002)</text>
+<text class="s" x="40" y="72">쿨다운 15초, 지속 10초. 둘 다 시각 기준이지만 버프를 지우는 일은 50ms 틱 중 하나가 한다. 재생선은 16초를 12초에 돌린다.</text>
+<line x1="190" y1="140" x2="1250" y2="140" stroke="#475569" stroke-width="2"/>
+<line x1="190.0" y1="134" x2="190.0" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="190.0" y="124" text-anchor="middle">0s</text>
+<line x1="190.0" y1="146" x2="190.0" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="256.25" y1="134" x2="256.25" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="256.25" y="124" text-anchor="middle">1s</text>
+<line x1="256.25" y1="146" x2="256.25" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="322.5" y1="134" x2="322.5" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="322.5" y="124" text-anchor="middle">2s</text>
+<line x1="322.5" y1="146" x2="322.5" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="388.75" y1="134" x2="388.75" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="388.75" y="124" text-anchor="middle">3s</text>
+<line x1="388.75" y1="146" x2="388.75" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="455.0" y1="134" x2="455.0" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="455.0" y="124" text-anchor="middle">4s</text>
+<line x1="455.0" y1="146" x2="455.0" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="521.25" y1="134" x2="521.25" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="521.25" y="124" text-anchor="middle">5s</text>
+<line x1="521.25" y1="146" x2="521.25" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="587.5" y1="134" x2="587.5" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="587.5" y="124" text-anchor="middle">6s</text>
+<line x1="587.5" y1="146" x2="587.5" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="653.75" y1="134" x2="653.75" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="653.75" y="124" text-anchor="middle">7s</text>
+<line x1="653.75" y1="146" x2="653.75" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="720.0" y1="134" x2="720.0" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="720.0" y="124" text-anchor="middle">8s</text>
+<line x1="720.0" y1="146" x2="720.0" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="786.25" y1="134" x2="786.25" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="786.25" y="124" text-anchor="middle">9s</text>
+<line x1="786.25" y1="146" x2="786.25" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="852.5" y1="134" x2="852.5" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="852.5" y="124" text-anchor="middle">10s</text>
+<line x1="852.5" y1="146" x2="852.5" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="918.75" y1="134" x2="918.75" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="918.75" y="124" text-anchor="middle">11s</text>
+<line x1="918.75" y1="146" x2="918.75" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="985.0" y1="134" x2="985.0" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="985.0" y="124" text-anchor="middle">12s</text>
+<line x1="985.0" y1="146" x2="985.0" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="1051.25" y1="134" x2="1051.25" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="1051.25" y="124" text-anchor="middle">13s</text>
+<line x1="1051.25" y1="146" x2="1051.25" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="1117.5" y1="134" x2="1117.5" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="1117.5" y="124" text-anchor="middle">14s</text>
+<line x1="1117.5" y1="146" x2="1117.5" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="1183.75" y1="134" x2="1183.75" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="1183.75" y="124" text-anchor="middle">15s</text>
+<line x1="1183.75" y1="146" x2="1183.75" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="1250.0" y1="134" x2="1250.0" y2="146" stroke="#475569" stroke-width="2"/>
+<text class="x" x="1250.0" y="124" text-anchor="middle">16s</text>
+<line x1="1250.0" y1="146" x2="1250.0" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<text class="b" x="20" y="188">서버 쿨다운</text>
+<text class="x" x="20" y="204">SkillReady = 경과 ≥ 15000ms</text>
+<rect x="190.0" y="168" width="993.75" height="36" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="686.875" y="191" text-anchor="middle">쿨다운 중: 다시 쓰면 Cooling</text>
+<text class="b" x="20" y="248">서버 버프</text>
+<text class="x" x="20" y="264">공격력 +40%, 지속 10초</text>
+<rect x="190.0" y="228" width="662.5" height="36" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="521.25" y="251" text-anchor="middle">버프 +40% (남은 시간 = 10초 - 경과)</text>
+<text class="b" x="20" y="308">최종 Attack</text>
+<text class="x" x="20" y="324">기본 10, 정수 나눗셈</text>
+<path d="M 190.0 300 L 852.5 300 L 852.5 330 L 1250.0 330" fill="none" stroke="#2563eb" stroke-width="3"/>
+<text class="b" x="521.25" y="294" text-anchor="middle">14</text><text class="b" x="1051.25" y="324" text-anchor="middle">10</text>
+<text class="b" x="20" y="374">서버 틱 50ms</text>
+<text class="x" x="20" y="390">ExpireBuffs가 도는 곳</text>
+<rect x="190.0" y="356" width="1060.0" height="22" fill="url(#ticks)" stroke="#b45309" stroke-width="1"/>
+<text class="b" x="20" y="418">클라이언트 표시</text>
+<text class="x" x="20" y="434">응답을 받은 시각부터 시작</text>
+<rect x="206.5625" y="398" width="993.75" height="26" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="l" x="703.4375" y="416" text-anchor="middle">쿨다운 표시 (편도 지연 0.25초를 가정한 예)</text>
+<line x1="852.5" y1="150" x2="852.5" y2="470" stroke="#e11d48" stroke-width="2" stroke-dasharray="5 4"/>
+<line x1="1183.75" y1="150" x2="1183.75" y2="470" stroke="#15803d" stroke-width="2" stroke-dasharray="5 4"/>
+<text class="x" x="846.5" y="458" text-anchor="end" style="fill:#e11d48">10.00s 만료 시각, 다음 ExpireBuffs 틱에서 제거</text>
+<text class="x" x="1177.75" y="478" text-anchor="end" style="fill:#15803d">15.00s 쿨다운 끝 (경계 포함)</text>
+<path d="M 852.5 438 L 852.5 444 L 1183.75 444 L 1183.75 438" fill="none" stroke="#475569" stroke-width="1.5"/>
+<text class="x" x="1018.125" y="436" text-anchor="middle">버프 없음, 쿨다운 중</text>
+<g><line x1="190" y1="146" x2="190" y2="470" stroke="#2563eb" stroke-width="3"/><circle cx="190" cy="140" r="6" fill="#2563eb"/><animateTransform attributeName="transform" type="translate" values="0 0;1060 0;1060 0" keyTimes="0;0.96;1" dur="12.0s" begin="0s" repeatCount="indefinite"/></g>
+<text class="n" x="650.0" y="506" text-anchor="middle" style="fill:#15803d">버프 적용 중 (Attack 14), 쿨다운 중<animate attributeName="opacity" values="1;0;0" keyTimes="0;0.6000;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></text>
+<text class="n" x="650.0" y="506" text-anchor="middle" style="fill:#b45309">버프 끝 (Attack 10), 쿨다운 중<animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6000;0.9000;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></text>
+<text class="n" x="650.0" y="506" text-anchor="middle" style="fill:#15803d">쿨다운 끝, 다시 사용 가능<animate attributeName="opacity" values="0;1;1" keyTimes="0;0.9000;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></text>
+<text class="s" x="40" y="548">버프 지속은 경과 시간으로 재므로 서버가 잠깐 멈춰도 줄어든다. 하지만 이동은 틱 수만큼만 전진하므로 이동 속도 버프의 효과는 그만큼 덜 쓰인다(12.4.3절).</text>
+<text class="s" x="40" y="570">전투 함성은 지속(10초)이 쿨다운(15초)보다 짧아 같은 스킬로는 겹치지 않는다. 지속/쿨다운 = 67%가 이 스킬의 최대 유지율이다.</text>
+<text class="s" x="40" y="592">정지 상태에서도 읽힌다: 위 세 줄의 막대와 최종 Attack의 계단이 시간 순서대로 일어나는 일의 전부다.</text>
+</svg>

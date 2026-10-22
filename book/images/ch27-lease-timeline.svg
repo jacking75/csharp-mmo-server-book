@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="610" viewBox="0 0 1300 610" role="img" aria-labelledby="title description">
+<title id="title">갱신과 만료 시간선</title>
+<desc id="description">Gateway가 죽은 뒤 계정 lease는 30초, 입장 항목은 25초에 만료되고 Field가 정리하며 마지막 저장과 반납을 낸다. writer lease는 저장이 연장한다.</desc>
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker>
+<marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker>
+<marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker>
+</defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.r{fill:#e11d48}.rb{font-size:14px;font-weight:700;fill:#e11d48}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start" >Gateway가 죽었을 때 임대 세 개가 만료되는 시간선</text>
+<text class="s" x="40" y="72" text-anchor="start" >t=12초에 Gateway 프로세스가 죽었다고 가정한다(마지막 갱신은 10초). 설정 기본값 그대로의 계산이며 측정값이 아니다.</text>
+<line x1="220" y1="104" x2="1260" y2="104" stroke="#94a3b8" stroke-width="2"/>
+<line x1="220" y1="98" x2="220" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="220" y="92" text-anchor="middle" >0</text>
+<line x1="350" y1="98" x2="350" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="350" y="92" text-anchor="middle" >5</text>
+<line x1="480" y1="98" x2="480" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="480" y="92" text-anchor="middle" >10</text>
+<line x1="610" y1="98" x2="610" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="610" y="92" text-anchor="middle" >15</text>
+<line x1="740" y1="98" x2="740" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="740" y="92" text-anchor="middle" >20</text>
+<line x1="870" y1="98" x2="870" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="870" y="92" text-anchor="middle" >25</text>
+<line x1="1000" y1="98" x2="1000" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1000" y="92" text-anchor="middle" >30</text>
+<line x1="1130" y1="98" x2="1130" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1130" y="92" text-anchor="middle" >35</text>
+<line x1="1260" y1="98" x2="1260" y2="110" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1260" y="92" text-anchor="middle" >40</text>
+<text class="s" x="1270" y="108" text-anchor="start" >초</text>
+<text class="n" x="40" y="165" text-anchor="start" style="fill:#15803d">Gateway</text>
+<line x1="220" y1="160" x2="1260" y2="160" stroke="#e2e8f0" stroke-width="2"/>
+<text class="n" x="40" y="265" text-anchor="start" style="fill:#b91c1c">계정 lease (Redis)</text>
+<line x1="220" y1="260" x2="1260" y2="260" stroke="#e2e8f0" stroke-width="2"/>
+<text class="n" x="40" y="365" text-anchor="start" style="fill:#b45309">입장 항목 (Field)</text>
+<line x1="220" y1="360" x2="1260" y2="360" stroke="#e2e8f0" stroke-width="2"/>
+<text class="n" x="40" y="465" text-anchor="start" style="fill:#6d28d9">writer lease (DB)</text>
+<line x1="220" y1="460" x2="1260" y2="460" stroke="#e2e8f0" stroke-width="2"/>
+<circle cx="220" cy="160" r="6" fill="#15803d"/>
+<circle cx="350" cy="160" r="6" fill="#15803d"/>
+<circle cx="480" cy="160" r="6" fill="#15803d"/>
+<text class="s" x="285.0" y="146" text-anchor="middle" >renew</text>
+<text class="s" x="415.0" y="146" text-anchor="middle" >renew</text>
+<rect x="532" y="146" width="728" height="28" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="l" x="896.0" y="165" text-anchor="middle" >프로세스 종료 (갱신 없음)</text>
+<rect x="480" y="246" width="520" height="28" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="l" x="740.0" y="265" text-anchor="middle" >마지막 갱신 10초 + 20초</text>
+<text class="s" x="1000" y="294" text-anchor="middle" style="fill:#b91c1c">30초: 키 소멸 (재로그인 가능)</text>
+<rect x="480" y="346" width="390" height="28" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="675.0" y="365" text-anchor="middle" >마지막 갱신 10초 + 15초</text>
+<text class="s" x="870" y="394" text-anchor="start" style="fill:#b45309">25초: 만료 → 정리(최대 1초 뒤)가 저장 + 반납</text>
+<line x1="870" y1="340" x2="870" y2="380" stroke="#b45309" stroke-width="3"/>
+<circle cx="220" cy="460" r="6" fill="#6d28d9"/>
+<circle cx="350" cy="460" r="6" fill="#6d28d9"/>
+<circle cx="480" cy="460" r="6" fill="#6d28d9"/>
+<circle cx="610" cy="460" r="6" fill="#6d28d9"/>
+<circle cx="740" cy="460" r="6" fill="#6d28d9"/>
+<text class="s" x="545.0" y="446" text-anchor="middle" >5초마다 저장 = 시한 연장 (Gateway가 죽어도 Field는 계속 저장한다)</text>
+<circle cx="883.0" cy="460" r="8" fill="#e11d48"/>
+<text class="s" x="766" y="494" text-anchor="start" style="fill:#6d28d9">25~26초: 마지막 저장 + 반납 (시한이 아직 남아 통과)</text>
+<rect x="740" y="446" width="520" height="28" rx="8" fill="none" stroke="#6d28d9" stroke-width="1" stroke-dasharray="3 4"/>
+<text class="s" x="1260" y="438" text-anchor="end" style="fill:#6d28d9">정리가 없었다면 20초 + 20초 = 40초에 만료</text>
+<text class="l" x="40" y="560" text-anchor="start" >고리가 이어진다: Gateway의 갱신이 입장 항목(15초)을, Field의 저장이 writer lease(20초)를 살려 둔다. 위쪽이 끊기면 아래쪽 시한이 먼저 닿도록 짧게 잡혀 있다.</text>
+<text class="l" x="40" y="584" text-anchor="start" >그래서 정상 종료가 아니어도 Field가 "살아 있는 동안" 마지막 저장을 낼 수 있다. Field 자신이 죽으면 writer lease만 남아 최대 20초 뒤 만료된다.</text>
+</svg>

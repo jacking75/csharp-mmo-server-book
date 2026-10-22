@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="700" viewBox="0 0 1280 700" role="img" aria-labelledby="title description">
+<title id="title">async 위험 전수조사 지도</title>
+<desc id="description">서버(행)와 위험 범주(열)별로 전수조사 표의 항목 수를 센 지도. 숫자가 클수록 진한 색이다. 항목의 위치와 판단은 본문 표에 있다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">async 위험 전수조사 지도</text>
+<text class="s" x="40" y="72" text-anchor="start">칸의 숫자는 25.5절 표의 행 수다. 진할수록 많다. 한 행이 여러 서버에 걸치면 각 서버에 센다.</text>
+<text class="n" x="325.0" y="116" text-anchor="middle">기다리지 않는 Task</text>
+<text class="n" x="515.0" y="116" text-anchor="middle">동기 블로킹</text>
+<text class="n" x="705.0" y="116" text-anchor="middle">취소의 누락·끊김</text>
+<text class="n" x="895.0" y="116" text-anchor="middle">타이머·콜백·루프</text>
+<text class="n" x="1085.0" y="116" text-anchor="middle">예외 잡는 범위</text>
+<rect x="40" y="130" width="170" height="70" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="125" y="168" text-anchor="middle" style="fill:#15803d">Gateway</text>
+<rect x="230" y="130" width="182" height="70" rx="8" fill="#92400e" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="321.0" y="170" text-anchor="middle" style="fill:#ffffff;font-size:22px">8</text>
+<rect x="420" y="130" width="182" height="70" rx="8" fill="#92400e" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="511.0" y="170" text-anchor="middle" style="fill:#ffffff;font-size:22px">7</text>
+<rect x="610" y="130" width="182" height="70" rx="8" fill="#d97706" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="701.0" y="170" text-anchor="middle" style="fill:#ffffff;font-size:22px">4</text>
+<rect x="800" y="130" width="182" height="70" rx="8" fill="#b45309" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="891.0" y="170" text-anchor="middle" style="fill:#ffffff;font-size:22px">5</text>
+<rect x="990" y="130" width="182" height="70" rx="8" fill="#fde68a" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="1081.0" y="170" text-anchor="middle" style="fill:#0f172a;font-size:22px">1</text>
+<rect x="40" y="208" width="170" height="70" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="125" y="246" text-anchor="middle" style="fill:#b45309">Field</text>
+<rect x="230" y="208" width="182" height="70" rx="8" fill="#b45309" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="321.0" y="248" text-anchor="middle" style="fill:#ffffff;font-size:22px">5</text>
+<rect x="420" y="208" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="511.0" y="248" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="610" y="208" width="182" height="70" rx="8" fill="#d97706" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="701.0" y="248" text-anchor="middle" style="fill:#ffffff;font-size:22px">4</text>
+<rect x="800" y="208" width="182" height="70" rx="8" fill="#fde68a" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="891.0" y="248" text-anchor="middle" style="fill:#0f172a;font-size:22px">1</text>
+<rect x="990" y="208" width="182" height="70" rx="8" fill="#fbbf24" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="1081.0" y="248" text-anchor="middle" style="fill:#0f172a;font-size:22px">2</text>
+<rect x="40" y="286" width="170" height="70" rx="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="125" y="324" text-anchor="middle" style="fill:#6d28d9">DBWorker</text>
+<rect x="230" y="286" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="321.0" y="326" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="420" y="286" width="182" height="70" rx="8" fill="#fde68a" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="511.0" y="326" text-anchor="middle" style="fill:#0f172a;font-size:22px">1</text>
+<rect x="610" y="286" width="182" height="70" rx="8" fill="#fbbf24" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="701.0" y="326" text-anchor="middle" style="fill:#0f172a;font-size:22px">2</text>
+<rect x="800" y="286" width="182" height="70" rx="8" fill="#fde68a" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="891.0" y="326" text-anchor="middle" style="fill:#0f172a;font-size:22px">1</text>
+<rect x="990" y="286" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="1081.0" y="326" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="40" y="364" width="170" height="70" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="125" y="402" text-anchor="middle" style="fill:#b45309">NPC</text>
+<rect x="230" y="364" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="321.0" y="404" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="420" y="364" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="511.0" y="404" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="610" y="364" width="182" height="70" rx="8" fill="#fbbf24" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="701.0" y="404" text-anchor="middle" style="fill:#0f172a;font-size:22px">2</text>
+<rect x="800" y="364" width="182" height="70" rx="8" fill="#fde68a" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="891.0" y="404" text-anchor="middle" style="fill:#0f172a;font-size:22px">1</text>
+<rect x="990" y="364" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="1081.0" y="404" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="40" y="442" width="170" height="70" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="125" y="480" text-anchor="middle" style="fill:#15803d">Login</text>
+<rect x="230" y="442" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="321.0" y="482" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="420" y="442" width="182" height="70" rx="8" fill="#fde68a" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="511.0" y="482" text-anchor="middle" style="fill:#0f172a;font-size:22px">1</text>
+<rect x="610" y="442" width="182" height="70" rx="8" fill="#fbbf24" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="701.0" y="482" text-anchor="middle" style="fill:#0f172a;font-size:22px">2</text>
+<rect x="800" y="442" width="182" height="70" rx="8" fill="#fde68a" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="891.0" y="482" text-anchor="middle" style="fill:#0f172a;font-size:22px">1</text>
+<rect x="990" y="442" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="1081.0" y="482" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="40" y="520" width="170" height="70" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="125" y="558" text-anchor="middle" style="fill:#475569">공통 라이브러리</text>
+<rect x="230" y="520" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="321.0" y="560" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="420" y="520" width="182" height="70" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="511.0" y="560" text-anchor="middle" style="fill:#0f172a;font-size:22px">-</text>
+<rect x="610" y="520" width="182" height="70" rx="8" fill="#fbbf24" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="701.0" y="560" text-anchor="middle" style="fill:#0f172a;font-size:22px">2</text>
+<rect x="800" y="520" width="182" height="70" rx="8" fill="#fbbf24" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="891.0" y="560" text-anchor="middle" style="fill:#0f172a;font-size:22px">2</text>
+<rect x="990" y="520" width="182" height="70" rx="8" fill="#fbbf24" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="1081.0" y="560" text-anchor="middle" style="fill:#0f172a;font-size:22px">2</text>
+<text class="s" x="40" y="618" text-anchor="start">가장 진한 칸은 Gateway의 기다리지 않는 Task와 동기 블로킹이다. 둘 다 전용 스레드와 샤드 스레드를 쓰는 설계의 대가다. Gateway의 이동·장비·요청 전달 Task는 허용 판정이다.</text>
+<text class="s" x="40" y="642" text-anchor="start">'약점'과 '약점(높음)' 판정은 Field의 저장 Task, 취소의 부분 완료, Gateway의 갱신 타이머, 공통 라이브러리의 심장 박동이다. 개수가 아니라 위치가 중요하다.</text>
+</svg>

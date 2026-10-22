@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="640" viewBox="0 0 1440 640" role="img" aria-labelledby="title description">
+<title id="title">Shared 다섯의 책임 지도</title>
+<desc id="description">다섯 라이브러리 각각의 책임, 대표 파일, 크기, 소비하는 서버 수, 외부 패키지, 상태 유무, 자세히 다루는 장을 카드로 나란히 보여 준다.</desc>
+
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.m{font-size:12px;fill:#475569}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">Shared 다섯의 책임 지도</text>
+<text class="s" x="40" y="72">크기는 .cs 파일 수와 줄 수, 소비 서버 수는 서버 6종 중 직접 ProjectReference 하는 수다.</text>
+<rect x="40" y="100" width="256" height="500" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="54" y="130" style="fill:#0369a1">SharedProtocol</text>
+<text class="s" x="54" y="152">32파일 · 3,154줄</text>
+<text class="s" x="54" y="170">서버 6/6</text>
+<text class="l" x="54" y="200" style="font-weight:700">책임</text>
+<text class="s" x="54" y="220">프로세스와 네트워크 경계를 넘는 모든</text>
+<text class="s" x="54" y="238">계약. 패킷·HTTP DTO·ID</text>
+<text class="s" x="54" y="256">대역·버전·내부 키·링크 암호가 한</text>
+<text class="s" x="54" y="274">어셈블리에 있다.</text>
+<text class="l" x="54" y="302" style="font-weight:700">대표 파일</text>
+<text class="c" x="54" y="322">PacketHeader.cs</text>
+<text class="c" x="54" y="341">PacketId.cs</text>
+<text class="c" x="54" y="360">Messages.cs</text>
+<text class="c" x="54" y="379">InternalKeyRing.cs</text>
+<text class="c" x="54" y="398">ClientLinkSecurity.cs</text>
+<text class="l" x="54" y="429" style="font-weight:700">외부 패키지</text>
+<text class="s" x="54" y="449">MemoryPack</text>
+<text class="l" x="54" y="479" style="font-weight:700">상태</text>
+<text class="s" x="54" y="499">없음 (상수·정적 도우미)</text>
+<text class="l" x="54" y="584" style="fill:#0369a1;font-weight:700">자세히: 4장 · 5장</text>
+<rect x="316" y="100" width="256" height="500" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="330" y="130" style="fill:#b45309">SharedWorld</text>
+<text class="s" x="330" y="152">7파일 · 528줄</text>
+<text class="s" x="330" y="170">서버 4/6</text>
+<text class="l" x="330" y="200" style="font-weight:700">책임</text>
+<text class="s" x="330" y="220">맵·타일·포탈·마을 서비스 자료를 읽고</text>
+<text class="s" x="330" y="238">"이 점이 서 있을 수 있는가"를 답한다.</text>
+<text class="l" x="330" y="266" style="font-weight:700">대표 파일</text>
+<text class="c" x="330" y="286">MapCatalog.cs</text>
+<text class="c" x="330" y="305">MapDefinition.cs</text>
+<text class="c" x="330" y="324">MapDataFile.cs</text>
+<text class="c" x="330" y="343">TileType.cs</text>
+<text class="c" x="330" y="362">TownService.cs</text>
+<text class="l" x="330" y="393" style="font-weight:700">외부 패키지</text>
+<text class="s" x="330" y="413">없음</text>
+<text class="l" x="330" y="443" style="font-weight:700">상태</text>
+<text class="s" x="330" y="463">있음: MapCatalog가 정적 Lazy로</text>
+<text class="s" x="330" y="481">파일을 읽는다</text>
+<text class="l" x="330" y="584" style="fill:#b45309;font-weight:700">자세히: 14장 · 23장</text>
+<rect x="592" y="100" width="256" height="500" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="606" y="130" style="fill:#6d28d9">SharedPersistence</text>
+<text class="s" x="606" y="152">11파일 · 488줄</text>
+<text class="s" x="606" y="170">서버 2/6</text>
+<text class="l" x="606" y="200" style="font-weight:700">책임</text>
+<text class="s" x="606" y="220">관계형 DB 접속과</text>
+<text class="s" x="606" y="238">방언(MySQL·PostgreSQL·SQLite)</text>
+<text class="s" x="606" y="256">추상. 리포지터리는 여기 없다.</text>
+<text class="l" x="606" y="284" style="font-weight:700">대표 파일</text>
+<text class="c" x="606" y="304">IDatabaseDialect.cs</text>
+<text class="c" x="606" y="323">RelationalConnectionFactory.cs</text>
+<text class="c" x="606" y="342">DatabaseRegistration.cs</text>
+<text class="c" x="606" y="361">DatabaseWriteGate.cs</text>
+<text class="l" x="606" y="392" style="font-weight:700">외부 패키지</text>
+<text class="s" x="606" y="412">Sqlite · MySqlConnector · Npgsql ·</text>
+<text class="s" x="606" y="430">SqlKata ×2</text>
+<text class="l" x="606" y="460" style="font-weight:700">상태</text>
+<text class="s" x="606" y="480">있음: DatabaseWriteGate 정적</text>
+<text class="s" x="606" y="498">세마포어</text>
+<text class="l" x="606" y="584" style="fill:#6d28d9;font-weight:700">자세히: 30장</text>
+<rect x="868" y="100" width="256" height="500" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="882" y="130" style="fill:#b91c1c">SharedDiscovery</text>
+<text class="s" x="882" y="152">6파일 · 494줄</text>
+<text class="s" x="882" y="170">서버 6/6</text>
+<text class="l" x="882" y="200" style="font-weight:700">책임</text>
+<text class="s" x="882" y="220">서비스가 자기 주소를</text>
+<text class="s" x="882" y="238">알리고(등록·박동) 남의 주소를 찾는</text>
+<text class="s" x="882" y="256">길과, 증설 판단.</text>
+<text class="l" x="882" y="284" style="font-weight:700">대표 파일</text>
+<text class="c" x="882" y="304">ServiceRegistry.cs</text>
+<text class="c" x="882" y="323">ServiceHeartbeat.cs</text>
+<text class="c" x="882" y="342">ServiceRegistryConnections.cs</text>
+<text class="c" x="882" y="361">ScalingAdvisor.cs</text>
+<text class="l" x="882" y="392" style="font-weight:700">외부 패키지</text>
+<text class="s" x="882" y="412">StackExchange.Redis</text>
+<text class="l" x="882" y="442" style="font-weight:700">상태</text>
+<text class="s" x="882" y="462">없음 (박동은 호스티드 서비스)</text>
+<text class="l" x="882" y="584" style="fill:#b91c1c;font-weight:700">자세히: 31장</text>
+<rect x="1144" y="100" width="256" height="500" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1158" y="130" style="fill:#475569">SharedObservability</text>
+<text class="s" x="1158" y="152">10파일 · 555줄</text>
+<text class="s" x="1158" y="170">서버 6/6</text>
+<text class="l" x="1158" y="200" style="font-weight:700">책임</text>
+<text class="s" x="1158" y="220">로그·메트릭·추적·헬스·정상</text>
+<text class="s" x="1158" y="238">종료(drain)·게임 로그 전송.</text>
+<text class="s" x="1158" y="256">서버마다 같은 확장 메서드로 붙인다.</text>
+<text class="l" x="1158" y="284" style="font-weight:700">대표 파일</text>
+<text class="c" x="1158" y="304">GameServerLogging.cs</text>
+<text class="c" x="1158" y="323">GameServerHealthChecks.cs</text>
+<text class="c" x="1158" y="342">ServiceDrain.cs</text>
+<text class="c" x="1158" y="361">AdminEndpointHost.cs</text>
+<text class="c" x="1158" y="380">GameLogClient.cs</text>
+<text class="l" x="1158" y="411" style="font-weight:700">외부 패키지</text>
+<text class="s" x="1158" y="431">Serilog ×2 · OpenTelemetry ×6</text>
+<text class="l" x="1158" y="461" style="font-weight:700">상태</text>
+<text class="s" x="1158" y="481">있음: Serilog 전역 Log.Logger</text>
+<text class="l" x="1158" y="584" style="fill:#475569;font-weight:700">자세히: 32장 · 33장</text>
+</svg>

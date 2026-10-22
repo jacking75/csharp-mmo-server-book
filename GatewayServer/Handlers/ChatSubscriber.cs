@@ -29,6 +29,7 @@ public sealed class ChatSubscriber(
     ILogger<ChatSubscriber> logger) : IHostedService
 {
     private ChannelMessageQueue _queue;
+    private readonly MessageSigner _signer = new(options.GatewayBusKey);
 
     public async Task StartAsync(CancellationToken token)
     {
@@ -57,7 +58,8 @@ public sealed class ChatSubscriber(
     private void HandleCore(ChannelMessage message)
     {
         ChatBroadcast broadcast;
-        try { broadcast = JsonSerializer.Deserialize<ChatBroadcast>(message.Message.ToString()); }
+        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload)) { logger.LogWarning("Chat broadcast had an invalid signature and was ignored."); return; }
+        try { broadcast = JsonSerializer.Deserialize<ChatBroadcast>(payload); }
         catch (JsonException exception) { logger.LogWarning(exception, "Chat broadcast was not valid JSON."); return; }
         if (broadcast is null || broadcast.WorldId != options.WorldId) return;
 

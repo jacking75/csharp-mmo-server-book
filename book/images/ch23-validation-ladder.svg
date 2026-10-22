@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="770" viewBox="0 0 1320 770" role="img" aria-labelledby="title description">
+<title id="title">검증 사다리</title>
+<desc id="description">기획 데이터가 지나는 여섯 층이 각각 무엇을 막고 무엇을 통과시키는지 보여 주는 표 모양 그림.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">검증 사다리: 어느 층이 무엇을 보나</text>
+<text class="s" x="40" y="72" text-anchor="start">위쪽일수록 일찍, 싸게 잡는다. 오른쪽 붉은 칸은 이 저장소에서 직접 실행해 통과하는 것을 확인한 나쁜 데이터다(적재 층은 코드로 도출).</text>
+<text class="n" x="40" y="108" text-anchor="start">층</text>
+<text class="n" x="380" y="108" text-anchor="start" style="fill:#15803d">막는 것</text>
+<text class="n" x="860" y="108" text-anchor="start" style="fill:#e11d48">통과시키는 것</text>
+<rect x="40" y="124" width="300" height="90" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="60" y="160" text-anchor="start" style="fill:#475569">1  읽기</text>
+<text class="s" x="60" y="186" text-anchor="start">CsvTable.Load</text>
+<rect x="360" y="124" width="470" height="90" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text class="l" x="376" y="160" text-anchor="start">칸 수가 헤더와 다름, 정수·숫자가 아닌 값,</text>
+<text class="l" x="376" y="182" text-anchor="start">필요한 칸이 없음, 헤더 이름 중복, 파일 없음</text>
+<rect x="850" y="124" width="430" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
+<text class="l" x="866" y="160" text-anchor="start">CP949(한국어 엑셀 CSV)로 저장한 이름:</text>
+<text class="l" x="866" y="182" text-anchor="start">깨진 글자 그대로 검증 통과, DB에 반영</text>
+<path d="M 190 216 L 190 230" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrg)"/>
+<rect x="40" y="230" width="300" height="90" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="60" y="266" text-anchor="start" style="fill:#475569">2  검증</text>
+<text class="s" x="60" y="292" text-anchor="start">GameDataSet.Validate</text>
+<rect x="360" y="230" width="470" height="90" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text class="l" x="376" y="266" text-anchor="start">7개 표의 키 중복, 드롭·퀘스트·배치의 참조 끊김,</text>
+<text class="l" x="376" y="288" text-anchor="start">Permille·MaxStack·TargetCount·스킬 값 범위, 맵 대조</text>
+<rect x="850" y="230" width="430" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
+<text class="l" x="866" y="266" text-anchor="start">능력치·경험치·월드 칸의 값 범위, npc_drop·</text>
+<text class="l" x="866" y="288" text-anchor="start">class_stat 키 중복(뒤 줄이 이김), 맵의 Spawn</text>
+<path d="M 190 322 L 190 336" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrg)"/>
+<rect x="40" y="336" width="300" height="90" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="60" y="372" text-anchor="start" style="fill:#6d28d9">3  반영</text>
+<text class="s" x="60" y="398" text-anchor="start">GameDataImporter + DB 제약</text>
+<rect x="360" y="336" width="470" height="90" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text class="l" x="376" y="372" text-anchor="start">검증 실패 상태의 반영, CHECK(Enabled·Permille),</text>
+<text class="l" x="376" y="394" text-anchor="start">NpcDrop의 FK</text>
+<rect x="850" y="336" width="430" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
+<text class="l" x="866" y="372" text-anchor="start">byte를 넘는 Kind·ClassCode(정수 칸이라 저장됨),</text>
+<text class="l" x="866" y="394" text-anchor="start">삭제한 행(DB에 그대로 남음)</text>
+<path d="M 190 428 L 190 442" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrg)"/>
+<rect x="40" y="442" width="300" height="90" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="60" y="478" text-anchor="start" style="fill:#b45309">4  적재</text>
+<text class="s" x="60" y="504" text-anchor="start">SkillRepository·CombatRepository</text>
+<rect x="360" y="442" width="470" height="90" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text class="l" x="376" y="478" text-anchor="start">막는 것이 없다. 값이 틀리면 변환 예외가 나고</text>
+<text class="l" x="376" y="500" text-anchor="start">표 하나가 통째로 읽히지 않는다</text>
+<rect x="850" y="442" width="430" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
+<text class="l" x="866" y="478" text-anchor="start">검증 없이 DB에 들어온 Kind=300 한 줄이면 스킬 전부 사라짐,</text>
+<text class="l" x="866" y="500" text-anchor="start">class_stat의 ClassCode=300 한 줄이면 전투 표 전체 실패</text>
+<path d="M 190 534 L 190 548" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrg)"/>
+<rect x="40" y="548" width="300" height="90" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="60" y="584" text-anchor="start" style="fill:#b45309">5  런타임</text>
+<text class="s" x="60" y="610" text-anchor="start">LoadNpcs, 보상 요청 검사</text>
+<rect x="360" y="548" width="470" height="90" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text class="l" x="376" y="584" text-anchor="start">걸을 수 없는 칸의 NPC를 뺌, 보상 요청 형식 검사,</text>
+<text class="l" x="376" y="606" text-anchor="start">표를 못 읽었을 때의 Fallback 값</text>
+<rect x="850" y="548" width="430" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
+<text class="l" x="866" y="584" text-anchor="start">순찰 직선이 벽을 가로지름, 직업 속도 9999로 한 걸음</text>
+<text class="l" x="866" y="606" text-anchor="start">64px 초과, 드롭 9개 이상이면 보상 전체 거절</text>
+<path d="M 190 640 L 190 654" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrg)"/>
+<rect x="40" y="654" width="300" height="90" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="60" y="690" text-anchor="start" style="fill:#475569">6  테스트</text>
+<text class="s" x="60" y="716" text-anchor="start">UnitTests, ImplementationChecks</text>
+<rect x="360" y="654" width="470" height="90" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text class="l" x="376" y="690" text-anchor="start">맵 Spawn·포털 도달성, 장비 획득 경로, 개수 고정,</text>
+<text class="l" x="376" y="712" text-anchor="start">CSV 값으로의 덮어쓰기 계약</text>
+<rect x="850" y="654" width="430" height="90" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
+<text class="l" x="866" y="690" text-anchor="start">퀘스트의 값 범위, 밸런스, 월드 2의 데이터</text>
+</svg>

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="796" viewBox="0 0 1400 796" role="img" aria-labelledby="title description">
+<title id="title">방언별 트랜잭션·충돌 비교</title>
+<desc id="description">SQLite, MySQL 8, PostgreSQL 18에서 쓰기 트랜잭션 시작 방식, 같은 키 동시 요청의 결과, 같은 자원에 대한 다른 키 16건의 결과, 오류 분류, CHECK 위반 코드, 스키마 차이, 방언 차이로 생긴 결함을 비교한 표다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}.b{font-size:15px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="30" y="46" text-anchor="start">같은 코드, 세 DB: 충돌이 드러나는 방식이 다르다</text>
+<text class="s" x="30" y="70" text-anchor="start">&#x27;실측&#x27;은 이 장을 쓰며 같은 DBWorker 코드를 세 DB에서 직접 돌린 결과다(28.8절). 나머지는 코드와 마이그레이션에서 읽은 것이다.</text>
+<rect x="240" y="92" width="350" height="38" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="415" y="117" text-anchor="middle" style="fill:#475569">SQLite</text>
+<rect x="630" y="92" width="350" height="38" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="805" y="117" text-anchor="middle" style="fill:#b45309">MySQL 8.0 (InnoDB)</text>
+<rect x="1020" y="92" width="350" height="38" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1195" y="117" text-anchor="middle" style="fill:#6d28d9">PostgreSQL 18</text>
+<rect x="30" y="142" width="200" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="130" y="187.0" text-anchor="middle">쓰기 트랜잭션 시작</text>
+<rect x="240" y="142" width="350" height="80" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="252" y="169.0" text-anchor="start" style="fill:#0f172a">BEGIN IMMEDIATE에 해당(deferred:false) +</text>
+<text class="s" x="252" y="187.0" text-anchor="start" style="fill:#0f172a">DatabaseWriteGate. 프로세스 전체에서 쓰기</text>
+<text class="s" x="252" y="205.0" text-anchor="start" style="fill:#0f172a">하나씩</text>
+<rect x="630" y="142" width="350" height="80" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="642" y="178.0" text-anchor="start" style="fill:#0f172a">Serializable. 일반 SELECT도 공유 잠금(S)을</text>
+<text class="s" x="642" y="196.0" text-anchor="start" style="fill:#0f172a">건다</text>
+<rect x="1020" y="142" width="350" height="80" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="s" x="1032" y="178.0" text-anchor="start" style="fill:#0f172a">Serializable(SSI). 잠금 대신 읽기·쓰기 의존을</text>
+<text class="s" x="1032" y="196.0" text-anchor="start" style="fill:#0f172a">추적하다 충돌하면 한쪽을 중단한다</text>
+<rect x="30" y="230" width="200" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="130" y="266.0" text-anchor="middle">같은 키 동시 요청</text>
+<text class="b" x="130" y="285.0" text-anchor="middle">(실측)</text>
+<rect x="240" y="230" width="350" height="80" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="252" y="266.0" text-anchor="start" style="fill:#0f172a">충돌이 없다. B가 게이트에서 기다렸다가 재생을</text>
+<text class="s" x="252" y="284.0" text-anchor="start" style="fill:#0f172a">받는다</text>
+<rect x="630" y="230" width="350" height="80" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="642" y="266.0" text-anchor="start" style="fill:#0f172a">교착 1213. 두 요청이 같은 틈의 잠금을 서로</text>
+<text class="s" x="642" y="284.0" text-anchor="start" style="fill:#0f172a">기다린다. 재시도하면 재생</text>
+<rect x="1020" y="230" width="350" height="80" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="s" x="1032" y="266.0" text-anchor="start" style="fill:#0f172a">직렬화 실패 40001(중복키 23505가 아니다).</text>
+<text class="s" x="1032" y="284.0" text-anchor="start" style="fill:#0f172a">재시도하면 재생</text>
+<rect x="30" y="318" width="200" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="130" y="354.0" text-anchor="middle">같은 자원 다른 키 16건</text>
+<text class="b" x="130" y="373.0" text-anchor="middle">(실측)</text>
+<rect x="240" y="318" width="350" height="80" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="252" y="354.0" text-anchor="start" style="fill:#0f172a">한 번에 하나. 예외 0건, 16건 모두 성공 (약</text>
+<text class="s" x="252" y="372.0" text-anchor="start" style="fill:#0f172a">0.3초)</text>
+<rect x="630" y="318" width="350" height="80" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="642" y="354.0" text-anchor="start" style="fill:#0f172a">교착 0~5회를 재시도로 흡수. 16건 거의 모두</text>
+<text class="s" x="642" y="372.0" text-anchor="start" style="fill:#0f172a">성공(한 회차에서 1건 Unavailable)</text>
+<rect x="1020" y="318" width="350" height="80" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="s" x="1032" y="354.0" text-anchor="start" style="fill:#0f172a">직렬화 실패 33~39회. 골드가 충분한데도 16건 중</text>
+<text class="s" x="1032" y="372.0" text-anchor="start" style="fill:#0f172a">5~8건만 성공, 나머지 Unavailable</text>
+<rect x="30" y="406" width="200" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="130" y="442.0" text-anchor="middle">오류 분류</text>
+<text class="b" x="130" y="461.0" text-anchor="middle">DatabaseErrorKind</text>
+<rect x="240" y="406" width="350" height="80" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="252" y="451.0" text-anchor="start" style="fill:#0f172a">중복 1555·2067, 외래키 787, Busy 5·6</text>
+<rect x="630" y="406" width="350" height="80" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="642" y="442.0" text-anchor="start" style="fill:#0f172a">중복 1062, 외래키 1451·1452, Busy 1205, 교착</text>
+<text class="s" x="642" y="460.0" text-anchor="start" style="fill:#0f172a">1213. 직렬화 실패 매핑은 없다</text>
+<rect x="1020" y="406" width="350" height="80" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="s" x="1032" y="442.0" text-anchor="start" style="fill:#0f172a">중복 23505, 외래키 23503, 직렬화 40001, 교착</text>
+<text class="s" x="1032" y="460.0" text-anchor="start" style="fill:#0f172a">40P01. Busy 매핑은 없다</text>
+<rect x="30" y="494" width="200" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="130" y="539.0" text-anchor="middle">CHECK 위반 (실측)</text>
+<rect x="240" y="494" width="350" height="80" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="252" y="539.0" text-anchor="start" style="fill:#0f172a">코드 19/275 → 분류 Other</text>
+<rect x="630" y="494" width="350" height="80" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="642" y="539.0" text-anchor="start" style="fill:#0f172a">코드 3819 → 분류 Other</text>
+<rect x="1020" y="494" width="350" height="80" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="s" x="1032" y="539.0" text-anchor="start" style="fill:#0f172a">SQLSTATE 23514 → 분류 Other</text>
+<rect x="30" y="582" width="200" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="130" y="627.0" text-anchor="middle">스키마가 다른 곳</text>
+<rect x="240" y="582" width="350" height="80" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="252" y="618.0" text-anchor="start" style="fill:#0f172a">CharacterItem.Quantity에 CHECK 없음</text>
+<text class="s" x="252" y="636.0" text-anchor="start" style="fill:#0f172a">(Quantity=0 행이 들어간다)</text>
+<rect x="630" y="582" width="350" height="80" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="642" y="618.0" text-anchor="start" style="fill:#0f172a">CharacterItem.Quantity에 CHECK 없음</text>
+<text class="s" x="642" y="636.0" text-anchor="start" style="fill:#0f172a">(Quantity=0 행이 들어간다)</text>
+<rect x="1020" y="582" width="350" height="80" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="s" x="1032" y="618.0" text-anchor="start" style="fill:#0f172a">CharacterItem.Quantity ≥ 1 CHECK 있음</text>
+<text class="s" x="1032" y="636.0" text-anchor="start" style="fill:#0f172a">(실측: 거절)</text>
+<rect x="30" y="670" width="200" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="130" y="706.0" text-anchor="middle">방언 차이로 생긴 실제</text>
+<text class="b" x="130" y="725.0" text-anchor="middle">결함</text>
+<rect x="240" y="670" width="350" height="80" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="s" x="252" y="715.0" text-anchor="start" style="fill:#0f172a">—</text>
+<rect x="630" y="670" width="350" height="80" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="642" y="706.0" text-anchor="start" style="fill:#0f172a">같은 표를 UPDATE하며 서브쿼리로 읽으면 오류</text>
+<text class="s" x="642" y="724.0" text-anchor="start" style="fill:#0f172a">1093이라 파생 표로 한 겹 감싼다</text>
+<rect x="1020" y="670" width="350" height="80" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+<text class="s" x="1032" y="697.0" text-anchor="start" style="fill:#0f172a">따옴표 없는 식별자는 소문자로 접힌다 → 목록</text>
+<text class="s" x="1032" y="715.0" text-anchor="start" style="fill:#0f172a">누락(LevelExp)이 퀘스트 완료를 깨뜨렸다.</text>
+<text class="s" x="1032" y="733.0" text-anchor="start" style="fill:#0f172a">저장소에서 고침</text>
+</svg>

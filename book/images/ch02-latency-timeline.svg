@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="670" viewBox="0 0 1320 670" role="img" aria-labelledby="title description">
+<title id="title">키를 누른 뒤 화면이 반응하기까지</title>
+<desc id="description">왕복 110ms 링크에서 키를 누른 순간부터 서버 응답이 화면에 그려질 때까지의 시간을 구간별로 나누어 그린다. 가상 시간 시뮬레이션의 한 사례로 전체 162ms가 걸린다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.k{font-size:13px;font-weight:700;fill:#ffffff}.b{font-size:15px;font-weight:700}.h{paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">키를 누른 뒤 화면이 반응하기까지</text>
+<text class="s" x="40" y="72" text-anchor="start">왕복(RTT) 110ms, 60fps 화면, 50ms 서버 틱을 가정한 한 사례(가상 시간 시뮬레이션). 빨간 세로선이 시간이다.</text>
+<rect x="40" y="120" width="1240" height="110" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text class="n" x="54" y="146" text-anchor="start">클라이언트</text>
+<rect x="40" y="250" width="1240" height="110" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="54" y="276" text-anchor="start">네트워크</text>
+<rect x="40" y="370" width="1240" height="120" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text class="n" x="54" y="396" text-anchor="start">서버</text>
+<line x1="170.0" y1="378" x2="170.0" y2="482" stroke="#b45309" stroke-width="2" stroke-dasharray="3 3"/>
+<text class="s" x="175.0" y="392" text-anchor="start" fill="#b45309">틱</text>
+<line x1="465.0" y1="378" x2="465.0" y2="482" stroke="#b45309" stroke-width="2" stroke-dasharray="3 3"/>
+<text class="s" x="470.0" y="392" text-anchor="start" fill="#b45309">틱</text>
+<line x1="760.0" y1="378" x2="760.0" y2="482" stroke="#b45309" stroke-width="2" stroke-dasharray="3 3"/>
+<text class="s" x="765.0" y="392" text-anchor="start" fill="#b45309">틱</text>
+<line x1="1055.0" y1="378" x2="1055.0" y2="482" stroke="#b45309" stroke-width="2" stroke-dasharray="3 3"/>
+<text class="s" x="1060.0" y="392" text-anchor="start" fill="#b45309">틱</text>
+<line x1="170.0" y1="187" x2="170.0" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="268.3" y1="187" x2="268.3" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="366.7" y1="187" x2="366.7" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="465.0" y1="187" x2="465.0" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="563.3" y1="187" x2="563.3" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="661.7" y1="187" x2="661.7" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="760.0" y1="187" x2="760.0" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="858.3" y1="187" x2="858.3" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="956.7" y1="187" x2="956.7" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="1055.0" y1="187" x2="1055.0" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<line x1="1153.4" y1="187" x2="1153.4" y2="203" stroke="#0369a1" stroke-width="1.2"/>
+<text class="s" x="54" y="176" text-anchor="start" fill="#0369a1">세로 눈금 = 프레임 16.7ms</text>
+<line x1="170.0" y1="520" x2="1232.0" y2="520" stroke="#94a3b8" stroke-width="2"/>
+<line x1="170.0" y1="514" x2="170.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="170.0" y="544" text-anchor="middle">0ms</text>
+<line x1="288.0" y1="514" x2="288.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="288.0" y="544" text-anchor="middle">20ms</text>
+<line x1="406.0" y1="514" x2="406.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="406.0" y="544" text-anchor="middle">40ms</text>
+<line x1="524.0" y1="514" x2="524.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="524.0" y="544" text-anchor="middle">60ms</text>
+<line x1="642.0" y1="514" x2="642.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="642.0" y="544" text-anchor="middle">80ms</text>
+<line x1="760.0" y1="514" x2="760.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="760.0" y="544" text-anchor="middle">100ms</text>
+<line x1="878.0" y1="514" x2="878.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="878.0" y="544" text-anchor="middle">120ms</text>
+<line x1="996.0" y1="514" x2="996.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="996.0" y="544" text-anchor="middle">140ms</text>
+<line x1="1114.0" y1="514" x2="1114.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1114.0" y="544" text-anchor="middle">160ms</text>
+<line x1="1232.0" y1="514" x2="1232.0" y2="526" stroke="#94a3b8" stroke-width="2"/>
+<text class="s" x="1232.0" y="544" text-anchor="middle">180ms</text>
+<line x1="268.5" y1="201" x2="589.0" y2="292" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="596.0" y1="306" x2="752.0" y2="432" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="768.0" y1="432" x2="1080.5" y2="308" stroke="#b45309" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<line x1="1087.5" y1="294" x2="1148.5" y2="203" stroke="#b45309" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<circle cx="199.5" cy="195" r="6" fill="#0369a1"/>
+<text class="s h" x="199.5" y="152" text-anchor="start">① 키를 누름 (5ms)</text>
+<circle cx="268.5" cy="195" r="6" fill="#0369a1"/>
+<text class="s h" x="268.5" y="222" text-anchor="start">② 다음 프레임에서 입력을 읽어 보냄 (16.7ms)</text>
+<circle cx="593.0" cy="300" r="6" fill="#475569"/>
+<text class="s h" x="593.0" y="330" text-anchor="end">③ 서버에 도착 (71.7ms)</text>
+<circle cx="760.0" cy="440" r="6" fill="#b45309"/>
+<text class="s h" x="760.0" y="474" text-anchor="middle">④ 틱 시작, 이 입력을 반영 (100ms)</text>
+<circle cx="1084.5" cy="300" r="6" fill="#475569"/>
+<text class="s h" x="1084.5" y="330" text-anchor="start">⑤ 결과가 돌아옴 (155ms)</text>
+<circle cx="1153.5" cy="195" r="6" fill="#0369a1"/>
+<text class="s h" x="1153.5" y="152" text-anchor="end">⑥ 화면에 그려짐 (166.7ms)</text>
+<rect x="199.5" y="566" width="69.0" height="14" rx="3" fill="#0369a1" opacity="0.85"/>
+<rect x="268.5" y="566" width="324.5" height="14" rx="3" fill="#2563eb" opacity="0.85"/>
+<rect x="593.0" y="566" width="167.0" height="14" rx="3" fill="#b45309" opacity="0.85"/>
+<rect x="760.0" y="566" width="324.5" height="14" rx="3" fill="#2563eb" opacity="0.85"/>
+<rect x="1084.5" y="566" width="69.0" height="14" rx="3" fill="#0369a1" opacity="0.85"/>
+<text class="s" x="195.5" y="602" text-anchor="start">프레임 대기 11.7</text>
+<text class="s" x="430.75" y="602" text-anchor="middle">가는 길 55</text>
+<text class="s" x="676.5" y="602" text-anchor="middle">틱 대기 28.3</text>
+<text class="s" x="922.25" y="602" text-anchor="middle">오는 길 55</text>
+<text class="s" x="1157.5" y="602" text-anchor="start">프레임 11.7</text>
+<text class="b" x="170.0" y="640" text-anchor="start">합계 161.7ms. 예측을 쓰면 ②의 순간에 화면이 이미 움직이므로 기다림은 키를 누른 뒤 11.7ms뿐이다.</text>
+<line y1="104" y2="560" stroke="#e11d48" stroke-width="3"><animate attributeName="x1" dur="12s" repeatCount="indefinite" keyTimes="0;0.7;1" values="170.0;1232.0;1232.0"/><animate attributeName="x2" dur="12s" repeatCount="indefinite" keyTimes="0;0.7;1" values="170.0;1232.0;1232.0"/></line>
+<circle r="9" fill="#2563eb" stroke="#ffffff" stroke-width="2"><animate attributeName="cx" dur="12s" repeatCount="indefinite" keyTimes="0.0000;0.0649;0.2788;0.3889;0.6028;0.6483;1" values="199.5;268.5;593.0;760.0;1084.5;1153.5;1153.5"/><animate attributeName="cy" dur="12s" repeatCount="indefinite" keyTimes="0.0000;0.0649;0.2788;0.3889;0.6028;0.6483;1" values="195;195;300;440;300;195;195"/></circle>
+</svg>

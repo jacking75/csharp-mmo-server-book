@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="800" viewBox="0 0 1240 800" role="img" aria-labelledby="title description">
+<title id="title">상용과의 거리: 세 장부</title>
+<desc id="description">의도적으로 하지 않은 것, 하려 했으나 못 했던 것, 이 책이 새로 발견한 것을 세 열로 놓고 각 줄 아래에 상용에서 보통 하는 방식을 붙인 그림이다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-size="28" font-weight="700" fill="#0f172a" text-anchor="start" >상용과의 거리: 세 장부</text>
+<text x="40" y="76" font-size="14" font-weight="400" fill="#475569" text-anchor="start" >같은 "상용과 다르다"라도 이유가 다르면 대응도 다르다. 의도, 미완, 미발견을 섞지 않는다.</text>
+<rect x="30" y="96" width="392" height="70" rx="12" fill="#f1f5f9" stroke="#475569" stroke-width="2.5" />
+<text x="48" y="128" font-size="20" font-weight="700" fill="#475569" text-anchor="start" >의도적으로 하지 않음</text>
+<text x="48" y="152" font-size="13" font-weight="400" fill="#334155" text-anchor="start" >배울 것보다 운영할 것이 늘거나 목적 밖이라 뺐다</text>
+<rect x="30" y="184" width="392" height="104" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.8" />
+<text x="46" y="214" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >컨테이너·CI</text>
+<line x1="46" y1="230" x2="406" y2="230" stroke="#e2e8f0" stroke-width="1"/>
+<text x="46" y="252" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="46" y="274" font-size="14" font-weight="600" fill="#475569" text-anchor="start" >컨테이너 + 파이프라인</text>
+<rect x="30" y="302" width="392" height="104" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.8" />
+<text x="46" y="332" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >Consul·etcd, Vault·KMS</text>
+<line x1="46" y1="348" x2="406" y2="348" stroke="#e2e8f0" stroke-width="1"/>
+<text x="46" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="46" y="392" font-size="14" font-weight="600" fill="#475569" text-anchor="start" >전용 등록소와 비밀 저장소</text>
+<rect x="30" y="420" width="392" height="104" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.8" />
+<text x="46" y="450" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >결제·PvP·지역 분산</text>
+<line x1="46" y1="466" x2="406" y2="466" stroke="#e2e8f0" stroke-width="1"/>
+<text x="46" y="488" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="46" y="510" font-size="14" font-weight="600" fill="#475569" text-anchor="start" >서비스마다 따로 큰 시스템</text>
+<rect x="30" y="538" width="392" height="104" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.8" />
+<text x="46" y="568" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >자동 제재</text>
+<line x1="46" y1="584" x2="406" y2="584" stroke="#e2e8f0" stroke-width="1"/>
+<text x="46" y="606" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="46" y="628" font-size="14" font-weight="600" fill="#475569" text-anchor="start" >자동 판정 + 이의 신청 절차</text>
+<rect x="30" y="656" width="392" height="104" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.8" />
+<text x="46" y="686" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >제대로 된 클라이언트</text>
+<line x1="46" y1="702" x2="406" y2="702" stroke="#e2e8f0" stroke-width="1"/>
+<text x="46" y="724" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="46" y="746" font-size="14" font-weight="600" fill="#475569" text-anchor="start" >별도 클라이언트 팀</text>
+<rect x="439" y="96" width="392" height="70" rx="12" fill="#fef3c7" stroke="#b45309" stroke-width="2.5" />
+<text x="457" y="128" font-size="20" font-weight="700" fill="#b45309" text-anchor="start" >하려 했으나 못 했던 것</text>
+<text x="457" y="152" font-size="13" font-weight="400" fill="#334155" text-anchor="start" >대부분 지금은 구현했고, 아직 못 한 것이 남았다</text>
+<rect x="439" y="184" width="392" height="104" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.8" />
+<text x="455" y="214" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >구현: 구간 암호화, 키 분리, 무중단 인계</text>
+<line x1="455" y1="230" x2="815" y2="230" stroke="#e2e8f0" stroke-width="1"/>
+<text x="455" y="252" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="455" y="274" font-size="14" font-weight="600" fill="#b45309" text-anchor="start" >앞단 L4와 인계의 조합</text>
+<rect x="439" y="302" width="392" height="104" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.8" />
+<text x="455" y="332" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >구현: 1,000명 20분, PITR, 증설 판단</text>
+<line x1="455" y1="348" x2="815" y2="348" stroke="#e2e8f0" stroke-width="1"/>
+<text x="455" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="455" y="392" font-size="14" font-weight="600" fill="#b45309" text-anchor="start" >며칠 단위 시험, 상시 복구 리허설</text>
+<rect x="439" y="420" width="392" height="104" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.8" />
+<text x="455" y="450" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >못 함: 캐릭터 샤딩(범위만 정의)</text>
+<line x1="455" y1="466" x2="815" y2="466" stroke="#e2e8f0" stroke-width="1"/>
+<text x="455" y="488" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="455" y="510" font-size="14" font-weight="600" fill="#b45309" text-anchor="start" >사가 또는 2PC</text>
+<rect x="439" y="538" width="392" height="104" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.8" />
+<text x="455" y="568" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >못 함: 게임 Redis 이중화</text>
+<line x1="455" y1="584" x2="815" y2="584" stroke="#e2e8f0" stroke-width="1"/>
+<text x="455" y="606" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="455" y="628" font-size="14" font-weight="600" fill="#b45309" text-anchor="start" >Sentinel·Cluster</text>
+<rect x="439" y="656" width="392" height="104" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.8" />
+<text x="455" y="686" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >못 함: 다중 머신·장시간 측정</text>
+<line x1="455" y1="702" x2="815" y2="702" stroke="#e2e8f0" stroke-width="1"/>
+<text x="455" y="724" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="455" y="746" font-size="14" font-weight="600" fill="#b45309" text-anchor="start" >분산 부하 생성기</text>
+<rect x="848" y="96" width="392" height="70" rx="12" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5" />
+<text x="866" y="128" font-size="20" font-weight="700" fill="#e11d48" text-anchor="start" >이 책이 새로 발견한 것</text>
+<text x="866" y="152" font-size="13" font-weight="400" fill="#334155" text-anchor="start" >선 긋기 안에 없던 약점. 열려 있는 것이 대부분이다</text>
+<rect x="848" y="184" width="392" height="104" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" />
+<text x="864" y="214" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >종료 오케스트레이션 순서</text>
+<line x1="864" y1="230" x2="1224" y2="230" stroke="#e2e8f0" stroke-width="1"/>
+<text x="864" y="252" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="864" y="274" font-size="14" font-weight="600" fill="#e11d48" text-anchor="start" >서비스별 종료 훅과 의존 선언</text>
+<rect x="848" y="302" width="392" height="104" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" />
+<text x="864" y="332" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >방언 누락·검증이 못 보는 줄</text>
+<line x1="864" y1="348" x2="1224" y2="348" stroke="#e2e8f0" stroke-width="1"/>
+<text x="864" y="370" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="864" y="392" font-size="14" font-weight="600" fill="#e11d48" text-anchor="start" >정기 3종 DB 검사, 변이 도구</text>
+<rect x="848" y="420" width="392" height="104" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" />
+<text x="864" y="450" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >버린 것을 세지 못함</text>
+<line x1="864" y1="466" x2="1224" y2="466" stroke="#e2e8f0" stroke-width="1"/>
+<text x="864" y="488" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="864" y="510" font-size="14" font-weight="600" fill="#e11d48" text-anchor="start" >지표 기반 SLO와 알림</text>
+<rect x="848" y="538" width="392" height="104" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" />
+<text x="864" y="568" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >한도·번호의 두 사본</text>
+<line x1="864" y1="584" x2="1224" y2="584" stroke="#e2e8f0" stroke-width="1"/>
+<text x="864" y="606" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="864" y="628" font-size="14" font-weight="600" fill="#e11d48" text-anchor="start" >계약 시험, 단일 출처 설정</text>
+<rect x="848" y="656" width="392" height="104" rx="10" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" />
+<text x="864" y="686" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >거래 정산·응답 유실</text>
+<line x1="864" y1="702" x2="1224" y2="702" stroke="#e2e8f0" stroke-width="1"/>
+<text x="864" y="724" font-size="12" font-weight="400" fill="#475569" text-anchor="start" >상용에서는</text>
+<text x="864" y="746" font-size="14" font-weight="600" fill="#e11d48" text-anchor="start" >아웃박스, 원장 DB</text>
+
+</svg>

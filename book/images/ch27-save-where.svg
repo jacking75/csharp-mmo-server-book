@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="592" viewBox="0 0 1420 592" role="img" aria-labelledby="title description">
+<title id="title">저장 SQL의 조건과 막는 것</title>
+<desc id="description">save UPDATE의 WHERE 절 다섯 조건이 각각 어떤 실패를 막는지 표 형태로 보여 준다.</desc>
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker>
+<marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker>
+<marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker>
+</defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.r{fill:#e11d48}.rb{font-size:14px;font-weight:700;fill:#e11d48}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start" >save UPDATE의 WHERE 다섯 조건이 각각 막는 것</text>
+<text class="s" x="40" y="72" text-anchor="start" >하나라도 틀리면 영향 행이 0이다. 그 순간 트랜잭션을 롤백하고 VersionConflict 하나로 답한다.</text>
+<text class="s" x="60" y="104" text-anchor="start" >조건</text>
+<text class="s" x="430" y="104" text-anchor="start" >참이면 알 수 있는 것</text>
+<text class="s" x="850" y="104" text-anchor="start" >거짓일 때 막는 것</text>
+<rect x="40" y="112" width="360" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="60" y="150" text-anchor="start" style="fill:#475569">CharacterId=@id</text>
+<line x1="400" y1="143" x2="424" y2="143" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="430" y="112" width="390" height="62" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<text class="l" x="446" y="150" text-anchor="start" >행을 고른다</text>
+<line x1="820" y1="143" x2="844" y2="143" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="850" y="112" width="520" height="62" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="866" y="150" text-anchor="start" >다른 캐릭터를 건드리지 않는다</text>
+<rect x="40" y="194" width="360" height="62" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="60" y="232" text-anchor="start" style="fill:#6d28d9">OwnerId=@owner</text>
+<line x1="400" y1="225" x2="424" y2="225" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="430" y="194" width="390" height="62" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="2"/>
+<text class="l" x="446" y="232" text-anchor="start" >내가 지금 주인이다</text>
+<line x1="820" y1="225" x2="844" y2="225" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="850" y="194" width="520" height="62" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="866" y="232" text-anchor="start" >다른 writer의 저장 (이름이 다르면 여기서 끝)</text>
+<rect x="40" y="276" width="360" height="62" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="60" y="314" text-anchor="start" style="fill:#6d28d9">OwnerEpoch=@epoch</text>
+<line x1="400" y1="307" x2="424" y2="307" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="430" y="276" width="390" height="62" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="2"/>
+<text class="l" x="446" y="314" text-anchor="start" >내가 acquire로 받은 번호 그대로다</text>
+<line x1="820" y1="307" x2="844" y2="307" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="850" y="276" width="520" height="62" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="866" y="314" text-anchor="start" >주인 이름이 같아도 세대가 다른 낡은 사본 (전이 · 재입장)</text>
+<rect x="40" y="358" width="360" height="62" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="60" y="396" text-anchor="start" style="fill:#15803d">StateVersion=@version</text>
+<line x1="400" y1="389" x2="424" y2="389" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="430" y="358" width="390" height="62" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="446" y="396" text-anchor="start" >내가 마지막으로 본 버전 그대로다</text>
+<line x1="820" y1="389" x2="844" y2="389" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="850" y="358" width="520" height="62" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="866" y="396" text-anchor="start" >같은 writer 안에서 겹친 저장 · 응답을 못 받은 저장의 재전송</text>
+<rect x="40" y="440" width="360" height="62" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="60" y="478" text-anchor="start" style="fill:#b45309">LeaseExpiresAtUnixMs&gt;=@now</text>
+<line x1="400" y1="471" x2="424" y2="471" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="430" y="440" width="390" height="62" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="446" y="478" text-anchor="start" >시한이 아직 안 지났다 (now는 DB 시계)</text>
+<line x1="820" y1="471" x2="844" y2="471" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="850" y="440" width="520" height="62" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="866" y="478" text-anchor="start" >오래 멈췄다 돌아온 writer · 앱 서버 시계 오차</text>
+<text class="l" x="40" y="536" text-anchor="start" >성공하면 같은 문장이 StateVersion을 +1 하고 시한을 DB now + 20초로 늘린다. 저장이 곧 lease의 박동이다.</text>
+<text class="l" x="40" y="562" text-anchor="start" >acquire는 이 중 OwnerId 조건 대신 (OwnerId IS NULL OR 시한 &lt; now)를 쓰고 OwnerEpoch를 +1 한다. 반납은 owner와 epoch만 본다.</text>
+</svg>

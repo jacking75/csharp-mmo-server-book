@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="820" viewBox="0 0 1440 820" role="img" aria-labelledby="title description">
+<title id="title">50ms 틱 예산 분해</title>
+<desc id="description">50ms 틱 예산 안에서 실제 틱 처리가 쓰는 시간을 막대로 비교하고, 시야 발행이 있는 틱의 비용을 커맨드 처리, 월드 갱신, 시야 발행으로 나누어 확대해 보여 준다.</desc>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.v{font-size:13px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">틱 예산 50ms — 누가 얼마를 쓰는가</text>
+<text class="s" x="40" y="72">위쪽은 50ms 전체 칸 위에 그린 실제 크기(1ms = 20px)이고, 아래쪽은 같은 틱을 12.5배 확대한 분해(1ms = 250px)다. 수치의 출처는 막대 옆에 적었다.</text>
+<text class="n" x="40" y="112">① 50ms 칸에서 차지하는 크기</text>
+<rect x="420" y="124" width="1000" height="26" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="428" y="142" style="fill:#475569">50ms (한 틱의 예산, 폭 1,000px)</text>
+<text class="l" x="408" y="187" text-anchor="end">짝수 틱, 200명 밀집</text>
+<rect x="420" y="170" width="45.99" height="24" rx="3" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="475.99" y="187">측정 A: 2.30ms = 4.6%</text>
+<text class="l" x="408" y="227" text-anchor="end">짝수 틱, 200명 흩어짐</text>
+<rect x="420" y="210" width="31.518" height="24" rx="3" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="461.51800000000003" y="227">측정 A: 1.58ms = 3.2%</text>
+<text class="l" x="408" y="267" text-anchor="end">홀수 틱, 200명 흩어짐</text>
+<rect x="420" y="250" width="2" height="24" rx="3" fill="#fcd34d" stroke="#b45309" stroke-width="1.5"/>
+<text class="s" x="432" y="267">측정 A: 0.093ms = 0.19%</text>
+<text class="l" x="408" y="307" text-anchor="end">실서버 평균, 봇 200명</text>
+<rect x="420" y="290" width="7.86" height="24" rx="3" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text class="s" x="437.86" y="307">기준 문서: 0.393ms = 0.8% (Debug)</text>
+<text class="l" x="408" y="347" text-anchor="end">빈 맵 실서버 평균</text>
+<rect x="420" y="330" width="2" height="24" rx="3" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="s" x="432" y="347">직접 관찰: 0.023ms = 0.05%</text>
+<text class="l" x="408" y="387" text-anchor="end">틱 시작 지연(delay)</text>
+<rect x="420" y="370" width="400" height="24" rx="3" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="420" y="370" width="44" height="24" rx="3" fill="#fecdd3" stroke="#e11d48" stroke-width="1.5"/>
+<text class="s" x="830" y="387">직접 관찰: 평균 2.2ms, 최대 20ms 이하 (진한 칸=평균, 점선=최댓값)</text>
+<text class="n" x="40" y="448">② 시야 발행이 있는 틱(짝수 틱)을 12.5배 확대 — 측정 A, 근사 분해</text>
+<text class="l" x="408" y="490" text-anchor="end">200명 흩어짐</text>
+<rect x="420" y="470" width="18.25" height="30" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<rect x="438.25" y="470" width="5" height="30" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<rect x="443.25" y="470" width="370.75" height="30" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="v" x="628.625" y="490" text-anchor="middle" style="fill:#15803d">AOI 1,483µs (94%)</text>
+<text class="s" x="826" y="490">합계 1,576µs</text>
+<text class="s" x="420" y="518">커맨드 등 73µs · world.Tick 20µs</text>
+<text class="l" x="408" y="564" text-anchor="end">200명 밀집</text>
+<rect x="420" y="544" width="15.25" height="30" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<rect x="435.25" y="544" width="6.5" height="30" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<rect x="441.75" y="544" width="553.25" height="30" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text class="v" x="718.375" y="564" text-anchor="middle" style="fill:#15803d">AOI 2,213µs (96%)</text>
+<text class="s" x="1007" y="564">합계 2,300µs</text>
+<text class="s" x="420" y="592">커맨드 등 61µs · world.Tick 26µs</text>
+<rect x="420" y="620" width="20" height="20" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/><text class="l" x="450" y="636">커맨드·포털·저장 등</text>
+<rect x="650" y="620" width="20" height="20" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/><text class="l" x="680" y="636">world.Tick</text>
+<rect x="880" y="620" width="20" height="20" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="2"/><text class="l" x="910" y="636">시야 발행(AOI)</text>
+<rect x="40" y="650" width="1360" height="140" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="60" y="678">읽는 법</text>
+<text class="l" x="60" y="702">· 측정 A는 집필 중 만든 일회성 측정 코드(저장소에 없음)다. Release 빌드, 수동 시계, DB 없음, NPC 100마리, 플레이어 200명이 계속 움직이는 최악에 가까운 조건이다.</text>
+<text class="l" x="60" y="724">· 분해는 홀수 틱 평균을 "AOI 없는 틱"으로 보고 짝수 틱에서 뺀 근사다. world.Tick은 따로 호출해 잰 값이다. 단계마다 타이머를 넣은 계측은 저장소에 없다.</text>
+<text class="l" x="60" y="746">· 결론: 틱 시간의 대부분은 시야 발행이다. 시뮬레이션(world.Tick)은 0.02ms로 거의 공짜다. 그래서 예산이 부족해질 때 가장 먼저 손댈 곳도 AOI다.</text>
+<text class="l" x="60" y="768">· delay는 루프가 일을 못 해서가 아니라 시작이 늦은 것이다. 빈 맵에서도 같은 크기로 나오므로 타이머 해상도(Windows 15.6ms) 때문으로 읽는다.</text>
+</svg>

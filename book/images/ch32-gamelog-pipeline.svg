@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="760" viewBox="0 0 1440 760" role="img" aria-labelledby="title description">
+<title id="title">게임 로그 적재 경로와 센 값의 어긋남</title>
+<desc id="description">게임 루프에서 GameLogClient 큐, DBWorker 입구, GameLogWriter 큐, Log DB로 이어지는 적재 경로와, 20,000줄을 한꺼번에 보낼 때 큐가 차서 줄이 사라져도 accepted는 20,003이고 dropped는 나타나지 않는 모습을 움직임으로 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.nb{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}.ms{font-family:Consolas,"Cascadia Mono",monospace;font-size:12px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">게임 로그 적재 경로: 큐가 차면 버린다, 그런데 세지 못한다</text>
+<text class="s" x="40" y="74" text-anchor="start">20,000줄을 0.18초에 보냈을 때(32.4.3절 실행 값)를 12초로 늘려 보여 준다. 파란 점은 받아들인 줄, 붉은 점은 큐가 차서 사라지는 줄이다.</text>
+<rect x="40" y="150" width="200" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="140" y="184" text-anchor="middle" style="fill:#b45309">Gateway · Field</text>
+<text class="l" x="140" y="208" text-anchor="middle">게임 루프</text>
+<text class="s" x="140" y="230" text-anchor="middle">Enqueue: 즉시 반환</text>
+<rect x="320" y="130" width="200" height="140" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="420" y="162" text-anchor="middle" style="fill:#475569">GameLogClient</text>
+<text class="l" x="420" y="186" text-anchor="middle">큐 4,096 · DropWrite</text>
+<text class="s" x="420" y="212" text-anchor="middle">Dropped 속성은</text>
+<text class="s" x="420" y="230" text-anchor="middle">경고 로그 말고 읽는 곳 없음</text>
+<rect x="600" y="150" width="200" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="700" y="184" text-anchor="middle" style="fill:#6d28d9">DBWorker</text>
+<text class="l" x="700" y="208" text-anchor="middle">/internal/logs/append</text>
+<text class="s" x="700" y="230" text-anchor="middle">accepted = Enqueue가 true</text>
+<rect x="600" y="310" width="200" height="80" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="700" y="342" text-anchor="middle" style="fill:#6d28d9">리포지토리</text>
+<text class="l" x="700" y="366" text-anchor="middle">커밋 뒤 Enqueue</text>
+<rect x="900" y="110" width="230" height="250" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1015" y="140" text-anchor="middle" style="fill:#475569">GameLogWriter 큐</text>
+<text class="l" x="1015" y="162" text-anchor="middle">8,192 · DropWrite</text>
+<rect x="930" y="176" width="170" height="164" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="1230" y="150" width="170" height="100" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1315" y="184" text-anchor="middle" style="fill:#6d28d9">Log DB</text>
+<text class="l" x="1315" y="208" text-anchor="middle">GameEvent 표</text>
+<text class="s" x="1315" y="230" text-anchor="middle">1초마다 INSERT</text>
+<rect x="930" y="400" width="170" height="54" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2" stroke-dasharray="7 5"/>
+<text class="n" x="1015" y="424" text-anchor="middle" style="fill:#e11d48">버려짐</text>
+<text class="s" x="1015" y="444" text-anchor="middle">TryWrite는 그래도 true</text>
+<line x1="244" y1="200" x2="316" y2="200" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="524" y1="200" x2="596" y2="200" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="560" y="188" text-anchor="middle">1초마다 묶음</text>
+<line x1="804" y1="200" x2="896" y2="200" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="1134" y1="200" x2="1226" y2="200" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 804 350 L 896 300" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="932" y="338" width="166" height="0" fill="#fca5a5" opacity="0.85"><animate attributeName="height" values="0;0;160;160" keyTimes="0;0.08;0.36;1" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="y" values="338;338;178;178" keyTimes="0;0.08;0.36;1" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear"/></rect>
+<text class="n" x="1015" y="262" text-anchor="middle" style="fill:#b91c1c" opacity="0"><animate attributeName="opacity" values="0;1" keyTimes="0;0.36" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>가득 참</text>
+<circle r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 804 200 L 930 250" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.0800;0.1300;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.0800;0.1300;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 804 200 L 930 250" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.1200;0.1700;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.1200;0.1700;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 804 200 L 930 250" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.1600;0.2100;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.1600;0.2100;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 804 200 L 930 250" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.2000;0.2500;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.2000;0.2500;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 804 200 L 930 250" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.2400;0.2900;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.2400;0.2900;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 804 200 L 930 250" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.2800;0.3300;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.2800;0.3300;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 804 200 L 930 250" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3200;0.3700;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.3200;0.3700;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#e11d48" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1015 340 L 1015 400" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.3800;0.4400;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.3800;0.4400;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#e11d48" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1015 340 L 1015 400" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.4250;0.4850;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4250;0.4850;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#e11d48" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1015 340 L 1015 400" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.4700;0.5300;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.4700;0.5300;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#e11d48" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1015 340 L 1015 400" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5150;0.5750;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.5150;0.5750;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#e11d48" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1015 340 L 1015 400" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5600;0.6200;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.5600;0.6200;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#e11d48" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1015 340 L 1015 400" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6050;0.6650;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6050;0.6650;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#e11d48" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1015 340 L 1015 400" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6500;0.7100;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6500;0.7100;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#6d28d9" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1134 200 L 1226 200" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6000;0.6600;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6000;0.6600;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#6d28d9" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1134 200 L 1226 200" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.6700;0.7300;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.6700;0.7300;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#6d28d9" stroke="#ffffff" stroke-width="1.5" opacity="0"><animateMotion path="M 1134 200 L 1226 200" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.7400;0.8000;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.7400;0.8000;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
+<rect x="40" y="490" width="1360" height="230" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text class="n" x="60" y="520" text-anchor="start" style="fill:#475569">같은 순간, 네 개의 숫자</text>
+<rect x="60" y="540" width="300" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="ms" x="76" y="570" text-anchor="start">gamelog_events_accepted_total</text>
+<text class="t" x="76" y="640" opacity="1" style="fill:#0f172a;font-size:32px"><animate attributeName="opacity" values="1;0" keyTimes="0.0000;0.0800" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>3</text>
+<text class="t" x="76" y="640" opacity="0" style="fill:#0f172a;font-size:32px"><animate attributeName="opacity" values="0;1;0" keyTimes="0.0000;0.0800;0.3600" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>8,195</text>
+<text class="t" x="76" y="640" opacity="0" style="fill:#0f172a;font-size:32px"><animate attributeName="opacity" values="0;1" keyTimes="0.0000;0.3600" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>20,003</text>
+<rect x="400" y="540" width="300" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="ms" x="416" y="570" text-anchor="start">gamelog_events_dropped_total</text>
+<text class="t" x="416" y="640" opacity="1" style="fill:#e11d48;font-size:32px"><animate attributeName="opacity" values="1" keyTimes="0.0000" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>시계열 없음</text>
+<rect x="740" y="540" width="300" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="nb" x="756" y="570" text-anchor="start">Log DB에 실제로 들어간 행</text>
+<text class="t" x="756" y="640" opacity="1" style="fill:#0f172a;font-size:32px"><animate attributeName="opacity" values="1;0" keyTimes="0.0000;0.7000" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>0</text>
+<text class="t" x="756" y="640" opacity="0" style="fill:#0f172a;font-size:32px"><animate attributeName="opacity" values="0;1" keyTimes="0.0000;0.7000" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>9,592</text>
+<rect x="1080" y="540" width="300" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="nb" x="1096" y="570" text-anchor="start">소리 없이 사라진 줄</text>
+<text class="t" x="1096" y="640" opacity="1" style="fill:#e11d48;font-size:32px"><animate attributeName="opacity" values="1;0" keyTimes="0.0000;0.7000" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>?</text>
+<text class="t" x="1096" y="640" opacity="0" style="fill:#e11d48;font-size:26px"><animate attributeName="opacity" values="0;1" keyTimes="0.0000;0.7000" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/>약 10,400</text>
+</svg>

@@ -62,7 +62,9 @@ cd tools\deploy
 
 | 변수 | 뜻 |
 | --- | --- |
-| `MMORPG_INTERNAL_KEY` | 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키(ops 쌍) |
+| `MMORPG_SHUTDOWN_KEY_LOGIN`, `_CHARACTER_INFO`, `_DB_WORKER`, `_FIELD`, `_GATEWAY`, `_NPC` | 배포·운영 도구가 종료 엔드포인트를 부를 때 쓰는 키(ops 쌍). **받는 서비스마다 다르다.** 한 서비스가 뚫려도 그 값으로 다른 서비스의 운영 경로를 부를 수 없게 하려는 것이다 |
+| `MMORPG_KEY_TICKET_SIGNING`, `MMORPG_KEY_OPS_BUS` | Redis에 올라가는 입장 티켓·운영 명령의 서명 키. Login과 Gateway만 갖는다 |
+| `MMORPG_KEY_GATEWAY_BUS` | 채팅·파티 방송의 서명 키. Gateway만 갖는다 |
 | `MMORPG_OPS_KEY` | 운영 API(`/ops/*`)의 키 |
 | `MMORPG_REDIS` | Redis 접속 문자열 |
 | `MMORPG_DISCOVERY_REDIS` | 등록소가 쓸 Redis. 쉼표로 여러 대를 적으면 이중으로 쓴다. 나누지 않을 것이면 `MMORPG_REDIS` 와 같은 값 |
@@ -124,8 +126,9 @@ dotnet artifacts\publish\data-pipeline\DataPipeline.dll --import --provider MySq
 .\Stop-Deployment.ps1 -Force                 # 기다리지 않고 죽인다 (장애 시에만)
 ```
 
-종료 요청에는 기동 때와 같은 `MMORPG_INTERNAL_KEY`가 필요하고, Login은 자체 서명 HTTPS라 `MMORPG_LOGIN_THUMBPRINT`로
-인증서를 고정한다. 기동한 창이 아닌 다른 PowerShell 창에서 내릴 때는 두 변수를 먼저 넣는다.
+종료 요청에는 서비스마다 기동 때와 같은 `MMORPG_SHUTDOWN_KEY_<서비스>`가 필요하고, Login은 자체 서명 HTTPS라 `MMORPG_LOGIN_THUMBPRINT`로
+인증서를 고정한다. 기동한 창이 아닌 다른 PowerShell 창에서 내릴 때는 이 변수들을 먼저 넣는다.
+스크립트는 **한 프로세스씩** 종료를 요청하고 그 프로세스가 끝나야 다음으로 넘어간다. 한꺼번에 요청하면 DBWorker가 Field의 마지막 저장보다 먼저 닫혀 저장이 실패한다.
 
 **순서가 전부다.** `gateway → field → 나머지` 순으로 내린다. Gateway를 먼저 내려야 Field가 저장하는
 동안 새 입장이 들어오지 않는다.

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="600" viewBox="0 0 1360 600" role="img" aria-labelledby="title description">
+<title id="title">Gateway가 죽으면 세 lease가 풀리는 순서</title>
+<desc id="description">Gateway가 마지막 갱신 직후에 죽었을 때, Field 입장 항목은 15초 뒤 만료되어 정리 주기에 저장·반납되고, DB writer lease는 그 반납으로 풀리며, Redis 계정 lease는 20초 시한이 지나 풀려 다시 로그인할 수 있게 되는 시간순을 보여 준다.</desc>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.f{font-size:13px;fill:#be123c}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">Gateway가 죽으면 세 lease는 어떤 순서로 풀리나</text>
+<text class="s" x="40" y="72">가로축은 마지막 갱신 이후의 시간(초)이다. 갱신 주기 5초, 입장 항목 시한 15초, 계정 lease 시한 20초(기본값)로 그린 모식도이며 실제 측정값이 아니다.</text>
+<line x1="330" y1="470" x2="1330" y2="470" stroke="#475569" stroke-width="2"/>
+<line x1="330" y1="110" x2="330" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="330" y1="465" x2="330" y2="475" stroke="#475569" stroke-width="2"/>
+<text class="s" x="330" y="492" text-anchor="middle">0초</text>
+<line x1="530" y1="110" x2="530" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="530" y1="465" x2="530" y2="475" stroke="#475569" stroke-width="2"/>
+<text class="s" x="530" y="492" text-anchor="middle">5초</text>
+<line x1="730" y1="110" x2="730" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="730" y1="465" x2="730" y2="475" stroke="#475569" stroke-width="2"/>
+<text class="s" x="730" y="492" text-anchor="middle">10초</text>
+<line x1="930" y1="110" x2="930" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="930" y1="465" x2="930" y2="475" stroke="#475569" stroke-width="2"/>
+<text class="s" x="930" y="492" text-anchor="middle">15초</text>
+<line x1="1130" y1="110" x2="1130" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="1130" y1="465" x2="1130" y2="475" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1130" y="492" text-anchor="middle">20초</text>
+<line x1="1330" y1="110" x2="1330" y2="470" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="1330" y1="465" x2="1330" y2="475" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1330" y="492" text-anchor="middle">25초</text>
+<text class="n" x="40" y="144">Gateway</text>
+<text class="s" x="40" y="162">5초마다 두 lease를 갱신</text>
+<rect x="290.0" y="130" width="40.0" height="26" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text x="344" y="150" style="font-size:26px;font-weight:700;fill:#e11d48">✕</text>
+<text class="f" x="370" y="150">0초: 크래시. 5초와 10초의 갱신이 오지 않는다</text>
+<text class="n" x="40" y="224">Field 입장 항목</text>
+<text class="s" x="40" y="242">갱신이 끊기면 15초 뒤 만료</text>
+<rect x="290.0" y="210" width="640.0" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="s" x="338" y="228">갱신 없이 남아 있다</text>
+<rect x="930" y="210" width="40" height="26" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="f" x="978" y="228">15초 만료, 1초 주기 정리가 저장·반납</text>
+<text class="n" x="40" y="304">DB writer lease</text>
+<text class="s" x="40" y="322">저장이 시한을 연장, 반납이 비운다</text>
+<rect x="290.0" y="290" width="680.0" height="26" rx="6" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="s" x="338" y="308">Field가 5초마다 저장하며 연장한다</text>
+<text class="s" x="978" y="308" style="fill:#6d28d9">16초경 Release로 비워진다</text>
+<rect x="970" y="326" width="200" height="14" rx="5" fill="#f8fafc" stroke="#6d28d9" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text class="s" x="962" y="338" text-anchor="end">Field도 죽었다면 마지막 저장 + 20초에 만료(점선)</text>
+<text class="n" x="40" y="394">Redis 계정 lease</text>
+<text class="s" x="40" y="412">Gateway가 갱신, 20초 TTL</text>
+<rect x="290.0" y="380" width="840.0" height="26" rx="6" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="s" x="338" y="398">아무도 갱신하지 않지만 TTL까지 남는다</text>
+<line x1="1130" y1="360" x2="1130" y2="470" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="1122" y="436" text-anchor="end" style="fill:#15803d">20초: 계정 lease가 풀려</text>
+<text class="n" x="1122" y="456" text-anchor="end" style="fill:#15803d">다시 로그인할 수 있다</text>
+<rect x="40" y="506" width="1280" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="l" x="56" y="532">정상 반납을 못 해도 사람이 영원히 갇히지는 않는다. Field 정리가 16초경 DB lease를, TTL이 20초에 계정 lease를 풀어 준다.</text>
+<text class="s" x="56" y="556">그동안 같은 계정의 새 로그인은 계정 lease에, 같은 캐릭터의 입장은 DB lease에 막힌다. 두 lease가 서로 다른 시한을 가지는 이유는 18.4.6절에서 설명한다.</text>
+</svg>

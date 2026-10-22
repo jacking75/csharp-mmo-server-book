@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="620" viewBox="0 0 1320 620" role="img" aria-labelledby="title description">
+<title id="title">입장 과정에서 무엇을 언제까지 쥐고 있나</title>
+<desc id="description">다섯 가지 보유물이 어느 사건에서 생기고 어느 사건에서 사라지는지 시간 순서로 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">입장 과정의 보유물 시간표</text>
+<text class="s" x="40" y="72">막대는 그 보유물이 존재하는 구간이다. 색은 소유한 쪽(Redis·Gateway·Field·DB)을 뜻한다.</text>
+<line x1="350" y1="120" x2="350" y2="540" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="n" x="350" y="108" text-anchor="middle">1 티켓 발급</text>
+<line x1="500" y1="120" x2="500" y2="540" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="n" x="500" y="108" text-anchor="middle">2 LoginRequest</text>
+<line x1="650" y1="120" x2="650" y2="540" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="n" x="650" y="108" text-anchor="middle">3 티켓 소비</text>
+<line x1="800" y1="120" x2="800" y2="540" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="n" x="800" y="108" text-anchor="middle">4 join 요청</text>
+<line x1="950" y1="120" x2="950" y2="540" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="n" x="950" y="108" text-anchor="middle">5 Activate</text>
+<line x1="1100" y1="120" x2="1100" y2="540" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="n" x="1100" y="108" text-anchor="middle">6 퇴장·반납</text>
+<rect x="40" y="140" width="270" height="56" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="52" y="164" text-anchor="start" style="fill:#b91c1c">field-ticket</text>
+<text class="s" x="52" y="183" text-anchor="start">Redis, 일회용</text>
+<rect x="40" y="220" width="270" height="56" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="52" y="244" text-anchor="start" style="fill:#b91c1c">online-account</text>
+<text class="s" x="52" y="263" text-anchor="start">Redis, 계정 lease</text>
+<rect x="40" y="300" width="270" height="56" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="52" y="324" text-anchor="start" style="fill:#15803d">_pending → _active</text>
+<text class="s" x="52" y="343" text-anchor="start">Gateway 메모리</text>
+<rect x="40" y="380" width="270" height="56" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="52" y="404" text-anchor="start" style="fill:#b45309">Field 입장 항목</text>
+<text class="s" x="52" y="423" text-anchor="start">AdmissionRegistry</text>
+<rect x="40" y="460" width="270" height="56" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="52" y="484" text-anchor="start" style="fill:#6d28d9">writer lease</text>
+<text class="s" x="52" y="503" text-anchor="start">DB CharacterRuntime</text>
+<rect x="350" y="148" width="300" height="40" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="l" x="500.0" y="173" text-anchor="middle">TTL 30초 안에 소비해야 한다</text>
+<rect x="650" y="228" width="450" height="40" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="l" x="875.0" y="253" text-anchor="middle">TTL 20초, 5초마다 갱신 (Gateway가 owner)</text>
+<rect x="800" y="308" width="150" height="40" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="875.0" y="333" text-anchor="middle">_pending</text>
+<rect x="950" y="308" width="150" height="40" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="1025.0" y="333" text-anchor="middle">_active (갱신 대상)</text>
+<rect x="800" y="388" width="150" height="40" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="875.0" y="413" text-anchor="middle">갱신 안 됨 (15초 시한)</text>
+<rect x="950" y="388" width="150" height="40" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="1025.0" y="413" text-anchor="middle">5초마다 갱신</text>
+<rect x="800" y="468" width="360" height="40" rx="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="l" x="980.0" y="493" text-anchor="middle">lease 20초, 입장마다 OwnerEpoch + 1, 마지막 저장 뒤 반납</text>
+<text class="l" x="40" y="570" text-anchor="start">정상 경로는 6에서 모두 반납한다. TTL과 lease 시한은 반납이 일어나지 못한 경우(프로세스 크래시 등)를 받는 안전망이다.</text>
+<text class="s" x="40" y="594" text-anchor="start">4~5 사이의 Field 입장 항목은 아직 갱신 대상이 아니다. 이 구간이 길어지면 Field가 15초 뒤 스스로 걷어 간다.</text>
+</svg>

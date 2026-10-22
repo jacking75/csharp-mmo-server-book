@@ -50,6 +50,8 @@ try
     }
     if (string.IsNullOrWhiteSpace(configuration["CharacterInfo:InternalKey"]))
         throw new InvalidOperationException("CharacterInfo:InternalKey must be supplied by an environment variable.");
+    if (string.IsNullOrWhiteSpace(configuration["Security:TicketSigningKey"]) || string.IsNullOrWhiteSpace(configuration["Security:OpsBusKey"]))
+        throw new InvalidOperationException("Security:TicketSigningKey and Security:OpsBusKey must be supplied by environment variables.");
 
     builder.AddGameServerLogging(identity.ServiceId);
     // 게임 지표는 없고 공통 지표(런타임·요청·서버 간 호출)만 낸다. /metrics는 서비스 포트에 함께 연다.

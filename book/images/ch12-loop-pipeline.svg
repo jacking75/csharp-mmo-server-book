@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1040" viewBox="0 0 1440 1040" role="img" aria-labelledby="title description">
+<title id="title">RunTick 한 번의 내부 순서</title>
+<desc id="description">게임 루프의 RunTick이 측정 준비, 커맨드 처리, NPC 갱신, 플레이어 이동, 격자 갱신, 포털 검사, 시야 발행, 이상 관찰, 저장 시작, 메트릭 기록을 순서대로 수행하고 각 단계가 어느 큐를 읽고 쓰는지 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-family:Consolas,monospace;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">틱 하나 안에서 일어나는 일 — RunTick의 순서</text>
+<text class="s" x="40" y="72">위에서 아래로 한 번 지나간다. 왼쪽은 실제 줄 번호(FieldRuntime.cs, FieldWorld.cs), 양옆의 상자는 틱이 읽고 쓰는 큐다. 이 모든 것이 한 스레드에서 차례로 돈다.</text>
+<rect x="330" y="130" width="780" height="58" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<circle cx="358" cy="159" r="12" fill="#475569"/><text class="w" x="358" y="163" text-anchor="middle">1</text>
+<text class="n" x="384" y="154" style="fill:#475569">측정 준비</text>
+<text class="s" x="384" y="174">delay 계산, 마지막 틱 시각 기록, 큐 깊이 기록</text>
+<text class="c" x="318" y="163" text-anchor="end">FieldRuntime.cs 1317-1322</text>
+<line x1="720" y1="188" x2="720" y2="204" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="206" width="780" height="58" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<circle cx="358" cy="235" r="12" fill="#0369a1"/><text class="w" x="358" y="239" text-anchor="middle">2</text>
+<text class="n" x="384" y="230" style="fill:#0369a1">커맨드 비우기</text>
+<text class="s" x="384" y="250">이동 입력·전투·스킬·입장·퇴장·저장 완료. 한 건이 예외를 내도 계속한다</text>
+<text class="c" x="318" y="239" text-anchor="end">FieldRuntime.cs 1324-1325</text>
+<line x1="720" y1="264" x2="720" y2="280" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="282" width="780" height="58" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<circle cx="358" cy="311" r="12" fill="#b45309"/><text class="w" x="358" y="315" text-anchor="middle">3</text>
+<text class="n" x="384" y="306" style="fill:#b45309">NPC 갱신</text>
+<text class="s" x="384" y="326">순찰 이동, 사망한 NPC의 리스폰, 격자 등록·제거</text>
+<text class="c" x="318" y="315" text-anchor="end">FieldWorld.cs 91-97</text>
+<line x1="720" y1="340" x2="720" y2="356" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="358" width="780" height="58" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<circle cx="358" cy="387" r="12" fill="#b45309"/><text class="w" x="358" y="391" text-anchor="middle">4</text>
+<text class="n" x="384" y="382" style="fill:#b45309">플레이어 이동</text>
+<text class="s" x="384" y="402">입력 유효기간 250ms, 고정 거리(속도×50ms), 축 분리 충돌</text>
+<text class="c" x="318" y="391" text-anchor="end">FieldWorld.cs 99-110</text>
+<line x1="720" y1="416" x2="720" y2="432" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="434" width="780" height="58" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<circle cx="358" cy="463" r="12" fill="#b45309"/><text class="w" x="358" y="467" text-anchor="middle">5</text>
+<text class="n" x="384" y="458" style="fill:#b45309">공간 격자 갱신</text>
+<text class="s" x="384" y="478">위치가 확정된 뒤에 한 번. 섹터를 넘지 않으면 아무 일도 안 한다</text>
+<text class="c" x="318" y="467" text-anchor="end">FieldWorld.cs 112-113</text>
+<line x1="720" y1="492" x2="720" y2="508" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="510" width="780" height="58" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<circle cx="358" cy="539" r="12" fill="#b45309"/><text class="w" x="358" y="543" text-anchor="middle">6</text>
+<text class="n" x="384" y="534" style="fill:#b45309">포털 검사</text>
+<text class="s" x="384" y="554">포털 위에 선 캐릭터를 전이 상태로 바꾸고 요청을 큐에 넣는다</text>
+<text class="c" x="318" y="543" text-anchor="end">FieldRuntime.cs 1327-1334</text>
+<line x1="720" y1="568" x2="720" y2="584" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="586" width="780" height="58" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<circle cx="358" cy="615" r="12" fill="#15803d"/><text class="w" x="358" y="619" text-anchor="middle">7</text>
+<text class="n" x="384" y="610" style="fill:#15803d">시야 발행 (두 틱마다)</text>
+<text class="s" x="384" y="630">세션별 Enter·Delta·Leave를 만들어 직렬화한다. 밀린 세션은 건너뛴다</text>
+<text class="c" x="318" y="619" text-anchor="end">FieldRuntime.cs 1335-1338, 1424-1442</text>
+<line x1="720" y1="644" x2="720" y2="660" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="662" width="780" height="58" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<circle cx="358" cy="691" r="12" fill="#6d28d9"/><text class="w" x="358" y="695" text-anchor="middle">8</text>
+<text class="n" x="384" y="686" style="fill:#6d28d9">이상 관찰</text>
+<text class="s" x="384" y="706">사람답지 않은 흔적을 로그·지표·검토 목록으로. 기다리지 않는다</text>
+<text class="c" x="318" y="695" text-anchor="end">FieldRuntime.cs 1339</text>
+<line x1="720" y1="720" x2="720" y2="736" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="738" width="780" height="58" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<circle cx="358" cy="767" r="12" fill="#6d28d9"/><text class="w" x="358" y="771" text-anchor="middle">9</text>
+<text class="n" x="384" y="762" style="fill:#6d28d9">주기 저장 시작</text>
+<text class="s" x="384" y="782">저장할 차례인 캐릭터를 골라 DB 큐에 넣고 기다리지 않는다</text>
+<text class="c" x="318" y="771" text-anchor="end">FieldRuntime.cs 1340-1342</text>
+<line x1="720" y1="796" x2="720" y2="812" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="814" width="780" height="58" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<circle cx="358" cy="843" r="12" fill="#475569"/><text class="w" x="358" y="847" text-anchor="middle">10</text>
+<text class="n" x="384" y="838" style="fill:#475569">틱 시간 기록</text>
+<text class="s" x="384" y="858">duration, delay, 처리한 커맨드 수를 히스토그램에</text>
+<text class="c" x="318" y="847" text-anchor="end">FieldRuntime.cs 1343-1344</text>
+<rect x="1160" y="199" width="250" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1285" y="223" text-anchor="middle" style="fill:#475569">_commands (8,192)</text>
+<text class="s" x="1285" y="243" text-anchor="middle">넘치면 거절하고 센다</text>
+<line x1="1160" y1="235" x2="1114" y2="235" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1160" y="503" width="250" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1285" y="527" text-anchor="middle" style="fill:#475569">_transferRequests (256)</text>
+<text class="s" x="1285" y="547" text-anchor="middle">전이 요청. Gateway가 가져간다</text>
+<line x1="1110" y1="539" x2="1156" y2="539" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1160" y="591" width="250" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1285" y="615" text-anchor="middle" style="fill:#475569">_publicPackets (16,384)</text>
+<text class="s" x="1285" y="635" text-anchor="middle">세션당 24개를 넘으면 건너뜀</text>
+<line x1="1110" y1="627" x2="1156" y2="627" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1160" y="731" width="250" height="72" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1285" y="755" text-anchor="middle" style="fill:#6d28d9">DbOperationProcessor</text>
+<text class="s" x="1285" y="775" text-anchor="middle">레인 3개(64·256·128). 가득 차면 즉시 실패</text>
+<line x1="1110" y1="767" x2="1156" y2="767" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1160" y="123" width="250" height="72" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1285" y="147" text-anchor="middle" style="fill:#475569">메트릭 / 헬스체크</text>
+<text class="s" x="1285" y="167" text-anchor="middle">_lastTickAt, 큐 깊이, 캐릭터 수</text>
+<line x1="1110" y1="159" x2="1156" y2="159" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="330" y="88" width="20" height="20" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/><text class="l" x="360" y="104">측정</text>
+<rect x="480" y="88" width="20" height="20" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/><text class="l" x="510" y="104">입력</text>
+<rect x="630" y="88" width="20" height="20" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/><text class="l" x="660" y="104">시뮬레이션</text>
+<rect x="780" y="88" width="20" height="20" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="2"/><text class="l" x="810" y="104">출력</text>
+<rect x="930" y="88" width="20" height="20" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/><text class="l" x="960" y="104">운영</text>
+<rect x="40" y="920" width="1360" height="86" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text class="n" x="60" y="948">규칙 하나</text>
+<text class="l" x="60" y="972">틱 안에서는 네트워크나 DB를 기다리지 않는다. 느린 일은 큐에 넣고 돌아오며, 완료 결과는 다음 틱의 커맨드(2단계)로만 월드에 들어온다.</text>
+<text class="l" x="60" y="994">그림에는 전투가 따로 없다. 공격·스킬은 "커맨드"이므로 2단계 안에서 처리되고, 3단계의 NPC 갱신은 순찰과 리스폰만 한다.</text>
+</svg>

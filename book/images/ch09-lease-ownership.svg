@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="560" viewBox="0 0 1320 560" role="img" aria-labelledby="title description">
+<title id="title">소유자가 일치할 때만 반납한다</title>
+<desc id="description">Gateway A가 멈춘 사이 lease가 만료되고 Gateway B가 같은 키를 잡은 뒤, 돌아온 A의 반납이 소유자 불일치로 무시되어 B의 lease가 지켜지는 과정을 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">소유자가 일치할 때만 반납한다</text>
+<text class="s" x="40" y="72">Gateway A가 오래 멈췄다 돌아오는 경우다. 가운데 띠는 online-account:7 키의 값이 시간에 따라 바뀌는 모습이다.</text>
+<rect x="20" y="120" width="140" height="40" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="90.0" y="146" text-anchor="middle" style="fill:#15803d">Gateway A</text>
+<rect x="20" y="410" width="140" height="40" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="90.0" y="436" text-anchor="middle" style="fill:#15803d">Gateway B</text>
+<text x="20" y="250" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#b91c1c; font-weight:700;">online-account:7</text>
+<rect x="170" y="262" width="210" height="56" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text x="275.0" y="296" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;font-size:15px;fill:#b91c1c; font-weight:700;">owner = A</text>
+<rect x="380" y="262" width="180" height="56" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text x="470.0" y="296" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;font-size:15px;fill:#475569; font-weight:700;">키 없음 (TTL 만료)</text>
+<rect x="560" y="262" width="740" height="56" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text x="930.0" y="296" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;font-size:15px;fill:#b91c1c; font-weight:700;">owner = B</text>
+<path d="M 260 160 L 260 258" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="260" cy="150" r="12" fill="#2563eb"/>
+<text class="w" x="260" y="154" text-anchor="middle">1</text>
+<text class="s" x="276" y="190" text-anchor="start">SET NX PX 20000 owner=A</text>
+<text class="s" x="276" y="208" text-anchor="start">(성공)</text>
+<rect x="330" y="124" width="250" height="32" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="2" stroke-dasharray="5 4"/>
+<text class="s" x="455" y="145" text-anchor="middle" style="fill:#e11d48">A가 멈춘다 (GC, 네트워크, 정지)</text>
+<path d="M 640 410 L 640 322" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="640" cy="432" r="12" fill="#2563eb"/>
+<text class="w" x="640" y="436" text-anchor="middle">3</text>
+<text class="s" x="656" y="372" text-anchor="start">SET NX PX 20000 owner=B</text>
+<text class="s" x="656" y="390" text-anchor="start">(키가 없으니 성공)</text>
+<circle cx="470" cy="344" r="12" fill="#2563eb"/>
+<text class="w" x="470" y="348" text-anchor="middle">2</text>
+<text class="s" x="470" y="376" text-anchor="middle">20초 동안 갱신이 없어</text>
+<text class="s" x="470" y="394" text-anchor="middle">TTL이 키를 지운다</text>
+<path d="M 960 160 L 960 258" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<circle cx="960" cy="150" r="12" fill="#2563eb"/>
+<text class="w" x="960" y="154" text-anchor="middle">4</text>
+<text class="s" x="976" y="176" text-anchor="start">A가 돌아와 반납: Release(owner=A)</text>
+<text class="s" x="976" y="196" text-anchor="start">Lua: GET 값(B) ≠ 인자(A) → DEL 안 함, 0 반환</text>
+<rect x="760" y="440" width="540" height="96" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="776" y="466" text-anchor="start" style="fill:#e11d48">소유자 확인 없이 그냥 DEL했다면</text>
+<text class="s" x="776" y="490" text-anchor="start">A의 낡은 반납이 B의 lease를 지운다. B는 접속 중인데</text>
+<text class="s" x="776" y="508" text-anchor="start">키가 없으니 같은 계정이 또 들어올 수 있다.</text>
+<text class="s" x="40" y="536" text-anchor="start">그래서 lease를 잡을 때 무작위 owner 값을 쓰고, 갱신(Renew)과 반납(Release)은 모두 "값이 내 owner일 때만" Lua로 실행한다.</text>
+</svg>

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="600" viewBox="0 0 1320 600" role="img" aria-labelledby="title description">
+<title id="title">한 번의 접속 동안 키가 사는 모습</title>
+<desc id="description">로그인 세션, 입장 티켓, 계정 lease, 접속 표시가 시간에 따라 만들어지고 갱신되고 사라지는 모습과, Gateway가 죽었을 때 TTL이 lease를 거두는 모습을 보여 주는 애니메이션이다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">한 번의 접속 동안 키가 사는 모습</text>
+<text class="s" x="40" y="72">가로가 시간(초)이다. 파란 세로 선이 시간을 따라 움직인다. 멈춰 있어도 아래 설명대로 읽힌다.</text>
+<line x1="200" y1="100" x2="200" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="200" y="92" text-anchor="middle">0s</text>
+<line x1="280" y1="100" x2="280" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="280" y="92" text-anchor="middle">5s</text>
+<line x1="360" y1="100" x2="360" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="360" y="92" text-anchor="middle">10s</text>
+<line x1="440" y1="100" x2="440" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="440" y="92" text-anchor="middle">15s</text>
+<line x1="520" y1="100" x2="520" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="520" y="92" text-anchor="middle">20s</text>
+<line x1="600" y1="100" x2="600" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="600" y="92" text-anchor="middle">25s</text>
+<line x1="680" y1="100" x2="680" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="680" y="92" text-anchor="middle">30s</text>
+<line x1="760" y1="100" x2="760" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="760" y="92" text-anchor="middle">35s</text>
+<line x1="840" y1="100" x2="840" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="840" y="92" text-anchor="middle">40s</text>
+<line x1="920" y1="100" x2="920" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="920" y="92" text-anchor="middle">45s</text>
+<line x1="1000" y1="100" x2="1000" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="1000" y="92" text-anchor="middle">50s</text>
+<line x1="1080" y1="100" x2="1080" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="1080" y="92" text-anchor="middle">55s</text>
+<line x1="1160" y1="100" x2="1160" y2="560" stroke="#e2e8f0" stroke-width="1"/>
+<text class="s" x="1160" y="92" text-anchor="middle">60s</text>
+<text x="20" y="140" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#b91c1c; font-weight:700;">login:{계정}</text>
+<text class="s" x="20" y="158" text-anchor="start">로그인 세션 (1일)</text>
+<rect x="200" y="126" width="960" height="22" rx="4" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="s" x="680" y="142" text-anchor="middle">로그인 때 만들어져 하루 동안 산다. 이 그림의 60초는 그중 일부다</text>
+<text x="20" y="206" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#b91c1c; font-weight:700;">field-ticket:{해시}</text>
+<text class="s" x="20" y="224" text-anchor="start">입장 티켓 (30초)</text>
+<rect x="248" y="192" width="80" height="22" rx="4" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<rect x="328" y="192" width="400" height="22" rx="4" fill="none" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text class="s" x="242" y="208" text-anchor="end">발급</text>
+<text class="s" x="338" y="208" text-anchor="start">소비되며 지워진다 (안 쓰면 점선 끝인 33초에 만료)</text>
+<path d="M 328 186 L 328 222" stroke="#2563eb" stroke-width="2"/>
+<circle cx="328" cy="176" r="12" fill="#2563eb"/>
+<text class="w" x="328" y="180" text-anchor="middle">1</text>
+<text x="20" y="300" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#b91c1c; font-weight:700;">online-account:{계정}</text>
+<text class="s" x="20" y="318" text-anchor="start">계정 lease 남은 TTL</text>
+<line x1="200" y1="250.0" x2="1160" y2="250.0" stroke="#cbd5e1" stroke-dasharray="3 4"/>
+<text class="s" x="194" y="254.0" text-anchor="end">20초</text>
+<text class="s" x="194" y="354.0" text-anchor="end">0</text>
+<path d="M 328 250.0 L 408 275.0 L 408 250.0 L 488 275.0 L 488 250.0 L 568 275.0 L 568 250.0 L 648 275.0 L 648 250.0 L 728 275.0 L 728 250.0 L 808 275.0 L 808 250.0 L 872 270.0 L 872 350.0" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+<path d="M 648 250.0 L 968 350.0" fill="none" stroke="#e11d48" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text class="s" x="322" y="242.0" text-anchor="end">획득</text>
+<circle cx="408" cy="250.0" r="4" fill="#2563eb"/>
+<circle cx="488" cy="250.0" r="4" fill="#2563eb"/>
+<circle cx="568" cy="250.0" r="4" fill="#2563eb"/>
+<circle cx="648" cy="250.0" r="4" fill="#2563eb"/>
+<circle cx="728" cy="250.0" r="4" fill="#2563eb"/>
+<circle cx="808" cy="250.0" r="4" fill="#2563eb"/>
+<text class="s" x="568" y="242.0" text-anchor="middle" style="fill:#2563eb">5초마다 갱신(Renew)</text>
+<text class="s" x="878" y="310.0" text-anchor="start" style="fill:#2563eb">정상 퇴장: 즉시 반납</text>
+<text class="s" x="974" y="340.0" text-anchor="start" style="fill:#e11d48">28초에 Gateway가 죽으면 갱신이 끊겨 48초에 TTL이 거둔다</text>
+<circle cx="324" cy="280.0" r="12" fill="#2563eb"/>
+<text class="w" x="324" y="284.0" text-anchor="middle">2</text>
+<text x="20" y="430" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#b91c1c; font-weight:700;">online-character, -nick</text>
+<text class="s" x="20" y="448" text-anchor="start">접속 표시 (20초)</text>
+<rect x="324" y="418" width="8" height="22" rx="2" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<rect x="404" y="418" width="8" height="22" rx="2" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<rect x="484" y="418" width="8" height="22" rx="2" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<rect x="564" y="418" width="8" height="22" rx="2" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<rect x="644" y="418" width="8" height="22" rx="2" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<rect x="724" y="418" width="8" height="22" rx="2" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<rect x="804" y="418" width="8" height="22" rx="2" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<text class="s" x="840" y="434" text-anchor="start">lease를 갱신할 때 같이 다시 쓴다. 퇴장하면 지운다</text>
+<text x="20" y="490" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;font-size:13px;fill:#b91c1c; font-weight:700;">world-online:{월드}</text>
+<text class="s" x="20" y="508" text-anchor="start">ZSET의 점수 = 마지막으로 본 시각</text>
+<rect x="328" y="478" width="544" height="22" rx="4" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="s" x="600" y="494" text-anchor="middle">이 계정이 멤버로 있는 동안 (대기열은 이 개수를 센다)</text>
+<text class="s" x="40" y="578" text-anchor="start">1 = Gateway가 Lua 한 번으로 티켓을 지우고 lease를 잡는다.   2 = 이때부터 5초마다 소유자를 확인하고 TTL을 20초로 되돌린다.</text>
+<g><line x1="200" y1="100" x2="200" y2="560" stroke="#2563eb" stroke-width="2" opacity="0.7"/><animateTransform attributeName="transform" type="translate" values="0 0;960 0;960 0" keyTimes="0;0.9;1" dur="10s" begin="0s" repeatCount="indefinite"/></g>
+</svg>

@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="740" viewBox="0 0 1440 740" role="img" aria-labelledby="title description">
+<title id="title">책 로드맵</title>
+<desc id="description">7부 36장을 부별로 늘어놓고, 입장까지만 읽는 길과 동시성·운영 집중 길이 어느 장을 지나는지 점으로 표시한 지도</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.h{font-size:15px;font-weight:700;fill:#334155}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">책 로드맵: 7부 36장</text>
+<text class="s" x="40" y="72" text-anchor="start">칩 아래의 점이 추천 읽기 길이다. 처음부터 읽는 길은 모든 장을 번호 순서대로 지나므로 점을 찍지 않았다.</text>
+<circle cx="46" cy="98" r="6" fill="#16a34a"/>
+<text class="l" x="60" y="103" text-anchor="start">길 2. 입장까지만 (1~5장, 7~10장)</text>
+<circle cx="360" cy="98" r="6" fill="#ea580c"/>
+<text class="l" x="374" y="103" text-anchor="start">길 3. 동시성·운영 집중 (1~3, 9·10, 13, 24~29, 32·33, 35·36장)</text>
+<rect x="40" y="130" width="190" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="135" y="166.0" text-anchor="middle" style="fill:#475569">1부 시작하기</text>
+<rect x="244" y="130" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="254" y="152" text-anchor="start" style="fill:#475569">1장</text>
+<text class="s" x="254" y="172" text-anchor="start" style="font-size:12px;fill:#0f172a">읽는 법·둘러보기</text>
+<circle cx="370" cy="180" r="5" fill="#16a34a"/>
+<circle cx="388" cy="180" r="5" fill="#ea580c"/>
+<rect x="412" y="130" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="422" y="152" text-anchor="start" style="fill:#475569">2장</text>
+<text class="s" x="422" y="172" text-anchor="start" style="font-size:12px;fill:#0f172a">서버 기초</text>
+<circle cx="538" cy="180" r="5" fill="#16a34a"/>
+<circle cx="556" cy="180" r="5" fill="#ea580c"/>
+<rect x="580" y="130" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="590" y="152" text-anchor="start" style="fill:#475569">3장</text>
+<text class="s" x="590" y="172" text-anchor="start" style="font-size:12px;fill:#0f172a">서버 전체 구조</text>
+<circle cx="706" cy="180" r="5" fill="#16a34a"/>
+<circle cx="724" cy="180" r="5" fill="#ea580c"/>
+<rect x="40" y="206" width="190" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="135" y="242.0" text-anchor="middle" style="fill:#475569">2부 통신의 기초</text>
+<rect x="244" y="206" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="254" y="228" text-anchor="start" style="fill:#475569">4장</text>
+<text class="s" x="254" y="248" text-anchor="start" style="font-size:12px;fill:#0f172a">패킷과 프로토콜</text>
+<circle cx="370" cy="256" r="5" fill="#16a34a"/>
+<rect x="412" y="206" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="422" y="228" text-anchor="start" style="fill:#475569">5장</text>
+<text class="s" x="422" y="248" text-anchor="start" style="font-size:12px;fill:#0f172a">연결과 암호화</text>
+<circle cx="538" cy="256" r="5" fill="#16a34a"/>
+<rect x="580" y="206" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="590" y="228" text-anchor="start" style="fill:#475569">6장</text>
+<text class="s" x="590" y="248" text-anchor="start" style="font-size:12px;fill:#0f172a">공통 라이브러리</text>
+<rect x="40" y="282" width="190" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="135" y="318.0" text-anchor="middle" style="fill:#475569">3부 입장까지</text>
+<rect x="244" y="282" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="254" y="304" text-anchor="start" style="fill:#475569">7장</text>
+<text class="s" x="254" y="324" text-anchor="start" style="font-size:12px;fill:#0f172a">로그인·계정</text>
+<circle cx="370" cy="332" r="5" fill="#16a34a"/>
+<rect x="412" y="282" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="422" y="304" text-anchor="start" style="fill:#475569">8장</text>
+<text class="s" x="422" y="324" text-anchor="start" style="font-size:12px;fill:#0f172a">월드·캐릭터</text>
+<circle cx="538" cy="332" r="5" fill="#16a34a"/>
+<rect x="580" y="282" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="590" y="304" text-anchor="start" style="fill:#475569">9장</text>
+<text class="s" x="590" y="324" text-anchor="start" style="font-size:12px;fill:#0f172a">Redis 티켓·lease</text>
+<circle cx="706" cy="332" r="5" fill="#16a34a"/>
+<circle cx="724" cy="332" r="5" fill="#ea580c"/>
+<rect x="748" y="282" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="758" y="304" text-anchor="start" style="fill:#475569">10장</text>
+<text class="s" x="758" y="324" text-anchor="start" style="font-size:12px;fill:#0f172a">Gateway·Field 입장</text>
+<circle cx="874" cy="332" r="5" fill="#16a34a"/>
+<circle cx="892" cy="332" r="5" fill="#ea580c"/>
+<rect x="916" y="282" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="926" y="304" text-anchor="start" style="fill:#475569">11장</text>
+<text class="s" x="926" y="324" text-anchor="start" style="font-size:12px;fill:#0f172a">세션 수명</text>
+<rect x="40" y="358" width="190" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="135" y="394.0" text-anchor="middle" style="fill:#475569">4부 필드 안의 세계</text>
+<rect x="244" y="358" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="254" y="380" text-anchor="start" style="fill:#475569">12장</text>
+<text class="s" x="254" y="400" text-anchor="start" style="font-size:12px;fill:#0f172a">고정 틱 루프</text>
+<rect x="412" y="358" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="422" y="380" text-anchor="start" style="fill:#475569">13장</text>
+<text class="s" x="422" y="400" text-anchor="start" style="font-size:12px;fill:#0f172a">플레이어·월드 모델</text>
+<circle cx="556" cy="408" r="5" fill="#ea580c"/>
+<rect x="580" y="358" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="590" y="380" text-anchor="start" style="fill:#475569">14장</text>
+<text class="s" x="590" y="400" text-anchor="start" style="font-size:12px;fill:#0f172a">맵·이동·충돌</text>
+<rect x="748" y="358" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="758" y="380" text-anchor="start" style="fill:#475569">15장</text>
+<text class="s" x="758" y="400" text-anchor="start" style="font-size:12px;fill:#0f172a">예측·보정·보간</text>
+<rect x="916" y="358" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="926" y="380" text-anchor="start" style="fill:#475569">16장</text>
+<text class="s" x="926" y="400" text-anchor="start" style="font-size:12px;fill:#0f172a">시야(AOI)</text>
+<rect x="1084" y="358" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="1094" y="380" text-anchor="start" style="fill:#475569">17장</text>
+<text class="s" x="1094" y="400" text-anchor="start" style="font-size:12px;fill:#0f172a">NPC</text>
+<rect x="1252" y="358" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="1262" y="380" text-anchor="start" style="fill:#475569">18장</text>
+<text class="s" x="1262" y="400" text-anchor="start" style="font-size:12px;fill:#0f172a">전이·퇴장·저장</text>
+<rect x="40" y="434" width="190" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="135" y="470.0" text-anchor="middle" style="fill:#475569">5부 콘텐츠</text>
+<rect x="244" y="434" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="254" y="456" text-anchor="start" style="fill:#475569">19장</text>
+<text class="s" x="254" y="476" text-anchor="start" style="font-size:12px;fill:#0f172a">전투와 성장</text>
+<rect x="412" y="434" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="422" y="456" text-anchor="start" style="fill:#475569">20장</text>
+<text class="s" x="422" y="476" text-anchor="start" style="font-size:12px;fill:#0f172a">스킬과 버프</text>
+<rect x="580" y="434" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="590" y="456" text-anchor="start" style="fill:#475569">21장</text>
+<text class="s" x="590" y="476" text-anchor="start" style="font-size:12px;fill:#0f172a">아이템·상점</text>
+<rect x="748" y="434" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="758" y="456" text-anchor="start" style="fill:#475569">22장</text>
+<text class="s" x="758" y="476" text-anchor="start" style="font-size:12px;fill:#0f172a">퀘스트·거래·파티</text>
+<rect x="916" y="434" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="926" y="456" text-anchor="start" style="fill:#475569">23장</text>
+<text class="s" x="926" y="476" text-anchor="start" style="font-size:12px;fill:#0f172a">기획 데이터</text>
+<rect x="40" y="510" width="190" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="135" y="546.0" text-anchor="middle" style="fill:#475569">6부 멀티스레드·일관성</text>
+<rect x="244" y="510" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="254" y="532" text-anchor="start" style="fill:#475569">24장</text>
+<text class="s" x="254" y="552" text-anchor="start" style="font-size:12px;fill:#0f172a">스레드 모델</text>
+<circle cx="388" cy="560" r="5" fill="#ea580c"/>
+<rect x="412" y="510" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="422" y="532" text-anchor="start" style="fill:#475569">25장</text>
+<text class="s" x="422" y="552" text-anchor="start" style="font-size:12px;fill:#0f172a">async·취소·종료</text>
+<circle cx="556" cy="560" r="5" fill="#ea580c"/>
+<rect x="580" y="510" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="590" y="532" text-anchor="start" style="fill:#475569">26장</text>
+<text class="s" x="590" y="552" text-anchor="start" style="font-size:12px;fill:#0f172a">명령 큐·배압</text>
+<circle cx="724" cy="560" r="5" fill="#ea580c"/>
+<rect x="748" y="510" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="758" y="532" text-anchor="start" style="fill:#475569">27장</text>
+<text class="s" x="758" y="552" text-anchor="start" style="font-size:12px;fill:#0f172a">단일 writer</text>
+<circle cx="892" cy="560" r="5" fill="#ea580c"/>
+<rect x="916" y="510" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="926" y="532" text-anchor="start" style="fill:#475569">28장</text>
+<text class="s" x="926" y="552" text-anchor="start" style="font-size:12px;fill:#0f172a">트랜잭션·멱등</text>
+<circle cx="1060" cy="560" r="5" fill="#ea580c"/>
+<rect x="1084" y="510" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="1094" y="532" text-anchor="start" style="fill:#475569">29장</text>
+<text class="s" x="1094" y="552" text-anchor="start" style="font-size:12px;fill:#0f172a">동시성 버그</text>
+<circle cx="1228" cy="560" r="5" fill="#ea580c"/>
+<rect x="40" y="586" width="190" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="135" y="622.0" text-anchor="middle" style="fill:#475569">7부 운영</text>
+<rect x="244" y="586" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="254" y="608" text-anchor="start" style="fill:#475569">30장</text>
+<text class="s" x="254" y="628" text-anchor="start" style="font-size:12px;fill:#0f172a">DB 계층</text>
+<rect x="412" y="586" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="422" y="608" text-anchor="start" style="fill:#475569">31장</text>
+<text class="s" x="422" y="628" text-anchor="start" style="font-size:12px;fill:#0f172a">확장</text>
+<rect x="580" y="586" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="590" y="608" text-anchor="start" style="fill:#475569">32장</text>
+<text class="s" x="590" y="628" text-anchor="start" style="font-size:12px;fill:#0f172a">관측</text>
+<circle cx="724" cy="636" r="5" fill="#ea580c"/>
+<rect x="748" y="586" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="758" y="608" text-anchor="start" style="fill:#475569">33장</text>
+<text class="s" x="758" y="628" text-anchor="start" style="font-size:12px;fill:#0f172a">배포·종료·백업</text>
+<circle cx="892" cy="636" r="5" fill="#ea580c"/>
+<rect x="916" y="586" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="926" y="608" text-anchor="start" style="fill:#475569">34장</text>
+<text class="s" x="926" y="628" text-anchor="start" style="font-size:12px;fill:#0f172a">보안과 치팅</text>
+<rect x="1084" y="586" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="1094" y="608" text-anchor="start" style="fill:#475569">35장</text>
+<text class="s" x="1094" y="628" text-anchor="start" style="font-size:12px;fill:#0f172a">테스트와 검증</text>
+<circle cx="1228" cy="636" r="5" fill="#ea580c"/>
+<rect x="1252" y="586" width="160" height="62" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.5"/>
+<text class="n" x="1262" y="608" text-anchor="start" style="fill:#475569">36장</text>
+<text class="s" x="1262" y="628" text-anchor="start" style="font-size:12px;fill:#0f172a">실패와 상용 거리</text>
+<circle cx="1396" cy="636" r="5" fill="#ea580c"/>
+<text class="s" x="40" y="684" text-anchor="start">부록 A~D(용어집, 패킷 ID 표, 설정 항목 표, 코드 읽기 지도)는 어느 길에서나 옆에 두고 찾아본다.</text>
+</svg>

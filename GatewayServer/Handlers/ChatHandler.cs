@@ -30,6 +30,8 @@ public sealed class ChatHandler(
     /// <summary>한 줄의 최대 길이. 넘으면 버린다 — 자르지 않는다. 자르면 보낸 사람이 잘린 줄 모른다.</summary>
     private const int MaxMessageLength = 200;
 
+    private readonly MessageSigner _signer = new(options.GatewayBusKey);
+
     public void RegisterTo(PacketDispatcher dispatcher) => dispatcher.Map(PacketId.ChatRequest, Handle);
 
     private void Handle(NetworkPacket packet)
@@ -69,7 +71,7 @@ public sealed class ChatHandler(
 
         try
         {
-            redis.GetSubscriber().Publish(RedisChannel.Literal(ChatBusChannel.Name), JsonSerializer.Serialize(broadcast));
+            redis.GetSubscriber().Publish(RedisChannel.Literal(ChatBusChannel.Name), _signer.Wrap(JsonSerializer.Serialize(broadcast)));
         }
         catch (Exception exception)
         {

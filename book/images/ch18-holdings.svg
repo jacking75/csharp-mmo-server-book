@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="700" viewBox="0 0 1360 700" role="img" aria-labelledby="title description">
+<title id="title">포털 전이 동안 무엇을 쥐고 있나</title>
+<desc id="description">여덟 가지 보유물이 전이의 어느 단계에서 생기고 사라지는지 시간 순서로 보여 준다. commit의 저장과 반납이 끝난 뒤 activate의 lease 획득 전까지 writer lease는 아무도 쥐고 있지 않다.</desc>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.b{font-size:13px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">전이 동안의 보유물 시간표</text>
+<text class="s" x="40" y="72">막대는 그 보유물이 존재하는 구간이다. 색은 쥐고 있는 쪽(Redis·Gateway·Field·DB)이다. 붉은 점선 띠는 DB writer lease가 비어 있는 구간이다.</text>
+<line x1="420" y1="116" x2="420" y2="584" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="b" x="420" y="106" text-anchor="middle">① 포털 위</text>
+<line x1="560" y1="116" x2="560" y2="584" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="b" x="560" y="106" text-anchor="middle">② prepare</text>
+<line x1="720" y1="116" x2="720" y2="584" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="b" x="720" y="106" text-anchor="middle">③ commit 저장·반납</text>
+<line x1="880" y1="116" x2="880" y2="584" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="b" x="880" y="106" text-anchor="middle">④ 등록소 제거</text>
+<line x1="1030" y1="116" x2="1030" y2="584" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="b" x="1030" y="106" text-anchor="middle">⑤ activate</text>
+<line x1="1180" y1="116" x2="1180" y2="584" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3 5"/>
+<text class="b" x="1180" y="106" text-anchor="middle">⑥ 경로 갱신</text>
+<rect x="720" y="122" width="330" height="452" rx="8" fill="#fff1f2" fill-opacity="0.6" stroke="#e11d48" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="n" x="40" y="146">Redis 계정 lease</text>
+<text class="s" x="40" y="164">5초마다 갱신, 20초 시한</text>
+<rect x="380" y="136" width="920" height="28" rx="6" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="s" x="388" y="155" style="font-size:12px">전이 내내 Gateway가 쥔다 (owner 토큰 그대로)</text>
+<text class="n" x="40" y="202">Gateway _transferring</text>
+<text class="s" x="40" y="220">같은 세션의 전이 중복 방지</text>
+<rect x="430" y="192" width="780" height="28" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="s" x="438" y="211" style="font-size:12px">TransferAsync 안에서만 존재 (finally에서 제거)</text>
+<text class="n" x="40" y="258">Field A Transferring 플래그</text>
+<text class="s" x="40" y="276">이동·전투 입력 차단</text>
+<rect x="420" y="248" width="460" height="28" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="s" x="428" y="267" style="font-size:12px">commit이 끝나 PlayerState가 사라지면 의미 끝</text>
+<text class="n" x="40" y="314">Field A 입장 항목</text>
+<text class="s" x="40" y="332">등록소 + PlayerState + 격자</text>
+<rect x="380" y="304" width="500" height="28" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="s" x="388" y="323" style="font-size:12px">commit 마지막에 Leave로 제거</text>
+<text class="n" x="40" y="370">DB writer lease A (epoch N)</text>
+<text class="s" x="40" y="388">owner = field:{AdmissionId}</text>
+<rect x="380" y="360" width="340" height="28" rx="6" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="s" x="388" y="379" style="font-size:12px">저장은 시한을 연장하고 Release가 비운다</text>
+<text class="n" x="40" y="426">Field B 도착 예약</text>
+<text class="s" x="40" y="444">TransferId, 10초</text>
+<rect x="560" y="416" width="470" height="28" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="s" x="568" y="435" style="font-size:12px">activate가 소비 (쓰이지 않으면 만료)</text>
+<text class="n" x="40" y="482">DB writer lease B (epoch N+1)</text>
+<text class="s" x="40" y="500">같은 owner 이름, 새 epoch</text>
+<rect x="1050" y="472" width="250" height="28" rx="6" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="s" x="1058" y="491" style="font-size:12px">Acquire로 얻는다</text>
+<text class="n" x="40" y="538">Field B 입장 항목 / Gateway _active=B</text>
+<text class="s" x="40" y="556">새 PlayerState, 새 route epoch</text>
+<rect x="1090" y="528" width="210" height="28" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="s" x="1098" y="547" style="font-size:12px">Gateway 경로는 ⑥에서 B로 바뀐다</text>
+<text class="b" x="885.0" y="606" text-anchor="middle" style="fill:#be123c">③~⑤ DB lease가 비어 있다 · ④~⑤ 어느 Field 등록소에도 없다</text>
+<rect x="40" y="632" width="1280" height="64" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="l" x="56" y="658">단 하나의 writer 규칙은 DB가 지킨다. 같은 시각에 lease를 쥔 쪽은 많아야 하나이고, 비어 있는 구간은 있어도 겹치는 구간은 없다.</text>
+<text class="s" x="56" y="680">그래서 이 구간에서 어느 한쪽이 죽어도 두 프로세스가 같은 캐릭터를 쓰는 일은 생기지 않는다. 대가는 ④~⑤ 사이에 사람이 "어디에도 없다"는 것이다.</text>
+</svg>

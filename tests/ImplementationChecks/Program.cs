@@ -52,6 +52,8 @@ try
     await VerifyBoundedQueuesAndTransferCancellationAsync();
     VerifyInstanceSlotLifecycle();
     VerifyServiceRegistryRedundancy();
+    await VerifyPartyConcurrentJoinAsync();
+    VerifyRedisValueSigning();
 
     var invalidProviderRejected = false;
     try
@@ -237,6 +239,40 @@ finally
 ///   2. 한 명이 나가도 자리가 남아 있는가 — 남은 사람이 그 안에 있기 때문이다.
 ///   3. 마지막 한 명이 나가면 곧바로 풀려 다음 주인이 그 자리를 받는가.
 /// </summary>
+// 파티 가입은 읽은 뒤 쓰기 사이에 다른 Gateway가 끼어들 수 있다. 동시에 들어와도 한 명도 잃지 않아야 한다.
+static async Task VerifyPartyConcurrentJoinAsync()
+{
+    using var redis = ConnectionMultiplexer.Connect(LocalRedis.Endpoint);
+    var options = new GatewayOptions { GatewayBusKey = "test-gateway-bus" };
+    var store = new GatewayServer.Redis.PartyStore(redis, options, NullLogger<GatewayServer.Redis.PartyStore>.Instance);
+    var worldId = 90_000 + Random.Shared.Next(1000);
+    var leader = 9_000_000_000L + Random.Shared.Next(1_000_000);
+    for (var round = 0; round < 30; round++)
+    {
+        var party = store.Create(worldId, leader + round * 10, "leader");
+        if (party is null) throw new InvalidOperationException("파티 생성 실패.");
+        var joiners = Enumerable.Range(1, 3).Select(i => leader + round * 10 + i).ToArray();
+        await Task.WhenAll(joiners.Select(id => Task.Run(() => store.Join(party.PartyId, worldId, id, $"member{id}"))));
+        var stored = store.Read(party.PartyId);
+        if (stored is null || stored.Members.Count != 4)
+            throw new InvalidOperationException($"동시 가입 뒤 파티원이 {stored?.Members.Count}명이다(4명이어야 한다).");
+        store.Disband(stored);
+    }
+    Console.WriteLine("Party concurrent join check passed.");
+}
+
+// Redis에 올라가는 값은 서명이 맞아야 받아들인다.
+static void VerifyRedisValueSigning()
+{
+    var signer = new MessageSigner("key-a");
+    var wrapped = signer.Wrap("{\"Kind\":1}");
+    if (!signer.TryUnwrap(wrapped, out var payload) || payload != "{\"Kind\":1}") throw new InvalidOperationException("서명한 메시지를 풀지 못했다.");
+    if (signer.TryUnwrap("{\"Kind\":1}", out _)) throw new InvalidOperationException("서명 없는 메시지를 받아들였다.");
+    if (new MessageSigner("key-b").TryUnwrap(wrapped, out _)) throw new InvalidOperationException("다른 키로 서명한 메시지를 받아들였다.");
+    if (signer.TryUnwrap(wrapped[..^1] + "x", out _)) throw new InvalidOperationException("변조한 메시지를 받아들였다.");
+    Console.WriteLine("Redis value signing check passed.");
+}
+
 static void VerifyInstanceSlotLifecycle()
 {
     using var redis = ConnectionMultiplexer.Connect(LocalRedis.Endpoint);
@@ -901,6 +937,7 @@ static void VerifyServerConfigurationContracts()
         Redis = LocalRedis.Endpoint,
         WorldId = 1,
         FieldInternalKey = "test-key",
+        TicketSigningKey = "test-ticket-signing", OpsBusKey = "test-ops-bus", GatewayBusKey = "test-gateway-bus",
         DbWorkerUrl = "http://127.0.0.1:11801/",
         DbWorkerInternalKey = "test-key",
         FieldAdmissionQueueCapacity = 10,

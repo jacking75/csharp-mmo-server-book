@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1376" height="780" viewBox="0 0 1376 780" role="img" aria-labelledby="title description">
+<title id="title">종료 순서 실측: 요청만 순서대로 보낸 경우와 하나씩 기다린 경우</title>
+<desc id="description">같은 접속자 4명을 두고 Stop-Deployment.ps1로 내린 실행(A)과 서버를 하나씩 기다리며 내린 실행(B)을 시간축에 나란히 그린 그림. A에서는 DBWorker가 2.45초에 사라지고 Field는 18.9초까지 저장을 시도하며 4건이 실패하고, B에서는 저장 실패 0건으로 6.5초에 끝난다. 세로선이 시간을 따라 움직인다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">종료 순서 실측 — 요청 순서와 끝나는 순서는 다르다</text>
+<text class="s" x="40" y="72" text-anchor="start">접속자 4명(Field에 직접 입장), 서버 4개, SQLite. 같은 배포를 두 방식으로 내렸다. 시간은 종료 요청 시작을 0으로 잰 초이고, 세로선은 약 2배 빠르게 재생된다.</text>
+<text class="n" x="40" y="112" text-anchor="start">A. Stop-Deployment.ps1 — 요청은 순위대로, 기다림은 한꺼번에 (Failed=4, 총 19.0초)</text>
+<text class="l" x="40" y="151" text-anchor="start" style="fill:#15803d">Gateway</text>
+<line x1="250" y1="145" x2="1330" y2="145" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="264.04" y="141" width="135.54000000000002" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="264.04" y="134" width="4" height="22" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="40" y="189" text-anchor="start" style="fill:#b45309">Field</text>
+<line x1="250" y1="183" x2="1330" y2="183" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="267.82" y="179" width="1007.6399999999999" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="268.36" y="172" width="1000.08" height="22" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="40" y="227" text-anchor="start" style="fill:#475569">NPC</text>
+<line x1="250" y1="221" x2="1330" y2="221" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="270.52" y="217" width="30.78000000000003" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="271.6" y="210" width="27.0" height="22" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="l" x="40" y="265" text-anchor="start" style="fill:#6d28d9">DBWorker</text>
+<line x1="250" y1="259" x2="1330" y2="259" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="273.22" y="255" width="111.77999999999997" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="273.22" y="248" width="109.07999999999998" height="22" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="40" y="318" text-anchor="start">B. 하나가 끝나면 다음에게 요청 — 대조 실험 (Failed=0, 총 6.5초)</text>
+<text class="l" x="40" y="357" text-anchor="start" style="fill:#15803d">Gateway</text>
+<line x1="250" y1="351" x2="1330" y2="351" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="255.94" y="347" width="135.54000000000002" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="255.94" y="340" width="4" height="22" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="40" y="395" text-anchor="start" style="fill:#b45309">Field</text>
+<line x1="250" y1="389" x2="1330" y2="389" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="396.34000000000003" y="385" width="57.24000000000001" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="396.34000000000003" y="378" width="53.45999999999998" height="22" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="40" y="433" text-anchor="start" style="fill:#475569">NPC</text>
+<line x1="250" y1="427" x2="1330" y2="427" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="456.28" y="423" width="30.779999999999973" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="456.28" y="416" width="27.54000000000002" height="22" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="l" x="40" y="471" text-anchor="start" style="fill:#6d28d9">DBWorker</text>
+<line x1="250" y1="465" x2="1330" y2="465" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="488.68" y="461" width="112.32" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<rect x="488.68" y="454" width="108.54000000000002" height="22" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<line x1="382.3" y1="126" x2="382.3" y2="276" stroke="#6d28d9" stroke-width="2" stroke-dasharray="5 4"/>
+<text class="c" x="388.3" y="292" text-anchor="start" style="fill:#6d28d9">DBWorker 종료(2.45초)</text>
+<path d="M406.08000000000004 176 L420.08000000000004 190 M420.08000000000004 176 L406.08000000000004 190" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/>
+<path d="M630.1800000000001 176 L644.1800000000001 190 M644.1800000000001 176 L630.1800000000001 190" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/>
+<path d="M854.28 176 L868.28 190 M868.28 176 L854.28 190" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/>
+<path d="M1151.28 176 L1165.28 190 M1165.28 176 L1151.28 190" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/>
+<text class="c" x="844.0" y="163" text-anchor="start" style="fill:#e11d48">Final save failed ×4 (DB가 없다)</text>
+<text class="s" x="611.8" y="471" text-anchor="start">← 마지막이 DBWorker. 저장은 모두 끝난 뒤다</text>
+<text class="c" x="463.3" y="395" text-anchor="start" style="fill:#15803d">Field drained. Failed=0</text>
+<line x1="250" y1="560" x2="1330" y2="560" stroke="#475569" stroke-width="2"/>
+<line x1="250" y1="560" x2="250" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="250" y="584" text-anchor="middle">0</text>
+<line x1="358" y1="560" x2="358" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="358" y="584" text-anchor="middle">2</text>
+<line x1="466" y1="560" x2="466" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="466" y="584" text-anchor="middle">4</text>
+<line x1="574" y1="560" x2="574" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="574" y="584" text-anchor="middle">6</text>
+<line x1="682" y1="560" x2="682" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="682" y="584" text-anchor="middle">8</text>
+<line x1="790" y1="560" x2="790" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="790" y="584" text-anchor="middle">10</text>
+<line x1="898" y1="560" x2="898" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="898" y="584" text-anchor="middle">12</text>
+<line x1="1006" y1="560" x2="1006" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1006" y="584" text-anchor="middle">14</text>
+<line x1="1114" y1="560" x2="1114" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1114" y="584" text-anchor="middle">16</text>
+<line x1="1222" y1="560" x2="1222" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1222" y="584" text-anchor="middle">18</text>
+<line x1="1330" y1="560" x2="1330" y2="566" stroke="#475569" stroke-width="2"/>
+<text class="s" x="1330" y="584" text-anchor="middle">20</text>
+<text class="s" x="1338" y="565" text-anchor="start">초</text>
+<g><line x1="250" y1="104" x2="250" y2="560" stroke="#2563eb" stroke-width="2"/><polygon points="244,98 256,98 250,108" fill="#2563eb"/><animateTransform attributeName="transform" type="translate" values="0 0;1026 0;1026 0" keyTimes="0;0.75;1" dur="12s" repeatCount="indefinite"/></g>
+<circle cx="413.08000000000004" cy="183" r="6" fill="none" stroke="#e11d48" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.0992;0.1192;0.1792;1" dur="12s" repeatCount="indefinite"/><animate attributeName="r" values="6;6;18;24;24" keyTimes="0;0.0992;0.1192;0.1792;1" dur="12s" repeatCount="indefinite"/></circle>
+<circle cx="637.1800000000001" cy="183" r="6" fill="none" stroke="#e11d48" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.2630;0.2830;0.3430;1" dur="12s" repeatCount="indefinite"/><animate attributeName="r" values="6;6;18;24;24" keyTimes="0;0.2630;0.2830;0.3430;1" dur="12s" repeatCount="indefinite"/></circle>
+<circle cx="861.28" cy="183" r="6" fill="none" stroke="#e11d48" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.4268;0.4468;0.5068;1" dur="12s" repeatCount="indefinite"/><animate attributeName="r" values="6;6;18;24;24" keyTimes="0;0.4268;0.4468;0.5068;1" dur="12s" repeatCount="indefinite"/></circle>
+<circle cx="1158.28" cy="183" r="6" fill="none" stroke="#e11d48" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.6439;0.6639;0.7239;1" dur="12s" repeatCount="indefinite"/><animate attributeName="r" values="6;6;18;24;24" keyTimes="0;0.6439;0.6639;0.7239;1" dur="12s" repeatCount="indefinite"/></circle>
+<circle cx="382.3" cy="259" r="6" fill="none" stroke="#6d28d9" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.0767;0.0967;0.1567;1" dur="12s" repeatCount="indefinite"/><animate attributeName="r" values="6;6;18;24;24" keyTimes="0;0.0767;0.0967;0.1567;1" dur="12s" repeatCount="indefinite"/></circle>
+<circle cx="601.0" cy="465" r="6" fill="none" stroke="#15803d" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.2366;0.2566;0.3166;1" dur="12s" repeatCount="indefinite"/><animate attributeName="r" values="6;6;18;24;24" keyTimes="0;0.2366;0.2566;0.3166;1" dur="12s" repeatCount="indefinite"/></circle>
+<rect x="40" y="612" width="40" height="22" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="90" y="629" text-anchor="start">drain 작업(색은 서버 색)</text>
+<rect x="330" y="619" width="40" height="8" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+<text class="l" x="380" y="629" text-anchor="start">요청 수락 ~ 프로세스 종료</text>
+<path d="M628 616 L642 630 M642 616 L628 630" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/>
+<text class="l" x="654" y="629" text-anchor="start">최종 저장 실패(로그)</text>
+<line x1="880" y1="614" x2="880" y2="634" stroke="#6d28d9" stroke-width="2" stroke-dasharray="5 4"/>
+<text class="l" x="892" y="629" text-anchor="start">DBWorker 종료 시각</text>
+<text class="s" x="40" y="672" text-anchor="start">A의 Field는 DBWorker가 사라진 뒤 캐릭터마다 저장 2초 + 반납 2초씩 시한을 기다리며 실패한다(로그 간격이 약 4초). 스크립트는 그래도 "drained and exited"로 끝난다.</text>
+<text class="s" x="40" y="694" text-anchor="start">Field 로그의 Failed는 첫 실행에서 2, 이 그림의 실행에서 4였다. 접속자 상태에 따라 숫자는 달랐지만 어느 쪽도 0이 아니었다.</text>
+<text class="s" x="40" y="716" text-anchor="start">출처: 이 장 33.4.3절의 실행 3회(로그와 DB의 OwnerId가 근거). B는 저장소의 스크립트가 아니라 이 장이 만든 대조용 스크립트다.</text>
+</svg>

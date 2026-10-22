@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="560" viewBox="0 0 1320 560" role="img" aria-labelledby="title description">
+<title id="title">키를 누른 뒤 화면이 움직이기까지의 시간</title>
+<desc id="description">RTT 110ms를 가정할 때, 예측이 없으면 입력 반응이 평균 185ms 뒤에 보이고 예측이 있으면 평균 25ms 안에 보이는 것을 같은 시간 축에 비교한다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.k{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">입력 반응 시간 — 예측이 없을 때와 있을 때</text>
+<text class="s" x="40" y="72" text-anchor="start">같은 시간 축(ms)에 그렸다. 왕복 지연(RTT) 110ms, 서버 틱 50ms, 시야 발행 100ms를 가정한 단순 모델이다.</text>
+<line x1="120.0" y1="104" x2="120.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="120.0" y="98" text-anchor="middle">0</text>
+<line x1="208.0" y1="104" x2="208.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="208.0" y="98" text-anchor="middle">20</text>
+<line x1="296.0" y1="104" x2="296.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="296.0" y="98" text-anchor="middle">40</text>
+<line x1="384.0" y1="104" x2="384.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="384.0" y="98" text-anchor="middle">60</text>
+<line x1="472.0" y1="104" x2="472.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="472.0" y="98" text-anchor="middle">80</text>
+<line x1="560.0" y1="104" x2="560.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="560.0" y="98" text-anchor="middle">100</text>
+<line x1="648.0" y1="104" x2="648.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="648.0" y="98" text-anchor="middle">120</text>
+<line x1="736.0" y1="104" x2="736.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="736.0" y="98" text-anchor="middle">140</text>
+<line x1="824.0" y1="104" x2="824.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="824.0" y="98" text-anchor="middle">160</text>
+<line x1="912.0000000000001" y1="104" x2="912.0000000000001" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="912.0000000000001" y="98" text-anchor="middle">180</text>
+<line x1="1000.0000000000001" y1="104" x2="1000.0000000000001" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1000.0000000000001" y="98" text-anchor="middle">200</text>
+<line x1="1088.0" y1="104" x2="1088.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1088.0" y="98" text-anchor="middle">220</text>
+<line x1="1176.0" y1="104" x2="1176.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1176.0" y="98" text-anchor="middle">240</text>
+<line x1="1264.0" y1="104" x2="1264.0" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1264.0" y="98" text-anchor="middle">260</text>
+<text class="s" x="40" y="98" text-anchor="start">ms</text>
+<text class="n" x="40" y="122" text-anchor="start">A. 예측 없음 — 서버가 움직여 준 결과만 그린다</text>
+<rect x="120.0" y="130" width="242.00000000000003" height="60" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2" />
+<text class="l" x="241.0" y="166" text-anchor="middle" style="fill:#0369a1">상행 55</text>
+<rect x="362.0" y="130" width="110.00000000000001" height="60" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2" />
+<text class="l" x="417.0" y="166" text-anchor="middle" style="fill:#b45309">틱 대기</text>
+<rect x="472.0" y="130" width="110.00000000000001" height="60" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2" />
+<text class="l" x="527.0" y="166" text-anchor="middle" style="fill:#b45309">발행 대기</text>
+<rect x="582.0" y="130" width="110.00000000000001" height="60" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2" />
+<text class="l" x="637.0" y="166" text-anchor="middle" style="fill:#b45309">수거 대기</text>
+<rect x="692.0" y="130" width="242.00000000000003" height="60" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2" />
+<text class="l" x="813.0" y="166" text-anchor="middle" style="fill:#0369a1">하행 55</text>
+<text class="s" x="120.0" y="220" text-anchor="start">0ms 키를 누름</text>
+<text class="n" x="934.0000000000001" y="220" text-anchor="middle" style="fill:#b91c1c">평균 185ms 뒤 화면이 움직인다</text>
+<text class="s" x="120.0" y="242" text-anchor="start">노란 세 구간은 도착 시점이 틱 주기의 어느 위치냐에 따라 각각 0~50ms 사이에서 바뀐다. 합치면 최소 110ms, 최대 260ms다.</text>
+<text class="n" x="40" y="332" text-anchor="start">B. 예측 있음 — 보내는 순간 같은 식으로 로컬을 움직인다</text>
+<rect x="120.0" y="340" width="220.00000000000003" height="60" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2" />
+<text class="l" x="230.0" y="376" text-anchor="middle" style="fill:#0369a1">다음 송신 눈금 대기 (0~50)</text>
+<rect x="340.0" y="340" width="14" height="60" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="2" />
+<text class="l" x="364.0" y="376" text-anchor="start" style="fill:#0369a1">로컬 이동 + 송신</text>
+<text class="s" x="120.0" y="430" text-anchor="start">0ms 키를 누름</text>
+<text class="n" x="120.0" y="452" text-anchor="start" style="fill:#15803d">평균 25ms 뒤 화면이 움직인다 (프레임 한 칸 16.7ms는 별도)</text>
+<line x1="934.0000000000001" y1="336" x2="934.0000000000001" y2="406" stroke="#b45309" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="l" x="942.0000000000001" y="362" text-anchor="start" style="fill:#b45309">185ms 즈음 서버 확인이 도착한다</text>
+<text class="s" x="942.0000000000001" y="382" text-anchor="start">예측이 맞았으면 화면은 그대로다</text>
+<text class="s" x="40" y="520" text-anchor="start">예측은 서버 권위를 바꾸지 않는다. 서버는 여전히 자기 식으로 위치를 정하고, 클라이언트는 그 결과를 "먼저 보여 줄 뿐"이다.</text>
+</svg>

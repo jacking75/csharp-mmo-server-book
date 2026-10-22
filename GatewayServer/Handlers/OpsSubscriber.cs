@@ -32,6 +32,7 @@ public sealed class OpsSubscriber(
     ILogger<OpsSubscriber> logger) : IHostedService
 {
     private ChannelMessageQueue _queue;
+    private readonly MessageSigner _signer = new(options.OpsBusKey);
 
     public async Task StartAsync(CancellationToken token)
     {
@@ -60,7 +61,9 @@ public sealed class OpsSubscriber(
     private void HandleCore(ChannelMessage message)
     {
         OpsCommand command;
-        try { command = JsonSerializer.Deserialize<OpsCommand>(message.Message.ToString()); }
+        // 서명이 없거나 틀린 명령은 Redis에 쓸 수 있는 누군가가 만든 것이다. 실행하지 않는다.
+        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload)) { logger.LogWarning("Ops command had an invalid signature and was ignored."); return; }
+        try { command = JsonSerializer.Deserialize<OpsCommand>(payload); }
         catch (JsonException exception) { logger.LogWarning(exception, "Ops command was not valid JSON."); return; }
         if (command is null) return;
         // WorldId 0은 전 월드다. 그 외에는 자기 월드의 명령만 실행한다.

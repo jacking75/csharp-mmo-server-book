@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="690" viewBox="0 0 1280 690" role="img" aria-labelledby="title description">
+<title id="title">격리 수준과 읽기 방식에 따른 결과</title>
+<desc id="description">골드 1000에서 10을 빼는 요청 두 건이 같은 값을 읽고 쓸 때, PostgreSQL과 MySQL에서 격리 수준 세 가지와 읽기 방식 두 가지를 조합한 결과다. 둘 다 성공해야 하는 정답은 980이다. READ COMMITTED의 일반 읽기는 두 DB 모두 갱신 손실이 나고, 이 저장소가 쓰는 SERIALIZABLE과 FOR UPDATE는 MySQL에서 정상, PostgreSQL에서 한 건이 직렬화 실패로 중단된다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.c{font-size:13px;font-weight:700}.m{font-size:12px;fill:#475569}.b{font-size:15px;font-weight:700}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="30" y="46" text-anchor="start">같은 골드를 동시에 읽고 쓰면: 두 번 다 성공했을 때 980이어야 한다</text>
+<text class="s" x="30" y="70" text-anchor="start">원시 SQL로 직접 돌린 결과다(28.4.2절). T1이 먼저 읽고, T2가 150ms 뒤에 읽은 뒤 둘 다 &#x27;읽은 값 − 10&#x27;을 쓴다. 굵은 테두리가 이 저장소의 선택이다.</text>
+<rect x="290" y="92" width="480" height="38" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="530.0" y="117" text-anchor="middle" style="fill:#6d28d9">PostgreSQL 18</text>
+<rect x="780" y="92" width="480" height="38" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1020.0" y="117" text-anchor="middle" style="fill:#b45309">MySQL 8.0</text>
+<rect x="30" y="142" width="250" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="155" y="172" text-anchor="middle">READ COMMITTED</text>
+<text class="s" x="155" y="194" text-anchor="middle">읽기: 일반 읽기</text>
+<rect x="290" y="142" width="480" height="70" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="530.0" y="172" text-anchor="middle">둘 다 성공(읽은 값 1000), 최종 990</text>
+<text class="c" x="530.0" y="194" text-anchor="middle" style="fill:#e11d48">갱신 손실</text>
+<rect x="780" y="142" width="480" height="70" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="1020.0" y="172" text-anchor="middle">둘 다 성공(읽은 값 1000), 최종 990</text>
+<text class="c" x="1020.0" y="194" text-anchor="middle" style="fill:#e11d48">갱신 손실</text>
+<rect x="30" y="220" width="250" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="155" y="250" text-anchor="middle">READ COMMITTED</text>
+<text class="s" x="155" y="272" text-anchor="middle">읽기: FOR UPDATE</text>
+<rect x="290" y="220" width="480" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="530.0" y="250" text-anchor="middle">T2가 990을 읽음, 최종 980</text>
+<text class="c" x="530.0" y="272" text-anchor="middle" style="fill:#15803d">정상</text>
+<rect x="780" y="220" width="480" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="1020.0" y="250" text-anchor="middle">T2가 990을 읽음, 최종 980</text>
+<text class="c" x="1020.0" y="272" text-anchor="middle" style="fill:#15803d">정상</text>
+<rect x="30" y="298" width="250" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="155" y="328" text-anchor="middle">REPEATABLE READ</text>
+<text class="s" x="155" y="350" text-anchor="middle">읽기: 일반 읽기</text>
+<rect x="290" y="298" width="480" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="530.0" y="328" text-anchor="middle">T2의 쓰기가 40001로 실패, 최종 990</text>
+<text class="c" x="530.0" y="350" text-anchor="middle" style="fill:#b45309">한 건 실패, 손실 없음</text>
+<rect x="780" y="298" width="480" height="70" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="l" x="1020.0" y="328" text-anchor="middle">둘 다 성공(읽은 값 1000), 최종 990</text>
+<text class="c" x="1020.0" y="350" text-anchor="middle" style="fill:#e11d48">갱신 손실</text>
+<rect x="30" y="376" width="250" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="155" y="406" text-anchor="middle">REPEATABLE READ</text>
+<text class="s" x="155" y="428" text-anchor="middle">읽기: FOR UPDATE</text>
+<rect x="290" y="376" width="480" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="530.0" y="406" text-anchor="middle">T2의 읽기가 40001로 실패, 최종 990</text>
+<text class="c" x="530.0" y="428" text-anchor="middle" style="fill:#b45309">한 건 실패, 손실 없음</text>
+<rect x="780" y="376" width="480" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="l" x="1020.0" y="406" text-anchor="middle">T2가 990을 읽음, 최종 980</text>
+<text class="c" x="1020.0" y="428" text-anchor="middle" style="fill:#15803d">정상</text>
+<rect x="30" y="454" width="250" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="155" y="484" text-anchor="middle">SERIALIZABLE</text>
+<text class="s" x="155" y="506" text-anchor="middle">읽기: 일반 읽기</text>
+<rect x="290" y="454" width="480" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="530.0" y="484" text-anchor="middle">T2의 쓰기가 40001로 실패, 최종 990</text>
+<text class="c" x="530.0" y="506" text-anchor="middle" style="fill:#b45309">한 건 실패, 손실 없음</text>
+<rect x="780" y="454" width="480" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="l" x="1020.0" y="484" text-anchor="middle">T1의 쓰기가 교착 1213으로 실패, 최종 990</text>
+<text class="c" x="1020.0" y="506" text-anchor="middle" style="fill:#b45309">한 건 실패, 손실 없음</text>
+<rect x="30" y="532" width="250" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="155" y="562" text-anchor="middle">SERIALIZABLE</text>
+<text class="s" x="155" y="584" text-anchor="middle">읽기: FOR UPDATE</text>
+<rect x="290" y="532" width="480" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="4"/>
+<text class="l" x="530.0" y="562" text-anchor="middle">T2의 읽기가 40001로 실패, 최종 990</text>
+<text class="c" x="530.0" y="584" text-anchor="middle" style="fill:#b45309">한 건 실패, 손실 없음</text>
+<rect x="780" y="532" width="480" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="4"/>
+<text class="l" x="1020.0" y="562" text-anchor="middle">T2가 990을 읽음, 최종 980</text>
+<text class="c" x="1020.0" y="584" text-anchor="middle" style="fill:#15803d">정상</text>
+<rect x="30" y="614" width="1230" height="2" fill="#e2e8f0"/>
+<text class="s" x="30" y="646" text-anchor="start">빨강 = 요청은 성공인데 값이 틀림(조용한 오류). 주황 = 한 요청이 실패로 끝남(재시도 대상). 초록 = 두 요청이 순서대로 처리됨.</text>
+<text class="s" x="30" y="668" text-anchor="start">SQLite는 쓰기 트랜잭션이 하나뿐이라 이 격자를 만들 수 없다.</text>
+</svg>

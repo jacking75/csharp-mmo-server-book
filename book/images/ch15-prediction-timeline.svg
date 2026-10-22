@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="740" viewBox="0 0 1440 740" role="img" aria-labelledby="title description">
+<title id="title">예측과 보정의 타임라인</title>
+<desc id="description">키를 누른 채 450ms 동안 클라이언트가 50ms마다 입력을 보내고 즉시 이동하며, 서버가 55ms 뒤 받아 틱에서 이동하고, 100ms마다 마지막 처리 입력 순번과 위치를 돌려보내 클라이언트가 보정하는 과정을 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.k{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">예측과 보정 — 입력은 즉시 움직이고, 확인은 뒤늦게 돌아온다</text>
+<text class="s" x="40" y="72" text-anchor="start">파란 점은 입력, 주황 점은 서버의 확인(delta)이다. 10초마다 처음부터 반복하며 파란 세로선이 지금 시각이다. 한쪽 전송 55ms(RTT 110ms) 가정.</text>
+<line x1="180.0" y1="110" x2="180.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="180.0" y="104" text-anchor="middle">0ms</text>
+<line x1="315.0" y1="110" x2="315.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="315.0" y="104" text-anchor="middle">50ms</text>
+<line x1="450.0" y1="110" x2="450.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="450.0" y="104" text-anchor="middle">100ms</text>
+<line x1="585.0" y1="110" x2="585.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="585.0" y="104" text-anchor="middle">150ms</text>
+<line x1="720.0" y1="110" x2="720.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="720.0" y="104" text-anchor="middle">200ms</text>
+<line x1="855.0" y1="110" x2="855.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="855.0" y="104" text-anchor="middle">250ms</text>
+<line x1="990.0" y1="110" x2="990.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="990.0" y="104" text-anchor="middle">300ms</text>
+<line x1="1125.0" y1="110" x2="1125.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1125.0" y="104" text-anchor="middle">350ms</text>
+<line x1="1260.0" y1="110" x2="1260.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1260.0" y="104" text-anchor="middle">400ms</text>
+<line x1="1395.0" y1="110" x2="1395.0" y2="690" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text class="s" x="1395.0" y="104" text-anchor="middle">450ms</text>
+<rect x="20" y="156" width="140" height="68" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2" />
+<text class="n" x="90" y="186" text-anchor="middle" style="fill:#0369a1">클라이언트</text>
+<text class="s" x="90" y="208" text-anchor="middle">FieldScene</text>
+<rect x="20" y="306" width="140" height="68" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2" />
+<text class="n" x="90" y="336" text-anchor="middle" style="fill:#b45309">Field 서버</text>
+<text class="s" x="90" y="358" text-anchor="middle">게임 루프</text>
+<line x1="180" y1="190" x2="1395.0" y2="190" stroke="#0369a1" stroke-width="2"/>
+<line x1="180" y1="340" x2="1395.0" y2="340" stroke="#b45309" stroke-width="2"/>
+<line x1="180.0" y1="190" x2="328.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="180.0" y="176" text-anchor="middle" style="fill:#0369a1">입력1</text>
+<circle cx="180.0" cy="190" r="5" fill="#2563eb"/>
+<line x1="315.0" y1="190" x2="463.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="315.0" y="176" text-anchor="middle" style="fill:#0369a1">입력2</text>
+<circle cx="315.0" cy="190" r="5" fill="#2563eb"/>
+<line x1="450.0" y1="190" x2="598.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="450.0" y="176" text-anchor="middle" style="fill:#0369a1">입력3</text>
+<circle cx="450.0" cy="190" r="5" fill="#2563eb"/>
+<line x1="585.0" y1="190" x2="733.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="585.0" y="176" text-anchor="middle" style="fill:#0369a1">입력4</text>
+<circle cx="585.0" cy="190" r="5" fill="#2563eb"/>
+<line x1="720.0" y1="190" x2="868.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="720.0" y="176" text-anchor="middle" style="fill:#0369a1">입력5</text>
+<circle cx="720.0" cy="190" r="5" fill="#2563eb"/>
+<line x1="855.0" y1="190" x2="1003.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="855.0" y="176" text-anchor="middle" style="fill:#0369a1">입력6</text>
+<circle cx="855.0" cy="190" r="5" fill="#2563eb"/>
+<line x1="990.0" y1="190" x2="1138.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="990.0" y="176" text-anchor="middle" style="fill:#0369a1">입력7</text>
+<circle cx="990.0" cy="190" r="5" fill="#2563eb"/>
+<line x1="1125.0" y1="190" x2="1273.5" y2="340" stroke="#93c5fd" stroke-width="1.5"/>
+<text class="s" x="1125.0" y="176" text-anchor="middle" style="fill:#0369a1">입력8</text>
+<circle cx="1125.0" cy="190" r="5" fill="#2563eb"/>
+<rect x="256.0" y="335" width="10" height="10" fill="#b45309"/>
+<rect x="391.0" y="335" width="10" height="10" fill="#b45309"/>
+<line x1="396.0" y1="340" x2="544.5" y2="190" stroke="#fdba74" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="544.5" cy="190" r="5" fill="#ea580c"/>
+<rect x="526.0" y="335" width="10" height="10" fill="#b45309"/>
+<rect x="661.0" y="335" width="10" height="10" fill="#b45309"/>
+<line x1="666.0" y1="340" x2="814.5" y2="190" stroke="#fdba74" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="814.5" cy="190" r="5" fill="#ea580c"/>
+<rect x="796.0" y="335" width="10" height="10" fill="#b45309"/>
+<rect x="931.0" y="335" width="10" height="10" fill="#b45309"/>
+<line x1="936.0" y1="340" x2="1084.5" y2="190" stroke="#fdba74" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="1084.5" cy="190" r="5" fill="#ea580c"/>
+<rect x="1066.0" y="335" width="10" height="10" fill="#b45309"/>
+<rect x="1201.0" y="335" width="10" height="10" fill="#b45309"/>
+<line x1="1206.0" y1="340" x2="1354.5" y2="190" stroke="#fdba74" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="1354.5" cy="190" r="5" fill="#ea580c"/>
+<rect x="1336.0" y="335" width="10" height="10" fill="#b45309"/>
+<text class="s" x="261.0" y="368" text-anchor="middle" style="fill:#b45309">틱</text>
+<text class="s" x="396.0" y="368" text-anchor="middle" style="fill:#b45309">발행 ack=1, x=12</text>
+<text class="s" x="666.0" y="368" text-anchor="middle" style="fill:#b45309">발행 ack=3, x=36</text>
+<text class="s" x="936.0" y="368" text-anchor="middle" style="fill:#b45309">발행 ack=5, x=60</text>
+<text class="s" x="1206.0" y="368" text-anchor="middle" style="fill:#b45309">발행 ack=7, x=84</text>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.0000;0.1100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 180.0 190 L 328.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.0000;0.1100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.1000;0.2100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 315.0 190 L 463.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.1000;0.2100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.2000;0.3100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 450.0 190 L 598.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.2000;0.3100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.3000;0.4100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 585.0 190 L 733.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.3000;0.4100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.4000;0.5100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 720.0 190 L 868.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.4000;0.5100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.5000;0.6100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 855.0 190 L 1003.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.5000;0.6100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.6000;0.7100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 990.0 190 L 1138.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.6000;0.7100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.7000;0.8100" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 1125.0 190 L 1273.5 340" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.7000;0.8100;1" calcMode="linear"/></circle>
+<circle r="8" fill="#ea580c" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.1600;0.2700" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 396.0 340 L 544.5 190" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.1600;0.2700;1" calcMode="linear"/></circle>
+<circle r="8" fill="#ea580c" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.3600;0.4700" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 666.0 340 L 814.5 190" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.3600;0.4700;1" calcMode="linear"/></circle>
+<circle r="8" fill="#ea580c" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.5600;0.6700" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 936.0 340 L 1084.5 190" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.5600;0.6700;1" calcMode="linear"/></circle>
+<circle r="8" fill="#ea580c" stroke="#ffffff" stroke-width="2" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;0.7600;0.8700" calcMode="discrete" dur="10s" begin="0s" repeatCount="indefinite"/><animateMotion path="M 1206.0 340 L 1354.5 190" dur="10s" begin="0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.7600;0.8700;1" calcMode="linear"/></circle>
+<text class="n" x="40" y="448" text-anchor="start">화면에 그려지는 x 위치 (px, 출발점 기준)</text>
+<line x1="180" y1="700" x2="1395.0" y2="700" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="180" y1="700" x2="180" y2="540.5" stroke="#94a3b8" stroke-width="1.5"/>
+<text class="s" x="172" y="704.0" text-anchor="end">0</text>
+<line x1="177" y1="700.0" x2="180" y2="700.0" stroke="#94a3b8" stroke-width="1"/>
+<text class="s" x="172" y="634.4" text-anchor="end">48</text>
+<line x1="177" y1="630.4" x2="180" y2="630.4" stroke="#94a3b8" stroke-width="1"/>
+<text class="s" x="172" y="564.8" text-anchor="end">96</text>
+<line x1="177" y1="560.8" x2="180" y2="560.8" stroke="#94a3b8" stroke-width="1"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="3" points="180.0,700.0 180.0,700.0 180.0,682.6 315.0,682.6 315.0,665.2 450.0,665.2 450.0,647.8 585.0,647.8 585.0,630.4 720.0,630.4 720.0,613.0 855.0,613.0 855.0,595.6 990.0,595.6 990.0,578.2 1125.0,578.2 1125.0,560.8 1260.0,560.8 1260.0,543.4 1395.0,543.4"/>
+<polyline fill="none" stroke="#b45309" stroke-width="3" points="180.0,700.0 396.0,700.0 396.0,682.6 531.0,682.6 531.0,665.2 666.0,665.2 666.0,647.8 801.0,647.8 801.0,630.4 936.0,630.4 936.0,613.0 1071.0,613.0 1071.0,595.6 1206.0,595.6 1206.0,578.2 1341.0,578.2 1341.0,560.8 1395.0,560.8"/>
+<text class="l" x="585.0" y="604.3" text-anchor="start" style="fill:#2563eb">클라이언트 화면(예측)</text>
+<text class="l" x="990.0" y="642.0" text-anchor="start" style="fill:#b45309">서버 권위 위치</text>
+<text class="s" x="184.0" y="468" text-anchor="start">① 입력1을 보내는 순간 로컬이 12px 이동</text>
+<text class="s" x="366.0" y="488" text-anchor="start">② 55ms 뒤 서버가 받고 80ms 틱에서 이동</text>
+<text class="s" x="754.5" y="508" text-anchor="start" style="fill:#15803d">③ 235ms: ack=3, x=36 도착 → 입력 4·5(24px)를 다시 적용 → 60 = 예측과 같다</text>
+<line x1="180" y1="108" x2="180" y2="706" stroke="#2563eb" stroke-width="2.5" opacity="0.8"><animateTransform attributeName="transform" type="translate" values="0 0;1215.0 0;1215.0 0" keyTimes="0;0.9;1" dur="10s" begin="0s" repeatCount="indefinite"/></line>
+</svg>

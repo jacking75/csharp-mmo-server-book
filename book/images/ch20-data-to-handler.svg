@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="740" viewBox="0 0 1360 740" role="img" aria-labelledby="title description">
+<title id="title">skill.csv에서 Kind별 처리기와 버프 소비 지점까지</title>
+<desc id="description">위쪽 띠는 기획자가 바꾸는 데이터의 길이다. skill.csv가 DataPipeline과 Master DB와 DBWorker를 거쳐 Field의 SkillCatalog에 기동 때 한 번 적재된다. 아래쪽 띠는 코드다. ApplySkill의 switch가 Kind에 따라 피해, 회복, 버프 처리기를 고르고 버프는 종류마다 한 칸의 슬롯에 저장되어 공격력, 이동 속도, 방어의 세 소비 지점에서 읽힌다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.b{font-size:14px;font-weight:700}.w{font-size:13px;font-weight:700;fill:#ffffff}.x{font-size:12px;fill:#475569}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">표 한 줄이 처리기가 되기까지</text>
+<text class="s" x="40" y="72">위쪽은 데이터(재배포 없이 바뀐다), 아래쪽은 코드(enum 값마다 처리기가 있다)다. 점선 상자가 경계다.</text>
+<rect x="20" y="92" width="1320" height="150" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text class="b" x="36" y="114" style="fill:#475569">데이터: 기획자가 바꾼다 (반영하려면 Field 재기동)</text>
+<rect x="40" y="128" width="180" height="84" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="130.0" y="165.0" text-anchor="middle" style="fill:#475569">skill.csv</text>
+<text class="s" x="130.0" y="186.0" text-anchor="middle">기획 원본</text>
+<rect x="310" y="128" width="180" height="84" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="400.0" y="165.0" text-anchor="middle" style="fill:#475569">DataPipeline</text>
+<text class="s" x="400.0" y="186.0" text-anchor="middle">--validate · --import</text>
+<rect x="580" y="128" width="180" height="84" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="670.0" y="165.0" text-anchor="middle" style="fill:#6d28d9">Master DB</text>
+<text class="s" x="670.0" y="186.0" text-anchor="middle">Skill 표 (UPSERT)</text>
+<rect x="850" y="128" width="180" height="84" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="940.0" y="165.0" text-anchor="middle" style="fill:#6d28d9">DBWorker</text>
+<text class="s" x="940.0" y="186.0" text-anchor="middle">SkillRepository</text>
+<rect x="1120" y="128" width="200" height="84" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1220.0" y="165.0" text-anchor="middle" style="fill:#b45309">Field SkillCatalog</text>
+<text class="s" x="1220.0" y="186.0" text-anchor="middle">기동 때 한 번 적재</text>
+<path d="M 224 170 L 306 170" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="x" x="265.0" y="162" text-anchor="middle">읽기·검사</text>
+<path d="M 494 170 L 576 170" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="x" x="535.0" y="162" text-anchor="middle">UPSERT</text>
+<path d="M 764 170 L 846 170" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="x" x="805.0" y="162" text-anchor="middle">Enabled=1만</text>
+<path d="M 1034 170 L 1116 170" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="x" x="1075.0" y="162" text-anchor="middle">HTTP</text>
+<rect x="20" y="262" width="1320" height="458" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text class="b" x="36" y="284" style="fill:#b45309">코드: Kind와 BuffKind 값마다 처리기가 있다 (고치려면 재배포)</text>
+<rect x="480" y="300" width="400" height="64" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="680.0" y="327.0" text-anchor="middle" style="fill:#b45309">switch ((SkillKind)skill.Kind)</text>
+<text class="s" x="680.0" y="348.0" text-anchor="middle">ApplySkill, 검증 사다리를 통과한 뒤</text>
+<path d="M 1220 216 L 1220 332 L 884 332" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="x" x="1232" y="274">TryGet(skillId)</text>
+<rect x="300" y="420" width="260" height="72" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="430.0" y="451.0" text-anchor="middle" style="fill:#b45309">Damage</text>
+<text class="s" x="430.0" y="472.0" text-anchor="middle">Strike: NPC에 피해</text>
+<rect x="620" y="420" width="240" height="72" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="740.0" y="451.0" text-anchor="middle" style="fill:#b45309">Heal</text>
+<text class="s" x="740.0" y="472.0" text-anchor="middle">PlayerState.Heal</text>
+<rect x="920" y="420" width="260" height="72" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1050.0" y="451.0" text-anchor="middle" style="fill:#b45309">Buff (default 가지)</text>
+<text class="s" x="1050.0" y="472.0" text-anchor="middle">PlayerState.ApplyBuff</text>
+<path d="M 680 364 L 680 392 L 430 392 L 430 416" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 700 364 L 700 392 L 740 392 L 740 416" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 720 364 L 720 392 L 1050 392 L 1050 416" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="x" x="440" y="410">Kind = 0</text><text class="x" x="750" y="410">Kind = 1</text><text class="x" x="1060" y="410">그 외 모두</text>
+<rect x="920" y="522" width="260" height="48" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="b" x="1050.0" y="541.0" text-anchor="middle" style="fill:#475569">_buffs[BuffKind]</text>
+<text class="s" x="1050.0" y="562.0" text-anchor="middle">종류마다 1칸, 덮어쓴다</text>
+<path d="M 1050 494 L 1050 518" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="620" y="626" width="230" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="735.0" y="656.0" text-anchor="middle" style="fill:#b45309">AttackPower</text>
+<text class="s" x="735.0" y="677.0" text-anchor="middle">PlayerState.Attack</text>
+<rect x="880" y="626" width="230" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="995.0" y="656.0" text-anchor="middle" style="fill:#b45309">MoveSpeed</text>
+<text class="s" x="995.0" y="677.0" text-anchor="middle">FieldWorld.Tick</text>
+<rect x="1140" y="626" width="190" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="1235.0" y="656.0" text-anchor="middle" style="fill:#b45309">Defense</text>
+<text class="s" x="1235.0" y="677.0" text-anchor="middle">ApplyDamage</text>
+<path d="M 1050 572 L 1050 600 L 735 600 L 735 622" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 1050 572 L 1050 600 L 995 600 L 995 622" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 1050 572 L 1050 600 L 1235 600 L 1235 622" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="x" x="1062" y="594">소비 지점 셋: 읽는다</text>
+<rect x="40" y="520" width="540" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="56" y="546" style="fill:#475569">표만 고치면 되는 것</text>
+<text class="l" x="56" y="570">위력 · 사거리 · 쿨다운 · 지속 시간 · 증가량</text>
+<text class="l" x="56" y="590">요구 직업/레벨 · 행 추가 · Enabled</text>
+<rect x="40" y="616" width="540" height="88" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text class="n" x="56" y="640" style="fill:#e11d48">코드를 고쳐야 하는 것</text>
+<text class="l" x="56" y="664">새 SkillKind: switch 케이스 + 클라이언트 표시</text>
+<text class="l" x="56" y="686">새 SkillBuffKind: 소비 지점 계산식 추가</text>
+</svg>

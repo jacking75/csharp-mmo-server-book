@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="790" viewBox="0 0 1320 790" role="img" aria-labelledby="title description">
+<title id="title">필드 월드 모델의 클래스 관계</title>
+<desc id="description">FieldRuntime이 FieldWorld와 AdmissionRegistry를 쥐고, FieldWorld가 PlayerState와 FieldNpc와 두 개의 공간 격자를 담으며, PlayerState가 SessionVision과 입장 정보를 품는 관계를 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">필드 월드 모델의 클래스 관계</text>
+<text class="s" x="40" y="72">노란 상자는 Field 게임 루프가 쓰는 상태, 보라 상자는 시작할 때 읽는 표, 회색 상자는 보조 객체다. 화살표는 "가지고 있다" 또는 "호출한다"를 뜻한다.</text>
+<rect x="40" y="100" width="380" height="190" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="54" y="126" text-anchor="start" style="fill:#b45309">FieldRuntime</text>
+<text class="m" x="54" y="150" text-anchor="start">BackgroundService, 50ms 루프의 주인</text>
+<text class="m" x="54" y="172" text-anchor="start">_commands   ConcurrentQueue&lt;Action&gt;</text>
+<text class="m" x="54" y="194" text-anchor="start">_trades   CharacterId → TradeSession</text>
+<text class="m" x="54" y="216" text-anchor="start">_savesInFlight   AdmissionId → 저장 Task</text>
+<text class="m" x="54" y="238" text-anchor="start">_pendingBySession, _transferReservations</text>
+<rect x="40" y="330" width="380" height="170" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="54" y="356" text-anchor="start" style="fill:#b45309">AdmissionRegistry</text>
+<text class="m" x="54" y="380" text-anchor="start">lock(_gate)로 지키는 입장 장부</text>
+<text class="m" x="54" y="402" text-anchor="start">_entries   AdmissionId → Entry</text>
+<text class="m" x="54" y="424" text-anchor="start">Entry = Request + LastRenewed + Player</text>
+<text class="m" x="54" y="446" text-anchor="start">_byAccount, _byCharacter 색인</text>
+<text class="m" x="54" y="468" text-anchor="start">Join/Leave 때 FieldWorld도 함께 고친다</text>
+<rect x="40" y="540" width="380" height="200" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="54" y="566" text-anchor="start" style="fill:#6d28d9">StatCatalog · NpcTypeCatalog · SkillCatalog</text>
+<text class="l" x="54" y="590" text-anchor="start">Field가 시작할 때 DB에서 읽은 표</text>
+<text class="l" x="54" y="612" text-anchor="start">volatile 참조를 통째로 바꿔 끼운다</text>
+<text class="l" x="54" y="634" text-anchor="start">읽기 전용 · 플레이어마다 복사하지 않는다</text>
+<text class="l" x="54" y="656" text-anchor="start">못 읽으면 Fallback 값으로 돈다</text>
+<rect x="480" y="100" width="380" height="190" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="494" y="126" text-anchor="start" style="fill:#b45309">FieldWorld</text>
+<text class="m" x="494" y="150" text-anchor="start">_players   AdmissionId → PlayerState</text>
+<text class="m" x="494" y="172" text-anchor="start">_playersByCharacter   CharacterId → ...</text>
+<text class="m" x="494" y="194" text-anchor="start">_npcs   NpcId → FieldNpc</text>
+<text class="m" x="494" y="216" text-anchor="start">_playerGrid, _npcGrid   SpatialGrid</text>
+<text class="m" x="494" y="238" text-anchor="start">Tick(): NPC → 버프 → 이동 → 격자</text>
+<rect x="480" y="330" width="380" height="410" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="494" y="356" text-anchor="start" style="fill:#b45309">PlayerState  (캐릭터 한 명)</text>
+<text class="m" x="494" y="380" text-anchor="start">Admission   FieldJoinRequest</text>
+<text class="m" x="494" y="402" text-anchor="start">RouteEpoch · OwnerEpoch · StateVersion</text>
+<text class="m" x="494" y="424" text-anchor="start">MapId  X  Y  Facing</text>
+<text class="m" x="494" y="446" text-anchor="start">DirectionX/Y  LastInputSequence</text>
+<text class="m" x="494" y="468" text-anchor="start">Level  Exp  Gold  Hp  DeadAtUnixMs</text>
+<text class="m" x="494" y="490" text-anchor="start">_buffs  _cooldowns  _learnedSkills</text>
+<text class="m" x="494" y="512" text-anchor="start">Equipment  PartyMemberIds</text>
+<text class="m" x="494" y="534" text-anchor="start">SnapshotVersion  Vision  Anomalies</text>
+<text class="m" x="494" y="556" text-anchor="start">Dirty  Saving  Transferring</text>
+<text class="m" x="494" y="578" text-anchor="start">MovementBlocked  UrgentSavePending</text>
+<rect x="920" y="100" width="360" height="120" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="934" y="126" text-anchor="start" style="fill:#b45309">FieldNpc  (몬스터 한 마리)</text>
+<text class="m" x="934" y="150" text-anchor="start">NpcId  MapId  X  Y  Hp  Facing</text>
+<text class="m" x="934" y="172" text-anchor="start">SnapshotVersion  DeathSequence</text>
+<rect x="920" y="250" width="360" height="110" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="934" y="276" text-anchor="start" style="fill:#475569">SpatialGrid × 2</text>
+<text class="m" x="934" y="300" text-anchor="start">Cell(MapId, X, Y) → HashSet&lt;id&gt;</text>
+<text class="m" x="934" y="322" text-anchor="start">플레이어 격자와 NPC 격자를 따로 둔다</text>
+<rect x="920" y="390" width="360" height="120" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="934" y="416" text-anchor="start" style="fill:#475569">SessionVision  (PlayerState 안)</text>
+<text class="m" x="934" y="440" text-anchor="start">이 클라이언트가 이미 받은 것의 기억</text>
+<text class="m" x="934" y="462" text-anchor="start">Players, Npcs   ID → Seen(X, Y, 버전)</text>
+<rect x="920" y="540" width="360" height="120" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="934" y="566" text-anchor="start" style="fill:#475569">AoiPublisher</text>
+<text class="m" x="934" y="590" text-anchor="start">격자로 가시 집합을 구해 SessionVision과</text>
+<text class="m" x="934" y="612" text-anchor="start">견주고 Enter · Delta · Leave를 만든다</text>
+<rect x="920" y="690" width="360" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="934" y="716" text-anchor="start" style="fill:#475569">TradeSession  (FieldContent.cs)</text>
+<text class="m" x="934" y="740" text-anchor="start">월드가 아니라 FieldRuntime이 들고 있다</text>
+<line x1="420" y1="195" x2="480" y2="195" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="450" y="186" text-anchor="middle">소유</text>
+<line x1="230" y1="290" x2="230" y2="330" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="240" y="316" text-anchor="start">입장·퇴장 호출</text>
+<path d="M420 400 L450 400 L450 260 L480 260" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="670" y1="290" x2="670" y2="330" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="674" y="316" text-anchor="start">1..N</text>
+<line x1="860" y1="160" x2="920" y2="160" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="890" y="150" text-anchor="middle">0..N</text>
+<line x1="860" y1="280" x2="920" y2="300" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<line x1="860" y1="440" x2="920" y2="440" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="890" y="430" text-anchor="middle">품는다</text>
+<line x1="860" y1="600" x2="920" y2="600" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<text class="s" x="890" y="590" text-anchor="middle">쓴다</text>
+<line x1="420" y1="620" x2="480" y2="620" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrg)"/>
+<text class="s" x="450" y="610" text-anchor="middle">표 조회</text>
+<line x1="1100" y1="540" x2="1100" y2="510" stroke="#64748b" stroke-width="2" marker-end="url(#arrg)"/>
+<text class="s" x="1110" y="530" text-anchor="start">읽고 쓴다</text>
+</svg>

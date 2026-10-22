@@ -27,6 +27,7 @@ public sealed class PartySubscriber(
     ILogger<PartySubscriber> logger) : IHostedService
 {
     private ChannelMessageQueue _queue;
+    private readonly MessageSigner _signer = new(options.GatewayBusKey);
 
     public async Task StartAsync(CancellationToken token)
     {
@@ -55,7 +56,8 @@ public sealed class PartySubscriber(
     private void HandleCore(ChannelMessage message)
     {
         PartyBroadcast broadcast;
-        try { broadcast = JsonSerializer.Deserialize<PartyBroadcast>(message.Message.ToString()); }
+        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload)) { logger.LogWarning("Party broadcast had an invalid signature and was ignored."); return; }
+        try { broadcast = JsonSerializer.Deserialize<PartyBroadcast>(payload); }
         catch (JsonException exception) { logger.LogWarning(exception, "Party broadcast was not valid JSON."); return; }
         if (broadcast is null || broadcast.WorldId != options.WorldId) return;
 

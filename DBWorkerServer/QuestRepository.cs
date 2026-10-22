@@ -39,7 +39,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
         "RequiredLevel", "CharacterItem", "CharacterId", "TargetCount", "ResponseJson", "PayloadHash",
         "RewardGold", "RewardExp", "RequestId", "Operation", "Character", "TargetId", "MaxStack",
         "Progress", "Enabled", "QuestId", "Status", "Quest", "Level", "Gold", "Item", "Code", "Name",
-        "Kind", "Exp", "IsDelete", "Quantity", "CharacterRuntime", "OwnerId", "OwnerEpoch", "LeaseExpiresAtUnixMs", "ClassCode", "CharacterSkill", "SkillId", "SkillLevel", "LearnedAtUnixMs", "Type", "ImageNumber"
+        "Kind", "Exp", "IsDelete", "Quantity", "CharacterRuntime", "OwnerId", "OwnerEpoch", "LeaseExpiresAtUnixMs", "ClassCode", "CharacterSkill", "SkillId", "SkillLevel", "LearnedAtUnixMs", "Type", "ImageNumber", "LevelExp", "NeedExp"
     ];
 
     public async Task<CharacterServiceResponse<QuestListData>> ListAsync(QuestListRequestData request, CancellationToken token)

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title description">
+<title id="title">저장소 폴더 지도</title>
+<desc id="description">저장소 루트 아래의 서버 6종, 공용 라이브러리 5종, 클라이언트와 검증·도구·자료 폴더를 역할별로 묶어 보여 주는 지도</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.h{font-size:15px;font-weight:700;fill:#334155}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">저장소 폴더 지도</text>
+<text class="s" x="40" y="72" text-anchor="start">색은 책 전체에서 같은 역할에 같은 색을 쓴다. 각 상자가 폴더 하나다.</text>
+<text class="h" x="40" y="112" text-anchor="start">서버 프로세스 6종 — 폴더 하나가 실행 프로그램 하나다</text>
+<rect x="40" y="126" width="360" height="80" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="220.0" y="152" text-anchor="middle" style="fill:#15803d">LoginServer/</text>
+<text class="s" x="220.0" y="173" text-anchor="middle">계정·월드·캐릭터 HTTP API</text>
+<text class="s" x="220.0" y="190" text-anchor="middle">입장 대기열(SSE), 운영 API</text>
+<rect x="420" y="126" width="360" height="80" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="600.0" y="152" text-anchor="middle" style="fill:#15803d">GatewayServer/</text>
+<text class="s" x="600.0" y="173" text-anchor="middle">클라이언트 TCP 접속점</text>
+<text class="s" x="600.0" y="190" text-anchor="middle">암호화 링크, Field 라우팅</text>
+<rect x="800" y="126" width="360" height="80" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="980.0" y="152" text-anchor="middle" style="fill:#b45309">FieldServer/</text>
+<text class="s" x="980.0" y="173" text-anchor="middle">맵·채널 단위 50ms 루프</text>
+<text class="s" x="980.0" y="190" text-anchor="middle">이동·전투·스킬·시야(AOI)</text>
+<rect x="40" y="222" width="360" height="80" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="220.0" y="248" text-anchor="middle" style="fill:#b45309">NPCServer/</text>
+<text class="s" x="220.0" y="269" text-anchor="middle">Field가 안 맡은 맵의 NPC</text>
+<text class="s" x="220.0" y="286" text-anchor="middle">맵 lease로 분할·인계</text>
+<rect x="420" y="222" width="360" height="80" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="600.0" y="248" text-anchor="middle" style="fill:#6d28d9">DBWorkerServer/</text>
+<text class="s" x="600.0" y="269" text-anchor="middle">월드별 DB 접근 전담</text>
+<text class="s" x="600.0" y="286" text-anchor="middle">트랜잭션·멱등 영수증·lease</text>
+<rect x="800" y="222" width="360" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="980.0" y="248" text-anchor="middle" style="fill:#475569">CharacterInfoServer/</text>
+<text class="s" x="980.0" y="269" text-anchor="middle">캐릭터 조회 중계</text>
+<text class="s" x="980.0" y="286" text-anchor="middle">Redis 캐시, 월드 라우팅</text>
+<text class="h" x="40" y="350" text-anchor="start">공용 라이브러리 Shared* 5종 — 서버들이 함께 참조하는 DLL</text>
+<rect x="40" y="364" width="212" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="146.0" y="390" text-anchor="middle" style="fill:#475569">SharedProtocol/</text>
+<text class="s" x="146.0" y="411" text-anchor="middle">패킷·직렬화</text>
+<text class="s" x="146.0" y="428" text-anchor="middle">클라이언트 링크 암호</text>
+<rect x="264" y="364" width="212" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="370.0" y="390" text-anchor="middle" style="fill:#475569">SharedWorld/</text>
+<text class="s" x="370.0" y="411" text-anchor="middle">맵 자료·충돌</text>
+<text class="s" x="370.0" y="428" text-anchor="middle">MapCatalog</text>
+<rect x="488" y="364" width="212" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="594.0" y="390" text-anchor="middle" style="fill:#475569">SharedPersistence/</text>
+<text class="s" x="594.0" y="411" text-anchor="middle">DB 방언</text>
+<text class="s" x="594.0" y="428" text-anchor="middle">MySQL·PostgreSQL·SQLite</text>
+<rect x="712" y="364" width="212" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="818.0" y="390" text-anchor="middle" style="fill:#475569">SharedDiscovery/</text>
+<text class="s" x="818.0" y="411" text-anchor="middle">서비스 등록소</text>
+<text class="s" x="818.0" y="428" text-anchor="middle">Field 동적 발견</text>
+<rect x="936" y="364" width="212" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="1042.0" y="390" text-anchor="middle" style="fill:#475569">SharedObservability/</text>
+<text class="s" x="1042.0" y="411" text-anchor="middle">로그·메트릭·추적</text>
+<text class="s" x="1042.0" y="428" text-anchor="middle">drain(정상 종료)</text>
+<text class="h" x="40" y="486" text-anchor="start">클라이언트·검증·도구·자료</text>
+<rect x="40" y="500" width="360" height="80" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="220.0" y="526" text-anchor="middle" style="fill:#0369a1">TestClient/</text>
+<text class="s" x="220.0" y="547" text-anchor="middle">MonoGame 테스트 클라이언트</text>
+<text class="s" x="220.0" y="564" text-anchor="middle">Windows 전용, SVG 어셋</text>
+<rect x="420" y="500" width="360" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="600.0" y="526" text-anchor="middle" style="fill:#475569">tests/</text>
+<text class="s" x="600.0" y="547" text-anchor="middle">단위·DB 계약·종단 검사</text>
+<text class="s" x="600.0" y="564" text-anchor="middle">부하 클라이언트, 벤치마크</text>
+<rect x="800" y="500" width="360" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="980.0" y="526" text-anchor="middle" style="fill:#475569">tools/</text>
+<text class="s" x="980.0" y="547" text-anchor="middle">로컬 실행·배포·운영 스크립트</text>
+<text class="s" x="980.0" y="564" text-anchor="middle">마이그레이션·기획 자료 도구</text>
+<rect x="40" y="596" width="360" height="80" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="220.0" y="622" text-anchor="middle" style="fill:#6d28d9">database/migrations/</text>
+<text class="s" x="220.0" y="643" text-anchor="middle">SQLite·MySQL·PostgreSQL</text>
+<text class="s" x="220.0" y="660" text-anchor="middle">올리기·내리기 쌍</text>
+<rect x="420" y="596" width="360" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="600.0" y="622" text-anchor="middle" style="fill:#475569">data/</text>
+<text class="s" x="600.0" y="643" text-anchor="middle">기획 자료 CSV와 맵 JSON</text>
+<text class="s" x="600.0" y="660" text-anchor="middle">마스터 데이터의 원본</text>
+<rect x="800" y="596" width="360" height="80" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="980.0" y="622" text-anchor="middle" style="fill:#475569">docs/</text>
+<text class="s" x="980.0" y="643" text-anchor="middle">설계·이론·운영 문서</text>
+<text class="s" x="980.0" y="660" text-anchor="middle">이 책이 가장 많이 링크하는 곳</text>
+<text class="s" x="40" y="728" text-anchor="start">루트에는 MMORPG.slnx(전체 솔루션), global.json(SDK 버전), Directory.Build.props(공통 빌드 설정), AGENTS.md(프로젝트 원칙)도 있다.</text>
+</svg>

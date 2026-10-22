@@ -22,6 +22,13 @@ public class SessionRateLimiterTests
     }
 
     [Fact]
+    public void Gateway_이동_한도는_Field_입력_한도를_넘지_않는다()
+    {
+        // 넘으면 Gateway를 통과한 정상 입력이 Field에서 위반으로 쌓여 이동이 영구 차단된다.
+        Assert.True(new GatewayOptions().MoveInputRatePerSecond <= FieldServer.World.PlayerState.MaxInputsPerSecond);
+    }
+
+    [Fact]
     public void 창_안에서_계속_넘치면_끊는다()
     {
         var (limiter, _) = Create();

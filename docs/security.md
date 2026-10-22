@@ -229,7 +229,7 @@ Redis 장애 시에는 잠그지 않고 통과시킨다. 잠금은 방어 장치
 | field → db-worker | `Field:DbWorkerInternalKey` | `DBWorker:InternalKeys:field` |
 | npc → db-worker | `NPC:InternalKey` | `DBWorker:InternalKeys:npc` |
 | gateway → field | `Gateway:FieldInternalKey` | `Field:InternalKeys:gateway` |
-| ops → 서버들(종료 명령) | `MMORPG_INTERNAL_KEY` | 각 서버의 `*:InternalKeys:ops` (Login·CharacterInfo·DBWorker·Field·Gateway·NPC) |
+| ops → 서버들(종료 명령) | 배포: `MMORPG_SHUTDOWN_KEY_<서비스>`(서비스마다 다름), 로컬: `MMORPG_INTERNAL_KEY`에서 유도 | 각 서버의 `*:InternalKeys:ops` (Login·CharacterInfo·DBWorker·Field·Gateway·NPC) |
 | ops → login(운영 API) | `X-Ops-Key` 헤더 | `Ops:ApiKey` |
 
 **키가 맞아도 아무 경로나 부를 수 있는 것은 아니다.** DBWorker 는 특권 경로의 호출 역할을 좁힌다 —
@@ -263,12 +263,24 @@ Redis 장애 시에는 잠그지 않고 통과시킨다. 잠금은 방어 장치
 **Redis에는 여전히 비밀번호가 없다.** 로컬 개발 인스턴스의 이야기이고, 상용은 저장소가 주는
 접속 문자열에 인증이 들어간다.
 
+### 4.5.1 Redis에 올라가는 값
+
+Redis에 쓸 수 있는 쪽이 있다면 서명 없는 값은 모두 위조할 수 있다. 그래서 다음을 지킨다.
+
+- **로그인 토큰**은 원문이 아니라 SHA-256 해시만 `login:{계정}`에 둔다. Redis를 읽을 수 있어도 남의 토큰으로 로그인하지 못한다.
+- **입장 티켓**은 본문 끝에 HMAC-SHA256 서명을 붙인다(`MMORPG_KEY_TICKET_SIGNING`, Login·Gateway만). Gateway는 서명이 틀린 티켓을 거절한다.
+- **운영 명령**(`ops` Pub/Sub)은 서명을 붙여 방송하고(`MMORPG_KEY_OPS_BUS`, Login·Gateway), Gateway는 서명이 틀린 명령을 실행하지 않는다.
+- **채팅·파티 방송**은 Gateway끼리 서명한다(`MMORPG_KEY_GATEWAY_BUS`).
+
+서명 키는 하나씩이다. 회전 중 겹침 기간(쉼표로 여러 키)은 아직 지원하지 않는다 — 회전하려면 Login과 Gateway를 같은 창에서 바꿔야 하며, 그 사이 방송은 무시된다.
+서명은 위조를 막을 뿐 재생(replay)은 막지 않는다. 티켓은 한 번 쓰면 지워지고 짧게 살아남지만, 운영 명령 방송은 누군가 Pub/Sub를 엿보면 다시 보낼 수 있다.
+
 ### 4.6 배포 절차에서 실제로 바뀐 것 — 주입 방식만
 
 배포 절차를 만들면서 **키를 나누지는 않았고, 어디서 오는지만 바꿨다.**
 
-- 배포 실행은 설정을 환경변수로만 받는다. `tools/deploy/deployment.json` 에는 `${MMORPG_INTERNAL_KEY}`
-  같은 자리표시자만 있고 값이 없다. 값이 비어 있으면 **기동을 거부한다** — 빈 키로 뜬 서버가 뜨지
+- 배포 실행은 설정을 환경변수로만 받는다. `tools/deploy/deployment.json` 에는 `${MMORPG_KEY_GATEWAY_TO_DB_WORKER}`
+  같은 자리표시자만 있고 값이 없다. 키는 그 키가 필요한 서비스의 `Services.<이름>.Environment` 에만 들어가므로 프로세스 하나가 뚫려도 다른 서비스의 키는 새지 않는다. 값이 비어 있으면 **기동을 거부한다** — 빈 키로 뜬 서버가 뜨지
   않은 서버보다 위험하다.
 - 운영 API 키(`MMORPG_OPS_KEY`)가 하나 늘었다. 내부 키와는 별개다.
 - 생성되는 SQL·로그·백업 매니페스트에는 비밀 값을 쓰지 않는다. 비밀 값은 배포 머신의 환경변수로만 들어가고,

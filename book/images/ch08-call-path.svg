@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="720" viewBox="0 0 1440 720" role="img" aria-labelledby="title description">
+<title id="title">캐릭터 요청이 지나는 길</title>
+<desc id="description">클라이언트의 캐릭터 요청이 LoginServer, CharacterInfoServer, 월드별 DBWorker를 거쳐 월드별 Game DB에 닿는 구조와 각 구간의 내부 키를 보여 준다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="arrf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e11d48"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48">캐릭터 요청이 지나는 길</text>
+<text class="s" x="40" y="72">화살표 위 글씨는 그 구간에서 쓰는 내부 키의 역할(X-Internal-Caller)이다. Game DB에는 DBWorker만 닿는다.</text>
+<rect x="30" y="100" width="230" height="70" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="n" x="145.0" y="124" text-anchor="middle" style="fill:#0369a1">클라이언트</text>
+<text class="s" x="145.0" y="144" text-anchor="middle">TestClient</text>
+<rect x="300" y="100" width="230" height="70" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="n" x="415.0" y="124" text-anchor="middle" style="fill:#15803d">LoginServer</text>
+<text class="s" x="415.0" y="144" text-anchor="middle">공개 진입점 · 인증 토큰 확인</text>
+<rect x="570" y="100" width="230" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="685.0" y="124" text-anchor="middle" style="fill:#475569">CharacterInfoServer</text>
+<text class="s" x="685.0" y="144" text-anchor="middle">내부 중계 · 목록 캐시</text>
+<rect x="840" y="100" width="230" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="955.0" y="124" text-anchor="middle" style="fill:#6d28d9">DBWorker 월드 1</text>
+<text class="s" x="955.0" y="144" text-anchor="middle">월드마다 한 벌</text>
+<rect x="840" y="200" width="230" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="955.0" y="224" text-anchor="middle" style="fill:#6d28d9">DBWorker 월드 2</text>
+<text class="s" x="955.0" y="244" text-anchor="middle">월드마다 한 벌</text>
+<rect x="1110" y="100" width="230" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1225.0" y="124" text-anchor="middle" style="fill:#6d28d9">Game DB 월드 1</text>
+<text class="s" x="1225.0" y="144" text-anchor="middle">캐릭터 원본</text>
+<rect x="1110" y="200" width="230" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="1225.0" y="224" text-anchor="middle" style="fill:#6d28d9">Game DB 월드 2</text>
+<text class="s" x="1225.0" y="244" text-anchor="middle">캐릭터 원본</text>
+<rect x="360" y="220" width="170" height="56" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="445.0" y="244" text-anchor="middle" style="fill:#b91c1c">Token Redis</text>
+<text class="s" x="445.0" y="264" text-anchor="middle">토큰 · 티켓</text>
+<rect x="300" y="300" width="230" height="70" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text class="n" x="415.0" y="324" text-anchor="middle" style="fill:#6d28d9">Account DB · Master DB</text>
+<text class="s" x="415.0" y="344" text-anchor="middle">계정 · 월드 · 외형 기준표</text>
+<rect x="570" y="220" width="230" height="56" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+<text class="n" x="685.0" y="244" text-anchor="middle" style="fill:#b91c1c">Character Redis</text>
+<text class="s" x="685.0" y="264" text-anchor="middle">목록 캐시 (3초)</text>
+<path d="M 260 135 L 300 135" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="280.0" y="92" text-anchor="middle">HTTP</text>
+<path d="M 530 135 L 570 135" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="550.0" y="92" text-anchor="middle">login 키</text>
+<path d="M 800 125 L 840 125" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<text class="s" x="820.0" y="92" text-anchor="middle">character-info 키</text>
+<path d="M 800 150 L 820 150 L 820 235 L 840 235" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 1070 135 L 1110 135" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 1070 235 L 1110 235" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 685.0 170 L 685.0 220" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 445.0 170 L 445.0 220" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M 330 170 L 330 300" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="840" y="320" width="500" height="150" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="n" x="856" y="346" text-anchor="start">DBWorker가 호출자 역할로 경로를 좁힌다</text>
+<text class="l" x="856" y="372" text-anchor="start">/internal/characters/* · /internal/gm/*  →  character-info, ops 만</text>
+<text class="l" x="856" y="396" text-anchor="start">/internal/runtime/* (writer lease 등)  →  Field 등 다른 호출자도 가능</text>
+<text class="l" x="856" y="420" text-anchor="start">/internal/mail/send  →  운영 역할만. 다른 호출자는 403</text>
+<text class="s" x="856" y="448" text-anchor="start">키가 틀리면 401, 역할이 틀리면 403, 슬롯이 가득 차면 503</text>
+<rect x="30" y="400" width="780" height="270" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="n" x="46" y="428" text-anchor="start" style="fill:#b45309">왜 중간에 CharacterInfoServer가 있나</text>
+<text class="l" x="46" y="458" text-anchor="start">1. 신뢰 경계: 인터넷에 열린 LoginServer가 뚫려도 캐릭터 생성·삭제 경로의 열쇠는 거기 없다.</text>
+<text class="s" x="46" y="482" text-anchor="start">   LoginServer는 DBWorker를 부를 키가 없다. 캐릭터 경로의 DBWorker 키는 CharacterInfo만 쥔다.</text>
+<text class="l" x="46" y="512" text-anchor="start">2. 월드 지도: "월드 번호 → 그 월드의 DBWorker 주소"를 아는 곳이 한 군데다.</text>
+<text class="s" x="46" y="536" text-anchor="start">   Login은 월드 DB가 몇 개인지 몰라도 된다. 월드가 늘면 CharacterInfo 설정만 늘어난다.</text>
+<text class="l" x="46" y="566" text-anchor="start">3. 목록 캐시: 로그인 직후 몰리는 목록 조회를 Redis가 받아 DBWorker·DB 부하를 줄인다.</text>
+<text class="s" x="46" y="590" text-anchor="start">   생성·삭제 성공 뒤에는 캐시를 지우고 generation을 올려 오래된 조회가 되살아나지 못하게 한다.</text>
+<text class="l" x="46" y="630" text-anchor="start">대가: 홉이 하나 늘고 오류 코드가 각 홉에서 한 번씩 번역된다. 8.5절에서 그 번역이 낳는 문제를 본다.</text>
+<text class="s" x="46" y="652" text-anchor="start">CharacterInfo는 월드에 속하지 않는 전역 서비스라 서비스 등록소에 올라가지 않는다(Program.cs의 주석).</text>
+</svg>

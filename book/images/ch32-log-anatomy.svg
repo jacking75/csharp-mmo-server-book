@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="640" viewBox="0 0 1360 640" role="img" aria-labelledby="title description">
+<title id="title">로그 한 줄의 해부</title>
+<desc id="description">출력 템플릿의 다섯 칸, 곧 시각, 레벨, 서비스 이름, 상관 ID, 메시지가 각각 어디서 채워지는지 보이고 WorldId가 출력되지 않는다는 점을 표시한다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs>
+<style>text{font-family:"Segoe UI","Noto Sans KR",sans-serif;fill:#0f172a}.t{font-size:28px;font-weight:700}.n{font-size:16px;font-weight:700}.nb{font-size:15px;font-weight:700}.s{font-size:13px;fill:#475569}.l{font-size:14px}.w{font-size:13px;font-weight:700;fill:#ffffff}.m{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}.ms{font-family:Consolas,"Cascadia Mono",monospace;font-size:12px}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="t" x="40" y="48" text-anchor="start">로그 한 줄의 해부</text>
+<text class="s" x="40" y="74" text-anchor="start">이 장을 쓰며 서버를 띄워 얻은 실제 줄이다. 출력 템플릿은 GameServerLogging.cs 17-18행에 있다.</text>
+<rect x="40" y="112" width="246.0" height="40" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="m" x="46" y="137" text-anchor="start">2026-10-22 16:58:45.621 +09:00</text>
+<circle cx="52" cy="110" r="12" fill="#475569"/>
+<text class="w" x="52" y="114" text-anchor="middle">1</text>
+<rect x="294.0" y="112" width="51.0" height="40" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text class="m" x="300.0" y="137" text-anchor="start">[INF]</text>
+<circle cx="306.0" cy="110" r="12" fill="#475569"/>
+<text class="w" x="306.0" y="114" text-anchor="middle">2</text>
+<rect x="353.0" y="112" width="175.79999999999998" height="40" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text class="m" x="359.0" y="137" text-anchor="start">[field-world-1-map-1]</text>
+<circle cx="365.0" cy="110" r="12" fill="#b45309"/>
+<text class="w" x="365.0" y="114" text-anchor="middle">3</text>
+<rect x="536.8" y="112" width="277.2" height="40" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text class="m" x="542.8" y="137" text-anchor="start">[0af7651916cd43dd8448eb211c80319d]</text>
+<circle cx="548.8" cy="110" r="12" fill="#15803d"/>
+<text class="w" x="548.8" y="114" text-anchor="middle">4</text>
+<rect x="822.0" y="112" width="472.2" height="40" rx="6" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text class="m" x="828.0" y="137" text-anchor="start">HTTP POST /internal/field/join responded 200 in 114.0091 ms</text>
+<circle cx="834.0" cy="110" r="12" fill="#0369a1"/>
+<text class="w" x="834.0" y="114" text-anchor="middle">5</text>
+<rect x="40" y="186" width="1280" height="52" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<circle cx="68" cy="212" r="12" fill="#475569"/>
+<text class="w" x="68" y="217" text-anchor="middle">1</text>
+<text class="n" x="96" y="217" text-anchor="start" style="fill:#475569">시각</text>
+<text class="m" x="220" y="217" text-anchor="start">{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}</text>
+<text class="l" x="580" y="217" text-anchor="start">Serilog가 로그 이벤트를 만든 시각(서버 로컬 시계)</text>
+<rect x="40" y="248" width="1280" height="52" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<circle cx="68" cy="274" r="12" fill="#475569"/>
+<text class="w" x="68" y="279" text-anchor="middle">2</text>
+<text class="n" x="96" y="279" text-anchor="start" style="fill:#475569">레벨</text>
+<text class="m" x="220" y="279" text-anchor="start">[{Level:u3}]</text>
+<text class="l" x="580" y="279" text-anchor="start">INF · WRN · ERR 석 자. 최소 레벨은 appsettings.json이 정한다</text>
+<rect x="40" y="310" width="1280" height="52" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<circle cx="68" cy="336" r="12" fill="#b45309"/>
+<text class="w" x="68" y="341" text-anchor="middle">3</text>
+<text class="n" x="96" y="341" text-anchor="start" style="fill:#b45309">서비스 이름</text>
+<text class="m" x="220" y="341" text-anchor="start">[{ServiceName}]</text>
+<text class="l" x="580" y="341" text-anchor="start">ServiceIdentity:ServiceId 설정을 Enrich.WithProperty로 붙인다. 파일 이름과 같다</text>
+<rect x="40" y="372" width="1280" height="52" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<circle cx="68" cy="398" r="12" fill="#15803d"/>
+<text class="w" x="68" y="403" text-anchor="middle">4</text>
+<text class="n" x="96" y="403" text-anchor="start" style="fill:#15803d">상관 ID</text>
+<text class="m" x="220" y="403" text-anchor="start">[{CorrelationId}]</text>
+<text class="l" x="580" y="403" text-anchor="start">Activity.Current의 TraceId. 활동이 없는 배경 루프에서는 빈 칸 [ ]</text>
+<rect x="40" y="434" width="1280" height="52" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<circle cx="68" cy="460" r="12" fill="#0369a1"/>
+<text class="w" x="68" y="465" text-anchor="middle">5</text>
+<text class="n" x="96" y="465" text-anchor="start" style="fill:#0369a1">메시지</text>
+<text class="m" x="220" y="465" text-anchor="start">{Message:lj}</text>
+<text class="l" x="580" y="465" text-anchor="start">UseGameServerRequestLogging이 요청마다 한 줄. 예외는 다음 줄부터 여러 줄</text>
+<rect x="40" y="502" width="1280" height="100" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>
+<text class="n" x="60" y="532" text-anchor="start" style="fill:#e11d48">이 줄에 찍히지 않는 것</text>
+<text class="l" x="60" y="560" text-anchor="start">WorldId: Enrich.WithProperty로 이벤트에는 실리지만 출력 템플릿에 {WorldId}가 없어 콘솔에도 파일에도 나오지 않는다. 월드는 서비스 이름(…-world-1-…)으로 읽는다.</text>
+<text class="l" x="60" y="584" text-anchor="start">AccountId · CharacterId · AdmissionId: LogFields 상수는 어디서도 참조되지 않는다. 메시지 템플릿에 사람이 직접 적을 때만(CharacterId=7) 나타난다.</text>
+</svg>
