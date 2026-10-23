@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
 using Microsoft.Extensions.Logging;
+using SharedProtocol;
 
 namespace LoginServer.Application.Services;
 
@@ -27,7 +28,7 @@ public class CreateAccountService
             return errorCode;
         }
 
-        _logger.LogInformation("[CreateAccount] Email: {Email}, AccountId: {AccountId}", email, accountId);
+        _logger.LogInformation("[CreateAccount] Email: {Email}, AccountId: {AccountId}", LogMask.Fingerprint(email), accountId);
         return ErrorCode.None;
     }
 }

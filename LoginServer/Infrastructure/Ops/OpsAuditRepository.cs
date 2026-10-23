@@ -29,7 +29,7 @@ public class OpsAuditRepository : IOpsAuditLog
         _logger = logger;
     }
 
-    public async Task WriteAsync(OpsAuditEntry entry)
+    public async Task<bool> WriteAsync(OpsAuditEntry entry)
     {
         try
         {
@@ -47,12 +47,14 @@ public class OpsAuditRepository : IOpsAuditLog
                 entry.Detail,
                 entry.Result
             });
+            return true;
         }
         catch (Exception e)
         {
             // 감사 기록에 실패해도 운영 명령 자체는 이미 나갔다. 서버 로그에라도 반드시 남긴다.
             _logger.LogError(e, "[OpsAuditRepository.Write] Actor: {Actor} Action: {Action} Target: {AccountId}/{CharacterId}",
                 entry.Actor, entry.Action, entry.TargetAccountId, entry.TargetCharacterId);
+            return false;
         }
     }
 }

@@ -211,7 +211,7 @@ Field 쪽 테스트의 뼈대는 세 파일이다. 첫째 `FieldFixtures`는 **�
 internal sealed class FieldRuntimeFixture : IAsyncDisposable
 {
     public FakeTimeProvider Time { get; } = new();
-    public FakeDbWorkerHandler Handler { get; } = new();
+    public FakeDbWorkerHandler Handler { get; }
     public FieldRuntime Runtime { get; }
     public DbOperationProcessor Processor { get; }
     public FieldWorld World { get; }
@@ -287,31 +287,27 @@ sequenceDiagram
   R-->>T: Result 0
 ```
 
-셋째 `FakeDbWorkerHandler`는 **DBWorker의 writer lease 규칙만 흉내 낸 가짜**다. 이 클래스의 맨 위 주석이 하는 말이 중요하다. "runtime writer lease의 핵심 규칙만 메모리로 흉내 낸다."
+셋째 `FakeDbWorkerHandler`는 **DBWorker의 writer lease 규칙을 메모리로 흉내 낸 가짜**다. 이 클래스의 맨 위 주석이 어디까지 흉내 내는지 적는다.
 
 ```csharp
 /// <summary>
-/// runtime writer lease의 핵심 규칙만 메모리로 흉내 낸다. 테스트는 HTTP·DB 없이도 저장 경합을 재현한다.
+/// runtime writer lease의 핵심 규칙을 메모리로 흉내 낸다. 테스트는 HTTP·DB 없이도 저장 경합을 재현한다.
+/// 진짜 <c>CharacterRepository</c>처럼 acquire마다 epoch를 올리고, 저장·반납은 소유자·epoch를, 저장은 lease 시한까지 본다.
+/// (시한은 주입한 시계로 잰다. 진짜는 DB 시계로 재고 저장 성공마다 시한을 갱신한다.)
+/// 캐릭터마다 상태가 따로다. 영수증은 요청 본문 해시까지 대조하는 진짜와 달리 RequestId만 본다.
+/// 거래 정산은 횟수만 센다(<see cref="TradeSettleCount"/>) — 골드·아이템 이동은 흉내 내지 않는다.
 /// </summary>
-internal sealed class FakeDbWorkerHandler : HttpMessageHandler
+internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSeconds = 20) : HttpMessageHandler
 {
-    private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
-    private long _version = 1;
-    private string? _owner;
-    private readonly object _saveMetricsGate = new();
-    private int _maxConcurrentSaves;
-
-    public List<long> SaveVersions { get; } = [];
-    public List<long> SaveDeadAtUnixMs { get; } = [];
-    public int ReleaseCount { get; private set; }
-    public int SaveCount { get; private set; }
-    public int MaxConcurrentSaves => Volatile.Read(ref _maxConcurrentSaves);
-    public int FailSaveNumber { get; set; }
-    public bool HoldSaves { get; set; }
-    public TaskCompletionSource<bool> SaveStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public TaskCompletionSource<bool> AllowSave { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private sealed class CharacterState
+    {
+        public long Version = 1;
+        public long Epoch;
+        public string? Owner;
+        public long LeaseExpiresAtUnixMs;
+    }
 ```
-*`tests/UnitTests/FakeDbWorkerHandler.cs:9-28`*
+*`tests/UnitTests/FakeDbWorkerHandler.cs:9-24`*
 
 가짜의 **손잡이**(시험이 돌리는 스위치)가 이 아래에 있다.
 
@@ -319,30 +315,26 @@ internal sealed class FakeDbWorkerHandler : HttpMessageHandler
 | --- | --- | --- |
 | `HoldSaves` + `SaveStarted` + `AllowSave` | 저장 요청을 받으면 `SaveStarted`로 알리고 `AllowSave`가 열릴 때까지 응답을 붙잡는다. **"저장이 진행 중인 바로 그 순간"을 매번 만든다** | `FieldRuntimeLeaveTests`, `FieldRuntimeUrgentSaveTests`, `DbOperationProcessorTests` |
 | `FailSaveNumber` | n번째 저장만 `DatabaseFailure`로 답하게 한다 | `FieldRuntimeLeaveTests` 두 번째 |
-| `SaveVersions`, `SaveDeadAtUnixMs`, `SaveCount`, `ReleaseCount` | 받은 저장의 기록 | 단언에 쓴다 |
+| `HoldTradeSettle` + `TradeSettleStarted` + `AllowTradeSettle` | 거래 정산을 붙잡는다. 같은 모양의 손잡이를 정산에도 달았다 | `TradeSettlementTests` |
+| `SaveVersions`, `SaveDeadAtUnixMs`, `SaveCount`, `ReleaseCount`, `TradeSettleCount` | 받은 요청의 기록 | 단언에 쓴다 |
 | `MaxConcurrentSaves` | 동시에 진행된 저장의 최댓값 | `DbOperationProcessorTests` 두 번째 |
 
 저장 요청을 처리하는 가짜의 본문은 이렇다.
 
 ```csharp
-                if (HoldSaves)
+                lock (_gate)
                 {
-                    SaveStarted.TrySetResult(true);
-                    await AllowSave.Task.WaitAsync(token);
-                }
-                if (saveNumber == FailSaveNumber)
-                    return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.DatabaseFailure });
-                if (_owner != save.OwnerId || save.ExpectedVersion != _version)
-                    return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.VersionConflict });
-                _version++;
-                return Response(new CharacterServiceResponse<RuntimeData>
-                {
-                    Data = new RuntimeData { OwnerEpoch = 1, StateVersion = _version, MapId = save.MapId, PositionX = save.PositionX, PositionY = save.PositionY, Hp = save.Hp, Level = 1 },
-                });
+                    if (_receipts.TryGetValue(save.RequestId, out var receipt)) return Response(receipt);
+                    var state = StateOf(save.CharacterId);
+                    if (state.Owner != save.OwnerId || save.OwnerEpoch != state.Epoch || save.ExpectedVersion != state.Version
+                        || state.LeaseExpiresAtUnixMs < NowUnixMs())
+                        return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.VersionConflict });
+                    state.Version++;
+                    state.LeaseExpiresAtUnixMs = NowUnixMs() + leaseSeconds * 1000L;
 ```
-*`tests/UnitTests/FakeDbWorkerHandler.cs:60-73`*
+*`tests/UnitTests/FakeDbWorkerHandler.cs:109-117`*
 
-여기서 **가짜의 충실도**를 읽는다. 가짜는 `_owner != save.OwnerId || save.ExpectedVersion != _version`이면 `VersionConflict`를 낸다. 즉 소유자와 버전은 본다. 그런데 **응답의 `OwnerEpoch`는 늘 1이고**(`OwnerEpoch = 1`), 요청의 `OwnerEpoch`는 비교하지 않으며, lease 시한(`LeaseExpiresAtUnixMs`)도 보지 않는다. 그래서 이 가짜 위에서는 "epoch가 달라서 거절되는" 경우도, "시한이 지나서 거절되는" 경우도 시험할 수 없다. 이것은 가짜가 **의도적으로 줄인** 부분이다(주석이 "핵심 규칙만"이라 했다). 하지만 그 줄임이 어떤 시험을 불가능하게 만드는지는 어디에도 적혀 있지 않다. 이 한계는 35.3.5절에서 다시 만난다.
+**(T4로 고친 것.)** 이 장이 처음 읽었을 때 가짜는 응답의 `OwnerEpoch`를 늘 1로 답했고 요청의 epoch와 lease 시한을 보지 않아 진짜 `CharacterRepository`보다 **관대**했다. 지금은 acquire마다 epoch를 올리고, 저장은 소유자·epoch·버전·시한을, 반납은 소유자·epoch를 진짜와 같게 본다. 그래서 이 가짜 위에서 "epoch가 달라서 거절되는" 경우와 "시한이 지나서 거절되는" 경우를 시험할 수 있다(시한은 `FakeTimeProvider`로 잰다). 남은 차이는 두 가지다. 영수증은 RequestId만 보고 본문 해시는 대조하지 않으며, 거래 정산은 호출 횟수만 세고 골드·아이템을 옮기지 않는다. 가짜와 진짜에 같은 시나리오를 던져 둘이 같은지 비교하는 계약 시험은 여전히 없다(35.3.5절).
 
 ### 35.3.3 테스트 한 건의 해부
 
@@ -654,9 +646,9 @@ public sealed class ForwardAllowlistTests
 
 **(d) 가짜의 충실도를 시험하는 곳이 없다.**
 
-`FakeDbWorkerHandler`는 35.3.2절에서 보았듯 epoch와 시한을 비교하지 않는다. 가짜가 실제 `CharacterRepository`보다 **관대**하다. 가짜 위에서 통과한 단위 테스트가 "실제 DB에서도 그렇다"를 말해 주지 않는 곳이 있다는 뜻이다. 가짜와 진짜가 같은 계약을 지키는지 비교하는 검사(두 구현에 같은 시나리오를 던지는 계약 테스트)는 없다. DB 계약 검사가 **진짜 쪽**의 계약을 지키고 단위 테스트가 **가짜 쪽**을 쓰는데, 둘이 같은지는 사람이 믿을 뿐이다.
+`FakeDbWorkerHandler`는 처음에는 epoch와 시한을 비교하지 않아 실제 `CharacterRepository`보다 **관대**했다(T4로 고쳤다. 35.3.2절). 그래도 가짜는 영수증 본문 해시 대조 같은 것을 여전히 줄였으므로, 가짜 위에서 통과한 단위 테스트가 "실제 DB에서도 그렇다"를 말해 주지 않는 곳이 남아 있다. 가짜와 진짜가 같은 계약을 지키는지 비교하는 검사(두 구현에 같은 시나리오를 던지는 계약 테스트)는 없다. DB 계약 검사가 **진짜 쪽**의 계약을 지키고 단위 테스트가 **가짜 쪽**을 쓰는데, 둘이 같은지는 사람이 믿을 뿐이다.
 
-**(e) 변이가 살아남는 곳.** 이 장은 `PlayerState.SetInput` 안의 `Anomalies.RecordInput(timestamp);` 호출을 지워 봤다. **단위 테스트 192건(측정 당시)이 모두 통과했다**(35.9절 실습 2). `AnomalyWatchTests`는 `AnomalyWatch` 자체를 시험하고 `PlayerInputTests`는 입력 검증만 시험하므로, 둘을 **이어 붙인 줄**을 지키는 테스트가 없다. "부품은 시험했는데 배선은 안 시험한" 전형이다. 29.8의 T9(두 부품의 합성)와 같은 종류의 빈칸이다.
+**(e) 변이가 살아남는 곳.** 이 장은 `PlayerState.SetInput` 안의 `Anomalies.RecordInput(timestamp);` 호출을 지워 봤다. **단위 테스트 192건(측정 당시)이 모두 통과했다**(35.9절 실습 2). `AnomalyWatchTests`는 `AnomalyWatch` 자체를 시험하고 `PlayerInputTests`는 입력 검증만 시험했으므로, 둘을 **이어 붙인 줄**을 지키는 테스트가 없었다. "부품은 시험했는데 배선은 안 시험한" 전형이다. **(T5로 고침.)** `PlayerInputTests.SetInput이_받은_입력은_이상_탐지로_기록된다`가 `SetInput`으로 정확히 50ms 간격 입력을 128번 넣고 `Anomalies`에 `input-cadence` 신호가 올라오는지 본다. 호출 한 줄을 지워 이 시험이 빨개지는 것을 확인했다. 29.8의 T9(두 부품의 합성)와 같은 종류의 빈칸이다.
 
 **(f) 실제 시간에 기대는 단위 테스트.** `DbOperationProcessorTests`의 첫 테스트는 "입장이 **1초 안에** 끝난다"를 실제 `Task.Delay(TimeSpan.FromSeconds(1))`로 겨룬다.
 
@@ -756,7 +748,7 @@ internal static class LocalRedis
 이 구조의 **약점을 정직하게** 적는다.
 
 1. **첫 실패에서 멈춘다.** 열 번째 검사가 실패하면 열한 번째부터는 돌지 않는다. 한 번 돌려서 실패 목록 전체를 얻을 수 없다.
-2. **결과 요약이 없다.** 몇 개를 통과했는지 세지 않는다. 마지막까지 출력이 나오고 종료 코드가 0이면 통과다. 그래서 "검사가 조용히 건너뛰어졌다"를 알 수 없다. 이 장의 첫 실행이 **약 88초 걸려 종료 코드 0**으로 끝났다는 사실만이 증거다.
+2. **결과 요약이 없었다(T6으로 고침).** 이 장이 처음 읽었을 때는 몇 개를 통과했는지 세지 않았고, 종료 코드 0이면 통과였다. 그래서 "검사가 조용히 건너뛰어졌다"를 알 수 없었다. 지금은 `Step`/`StepAsync`가 통과한 단계를 세어 `SharedPersistence SQLite probe passed. Steps=16`을 찍고, 단계 수가 `ExpectedSteps`와 다르면 예외로 끝난다. DB 계약 검사는 `Require` 통과를 세어 `Assertions=N`을 찍고 0건이면 실패한다. 단계를 더하거나 뺄 때 `ExpectedSteps`를 함께 고쳐야 한다는 점이 대가다. 인라인으로 쓴 앞쪽 검사(Provider 거절·기본 CRUD·개발 DB 초기화 등)는 단계로 세지 않는다.
 3. **실패 메시지의 질이 천차만별이다.** DB 계약 검사의 `Require(조건, "writer lease: stale writer save was accepted.")`는 영역 접두어를 붙인 문장이라 좋다. 앞쪽 오래된 검사들은 `"Character defaults verification failed."`처럼 짧다.
 4. **xunit이 주는 것이 없다.** 병렬 실행, 필터(`--filter`), 개별 시간 측정, XML 보고서가 없다.
 
@@ -1349,7 +1341,7 @@ p50이 112ms로 1,000명 기록(112.16ms)과 거의 같다. 이 숫자는 입력
 | --- | --- | --- |
 | **겹친 방어가 서로 가린다** | writer 저장 SQL에서 `OwnerEpoch`를 지워도 DB 계약 검사가 통과 | 35.3.8, 직접 실행 |
 | **부품은 시험했는데 배선은 안 시험했다** | `SetInput`에서 `AnomalyWatch.RecordInput` 호출을 지워도 192건(측정 당시) 통과 | 35.3.5(e), 직접 실행 |
-| **가짜가 진짜보다 관대하다** | `FakeDbWorkerHandler`가 epoch·시한을 안 본다 | 35.3.2 |
+| **가짜가 진짜보다 관대하다** | `FakeDbWorkerHandler`가 epoch·시한을 안 봤다(T4로 고침). 영수증 본문 해시 같은 차이는 남았다 | 35.3.2 |
 | **엔진 하나에서만 깨진다** | PostgreSQL에서만 퀘스트 완료 실패(고치기 전. 지금은 고쳐짐) | 35.3.8, 직접 실행 |
 | **결함을 정답으로 고정한다** | `ForwardAllowlistTests`가 `ChannelChangeResponse` 누락을 승인 | 35.3.4⑤ |
 | **보증 범위가 좁다** | `SqlIdentifierQuoterTests`는 `Quote`만 보고 각 저장소의 목록은 안 본다 | 35.3.4④ |
@@ -1362,7 +1354,9 @@ p50이 112ms로 1,000명 기록(112.16ms)과 거의 같다. 이 숫자는 입력
 
 ### 35.4.3 자동으로 돌지 않는다
 
-가장 큰 실패 경로는 테스트 자체가 아니라 **돌리는 사람**이다. CI가 없으므로 검증은 누군가 명령을 치기 전까지 돌지 않는다. 29.9.1이 같은 지적을 했고, 30장은 그 직접적인 대가로 PostgreSQL 실패가 아무도 모르게 남았다고 적었다(그 실패는 이후 고쳐졌지만 정기적으로 돌리는 장치는 여전히 없다). 그 설명을 이 장에서 구체화한다. 이 저장소의 CI 부재는 `docs/production-gap.md`가 "의도적이다 — 저장소에 CI 파일을 두지 않기로 했다"고 적었고, 커밋 이력에는 `docs: drop the CI pipeline from Q04 scope`(`e4c2b45`)가 있다. 즉 **알면서 뺀 것이다.** 흔적은 코드에도 남았다. 솔루션 파일 주석이 "Linux CI 러너에서 빌드되지 않는다"며 Windows 전용 프로젝트 둘을 솔루션에서 뺀 이유를 적었다. CI를 염두에 두고 구조를 짠 흔적이다. 다음 절이 "CI에서 돌리려면 무엇이 필요한가"를 이 저장소의 사실로 푼다.
+가장 큰 실패 경로는 테스트 자체가 아니라 **돌리는 사람**이다. CI가 없으므로 검증은 누군가 명령을 치기 전까지 돌지 않는다. 29.9.1이 같은 지적을 했고, 30장은 그 직접적인 대가로 PostgreSQL 실패가 아무도 모르게 남았다고 적었다(그 실패는 이후 고쳐졌고, 정기적으로 돌리는 장치는 T1으로 더했다. 아래 35.4.3 끝). 그 설명을 이 장에서 구체화한다. 이 저장소의 CI 부재는 `docs/production-gap.md`가 "의도적이다 — 저장소에 CI 파일을 두지 않기로 했다"고 적었고, 커밋 이력에는 `docs: drop the CI pipeline from Q04 scope`(`e4c2b45`)가 있다. 즉 **알면서 뺀 것이다.** 흔적은 코드에도 남았다. 솔루션 파일 주석이 "Linux CI 러너에서 빌드되지 않는다"며 Windows 전용 프로젝트 둘을 솔루션에서 뺀 이유를 적었다. CI를 염두에 두고 구조를 짠 흔적이다. 다음 절이 "CI에서 돌리려면 무엇이 필요한가"를 이 저장소의 사실로 푼다.
+
+**(T1로 더한 것.)** CI를 두지 않는 대신 `Register-BackupTask.ps1`과 같은 모양의 예약 작업을 더했다. `tools/local/Register-ContractChecksTask.ps1`이 `Invoke-ScheduledContractChecks.ps1`을 Windows 작업 스케줄러에 매일 등록한다(`-WhatIf`로 먼저 본다). 이 스크립트는 `Invoke-DatabaseProviderChecks.ps1`(`Run-Checks.ps1` + MySQL·PostgreSQL 계약 검사)을 돌리고 `.local-data\contract-checks\`에 전체 로그와 `last-result.json`(성패·시각·커밋)을 남긴다. 릴리스 전에는 `Test-ContractCheckFreshness.ps1`이 이 파일을 읽어 결과가 없거나 실패했거나 3일(`-MaxAgeDays`)보다 오래됐으면 예외로 멈춘다(`docs/operations-runbook.md` "릴리스 전 점검"). **한계.** 알림은 가지 않는다 - 작업 스케줄러의 `LastTaskResult`나 `last-result.json`을 운영 모니터링이 읽어야 한다. `Publish-Servers.ps1`이 이 게이트를 자동으로 부르지는 않는다(사람이 절차에서 부른다). Redis·MySQL·PostgreSQL이 실행 계정에 보여야 하고, 성공 경로는 이 저장소 환경(Redis·PostgreSQL 없음)에서 실행해 보지 못했다. 실패 경로(PostgreSQL 실행 파일이 없을 때)는 실행해 `last-result.json`의 `passed:false`와 게이트의 거절을 확인했다.
 
 ---
 
@@ -1521,14 +1515,14 @@ flowchart TD
 
 | # | 영역 (출처) | 시험이 없는 것 | 놓칠 버그 | 우선순위 | 추가 방법(제안) | 층 |
 | ---: | --- | --- | --- | :---: | --- | --- |
-| 1 | 방언(30장 W1) | 각 저장소의 식별자 목록 **완전성**. PostgreSQL 계약 검사의 **정기 실행** (**일부 해소**: 실패하던 두 이름은 고쳐졌다. 완전성 시험과 정기 실행은 여전히 없다) | PostgreSQL에서만 퀘스트 완료 전체 실패(고치기 전에는 **실제로 실패 중**이었고 이 장도 재현) | **높음** | 저장소 SQL 문자열에서 식별자를 스캔해 목록과 비교하는 단위 시험, 또는 목록을 SQL에서 자동 추출. DB 3종 계약을 야간으로 | 단위 + 계약 |
-| 2 | 거래(22장 약점 8, 29장 T1) | `TradeSession`·`ApplyTradeCommand`·`TradeAsync` 전체(확인: `tests/`에서 `TradeSession`을 부르는 파일 없음) | 정산 중 확정 재전송으로 중복 정산, 정산 실패 뒤 Field 골드 | **높음**(돈) | `FakeDbWorkerHandler`에 거래 정산을 추가하고 `HoldSaves`처럼 붙잡은 채 확정을 한 번 더 | 단위 |
+| 1 | 방언(30장 W1) | 각 저장소의 식별자 목록 **완전성**. PostgreSQL 계약 검사의 **정기 실행** (**일부 해소**: 실패하던 두 이름은 고쳐졌고 정기 실행은 예약 작업 스크립트(T1)로 더했다. 식별자 완전성 시험은 여전히 없다) | PostgreSQL에서만 퀘스트 완료 전체 실패(고치기 전에는 **실제로 실패 중**이었고 이 장도 재현) | **높음** | 저장소 SQL 문자열에서 식별자를 스캔해 목록과 비교하는 단위 시험, 또는 목록을 SQL에서 자동 추출. DB 3종 계약을 야간으로 | 단위 + 계약 |
+| 2 | 거래(22장 약점 8, 29장 T1) | `TradeSession`·`ApplyTradeCommand`·`TradeAsync` 전체(처음 확인 당시 `tests/`에서 `TradeSession`을 부르는 파일 없음. 지금은 중복 정산 시험 한 건) | 정산 중 확정 재전송으로 중복 정산, 정산 실패 뒤 Field 골드 | **높음**(돈) | **일부 해소(T3)**: `FakeDbWorkerHandler`에 정산 손잡이를 더했고 `TradeSettlementTests`가 정산을 붙잡은 채 확정을 다시 보내 정산이 한 번인지 본다(`Settling` 가드를 지우면 3번 정산돼 빨개진다). 정산 실패 뒤 Field 골드는 C2 수정과 함께 | 단위 |
 | 3 | 두 한도의 합성(13·26·29장, T9) | **해소**: Gateway 이동 한도를 30으로 낮추고 `SessionRateLimiterTests`에 `MoveInputRatePerSecond <= PlayerState.MaxInputsPerSecond` 시험이 들어왔다. 두 한도를 한 시계로 이어 붙인 동작 시험(실습 4)은 여전히 없다 | 정상 입력 폭주가 `MovementBlocked`로 영구 차단(고치기 전에는 **이 장이 시험을 써서 실제로 빨갰다**, 실습 4) | 해소 | `SessionRateLimiter` + `PlayerState.SetInput`을 한 시계로 | 단위 |
-| 4 | 접속·해제 순서(24·29장, T6) | 해제 이벤트가 접속보다 먼저 와도 레지스트리가 비워지는가 | 유령 세션, 주인 없는 캐릭터 | **높음** | `ClientConnectionRegistry` 단위 시험. 수정(묘비)이 먼저 필요, 시험이 먼저 빨갛다 | 단위 |
-| 5 | 마이그레이션(30장 30.5.4) | **체크섬 위반**, 동시 실행, MySQL 중간 실패, 제한기·영수증 정리·쓰기 게이트 | 이미 적용된 .sql을 고쳐도 모름, 두 프로세스가 같은 DB에 동시에 `--up` | **높음**(체크섬은 싸고 결정적) | 임시 SQLite로 적용 후 .sql을 바꿔 `--up`이 거절하는지. 동시 실행은 두 프로세스로 | 구현 검사 |
+| 4 | 접속·해제 순서(24·29장, T6) | 해제 이벤트가 접속보다 먼저 와도 레지스트리가 비워지는가 | 유령 세션, 주인 없는 캐릭터 | **높음** | `ClientConnectionRegistry` 단위 시험. 수정(묘비, C12)이 먼저 필요하다. 지금 코드는 `Register`가 `Unregister` 뒤에 오면 닫힌 세션이 남으므로 시험을 먼저 넣으면 빨갛다 - 수정과 함께 넣는다(T3에서 못 한 것) | 단위 |
+| 5 | 마이그레이션(30장 30.5.4) | 체크섬 위반(**해소(T3)**: `MigrationRunnerStepTests`에 끝까지 적용된 스크립트를 고치면 거절하는 시험과 줄 끝만 바뀌면 거짓 경보가 없는 시험을 더했다), 동시 실행, 제한기·영수증 정리·쓰기 게이트 | 이미 적용된 .sql을 고쳐도 모름, 두 프로세스가 같은 DB에 동시에 `--up` | **높음**(체크섬은 싸고 결정적) | 임시 SQLite로 적용 후 .sql을 바꿔 `--up`이 거절하는지. 동시 실행은 두 프로세스로 | 구현 검사 |
 | 6 | 맵 전이(18장, 29장 T2·T4) | prepare·commit·activate, `TransferAsync` 가드, 갱신 경쟁 수정(b0c0135)과 오류 번짐 | 전이 중 연결 끊김, 한 Field의 오류가 다른 맵 접속자를 닫음 | **높음**(사용자 튕김) | 가짜 Field 서버 둘을 띄우는 구현 검사. 주입 지점이 없어 코드 수정이 먼저 | 구현 검사 |
 | 7 | 파티(22장, 29장 T7) | **해소**: `PartyStore`가 비교 후 쓰기로 바뀌었고 구현 검사 `VerifyPartyConcurrentJoinAsync`가 실제 Redis에서 30라운드 x 3명을 동시에 가입시킨다 | 갱신 손실로 경험치 분배에서 조용히 빠짐 | 해소 | 실제 Redis에 `Task.WhenAll` 3명 | 구현 검사 |
-| 8 | 저장 응답 유실(18·29장, T11) | 반영 후 실패 응답에서 Field가 버전을 따라잡는가 | 영구 `VersionConflict`로 이동 차단·진행 소실 | 높음 | `FakeDbWorkerHandler`가 "반영하고 실패로 답하는" 손잡이 | 단위 |
+| 8 | 저장 응답 유실(18·29장, T11) | 반영 후 실패 응답에서 Field가 버전을 따라잡는가 | 영구 `VersionConflict`로 이동 차단·진행 소실 | 높음 | **저장소에 들어갔다.** `FakeDbWorkerHandler.LoseResponseOfSaveNumber`(반영하고 실패로 답하는 손잡이)와 `FieldRuntimeSaveReplayTests` | 단위 |
 | 9 | 입장 Lua(9장) | 티켓 소비·계정 lease Lua 스크립트 단독(종단 검사의 티켓 동시 소비가 **간접으로만** 지킨다) | 스크립트 수정 회귀 | 중간 | 구현 검사에서 실제 Redis에 같은 티켓 N회 동시 소비 | 구현 검사 |
 | 10 | 세션 수명(11장 ⑮) | `_detached`·인계·대기열 판정(직접 단위 시험 없음) | 접속 점수 갱신 누락, 대기열이 정원을 넘김 | 중간 | 순수 판정 함수를 분리해야 시험 가능(주입 지점 부재) | 단위 |
 | 11 | 클라이언트 예측·보정(15장) | 예측·보정·보간(연기 검사도 렌더링 쪽만) | 서버와 클라이언트 이동 식 어긋남 | 중간 | 클라이언트 로직을 렌더링에서 분리해 단위 | 단위 |
@@ -1538,11 +1532,11 @@ flowchart TD
 | 15 | 구매 도중 실패(21장) | 실패 주입 롤백 | 부분 구매 | 중간 | DB 계약에 실패 주입 변형 | DB 계약 |
 | 16 | 틱 본문 예외(12장, 29.3.10) | `RunTick`에 try/catch가 없는 문제. 지금 시험은 커맨드 하나의 실패만(`FieldRuntimeResilienceTests`) | 틱 예외 한 번에 저장 없이 종료 | 중간 | 정책을 정한 뒤 단위 | 단위 |
 | 17 | 큐·배압(26장, 29장 T13·T14) | `PacketDispatcher` 한도, `QueueMove` 거절, 게임 로그 폐기, `RedisProcessor`, 링크 송신(송신 루프는 고쳐졌으나 시험이 없다) | 송신 루프 침묵(고쳐짐), 버린 수 오집계 | 중간 | 단위(게임 로그), 구현 검사(송신) | 혼합 |
-| 18 | 종료·취소(25장 W12) | drain·`Observe`·취소 분기(`ServiceDrain` 등) | 종료 중 부분 완료 | 중간 | 단위 | 단위 |
+| 18 | 종료·취소(25장 W12) | drain·`Observe`·취소 분기(`ServiceDrain` 등. **일부 해소(T6)**: `ServiceDrainFailureTests`가 시한에 잘린 drain·저장 실패 표시·백그라운드 실패의 종료 코드를 본다) | 종료 중 부분 완료 | 중간 | 단위 | 단위 |
 | 19 | 관측(32장) | `SharedObservability`(게임 로그·헬스·drain·로깅) 전체. **확인: `tests/`에 이 이름들을 쓰는 파일 0개** | 지표·로그가 거짓이어도 모름 | 중간 | 게임 로그 큐와 헬스 판정부터 단위 | 단위 |
 | 20 | 확장(31장) | 디스커버리 발견·박동·`ScalingWatcher`·`WorldChannelProvider`. 지금 시험은 `ScalingAdvisor`·`FieldRouteTable`뿐 | 같은 채널 이중 주장이 정상 쪽을 지움 | 낮음~중간 | 구현 검사(실제 Redis) | 구현 검사 |
 | 21 | 격리 수준(28장) | READ COMMITTED로 낮췄을 때 깨지는 것을 지키는 장치 | 보상·거래가 조용히 틀림 | 낮음~중간 | DB 계약에서 격리 수준을 바꾼 변형 | DB 계약 |
-| 22 | epoch 효과 분리(27장, 29장 T8) | 같은 `OwnerId`·다른 epoch 저장 거절 | `OwnerEpoch` 조건 약화를 못 봄(**이 장이 변이로 실측**) | 중간 | DB 계약에 같은 owner로 acquire 두 번 후 낡은 epoch 저장 | DB 계약 |
+| 22 | epoch 효과 분리(27장, 29장 T8) | 같은 `OwnerId`·다른 epoch 저장 거절 - **해소(T5)**: DB 계약 검사에 같은 owner 재acquire 뒤 낡은 epoch 저장 거절을 더했고 SQL의 `OwnerEpoch` 조건을 지우면 실패하는 것을 확인했다 | `OwnerEpoch` 조건 약화를 못 봄(**이 장이 변이로 실측**) | 중간 | DB 계약에 같은 owner로 acquire 두 번 후 낡은 epoch 저장 | DB 계약 |
 | 23 | **가짜의 충실도**(이 장) | `FakeDbWorkerHandler`가 진짜 `CharacterRepository`와 같은 계약을 지키는지 | 가짜 위에서 통과한 시험이 진짜에서 틀림 | 중간 | 같은 시나리오를 가짜와 진짜에 던지는 계약 시험 | 단위+계약 |
 | 24 | **배선**(이 장) | `SetInput`→`AnomalyWatch.RecordInput`처럼 부품을 이은 줄 | 변이 생존(이 장 실측) | 낮음~중간 | 합성 시험 | 단위 |
 | 25 | **검증의 자동 실행**(이 장, 29.9.1) | 어떤 검사도 매 변경마다 자동으로 돌지 않음. 커버리지 수집도 없음(`coverlet.collector`는 참조만) | 위 1번처럼 실패가 방치됨 | 높음 | 35.5.2의 단계형 CI | 운영 |
@@ -1556,7 +1550,7 @@ flowchart TD
 ### 35.8.1 학습용으로 단순화했거나 하지 못한 것
 
 - **CI가 없다.** 의도적이다(`production-gap.md`). 대가는 35.4.3·35.7의 25번에 있다.
-- **구현 검사가 직접 만든 하네스다.** 첫 실패에서 멈추고 통과 건수를 세지 않는다(35.3.7). 새로 키울 때는 xunit으로 옮기는 것이 낫다.
+- **구현 검사가 직접 만든 하네스다.** 첫 실패에서 멈춘다. 통과 건수는 이제 센다(T6: 단계 `Steps=`와 DB 계약 `Assertions=`, 단계 수가 `ExpectedSteps`와 다르면 실패)(35.3.7). 새로 키울 때는 xunit으로 옮기는 것이 낫다.
 - **가짜가 진짜보다 단순하고 둘을 비교하는 검사가 없다**(35.3.2, 35.3.5(d)).
 - **커버리지를 재지 않는다.** `UnitTests.csproj`에 `coverlet.collector` 참조가 있지만, 이 장이 `tools/`·`docs/`·`README.md`에서 커버리지를 수집하거나 보고하는 곳을 찾지 못했다. 커버리지는 목적이 아니라는 지침과 일치하지만, 변이 실험처럼 **"이 줄을 지키는 시험이 있는가"를 묻는 도구**는 없다. 이 장의 실습이 손으로 한 일이다.
 - **종단 검사는 서로 상태를 이어받는다.** 한 검사만 따로 돌리기 어렵다(35.3.9).
@@ -1570,15 +1564,15 @@ flowchart TD
 | ---: | --- | --- |
 | 1 | **Gateway가 통과시킨 입력 폭주가 Field에서 이동 영구 차단으로 이어진다**를 시험으로 만들었더니 `b0c0135`의 코드에서 **실제로 빨갰다**. 매초 35건을 3초 보내면 `MovementBlocked == true`. Gateway 한도를 30으로 맞추면 같은 시험이 녹색이 된다. **저장소는 그 뒤 Gateway 기본값을 30으로 낮췄고**(`GatewayOptions.cs:93`) Field의 30을 `PlayerState.MaxInputsPerSecond`라는 이름 있는 상수로 바꿨으며, 두 값의 크기를 비교하는 단위 시험 한 건을 `SessionRateLimiterTests`에 넣었다. 지금은 통과한다 | 직접 실행(복사본), 고친 뒤는 코드 확인 |
 | 2 | **`PlayerState.SetInput`에서 `Anomalies.RecordInput` 호출을 지워도 단위 192건(측정 당시)이 통과한다.** 부품은 시험하고 배선은 시험하지 않는다 | 직접 실행 |
-| 3 | **writer 저장 SQL의 `OwnerEpoch` 조건만 지워도 DB 계약 검사(SQLite)가 통과한다.** `OwnerId`와 함께 지워야 실패한다. 방어가 겹쳐 시험이 한 겹의 약화를 못 본다(27장·T8의 지적을 변이로 실측) | 직접 실행(복사본) |
-| 4 | **`FakeDbWorkerHandler`는 `OwnerEpoch`를 늘 1로 답하고 요청의 epoch·lease 시한을 보지 않는다.** 가짜 위에서는 그 규칙을 시험할 수 없는데 그 한계가 어디에도 적혀 있지 않다 | 코드 읽기 |
+| 3 | **writer 저장 SQL의 `OwnerEpoch` 조건만 지워도 DB 계약 검사(SQLite)가 통과했다**(T5로 막음: 같은 owner 재acquire 뒤 낡은 epoch 저장 검사를 더했다). `OwnerId`와 함께 지워야 실패한다. 방어가 겹쳐 시험이 한 겹의 약화를 못 본다(27장·T8의 지적을 변이로 실측) | 직접 실행(복사본) |
+| 4 | **`FakeDbWorkerHandler`는 `OwnerEpoch`를 늘 1로 답하고 요청의 epoch·lease 시한을 보지 않았다.** 가짜 위에서는 그 규칙을 시험할 수 없는데 그 한계가 어디에도 적혀 있지 않았다 - **T4로 고침**: epoch·시한을 진짜처럼 다루고 남은 차이를 클래스 주석에 적었다 | 코드 읽기 |
 | 5 | `FieldFixtures.Stats()`의 주석이 가리키는 `database/fixtures/combat.json`이 **저장소에 없다**(삭제됨) | 코드 읽기, 디렉터리 확인 |
 | 6 | PostgreSQL 계약 검사가 이 장의 환경에서도 **같은 줄(`ContentExpansionContracts.cs:107`)에서 실패**했다(두 번 연속, 고치기 전). 콘솔에 `40001` 직렬화 실패 로그가 같이 찍혔으나 직접 원인인지는 추적하지 않았다. 저장소는 이후 식별자 두 개를 더해 고쳤고 세 엔진이 통과한다 | 직접 실행 |
-| 7 | 8명·30초 부하 실행에서 **봇 1명이 맵 3으로 넘어갔다**(`map 1=7, map 3=1`). 부하 봇이 맵 1의 포털을 모르는 상태에서 `--spread 900`을 주면 기준선 문서의 "봇 전원이 같은 맵" 조건이 성립하지 않는다 | 직접 실행 |
+| 7 | 8명·30초 부하 실행에서 **봇 1명이 맵 3으로 넘어갔다**(`map 1=7, map 3=1`). 부하 봇이 맵 1의 포털을 모르는 상태에서 `--spread 900`을 주면 기준선 문서의 "봇 전원이 같은 맵" 조건이 성립하지 않는다. **고침**: `LoadBot`이 `MapCatalog`의 포털 위치를 읽어 흩어질 자리와 걷는 방향에서 포털을 피한다(고친 뒤 부하 실행으로 다시 재지는 못했다) | 직접 실행 |
 | 8 | `Invoke-EndToEndChecks.ps1`은 `Start-Servers.ps1`를 `-SkipChecks` 없이 부르므로 **구현 검사까지 다시 돈다.** 래퍼 하나가 사실상 `Run-Checks`+서버 15개+종단 검사다 | 코드 읽기 |
-| 9 | `ForwardAllowlistTests`가 `ChannelChangeResponse` 누락을 정답으로 **고정**한다(18장이 짚은 것을 이 장이 테스트 코드 쪽에서 확인) | 코드 읽기 |
+| 9 | `ForwardAllowlistTests`가 `ChannelChangeResponse` 누락을 정답으로 **고정**한다(18장이 짚은 것을 이 장이 테스트 코드 쪽에서 확인). **고침**: 목록에 `ChannelChangeResponse`를 더했다 | 코드 읽기 |
 | 10 | `tests/`에서 `SharedObservability`·`GameLogClient`·`ServiceDrain`·`GameLogWriter`를 쓰는 파일이 **0개**(32장의 "사실상 없음"을 확정) | 직접 확인 |
-| 11 | 구현 검사 전체(약 88초)가 **종료 코드 0이지만 통과 건수를 세지 않아** 조용히 건너뛴 검사가 있어도 알 수 없다 | 코드 읽기 |
+| 11 | 구현 검사 전체(약 88초)가 **종료 코드 0이지만 통과 건수를 세지 않아** 조용히 건너뛴 검사가 있어도 알 수 없었다 - **T6으로 고침**: 단계마다 통과를 세고 기대 건수와 다르면 실패한다 | 코드 읽기 |
 | 12 | `LinkFrameBenchmark`는 세 방식을 재는데 `scale-out.md` 4.3절 표는 두 방식뿐 | 코드와 문서 비교 |
 
 ### 35.8.3 문서와 코드가 어긋나는 곳
@@ -1798,7 +1792,7 @@ dotnet tests/ImplementationChecks/bin/Debug/net10.0/ImplementationChecks.dll
 | 구현 검사 전체 | 종료 코드 0, 약 87.7초 |
 | `Run-Checks.ps1` 전체(복원 포함) | 종료 코드 0, 약 104초. 경고 0·오류 0, 단위 192건 통과(측정 당시), `Document links passed (35 files).` |
 
-**확인할 것.** 구현 검사는 **몇 건을 통과했는지 출력하지 않는다**(35.3.7). 종료 코드 0과 마지막 줄 `SharedPersistence SQLite probe passed.`가 전부다.
+**확인할 것.** 구현 검사는 이제 통과한 단계 수를 마지막 줄 `SharedPersistence SQLite probe passed. Steps=N`에 찍는다(35.3.7, T6). 이 장의 실행 당시에는 종료 코드 0과 `SharedPersistence SQLite probe passed.`가 전부였다.
 
 ### 실습 6. 종단 검사를 한 번 돌린다 [직접 실행]
 
@@ -1942,9 +1936,9 @@ ClientOnly save, IME window, all slots and expanded variants 24/36 smoke check p
 - **검증은 다섯 계층이고, 계층마다 입력과 비용이 다르다.** 단위(0.7초, 환경 없음), 구현 검사(약 88초, Redis), DB 계약(약 9초, 엔진별), 종단(기동 24초 + 189초, 서버 15개), 부하·벤치(합격선 없음).
 - **철학은 "지우면 어떤 실제 버그를 놓칠까?"다.** 이 질문으로 좋은 테스트(경계를 하나씩 맡은 `PlayerInputTests`, 순서를 고정한 `FieldRuntimeLeaveTests`)와 값이 낮은 테스트(`null!` 여덟 개의 생성 시험, 라이브러리를 재확인하는 왕복)를 가려냈다.
 - **통과는 방어가 살아 있다는 뜻이 아니다.** 변이 실험 일곱 건 가운데 둘(`RecordInput` 제거, `OwnerEpoch` 조건 제거)이 **살아남았다.** 방어가 겹치거나 배선이 시험 밖이면 시험이 못 본다.
-- **가짜는 편하지만 진짜보다 관대하다.** `FakeDbWorkerHandler`가 epoch와 시한을 안 보는 한계가 어디에도 적혀 있지 않다.
+- **가짜는 편하지만 진짜보다 관대하다.** `FakeDbWorkerHandler`가 epoch와 시한을 안 보던 것은 T4로 고쳤다. 영수증 본문 해시 같은 차이는 클래스 주석에 적었다.
 - **비결정성은 아래 계층으로 내리고, 못 내리면 시한과 단서를 남긴다.** `PumpAsync`의 100번 상한, `WaitForAsync`의 "무엇이 왔는지" 메시지가 그 방식이다.
-- **CI가 없다는 대가는 실재한다.** PostgreSQL 계약 검사가 이 장에서도 같은 줄에서 실패했다(저장소가 이후 고쳤다. 정기 실행 장치는 여전히 없다). `Run-Checks.ps1`(약 104초)이 이미 CI의 관문 모양이라 옮기는 비용은 낮다.
+- **CI가 없다는 대가는 실재한다.** PostgreSQL 계약 검사가 이 장에서도 같은 줄에서 실패했다(저장소가 이후 고쳤고, 정기 실행 장치는 T1의 예약 작업으로 더했다. 알림은 없다). `Run-Checks.ps1`(약 104초)이 이미 CI의 관문 모양이라 옮기는 비용은 낮다.
 - **공백 25건을 영역·우선순위로 모았다.** 먼저 메울 것은 방언 목록, 마이그레이션 체크섬, 두 한도의 합성(이 장이 실제로 빨간 시험을 만들었고 저장소가 이후 한도를 맞추며 시험을 넣었다), 거래, 접속·해제 순서였다. 그 뒤 두 한도와 파티 동시 가입은 시험이 들어와 해소되었고 나머지는 열려 있다.
 
 7부의 흐름으로 돌아가면, 30장이 DB와 마이그레이션, 31장이 확장, 32장이 관측, 33장이 배포·종료·백업, 34장이 보안을 맡았다. 이 장은 그 모든 운영 장치가 **고쳐진 뒤에도 계속 옳은지**를 확인하는 수단이었다. 다음 [36장](ch36-failures-vs-production.md)은 `docs/lessons-learned.md`와 `docs/production-gap.md`를 입문자의 시선으로 재구성하며, 이 저장소가 상용과 얼마나 떨어져 있는지를 한 장으로 총괄한다. 한 문장으로 줄이면 이 장의 결론은 이렇다. **테스트는 많을수록 좋은 것이 아니라, 지웠을 때 놓칠 버그가 구체적일수록 좋고, 통과했다는 사실은 그 줄을 지키는 시험이 있을 때만 믿을 수 있다.**

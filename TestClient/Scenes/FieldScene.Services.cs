@@ -177,7 +177,7 @@ public sealed partial class FieldScene
             }
             else if (_pendingShop?.CommandId == shop.CommandId)
             {
-                if ((EconomyResult)shop.Result != EconomyResult.Unavailable) _pendingShop = null;
+                if (!ShopOutcomeUnknown(shop.Result)) _pendingShop = null;
                 _serviceMessage = shop.Result == 0 ? $"거래 완료. 보유 골드 {shop.Gold:N0}" : ShopMessage(shop.Result);
                 if (shop.Result == 0 && _equipmentState is not null) _equipmentState.Gold = shop.Gold;
             }
@@ -204,6 +204,15 @@ public sealed partial class FieldScene
         return false;
     }
 
+    /// <summary>
+    /// 결과를 모르는 응답이면 같은 CommandId로 재확인해야 하므로 대기 중인 요청을 지우지 않는다. 새 CommandId로 다시 사면 이중 구매다.
+    /// 상점이 돌려주는 확정 결과만 끝난 것으로 보고, 그 밖의 번호(Unavailable, 상점이 보낼 리 없는 번호)는 끝난 실패로 단정하지 않는다.
+    /// </summary>
+    private static bool ShopOutcomeUnknown(short result) => (EconomyResult)result is not (
+        EconomyResult.None or EconomyResult.InvalidRequest or EconomyResult.NotFound or EconomyResult.NotEnoughGold
+        or EconomyResult.InventoryFull or EconomyResult.NotTradable or EconomyResult.Equipped
+        or EconomyResult.RequestConflict or EconomyResult.GoldLimit);
+
     private static string ShopMessage(short result) => (EconomyResult)result switch
     {
         EconomyResult.InvalidRequest => "NPC에게 가까이 다가간 뒤 다시 시도한다.",
@@ -213,7 +222,9 @@ public sealed partial class FieldScene
         EconomyResult.Equipped => "장착한 아이템은 먼저 해제해야 한다.",
         EconomyResult.Unavailable => "결과 확인이 지연되고 있다. 같은 요청으로 재확인한다.",
         EconomyResult.RequestConflict => "요청이 충돌했다. 인벤토리를 다시 확인한다.",
-        _ => "아이템을 찾을 수 없다. 목록을 다시 확인한다.",
+        EconomyResult.GoldLimit => "보유할 수 있는 골드의 한계를 넘는다.",
+        EconomyResult.NotFound => "아이템을 찾을 수 없다. 목록을 다시 확인한다.",
+        _ => "결과를 알 수 없다. 같은 요청으로 재확인한다.",
     };
 
     private static string QuestMessage(short result) => (QuestResult)result switch

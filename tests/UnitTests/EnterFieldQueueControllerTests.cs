@@ -40,6 +40,7 @@ public class EnterFieldQueueControllerTests
         public int ReleaseCalls { get; private set; }
 
         public Task<ErrorCode> SetAccountInfo(long accountId, string token) => Task.FromResult(ErrorCode.None);
+        public Task<ErrorCode> RevokeAccountInfo(long accountId) => throw new NotSupportedException();
         public Task<UserInfo> ValidAuthToken(long accountId, string tokenValue) => Task.FromResult<UserInfo>(null!);
         public Task<bool> TryAcquireRequestLockAsync(long accountId, string ownerToken) => Task.FromResult(true);
         public Task ReleaseRequestLockAsync(long accountId, string ownerToken) => Task.CompletedTask;

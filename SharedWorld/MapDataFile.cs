@@ -80,8 +80,8 @@ public sealed class MapDataFile
         if (Tiles.Count == 0) throw new InvalidOperationException($"맵 {MapId}: 바닥 자료가 비어 있다.");
         var height = Tiles.Count;
         var width = Tiles[0].Length;
-        if (Tiles.Any(row => row.Length != width))
-            throw new InvalidOperationException($"맵 {MapId}: 줄마다 길이가 다르다. 첫 줄은 {width}칸이다.");
+        if (Tiles.FindIndex(row => row.Length != width) is var badRow and >= 0)
+            throw new InvalidOperationException($"맵 {MapId}: 줄마다 길이가 다르다. 첫 줄은 {width}칸인데 {badRow + 1}번째 줄은 {Tiles[badRow].Length}칸이다.");
 
         var builder = new MapBuilder(width, height, TileType.Grass);
         for (var y = 0; y < height; y++)

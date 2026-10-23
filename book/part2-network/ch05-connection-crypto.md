@@ -182,14 +182,14 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
 ```csharp
         : base(new DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>())
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:61`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:63`*
 
 ```csharp
         NewSessionConnected += OnConnected;
         SessionClosed += OnClosed;
         NewRequestReceived += OnPacketReceived;
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:81-83`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:84-86`*
 
 `DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>`는 "연결이 생길 때마다 `PacketReceiveFilter`를 하나씩 만들어 그 연결에 붙여라"는 공장이다. 필터는 바이트 흐름의 **상태**(어디까지 읽었나)를 들고 있으므로 연결마다 따로여야 한다. 이벤트 연결 세 줄은 5.3.4와 5.3.5에서 본다.
 
@@ -225,7 +225,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         return Task.CompletedTask;
     }
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:86-113`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:89-116`*
 
 읽는 순서가 중요하다.
 
@@ -253,7 +253,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         SendBufferSize = _options.SendBufferSize,
     };
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:127-139`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:130-142`*
 
 | 항목 | 값 | 뜻 |
 | --- | --- | --- |
@@ -423,6 +423,15 @@ public sealed class ClientConnectionRegistry
     {
         try
         {
+            // 로그인 전이라 이 연결이 누구인지 모른다. 주소 단위 상한을 넘으면 등록하기 전에 끊는다.
+            var address = AddressOf(session);
+            if (!_addressGuard.TryAcquire(address))
+            {
+                _logger.LogWarning("세션 {SessionId} 주소 {Address} 동시 연결 상한 초과 — 종료", session.SessionID, address);
+                session.Close();
+                return;
+            }
+            session.CountedAddress = address;
             _connections.Register(session);
             _logger.LogInformation("세션 {SessionId} 접속", session.SessionID);
         }
@@ -437,6 +446,8 @@ public sealed class ClientConnectionRegistry
     {
         try
         {
+            // 상한 초과로 거절된 연결은 센 적이 없으므로 돌려주지 않는다.
+            if (session.CountedAddress is { } address) _addressGuard.Release(address);
             _connections.Unregister(session.SessionID);
             _dispatcher.Enqueue(NetworkPacket.ClientDisconnected(session.SessionID));
             _logger.LogInformation("세션 {SessionId} 접속 해제: {Reason}", session.SessionID, reason);
@@ -447,7 +458,9 @@ public sealed class ClientConnectionRegistry
         }
     }
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:141-167`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:147-184`*
+
+(`OnConnected`의 `_addressGuard.TryAcquire`는 주소(IP)별 동시 연결 상한이고 `OnClosed`가 자리를 돌려준다. 상한을 넘은 연결은 등록 전에 끊는다. 34장 34.6.4에서 다룬다.)
 
 해야 할 일은 일부러 얇다. 접속하면 **등록소에 넣는다**(`Register`). 해제되면 **등록소에서 빼고**(`Unregister`), 패킷 처리 스레드에 **`ClientDisconnected` 내부 패킷**을 넣는다. 이 통지를 풀 스레드에서 바로 처리하지 않고 큐에 태우는 까닭은 그 세션의 이전 패킷들(예: 막 끝난 로그인)이 **먼저 처리되어야** 하기 때문이다. 두 핸들러 모두 `try/catch`로 감쌌다. 이벤트 핸들러에서 새는 예외는 라이브러리 안쪽으로 올라가기 때문이다.
 
@@ -483,6 +496,12 @@ public sealed class ClientConnectionRegistry
 
         if (PacketHeader.ReadId(packet.Data) == (ushort)PacketId.SecureHandshakeRequest)
         {
+            if (!_addressGuard.AllowHandshake(session.CountedAddress ?? AddressOf(session)))
+            {
+                _logger.LogWarning("세션 {SessionId} 손교환 횟수 상한 초과 — 종료", session.SessionID);
+                session.Close();
+                return;
+            }
             if (!_clientLink.TryComplete(session, packet.Data)) session.Close();
             return;
         }
@@ -506,7 +525,9 @@ public sealed class ClientConnectionRegistry
         }
     }
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:169-213`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:186-236`*
+
+(손교환 요청 앞의 `AllowHandshake`는 주소당 분당 손교환 수 상한이다. 손교환 한 번이 키쌍 생성과 RSA 서명을 일으키기 때문이다. 34장 34.6.4.)
 
 세 갈래를 흐름도로 그리면 이렇다.
 
@@ -1034,7 +1055,7 @@ public static class SecureFrame
         }
     }
 ```
-*`GatewayServer/Networking/ClientSession.cs:16-37`*
+*`GatewayServer/Networking/ClientSession.cs:19-40`*
 
 - **23~27행** `Cipher`를 읽고 쓸 때 `Volatile`을 쓴다. 쓰는 쪽(손교환을 끝내는 스레드)과 읽는 쪽(여러 송신 스레드)이 다르다. 손교환 직후의 첫 응답을 보내는 스레드가 새 `Cipher`를 못 보면 **그 한 통만 평문으로 나가** 클라이언트가 읽지 못한다.
 - **29~37행** `SendFrame`은 `Seal`(순번 부여)과 `QueueFrame`(송신 큐 등록)을 **같은 `lock` 안에서** 한다. `Seal` 안의 잠금은 순번의 중복만 막고, **두 호출 사이의 추월**은 막지 못한다. 스레드 A가 순번 5를, 스레드 B가 순번 6을 받았는데 B가 먼저 큐에 들어가면 선로에는 6, 5 순서로 나간다.
@@ -1225,7 +1246,7 @@ public static class InternalTls
     }
 }
 ```
-*`SharedProtocol/InternalSecurity.cs:73-103`*
+*`SharedProtocol/InternalSecurity.cs:90-120`*
 
 - **`AuthenticateServerAsync`** (79~89행): Field(서버 쪽)가 호출한다. 원래 스트림을 `SslStream`으로 감싸 **서버 인증서**를 내밀고 TLS 1.2와 1.3만 허용한다. `ClientCertificateRequired = false`이므로 **상대(Gateway)에게 인증서를 요구하지 않는다.** Gateway가 누구인지는 TLS가 아니라 5.5.3의 `GatewayHello` 안의 내부 키로 확인한다. 그래서 이 링크의 TLS는 **단방향**이다.
 - **`AuthenticateClientAsync`** (91~102행): Gateway(클라이언트 쪽)가 호출한다. 핵심은 `RemoteCertificateValidationCallback`이다(99행). 이 콜백이 **TLS의 인증서 검증을 통째로 대신한다.** 보통은 사슬과 이름을 검사하는 자리에서 **지문 하나만** 비교한다. 같으면 통과, 다르면 TLS 손교환이 예외로 끝난다.
@@ -1242,7 +1263,7 @@ public static class CertificatePin
         && string.Equals(new X509Certificate2(certificate).Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase);
 }
 ```
-*`SharedProtocol/InternalSecurity.cs:105-112`*
+*`SharedProtocol/InternalSecurity.cs:122-129`*
 
 인증서가 없거나 지문이 비어 있으면 거절하고, 아니면 인증서의 `Thumbprint`와 **대소문자 구분 없이** 비교한다. 설정 필드(`InternalTlsOptions.Thumbprint`)의 주석이 "대문자 16진수"라고 적은 것과 코드는 사소하게 다르다(5.8).
 

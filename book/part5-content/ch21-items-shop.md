@@ -901,7 +901,7 @@ DB 변경이 끝난 뒤 Field(`FieldRuntime.ChangeEquipmentAsync`)가 하는 일
 ```
 *`DBWorkerServer/EconomyRepository.cs:420-428`*
 
-`UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item`이다. 행을 지우고 새로 만드는 대신 **같은 행의 주인만 바꾸므로** 어떤 순간에도 세상에 같은 `CharacterItemId`는 하나다. 거래 중간에 프로세스가 죽어도 트랜잭션이 롤백되므로 어느 쪽도 아이템을 잃거나 복사하지 않는다. 정산의 전체 흐름(양쪽 확인, 두 캐릭터를 같은 순서로 잠가 교착을 피하기)은 22장이 다룬다. 이 표에서 짚을 점은 **정산 메서드가 lease를 검사하지 않는다**는 것이다. 정산 요청에는 캐릭터가 둘인데 lease 쌍(`OwnerId`·`OwnerEpoch`)은 하나도 실려 있지 않다. 호출하는 Field의 거래 상태 기계(양쪽 확정, 같은 Field 안이라는 전제)가 맞게 동작한다고 가정하고 DBWorker는 그것을 다시 확인하지 않는다. 21.6절에 약점으로 적는다.
+`UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item`이다. 행을 지우고 새로 만드는 대신 **같은 행의 주인만 바꾸므로** 어떤 순간에도 세상에 같은 `CharacterItemId`는 하나다. 거래 중간에 프로세스가 죽어도 트랜잭션이 롤백되므로 어느 쪽도 아이템을 잃거나 복사하지 않는다. 정산의 전체 흐름(양쪽 확인, 두 캐릭터를 같은 순서로 잠가 교착을 피하기)은 22장이 다룬다. 이 표에서 짚을 점은 **정산 메서드가 (고치기 전에는) lease를 검사하지 않았다**는 것이다. 정산 요청에 lease 쌍(`OwnerId`·`OwnerEpoch`)이 실려 있지 않아 호출하는 Field의 거래 상태 기계를 믿었다. 지금은 두 캐릭터의 lease 쌍이 요청에 실리고 DBWorker가 잠금 읽기로 확인한다(22.4.5). 21.6절에 약점으로 적는다.
 
 **드롭**(19장)은 같은 아이템을 가진 칸에 **합쳐 넣는다.** `CombatRepository.TryStackAsync`는 `MaxStack`이 1보다 크고 `Quantity`가 아직 상한 아래인 칸을 하나 골라 `Quantity+1`을 하는 단일 UPDATE라서 읽고 쓰는 틈이 없다. 반면 상점 구매는 이 함수를 쓰지 않는다(21.3.8절). **드롭은 합치고 구매는 안 합친다**는 불일치가 지금 코드의 모습이다.
 
@@ -962,7 +962,7 @@ DBWorker는 거래가 커밋된 뒤 게임 로그에 한 줄을 쌓는다.
 ```csharp
             else if (_pendingShop?.CommandId == shop.CommandId)
             {
-                if ((EconomyResult)shop.Result != EconomyResult.Unavailable) _pendingShop = null;
+                if (!ShopOutcomeUnknown(shop.Result)) _pendingShop = null;
                 _serviceMessage = shop.Result == 0 ? $"거래 완료. 보유 골드 {shop.Gold:N0}" : ShopMessage(shop.Result);
                 if (shop.Result == 0 && _equipmentState is not null) _equipmentState.Gold = shop.Gold;
             }
@@ -1123,10 +1123,10 @@ SqliteException: SQLite Error 19: 'UNIQUE constraint failed: CharacterEquipment.
 
 - **구매**: `(long)price * quantity`를 먼저 `long`으로 올려 곱한다. 가격은 `INT`이고 수량은 최대 100이라 곱은 약 2.1×10¹¹ 이하로 `long`에 한참 못 미친다. 그리고 `gold < cost`면 `NotEnoughGold`로 끝내므로 **빼기 전에 비교**한다. 잠금 아래에서 읽은 값이므로 비교와 쓰기 사이에 골드가 바뀌지 않는다. 따라서 구매로는 골드가 음수가 되지 않는다.
 - **판매**: `(long)price * quantity * 500 / 1000`이다. 수량은 DB에 있는 값(가방 칸의 `Quantity`)이다. 이 열은 `INT`이고 DB에 상한 제약이 없지만 정상 경로로는 `MaxStack`(최대 99) 이하다. 가격 `INT`와 수량 `INT`의 곱을 절반으로 해도 약 2.3×10¹⁸이라 `long`(약 9.2×10¹⁸) 안이다.
-- **더하기**: `gold + earned`, 우편의 `gold.Value + mailGold`, 거래의 `left.Value - LeftGold + RightGold`에는 **오버플로 검사가 없다.** 이 프로젝트는 `Directory.Build.props`에 `CheckForOverflowUnderflow`를 두지 않았으므로 C#의 기본인 **검사 없는(unchecked)** 산술이다. 값이 `long`을 넘으면 조용히 음수로 돈다. 정상 범위(수십억)에서는 도달할 수 없지만 우편 발송(운영 도구)은 `Gold >= 0`만 확인하고 상한이 없다.
-- **DB**: `Character.Gold`는 `BIGINT NOT NULL`이고 **`CHECK (Gold >= 0)`이 없다.** 같은 표의 `IsDelete`·`AccountId` 등에는 `CHECK`가 있는데 `Gold`에는 없다. 21.7절의 임시 실험 5는 `UPDATE Character SET Gold=-5`가 DB에서 **그대로 받아들여지는** 것을 확인했다(SQLite, 직접 실행).
+- **더하기(고침)**: 예전에는 `gold + earned`, 우편의 `gold.Value + mailGold`, 거래의 `left.Value - LeftGold + RightGold`에 **오버플로 검사가 없었다.** 이 프로젝트는 `Directory.Build.props`에 `CheckForOverflowUnderflow`를 두지 않았으므로 C#의 기본인 **검사 없는(unchecked)** 산술이다. 값이 `long`을 넘으면 조용히 음수로 돌고, 우편 발송(운영 도구)은 `Gold >= 0`만 확인하고 상한이 없다. 지금은 모든 가산(판매, 우편 수령, 거래 정산, 처치 보상, 퀘스트 보상)이 `GoldMath.TryAdd`를 지난다. `balance`·`amount`가 음수이거나 합이 넘치면 `false`이고, 상점·우편·거래는 롤백하며 `EconomyResult.GoldLimit`(13)을, 처치·퀘스트 보상은 롤백하며 `InvalidRequest`를 돌려준다. 한계에 닿은 캐릭터가 영원히 보상을 못 받는 것이 이상하게 보일 수 있지만, 그 한계는 약 9.2×10¹⁸이라 정상 운영으로는 닿지 않고 닿았다면 먼저 조사할 사고다. 조용히 음수로 도는 것보다 낫다.
+- **DB(고침)**: `Character.Gold`에는 예전에 `CHECK (Gold >= 0)`이 없었다. 같은 표의 `IsDelete`·`AccountId` 등에는 `CHECK`가 있는데 `Gold`에는 없었고, 21.7절의 임시 실험 5는 `UPDATE Character SET Gold=-5`가 DB에서 **그대로 받아들여지는** 것을 확인했다(SQLite, 직접 실행). 지금은 game 마이그레이션 `0011_character_gold_check`가 세 엔진에 제약을 건다. MySQL은 `ALTER TABLE ... ADD CONSTRAINT CK_Character_Gold CHECK (Gold >= 0)`, PostgreSQL도 같은 모양이다. SQLite는 기존 표에 `CHECK`를 더하는 문장이 없고 표를 다시 만들면 외래키가 걸린 부모 표를 건드려야 하므로, `BEFORE INSERT`·`BEFORE UPDATE OF Gold` 트리거 둘이 `RAISE(ABORT, ...)`로 같은 효과를 낸다. 이미 음수 골드 행이 있으면 MySQL·PostgreSQL의 마이그레이션은 실패한다(사고의 흔적이므로 조용히 고치지 않고 조사한다). DB 계약 검사가 SQLite와 MySQL에서 `UPDATE ... Gold=-5`가 거절되는 것을 확인한다. PostgreSQL은 이 환경에서 돌리지 못했다.
 
-즉 음수 골드는 지금 "코드가 만들지 않는다"는 약속일 뿐 "DB가 거절한다"는 보증이 아니다. 새 기능이나 운영 스크립트가 이 약속을 깨면 DB는 막아 주지 않는다. 상용이라면 `CHECK (Gold >= 0)`을 걸고 가산에는 `checked`나 상한 클램프를 쓴다(21.6절).
+이제 음수 골드는 "코드가 만들지 않는다"는 약속이 아니라 "DB가 거절한다"는 보증이다. 새 기능이나 운영 스크립트가 약속을 깨도 DB가 막는다. 막힌 쓰기는 DBWorker에서 `Other`로 분류되는 예외라 `FailFromDatabase`가 `Unavailable`로 바꿔 재시도 대상이 되는 것은 남은 한계다(28.7.3).
 
 ---
 
@@ -1139,8 +1139,8 @@ SqliteException: SQLite Error 19: 'UNIQUE constraint failed: CharacterEquipment.
 | 1 | 클라이언트 → Gateway | 연결이 끊김, 전송 예외 | 변함 없음 | "결과가 불확실하다" 문구 | 재접속하면 인벤토리를 DB에서 새로 읽는다(재입장 때 `RuntimeData`로 온다) |
 | 2 | Gateway → Field | 링크·라우트가 없어 전달이 버려짐 | 변함 없음 | 응답이 오지 않음 | 5초 뒤 "재시도" 버튼. **같은** `CommandId`로 보내므로 정상 처리된다 |
 | 3 | Field 1차 검증 | 형식·거리·생존 위반 | 변함 없음 | `InvalidRequest` 문구 | 다시 시도 |
-| 4 | Field의 DB 레인 | 큐 128이 가득 참 → `Overloaded` | 변함 없음(DB에 가지 않음) | **번호 8** (아래 21.5.1) | 문구가 어긋남 |
-| 5 | Field → DBWorker | HTTP 실패·시간 초과 → `DatabaseFailure` | **커밋됐을 수도, 안 됐을 수도** | **번호 7** (아래 21.5.1) | 영수증이 있으나 클라이언트가 재시도 기회를 버림 |
+| 4 | Field의 DB 레인 | 큐 128이 가득 참 → `Overloaded` | 변함 없음(DB에 가지 않음) | `Unavailable`(9). 고치기 전에는 **번호 8** (아래 21.5.1) | 같은 `CommandId`로 재확인 |
+| 5 | Field → DBWorker | HTTP 실패·시간 초과 → `DatabaseFailure` | **커밋됐을 수도, 안 됐을 수도** | `Unavailable`(9). 고치기 전에는 **번호 7** (아래 21.5.1) | 영수증이 있고 클라이언트가 같은 `CommandId`로 재확인 |
 | 6 | DBWorker 트랜잭션 도중 | DB 예외 | 롤백, 변함 없음 | `Unavailable`(9, 세 번 재시도 뒤). 프로세스 크래시면 HTTP 실패라 5번과 같다 | 같은 `CommandId` 재전송이 처음부터 다시 실행 |
 | 7 | 커밋 직후 | 응답 유실 | **반영됨** | 응답 없음 | 같은 `CommandId` 재전송이 영수증을 재생 |
 | 8 | lease 상실 | `OwnedGold`가 null → `Unavailable` ×3 | 변함 없음 | "결과 확인이 지연되고 있다" | 재시도해도 계속 실패(21.6절) |
@@ -1151,7 +1151,7 @@ SqliteException: SQLite Error 19: 'UNIQUE constraint failed: CharacterEquipment.
 
 6번과 7번이 이 설계의 핵심이다. **커밋 전에 죽으면 흔적이 없고, 커밋 뒤에 죽으면 영수증이 남는다.** 어느 쪽이든 같은 요청을 다시 보내는 것이 안전하다. 12번도 눈여겨볼 만하다. 소유물은 구매 즉시 DB에 커밋되므로 Field가 직후에 죽어도 구매는 사라지지 않는다. 위치와 HP처럼 **주기 저장**하는 값은 최대 몇 초를 잃을 수 있지만(13·18장, `docs/single-writer-and-consistency.md`의 저장 정책 표) 골드와 가방은 그 대상이 아니다.
 
-### 21.5.1 [약점] 번호가 섞인다: 재시도 설계의 전제가 깨지는 곳
+### 21.5.1 [고침] 번호가 섞인다: 재시도 설계의 전제가 깨지던 곳
 
 21.3.15절에서 본 클라이언트의 재시도 설계는 "**불확실한 결과(`Unavailable`)이면 같은 요청을 다시 보낸다**"다. 그런데 4번과 5번, 바로 **재시도가 가장 필요한 경우**에 Field가 클라이언트에 돌려주는 번호가 다른 열거형의 것이다. 두 열거형은 이렇게 생겼다.
 
@@ -1183,24 +1183,9 @@ SqliteException: SQLite Error 19: 'UNIQUE constraint failed: CharacterEquipment.
 ```
 *`FieldServer/Infrastructure/DbWorkerClient.cs:106-107`*
 
-레인이 가득 차면(`EnqueueAsync`의 `TryWrite` 실패, `DbOperationProcessor.cs`의 99행) `CharacterServiceResult.Overloaded`(**8**), HTTP가 실패하거나 시간이 초과되면 `CharacterServiceResult.DatabaseFailure`(**7**)다. 그런데 클라이언트는 상점 응답을 `EconomyResult`로 해석한다. `EconomyResult`에서 8은 `Expired`, 7은 `AlreadyClaimed`이고 어느 쪽도 클라이언트의 `ShopMessage`에 칸이 없다.
+레인이 가득 차면(`EnqueueAsync`의 `TryWrite` 실패) `CharacterServiceResult.Overloaded`(**8**), HTTP가 실패하거나 시간이 초과되면 `CharacterServiceResult.DatabaseFailure`(**7**)였다. 그런데 클라이언트는 상점 응답을 `EconomyResult`로 해석한다. `EconomyResult`에서 8은 `Expired`, 7은 `AlreadyClaimed`이고 어느 쪽도 클라이언트의 `ShopMessage`에 칸이 없었다. 위 두 인용은 **고치기 전**의 코드다.
 
-```csharp
-    private static string ShopMessage(short result) => (EconomyResult)result switch
-    {
-        EconomyResult.InvalidRequest => "NPC에게 가까이 다가간 뒤 다시 시도한다.",
-        EconomyResult.NotEnoughGold => "골드가 부족하다.",
-        EconomyResult.InventoryFull => "가방에 빈 칸이 필요하다.",
-        EconomyResult.NotTradable => "이 NPC가 판매하지 않거나 거래 불가능한 아이템이다.",
-        EconomyResult.Equipped => "장착한 아이템은 먼저 해제해야 한다.",
-        EconomyResult.Unavailable => "결과 확인이 지연되고 있다. 같은 요청으로 재확인한다.",
-        EconomyResult.RequestConflict => "요청이 충돌했다. 인벤토리를 다시 확인한다.",
-        _ => "아이템을 찾을 수 없다. 목록을 다시 확인한다.",
-    };
-```
-*`TestClient/Scenes/FieldScene.Services.cs:207-217`*
-
-둘 다 마지막 `_`(기본) 분기로 가서 "아이템을 찾을 수 없다. 목록을 다시 확인한다."가 뜬다. 게다가 `HandleServiceEvent`는 `Unavailable`(9)이 **아닌** 응답에서 대기 중 요청을 풀어 버린다(21.3.15절). 이 동작을 실제로 돌려 확인했다. 임시 단위 테스트가 `FieldRuntime`에 가짜 DBWorker(이 경로를 404로 응답)를 붙여 구매 요청을 보내고 Field가 클라이언트로 내보내는 `ShopCommandResponse`를 읽었다.
+**고치기 전의 클라이언트.** 7·8은 `ShopMessage`의 기본(`_`) 분기로 가서 "아이템을 찾을 수 없다. 목록을 다시 확인한다."가 떴다. 게다가 `HandleServiceEvent`는 `Unavailable`(9)이 **아닌** 응답에서 대기 중 요청을 풀어 버렸다(21.3.15절). 이 동작을 실제로 돌려 확인했다. 임시 단위 테스트가 `FieldRuntime`에 가짜 DBWorker(이 경로를 404로 응답)를 붙여 구매 요청을 보내고 Field가 클라이언트로 내보내는 `ShopCommandResponse`를 읽었다.
 
 ```text
 PROBE1 db-failure -> Result=7 (CharacterServiceResult.DatabaseFailure=7, EconomyResult.AlreadyClaimed=7, Unavailable=9) Gold=0
@@ -1209,11 +1194,24 @@ PROBE3 quantity0 -> Result=1
 PROBE4 bad-commandid -> Result=1
 ```
 
-*(저장소에 없는 임시 테스트의 출력이다. 직접 실행해 얻었다. `Gold=0`은 이 테스트 캐릭터의 골드가 0이라서다. PROBE2~4는 Field 1차 검증이 형식·상점 번호·수량을 `InvalidRequest`로 거르는 것을 보여 준다.)*
+*(저장소에 없는 임시 테스트의 출력이다. 직접 실행해 얻었다. 고치기 전 코드의 결과다. `Gold=0`은 이 테스트 캐릭터의 골드가 0이라서다. PROBE2~4는 Field 1차 검증이 형식·상점 번호·수량을 `InvalidRequest`로 거르는 것을 보여 준다.)*
 
-결과는 이렇다. DB에서 커밋이 이미 일어났을 수 있는 5번의 경우 플레이어는 "아이템을 찾을 수 없다"를 보고 대기가 풀린다. 플레이어가 다시 구매 버튼을 누르면 **새 `CommandId`**로 **새 구매**가 시작된다. 아이템이 공짜로 생기는 복제는 아니다. 플레이어가 **의도하지 않은 이중 지출**을 하고, 이는 CS 문의가 된다. 계산은 플레이어에게 손해이고 서버에는 일관된 상태가 남는다. 그래도 설계가 의도한 "재시도로 결과를 확인한다"는 안전 장치를 번호 불일치가 우회한다.
+결과는 이랬다. DB에서 커밋이 이미 일어났을 수 있는 5번의 경우 플레이어는 "아이템을 찾을 수 없다"를 보고 대기가 풀렸다. 플레이어가 다시 구매 버튼을 누르면 **새 `CommandId`**로 **새 구매**가 시작된다. 아이템이 공짜로 생기는 복제는 아니다. 플레이어가 **의도하지 않은 이중 지출**을 하고, 이는 CS 문의가 된다. 계산은 플레이어에게 손해이고 서버에는 일관된 상태가 남는다. 그래도 설계가 의도한 "재시도로 결과를 확인한다"는 안전 장치를 번호 불일치가 우회한다.
 
-해결 방향은 두 가지 정도다. Field가 DBWorker 호출 실패를 `EconomyResult.Unavailable`로 **번역**해서 상점 응답에 싣거나, 두 열거형의 번호 공간을 합치는 것이다. 이 저장소는 아직 하지 않았다(21.6절).
+**지금.** 두 방향을 함께 막았다.
+
+- **서버가 번역한다.** DBWorker에 닿지 못해 Field가 스스로 만드는 실패는 상점·우편·거래 호출에 한해 `CharacterServiceResult`의 7·8이 아니라 `EconomyResult.Unavailable`(9)로 나간다. `DbWorkerClient.PostRequestAsync`가 실패 번호를 인자로 받고(`failureResult`), 상점·우편·거래 호출은 `EconomyUnavailable`을 넘긴다. `DbOperationProcessor`의 레인 가득 참(`Overloaded<T>(result)`)도 같다. 두 열거형의 번호 공간을 합치지는 않았다. DBWorker가 정상으로 돌려주는 `AlreadyClaimed`(7)·`Expired`(8)가 우편 수령에서 쓰이므로, 번호만 보고 번역하면 안 되고 **실패가 만들어진 자리**에서 번호를 정해야 한다.
+- **클라이언트가 보수적으로 읽는다.** `TestClient`는 상점이 돌려주는 확정 결과(`None`·`InvalidRequest`·`NotFound`·`NotEnoughGold`·`InventoryFull`·`NotTradable`·`Equipped`·`RequestConflict`·`GoldLimit`)만 끝난 것으로 보고 대기 요청을 지운다(`ShopOutcomeUnknown`). `Unavailable`과 상점이 보낼 리 없는 번호는 끝난 실패로 단정하지 않고 같은 `CommandId`로 재확인하는 쪽에 남긴다. 기본 분기의 문구도 "아이템을 찾을 수 없다"에서 "결과를 알 수 없다. 같은 요청으로 재확인한다"로 바꾸고, 진짜 `NotFound`만 "아이템을 찾을 수 없다"를 보인다.
+
+```csharp
+    private static bool ShopOutcomeUnknown(short result) => (EconomyResult)result is not (
+        EconomyResult.None or EconomyResult.InvalidRequest or EconomyResult.NotFound or EconomyResult.NotEnoughGold
+        or EconomyResult.InventoryFull or EconomyResult.NotTradable or EconomyResult.Equipped
+        or EconomyResult.RequestConflict or EconomyResult.GoldLimit);
+```
+*`TestClient/Scenes/FieldScene.Services.cs`의 `ShopOutcomeUnknown`*
+
+이 번역을 단위 테스트로 덮지는 않았다. 한 줄짜리 인자 전달이라 지우면 놓치는 버그가 번호 불일치 하나뿐인데, 그것을 보려면 가짜 DBWorker로 구매를 끝까지 흘려야 한다(위 PROBE1이 그 실험이었다). 마지막 확인은 서버 두 개와 클라이언트를 띄운 종단 검사의 몫이다.
 
 ### 21.5.2 재입장 뒤의 재시도: `RequestConflict`
 
@@ -1239,12 +1237,12 @@ EXP1 first=0 reacquireEpoch=2 retryWithNewOwner=12 (EconomyResult.RequestConflic
 
 | # | 약점 | 영향 | 확인 |
 | --- | --- | --- | --- |
-| 1 | Field의 DB 실패 번호(`CharacterServiceResult`)와 상점 응답 번호(`EconomyResult`)가 섞인다. 7·8이 클라이언트의 "찾을 수 없음"으로 보이고 대기가 풀린다 | 응답 유실 때 플레이어가 새 `CommandId`로 이중 구매할 수 있다(복제 아님) | 직접 실행(PROBE1) |
+| 1 | ~~Field의 DB 실패 번호(`CharacterServiceResult`)와 상점 응답 번호(`EconomyResult`)가 섞인다.~~ **고침.** 7·8이 클라이언트의 "찾을 수 없음"으로 보이고 대기가 풀리던 것(지금은 `Unavailable`로 번역하고 클라이언트도 모르는 번호는 재확인한다) | 응답 유실 때 플레이어가 새 `CommandId`로 이중 구매할 수 있다(복제 아님) | 직접 실행(PROBE1) |
 | 2 | 재입장 뒤 같은 `CommandId`는 `RequestConflict`다(지문에 `OwnerId`·`OwnerEpoch` 포함) | 영수증이 있어도 "됐는가"에 답하지 못한다 | 직접 실행(EXP1) |
 | 3 | 구매는 같은 재료를 **합치지 않는다**. 4개를 두 번 사면 칸이 둘이다(드롭은 합친다). 판매는 칸 전체를 한꺼번에 판다 | 가방이 빨리 찬다. 용량 64의 체감이 줄어든다 | 직접 실행(EXP2) |
 | 4 | 가방 용량이 `Status=0` 행 수인데 보이지 않는 외형 행 7개가 포함된다 | 사용자에게 보이는 칸은 57개다. 가득 찼다는 안내가 화면의 개수와 어긋난다 | 직접 실행(EXP3) |
-| 5 | `Character.Gold`에 `CHECK (Gold >= 0)`이 없다. 가산에 오버플로 검사가 없다(unchecked) | 어느 경로에서든 음수가 생기면 DB가 막지 않는다 | 직접 실행(EXP5), 코드 |
-| 6 | 거래 정산이 lease(`OwnerId`·`OwnerEpoch`)를 검사하지 않는다 | 낡은 Field가 거래를 정산해도 DBWorker가 모른다. Field 상태 기계를 믿는 구조다 | 코드 |
+| 5 | ~~`Character.Gold`에 `CHECK (Gold >= 0)`이 없다. 가산에 오버플로 검사가 없다(unchecked)~~ **고침** | 이제 가산은 `GoldMath.TryAdd`가 넘침을 거절하고 DB는 음수를 거절한다(game 마이그레이션 0011) | 직접 실행(EXP5, 고치기 전), 계약 검사(SQLite·MySQL) |
+| 6 | ~~거래 정산이 lease(`OwnerId`·`OwnerEpoch`)를 검사하지 않는다~~ **고침** | 이제 정산이 두 캐릭터의 lease를 잠금 읽기로 확인한다(22.4.5) | 코드, 계약 검사 |
 | 7 | `OwnedGold`가 null일 때(lease 상실)도 `Unavailable`을 돌려주어 재시도를 세 번 한다. "DB가 잠깐 안 됨"과 "자격 없음"이 한 번호에 섞였다 | 소용없는 재시도. 클라이언트에는 "지연 중"으로 보인다 | 코드 |
 | 8 | 상점·장비·보상·버리기가 Field의 **콘텐츠 레인 하나(소비자 1개)**를 쓴다. 큐 128이 차면 `Overloaded` | 느린 DB 호출 하나가 같은 Field의 모든 플레이어의 보상·장비·상점을 밀어낸다 | 코드 |
 | 9 | 장비 변경 요청에는 시간 제한이 없다(TestClient). 요청이 닿지 못하면 `_equipmentSending`이 풀리지 않는다 | 장비 창이 멈춘다 | 코드 |
@@ -1276,7 +1274,7 @@ EXP1 first=0 reacquireEpoch=2 retryWithNewOwner=12 (EconomyResult.RequestConflic
 | **아이템 감사** | 버림만 `item_loss`, 획득도 경로별로 일부 | 모든 이동에 원본·목적지·사유. 아이템 ID 하나의 일생을 추적할 수 있다 |
 | **롤백·복구 도구** | 운영 도구 `item/restore`가 `item_loss` 로그를 근거로 한 건씩 지급한다. 캐릭터 단위 시점 복구는 DB 백업 복구(33장) | 계정·캐릭터 단위로 시각을 지정해 되돌리는 도구, 부정 이득의 일괄 회수 |
 | **이상 탐지** | `AnomalyWatch`가 입력 간격·시간당 처치 수·거절된 공격을 센다(34장). 구매 속도·골드 급증 같은 경제 지표 탐지는 없다 | 시간당 획득량, 거래 상대, 비정상 판매가 패턴 탐지 |
-| **DB 보증** | UNIQUE·외래키는 있고 `CHECK (Gold >= 0)`은 없다 | 숫자에 범위 제약, 산술에 검사 |
+| **DB 보증** | UNIQUE·외래키·`CHECK (Gold >= 0)`(PostgreSQL 계약은 못 돌려 봄). 가산은 `GoldMath.TryAdd` | 나머지 숫자 열(`Quantity` 등)의 범위 제약 |
 | **경제 균형** | 가격과 능력치는 **초기 설계값**이다(`docs/content-expansion.md`의 한계 절). 장시간 균형은 플레이테스트로 확인해야 한다고 문서가 말한다 | 데이터 배포로 조정하고 지표로 검증한다 |
 | **부정 계정 격리** | 정지·강제 종료(Kick)가 있다 | 부정 의심 계정의 거래·판매를 일시 차단 |
 
@@ -1381,7 +1379,7 @@ SELECT RequestId, Operation, CompletedAtUnixMs FROM OperationReceipt ORDER BY Co
 
 - **번호를 합쳐 보라.** 21.5.1절의 약점을 고치는 가장 작은 변경은 무엇인가? `ShopAsync`가 Field 쪽 실패(`Overloaded`, `DatabaseFailure`)를 `EconomyResult.Unavailable`로 번역해 보내는 것이다. 번역을 어디에 두면 상점·우편·거래에 한꺼번에 적용되는가?
 - **스택을 합쳐 보라.** 구매가 `TryStackAsync`처럼 기존 칸에 먼저 채우도록 `BuyAsync`를 바꾸면 용량 검사는 어떻게 바뀌어야 하는가? 합치는 UPDATE의 순서가 영수증 재생과 어떤 관계를 갖는가?
-- **`CHECK (Gold >= 0)`을 걸어 보라.** SQLite는 `ALTER TABLE`로 제약을 못 붙인다. `0003` 마이그레이션이 장비 표를 어떻게 바꿨는지(새 표를 만들고 옮기고 이름 바꾸기)가 본보기다(30장).
+- **`CHECK (Gold >= 0)`을 걸어 보라.** (이미 들어갔다 — `0011_character_gold_check`. SQLite는 트리거로 풀었다. 표를 다시 만드는 방식이 왜 더 어려운지 비교해 보라.) SQLite는 `ALTER TABLE`로 제약을 못 붙인다. `0003` 마이그레이션이 장비 표를 어떻게 바꿨는지(새 표를 만들고 옮기고 이름 바꾸기)가 본보기다(30장).
 - **MySQL에서 돌려 보라.** `tools/local/Invoke-ContentMySqlChecks.ps1`로 21.4.1절의 "동시 같은 `CommandId`" 설명(두 번째 요청이 중복키로 `Unavailable`이 되어 재생되는가)을 확인해 보라. 이 장을 쓰는 동안 돌리지 못했다.
 
 ---

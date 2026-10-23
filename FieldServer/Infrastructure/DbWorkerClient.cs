@@ -13,7 +13,7 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
         => await PostAsync<RuntimeData>("acquire", new RuntimeAcquireRequest { WorldId = join.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = join.CharacterId, OwnerId = owner }, token);
 
     public async Task<CharacterServiceResponse<RuntimeData>> SaveAsync(PlayerSave state, CancellationToken token)
-        => await PostAsync<RuntimeData>("save", new RuntimeSaveRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch, ExpectedVersion = state.Version, MapId = state.MapId, PositionX = state.X, PositionY = state.Y, Hp = state.Hp, DeadAtUnixMs = state.DeadAtUnixMs }, token);
+        => await PostAsync<RuntimeData>("save", new RuntimeSaveRequest { WorldId = state.WorldId, RequestId = state.RequestId, CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch, ExpectedVersion = state.Version, MapId = state.MapId, PositionX = state.X, PositionY = state.Y, Hp = state.Hp, DeadAtUnixMs = state.DeadAtUnixMs }, token);
 
     public Task<CharacterServiceResponse<object>> ReleaseAsync(PlayerSave state, CancellationToken token)
         => PostAsync<object>("release", new RuntimeLeaseRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch }, token);
@@ -40,19 +40,23 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
         => PostRequestAsync<object>("internal/items/discard", request, token);
 
     // ---- 6단계 콘텐츠 --------------------------------------------------------------
+    // 상점·우편·거래의 응답은 EconomyResult 번호를 쓴다. Field가 DB에 닿지 못해 스스로 만드는 실패는
+    // CharacterServiceResult(7·8)가 아니라 EconomyResult.Unavailable로 돌려준다. 같은 숫자를 다른 뜻으로 읽으면
+    // 클라이언트가 "불확실하니 같은 요청으로 다시 확인한다"를 "끝난 실패"로 받아 새 CommandId로 이중 구매한다.
+    internal const int EconomyUnavailable = (int)EconomyResult.Unavailable;
     // 캐릭터의 골드·인벤토리를 건드리는 요청은 전부 Field 를 지난다. writer lease 를 쥔 곳이 Field 이기 때문이다.
 
     public Task<CharacterServiceResponse<ShopResultData>> ShopAsync(ShopCommandRequestData request, CancellationToken token)
-        => PostRequestAsync<ShopResultData>("internal/shop/command", request, token);
+        => PostRequestAsync<ShopResultData>("internal/shop/command", request, token, EconomyUnavailable);
 
     public Task<CharacterServiceResponse<MailListData>> MailListAsync(MailListRequestData request, CancellationToken token)
-        => PostRequestAsync<MailListData>("internal/mail/list", request, token);
+        => PostRequestAsync<MailListData>("internal/mail/list", request, token, EconomyUnavailable);
 
     public Task<CharacterServiceResponse<ShopResultData>> MailClaimAsync(MailClaimRequestData request, CancellationToken token)
-        => PostRequestAsync<ShopResultData>("internal/mail/claim", request, token);
+        => PostRequestAsync<ShopResultData>("internal/mail/claim", request, token, EconomyUnavailable);
 
     public Task<CharacterServiceResponse<object>> TradeSettleAsync(TradeSettleRequestData request, CancellationToken token)
-        => PostRequestAsync<object>("internal/trade/settle", request, token);
+        => PostRequestAsync<object>("internal/trade/settle", request, token, EconomyUnavailable);
 
     public Task<CharacterServiceResponse<QuestListData>> QuestListAsync(QuestListRequestData request, CancellationToken token)
         => PostRequestAsync<QuestListData>("internal/quests/list", request, token);
@@ -63,10 +67,13 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public Task<CharacterServiceResponse<QuestCommandResultData>> QuestCompleteAsync(QuestCommandRequestData request, CancellationToken token)
         => PostRequestAsync<QuestCommandResultData>("internal/quests/complete", request, token);
 
-    /// <summary>DBWorker 프로세스가 응답하는지만 본다. Field의 readiness가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.</summary>
+    /// <summary>
+    /// DBWorker가 일을 받을 수 있는지(readiness)를 본다. Field의 readiness가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.
+    /// live는 DBWorker 프로세스가 응답하기만 하면 200이라, DBWorker의 DB가 죽어도 Field가 ready로 보였다.
+    /// </summary>
     public async Task<bool> IsReachableAsync(CancellationToken token)
     {
-        using var response = await _client.GetAsync(GameServerHealthChecks.LivePath, token);
+        using var response = await _client.GetAsync(GameServerHealthChecks.ReadyPath, token);
         return response.IsSuccessStatusCode;
     }
 
@@ -93,7 +100,7 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     private async Task<CharacterServiceResponse<T>> PostAsync<T>(string action, object payload, CancellationToken token)
         => await PostRequestAsync<T>($"internal/runtime/{action}", payload, token);
 
-    private async Task<CharacterServiceResponse<T>> PostRequestAsync<T>(string path, object payload, CancellationToken token)
+    private async Task<CharacterServiceResponse<T>> PostRequestAsync<T>(string path, object payload, CancellationToken token, int failureResult = (int)CharacterServiceResult.DatabaseFailure)
     {
         try
         {
@@ -101,11 +108,15 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
             request.Headers.Add(InternalSecurity.KeyHeader, _options.DbWorkerInternalKey);
             request.Headers.Add(InternalSecurity.CallerHeader, "field");
             using var response = await _client.SendAsync(request, token);
-            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = (int)CharacterServiceResult.DatabaseFailure } : new() { Result = (int)CharacterServiceResult.DatabaseFailure };
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new() { Result = failureResult } : new() { Result = failureResult };
         }
-        catch (HttpRequestException) { return new() { Result = (int)CharacterServiceResult.DatabaseFailure }; }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new() { Result = (int)CharacterServiceResult.DatabaseFailure }; }
+        catch (HttpRequestException) { return new() { Result = failureResult }; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new() { Result = failureResult }; }
     }
 }
 
-public sealed record PlayerSave(int WorldId, long CharacterId, string OwnerId, long OwnerEpoch, long Version, int MapId, float X, float Y, int Hp, long DeadAtUnixMs);
+/// <summary>
+/// 저장 한 건. <see cref="RequestId"/>는 DBWorker 영수증의 키다. 응답이 유실되어 결과를 모를 때 <b>내용까지 같은 이 저장을</b> 같은 번호로 다시 보내면
+/// 영수증이 첫 결과(새 버전 포함)를 돌려주므로 Field가 DB의 버전을 따라잡는다.
+/// </summary>
+public sealed record PlayerSave(int WorldId, long CharacterId, string OwnerId, long OwnerEpoch, long Version, int MapId, float X, float Y, int Hp, long DeadAtUnixMs, string RequestId);

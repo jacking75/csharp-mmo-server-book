@@ -20,11 +20,14 @@ public static class Security
     /// <summary>현재 쓰는 해시 방식. 저장된 값이 이것과 다르면 로그인 성공 시 조용히 다시 저장한다.</summary>
     public const String Algorithm = "pbkdf2-sha256";
 
-    /// <summary>OWASP 권고(2023) 하한이다. 여기를 올릴 때는 <see cref="HashVersion"/>도 함께 올린다.</summary>
-    public const Int32 Iterations = 210_000;
+    /// <summary>
+    /// OWASP Password Storage Cheat Sheet가 PBKDF2-HMAC-SHA256에 권고하는 반복 횟수다(600,000회).
+    /// 여기를 올릴 때는 <see cref="HashVersion"/>도 함께 올린다.
+    /// </summary>
+    public const Int32 Iterations = 600_000;
 
-    /// <summary>해시 정책의 세대. 알고리즘이나 반복 횟수를 바꿀 때마다 올린다.</summary>
-    public const Int32 HashVersion = 2;
+    /// <summary>해시 정책의 세대. 알고리즘이나 반복 횟수를 바꿀 때마다 올린다. 2는 210,000회였다.</summary>
+    public const Int32 HashVersion = 3;
 
     /// <summary>이 프로젝트가 처음에 쓰던 방식 — 솔트 + SHA-256 1회. 읽기만 하고 새로 쓰지는 않는다.</summary>
     public const String LegacyAlgorithm = "sha256";
@@ -33,12 +36,26 @@ public static class Security
     // 출력 32바이트를 16진수로 적으면 64자다. 예전 SHA-256 해시와 자릿수가 같아 저장 열을 넓히지 않아도 된다.
     private const Int32 HashByteLength = 32;
 
+    /// <summary>없는 계정의 로그인에 쓰는 더미 솔트. 결과는 버리고 계산 비용만 맞춘다.</summary>
+    public const String AbsentAccountSalt = "absent-account-dummy-salt-for-constant-cost-verification";
+
     public static String HashParams => $"iterations={Iterations}";
 
-    public static String MakeHashingPassWord(String saltValue, String pw)
+    public static String MakeHashingPassWord(String saltValue, String pw, Int32 iterations = Iterations)
         => Convert.ToHexString(Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(pw), Encoding.UTF8.GetBytes(saltValue), Iterations, HashAlgorithmName.SHA256, HashByteLength))
+            Encoding.UTF8.GetBytes(pw), Encoding.UTF8.GetBytes(saltValue), iterations, HashAlgorithmName.SHA256, HashByteLength))
             .ToLowerInvariant();
+
+    /// <summary>
+    /// 저장된 <c>HashParams</c>("iterations=210000")에서 반복 횟수를 읽는다. 행마다 자기 횟수로 확인해야
+    /// 정책을 올려도 기존 계정이 로그인된다. 읽지 못하면 0이고, 호출자는 이를 확인 불가로 다룬다.
+    /// </summary>
+    public static Int32 ParseIterations(String hashParams)
+    {
+        const String prefix = "iterations=";
+        return hashParams is not null && hashParams.StartsWith(prefix, StringComparison.Ordinal)
+            && Int32.TryParse(hashParams.AsSpan(prefix.Length), out var iterations) && iterations > 0 ? iterations : 0;
+    }
 
     /// <summary>
     /// 예전 방식으로 만든 해시. ASCII 인코딩이라 비ASCII 문자가 전부 '?'로 뭉개졌다 —

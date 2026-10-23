@@ -13,6 +13,9 @@ public class ClientSession : AppSession<ClientSession, NetworkPacket>
     private readonly object _sendGate = new();
     private bool _closed;
 
+    /// <summary>주소별 연결 수에 센 주소. 센 연결만 닫힐 때 돌려준다. 접속 콜백이 한 번 쓰고 닫힘 콜백이 읽는다.</summary>
+    public string CountedAddress { get; set; }
+
     /// <summary>
     /// 이 연결의 봉인 상태. 손교환이 끝나기 전에는 null 이고, 그 뒤로는 모든 프레임이 이것을 지난다.
     ///

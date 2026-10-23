@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using LoginServer.Application.Ports;
 using LoginServer.Domain;
 using Microsoft.Extensions.Logging;
+using SharedProtocol;
 
 namespace LoginServer.Application.Services;
 
@@ -38,11 +39,11 @@ public class LoginService
         var maintenance = await _gate.CheckBeforeIdentityAsync();
         if (maintenance != ErrorCode.None) return new LoginResult { Result = maintenance };
 
-        // 잠긴 계정은 해시 계산조차 하지 않는다. PBKDF2 21만 회는 일부러 비싼 연산이라
+        // 잠긴 계정은 해시 계산조차 하지 않는다. PBKDF2 60만 회는 일부러 비싼 연산이라
         // 그것을 계속 돌리게 두면 잠금이 오히려 자원 소모 통로가 된다.
         if (await _redis.IsLoginLockedAsync(email))
         {
-            _logger.LogWarning("[Login] locked account attempted. Email: {Email}", email);
+            _logger.LogWarning("[Login] locked account attempted. Email: {Email}", LogMask.Fingerprint(email));
             return new LoginResult { Result = ErrorCode.LoginFailLocked };
         }
 
@@ -71,7 +72,7 @@ public class LoginService
             return new LoginResult { Result = errorCode };
         }
 
-        _logger.LogInformation("[Login] Email: {Email}, AccountId: {AccountId}", email, accountId);
+        _logger.LogInformation("[Login] Email: {Email}, AccountId: {AccountId}", LogMask.Fingerprint(email), accountId);
 
         return new LoginResult { Result = ErrorCode.None, AccountId = accountId, AuthToken = authToken };
     }

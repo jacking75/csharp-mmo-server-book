@@ -21,7 +21,7 @@ public sealed class DbWorkerClient(HttpClient http, NpcOptions options, ILogger<
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            logger.LogError(exception, "[DbWorkerClient.Post] DBWorker 호출 실패 Action: {Action}", action);
+            logger.LogError(exception, "[DbWorkerClient.Post] DBWorker call failed. Action: {Action}", action);
             return new() { Result = 7 };
         }
     }

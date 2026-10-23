@@ -75,6 +75,7 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
     protected override async Task ExecuteAsync(CancellationToken token)
     {
         _metrics.ObserveFieldLinks(LinkStates);
+        _metrics.ObserveFieldLinkSendWaiters(LinkSendWaiters);
         var running = new Dictionary<(int MapId, int ChannelId), LinkWorker>();
         try
         {
@@ -132,6 +133,10 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         => _routes.Routes.Select(route => new Measurement<int>(_links.ContainsKey((route.MapId, route.ChannelId)) ? 1 : 0,
             new TagList { { "map", route.MapId }, { "channel", route.ChannelId } }));
 
+    private IEnumerable<Measurement<int>> LinkSendWaiters()
+        => _links.Select(link => new Measurement<int>(link.Value.SendWaiters,
+            new TagList { { "map", link.Key.MapId }, { "channel", link.Key.ChannelId } }));
+
     private async Task RunLinkAsync(FieldRouteOptions route, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -187,6 +192,8 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         (ushort)PacketId.AppearanceChanged, (ushort)PacketId.SkillListResponse, (ushort)PacketId.SkillUsed,
         (ushort)PacketId.PlayerDied, (ushort)PacketId.PlayerRevived, (ushort)PacketId.CharacterProgress,
         (ushort)PacketId.NpcKilled, (ushort)PacketId.DiscardItemResponse,
+        // Field 가 채널 변경을 거절할 때(전이 중이면 Busy 등)의 응답. 성공·채널 없음은 Gateway 가 직접 보낸다.
+        (ushort)PacketId.ChannelChangeResponse,
         // 6단계 콘텐츠.
         (ushort)PacketId.ShopCommandResponse, (ushort)PacketId.MailListResponse, (ushort)PacketId.MailClaimResponse,
         (ushort)PacketId.QuestListResponse, (ushort)PacketId.QuestCommandResponse, (ushort)PacketId.TradeStateNotice,
@@ -256,10 +263,13 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         // 링크마다 하나씩 두고 계속 되쓴다. 송신은 자물쇠가, 수신은 루프 하나가 순서를 보장한다.
         private readonly PacketFrameBuffer _send = new();
         private long _pingSequence;
+        private int _sendWaiters;
         private long _lastPongTimestamp = time.GetTimestamp();
         public PacketFrameBuffer Receive { get; } = new();
         public Stream Stream { get; } = stream;
         public TimeSpan PongAge => _time.GetElapsedTime(Interlocked.Read(ref _lastPongTimestamp));
+        /// <summary>송신 잠금을 기다리는 호출 수. 잠금은 상한 없는 대기열이라 이 값이 유일한 깊이 계기다.</summary>
+        public int SendWaiters => Volatile.Read(ref _sendWaiters);
         public long NextPing() => Interlocked.Increment(ref _pingSequence);
         public void ConfirmPong(long sequence)
         {
@@ -268,7 +278,9 @@ public sealed class FieldGameConnectionManager(GatewayOptions options, FieldRout
         public async Task<bool> SendAsync<T>(T message, InternalFieldPacketId id, CancellationToken token) where T : PacketBase
         {
             // 직렬화를 자물쇠 안에서 한다. 버퍼가 하나뿐이라 만드는 동안 남이 끼어들면 안 된다.
-            await _sendLock.WaitAsync(token);
+            Interlocked.Increment(ref _sendWaiters);
+            try { await _sendLock.WaitAsync(token); }
+            finally { Interlocked.Decrement(ref _sendWaiters); }
             try { await Stream.WriteAsync(_send.Write(message, (ushort)id), token); return true; }
             catch (IOException) { return false; }
             finally { _sendLock.Release(); }

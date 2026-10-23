@@ -1,0 +1,212 @@
+# Prometheus 알림 규칙. docs/observability.md 6.1절의 SLO 표를 집행하는 파일이다.
+# prometheus.yml 의 rule_files 가 이 파일을 읽는다. 실제 Prometheus 에서 로드해 본 적은 없다(문서 9절).
+# 규칙을 고칠 때는 `promtool check rules tools/observability/alerts.yml` 로 문법을 확인한다.
+#
+# 원칙
+#  - "값이 나쁘다"만이 아니라 "값이 사라졌다"(up == 0)도 본다. DBWorker 가 멈추면 /metrics 도 멈춰서
+#    임계값 알림은 가장 심각한 장애에서 조용해진다.
+#  - 카운터는 첫 증가 전까지 시계열이 없다. increase(...) > 0 형태로 쓰면 없을 때 평온하다(=정상).
+#  - for: 는 한 번의 튐으로 호출하지 않으려는 값이다. 로컬 기준이며 상용에서는 트래픽에 맞춰 조정한다.
+#  - severity: page 는 사람을 깨운다, ticket 은 업무 시간에 본다.
+
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        # 지표가 사라진 서버. 프로세스가 죽었거나 /metrics 에 닿지 못한다.
+        expr: up == 0
+        for: 30s
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }} {{ $labels.service }} 에 닿지 못한다"
+          runbook: "docs/operations-runbook.md — 프로세스 생존과 /health/live 를 먼저 본다"
+
+      - alert: ServiceMetricsAbsent
+        # up 시계열 자체가 없다(스크레이프 설정에서 빠졌거나 Prometheus 가 막 떴다).
+        expr: absent(up{job=~"field|gateway|db-worker|login|npc|character-info"})
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: "스크레이프 대상이 하나도 없는 job 이 있다"
+
+  - name: field
+    rules:
+      - alert: FieldTickDelayHigh
+        # SLO: 틱 지연 p99 < 10ms. 이 값이 커지면 그 맵의 모든 플레이어가 동시에 느려진다.
+        expr: histogram_quantile(0.99, sum by (le, service) (rate(field_tick_delay_seconds_bucket[5m]))) > 0.01
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 틱 지연 p99 {{ $value | humanizeDuration }}"
+          runbook: "docs/observability.md 7절 — 루프 지연, 큐 깊이 순서"
+
+      - alert: FieldTickDelayCritical
+        expr: histogram_quantile(0.99, sum by (le, service) (rate(field_tick_delay_seconds_bucket[1m]))) > 0.1
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 틱이 100ms 넘게 밀린다"
+
+      - alert: FieldLoopStalled
+        # 틱 지연 히스토그램은 틱이 돌아야 값이 쌓인다. 루프가 멈추면 히스토그램은 조용하고 이 게이지만 오른다.
+        expr: field_tick_age_seconds > 5
+        for: 15s
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 게임 루프가 {{ $value }}초째 틱을 돌지 않았다"
+
+      - alert: FieldCatalogNotLoaded
+        # 표를 못 읽은 Field 는 잘못된 값으로 게임을 제공할 수 있어 readiness 도 내려가 있다.
+        expr: min by (service) (field_catalog_loaded) == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 가 기획 표를 읽지 못했다"
+
+      - alert: FieldCommandQueueDeep
+        # 큐 상한(8,192)의 절반. 루프가 감당하지 못하거나 멈춘 신호다. 게이지는 읽는 순간의 값이다.
+        expr: field_queue_depth{queue="command"} > 4096
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 명령 큐 {{ $value }}건"
+
+      - alert: FieldQueueRejecting
+        expr: increase(field_queue_rejected_total[5m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} {{ $labels.queue }} 큐가 가득 차 항목을 거절했다"
+
+      - alert: FieldDbQueueRejecting
+        # SLO: DB 큐 거절 0.
+        expr: increase(field_db_queue_rejected_total[5m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} DBWorker 요청 큐 거절 — lane 별 깊이와 DBWorker 503 을 본다"
+
+      - alert: FieldSaveFailed
+        # SLO: 저장 실패 0.
+        expr: increase(field_save_failed_total[5m]) > 0
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 저장 실패 {{ $labels.result }} — 진행이 되돌아갈 수 있다"
+
+      - alert: FieldLeaveSaveFailed
+        # SLO: 퇴장 저장 실패 0. 마지막 저장을 못 했으므로 마지막 주기 저장 이후 진행을 잃는다.
+        expr: increase(field_leave_save_failed_total[5m]) > 0
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 퇴장 마지막 저장 실패"
+
+  - name: gateway
+    rules:
+      - alert: GatewayFieldLinkDown
+        expr: gateway_field_link == 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 가 맵 {{ $labels.map }} 채널 {{ $labels.channel }} 의 Field 링크를 잃었다"
+
+      - alert: GatewayForwardDropped
+        # SLO: 유휴 전달 폐기 0. 정상 종료 직후 한두 주기는 오를 수 있어 5분 창으로 본다.
+        expr: increase(gateway_forward_dropped_total[5m]) > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 가 보낼 세션을 못 찾아 Field 패킷을 버렸다"
+
+      - alert: GatewayWorkQueueRejecting
+        expr: increase(gateway_work_rejected_total[5m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} {{ $labels.queue }} 작업 큐가 가득 차 거절했다"
+
+      - alert: GatewayWorkQueueDeep
+        # 입장 큐는 설정 용량이 있고, Redis 조회 큐는 상한이 없다. 쌓이면 소비 스레드가 막힌 것이다.
+        expr: gateway_work_queue_depth > 500
+        for: 1m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} {{ $labels.queue }} 큐 {{ $value }}건"
+
+      - alert: GatewayFieldLinkSendBacklog
+        # 링크 송신 잠금은 상한 없는 숨은 큐다. 대기자가 늘면 Field 가 읽지 못하는 것이다.
+        expr: gateway_field_link_send_waiting > 100
+        for: 30s
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 링크(맵 {{ $labels.map }})의 송신 대기자 {{ $value }}"
+
+  - name: dbworker
+    rules:
+      - alert: DbWorkerDatabaseErrors
+        # 오류는 HTTP 200 으로 나가는 경로가 있어 요청 지표로는 보이지 않는다. 이 카운터가 장애를 본다.
+        expr: sum by (service, repository, kind) (increase(dbworker_database_errors_total[5m])) > 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} {{ $labels.repository }} DB 오류 {{ $labels.kind }}"
+
+      - alert: DbWorkerDeadlocks
+        expr: sum by (service) (increase(dbworker_database_errors_total{kind="Deadlock"}[5m])) > 5
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 데드락 5분에 {{ $value }}건"
+
+      - alert: DbWorkerLimiterRejecting
+        expr: increase(dbworker_limiter_rejected_total[5m]) > 0
+        for: 1m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 동시성 리미터가 요청을 거절한다"
+
+      - alert: DbWorkerServerErrors
+        expr: |
+          sum by (service) (rate(http_server_request_duration_seconds_count{job="db-worker", http_response_status_code=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_request_duration_seconds_count{job="db-worker"}[5m])) > 0.01
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} 5xx 비율 1% 초과"
+
+  - name: game-log
+    rules:
+      - alert: GameLogDropped
+        # 게임 로그는 큐가 차면 버리는 것이 정책이다. 버린 수가 0 이 아니면 BI 가 비는 중이다.
+        expr: increase(gamelog_events_dropped_total[10m]) > 0 or increase(gamelog_client_dropped_total[10m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 가 게임 로그를 버렸다 — Log DB 와 DBWorker 를 본다"
+
+      - alert: GameLogInsertFailing
+        expr: increase(gamelog_insert_failed_total[5m]) > 0
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 게임 로그 INSERT 실패 — Log DB 점검"
+
+      - alert: GameLogBacklog
+        expr: gamelog_queue_depth > 4096
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 게임 로그 적재 대기 {{ $value }}줄"
+
+  - name: logging
+    rules:
+      - alert: LogEventsDropped
+        # 로그 싱크 버퍼가 가득 차 버렸다. 장애 직전 로그가 사라졌을 수 있다.
+        expr: increase(log_events_dropped_total[10m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.service }} 가 로그를 버렸다 — 로그 폭주 또는 디스크 지연"
+
+  - name: npc
+    rules:
+      - alert: NpcLeaseFaulted
+        # Standby 는 다른 인스턴스가 lease 를 쥔 정상 대기일 수 있다. Faulted 만 호출 대상이다.
+        expr: npc_lease_status{status="Faulted"} == 1
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} NPC lease 오류"

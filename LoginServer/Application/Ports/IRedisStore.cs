@@ -8,6 +8,9 @@ public interface IRedisStore
 {
     Task<ErrorCode> SetAccountInfo(Int64 accountId, String token);
 
+    /// <summary>로그아웃. 로그인 토큰(세션)을 지워 이후 요청이 인증되지 않게 한다.</summary>
+    Task<ErrorCode> RevokeAccountInfo(Int64 accountId);
+
     Task<UserInfo> ValidAuthToken(Int64 accountId, String tokenValue);
 
     Task<bool> TryAcquireRequestLockAsync(Int64 accountId, String ownerToken);

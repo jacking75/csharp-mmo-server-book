@@ -15,7 +15,7 @@ public sealed class ForwardAllowlistTests
             (ushort)PacketId.MapChanged, (ushort)PacketId.EquipmentInventoryResponse, (ushort)PacketId.ChangeEquipmentResponse,
             (ushort)PacketId.AppearanceChanged, (ushort)PacketId.SkillListResponse, (ushort)PacketId.SkillUsed,
             (ushort)PacketId.PlayerDied, (ushort)PacketId.PlayerRevived, (ushort)PacketId.CharacterProgress,
-            (ushort)PacketId.NpcKilled, (ushort)PacketId.DiscardItemResponse, (ushort)PacketId.ShopCommandResponse,
+            (ushort)PacketId.NpcKilled, (ushort)PacketId.DiscardItemResponse, (ushort)PacketId.ChannelChangeResponse, (ushort)PacketId.ShopCommandResponse,
             (ushort)PacketId.MailListResponse, (ushort)PacketId.MailClaimResponse, (ushort)PacketId.QuestListResponse,
             (ushort)PacketId.QuestCommandResponse, (ushort)PacketId.TradeStateNotice,
         ];

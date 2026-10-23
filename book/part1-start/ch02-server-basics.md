@@ -585,7 +585,7 @@ flowchart TD
 ```csharp
     public int AccountLeaseSeconds { get; set; } = 20;
 ```
-*`GatewayServer/GatewayOptions.cs:75`*
+*`GatewayServer/GatewayOptions.cs:82`*
 
 ```csharp
     public int WriterLeaseSeconds { get; set; } = 20;

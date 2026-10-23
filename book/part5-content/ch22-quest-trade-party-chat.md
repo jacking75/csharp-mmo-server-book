@@ -832,40 +832,44 @@ sequenceDiagram
     private async Task TradeAsync(string admissionId, PlayerState player, TradeCommandRequest request, CancellationToken token)
     {
         if (!Enum.IsDefined((TradeCommand)request.Command)) return;
-        var settle = await OnLoopAsync(() => ApplyTradeCommand(admissionId, player, request), token);
+        var settle = await OnLoopAsync<(TradeSession Session, TradeSettleRequestData Request)?>(() =>
+        {
+            var session = ApplyTradeCommand(admissionId, player, request);
+            return session is null ? null : (session, BuildSettleRequest(session));
+        }, token);
         if (settle is null) return;
+        var (session, settleRequest) = settle.Value;
 
         // 성사는 루프 밖에서 한다. DB 왕복 동안 게임 루프를 붙잡아 둘 수 없다.
-        var commandId = Guid.NewGuid().ToString("N");
-        var result = await _dbWorker.TradeSettleAsync(settle.ToSettleRequest(_options.WorldId, commandId), token);
-        var left = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, settle.LeftCharacterId, token) : null;
-        var right = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, settle.RightCharacterId, token) : null;
+        var result = await SettleTradeAsync(settleRequest, token);
+        // 결과가 성공이든 실패든 불확실하든, 골드와 가방은 DB에서 다시 읽어 맞춘다. Field의 값은 캐시일 뿐이고
+        // 오간 만큼 더하고 빼는 계산은 정산이 실패했거나 응답이 유실됐을 때 DB와 어긋난다.
+        var left = await _dbWorker.LoadEquipmentAsync(_options.WorldId, session.LeftCharacterId, token);
+        var right = await _dbWorker.LoadEquipmentAsync(_options.WorldId, session.RightCharacterId, token);
 
         await OnLoopAsync(() =>
         {
-            _trades.Remove(settle.LeftCharacterId);
-            _trades.Remove(settle.RightCharacterId);
-            RefreshTraded(settle.LeftCharacterId, left, settle.RightGold - settle.LeftGold);
-            RefreshTraded(settle.RightCharacterId, right, settle.LeftGold - settle.RightGold);
-            NotifyTrade(settle, (EconomyResult)result.Result, closed: true);
+            _trades.Remove(session.LeftCharacterId);
+            _trades.Remove(session.RightCharacterId);
+            RefreshTraded(session.LeftCharacterId, left);
+            RefreshTraded(session.RightCharacterId, right);
+            NotifyTrade(session, (EconomyResult)result.Result, closed: true);
             return 0;
         }, token);
         _logger.LogInformation("Trade finished. Left={Left} Right={Right} Result={Result}",
-            settle.LeftCharacterId, settle.RightCharacterId, result.Result);
+            session.LeftCharacterId, session.RightCharacterId, result.Result);
     }
 ```
-*`FieldServer/World/FieldRuntime.cs:702-725`*
+*`FieldServer/World/FieldRuntime.cs`의 `TradeAsync`. 아래 `BuildSettleRequest`·`SettleTradeAsync`가 이어진다.*
 
-- **705행** 상태 변경은 **게임 루프 일감**(`OnLoopAsync`)으로 한다. 세션을 잠금 없이 만지는 근거가 이 한 줄이다.
-- **706행** 정산할 것이 없으면(`null`) 끝낸다. 신청·수락·제안·한쪽 확정은 여기서 끝난다.
-- **708~712행** 정산은 **루프 밖**에서 한다. 주석 그대로 DB 왕복 동안 게임 루프를 붙잡을 수 없다. `commandId`는 **서버가 새로 만든다**(709행). 상점·퀘스트는 클라이언트가 만든 `CommandId`를 쓰지만 거래는 두 사람이 걸려 있어 어느 쪽의 ID도 쓸 수 없다. 성공했을 때만 두 사람의 인벤토리를 다시 읽는다(711~712행).
-- **714~722행** 결과가 오면 다시 루프 일감으로 돌아와 세션을 지우고 두 사람의 메모리 상태를 DB와 맞추고 `Closed = true`를 알린다.
+- **`OnLoopAsync`** 상태 변경은 **게임 루프 일감**으로 한다. 세션을 잠금 없이 만지는 근거가 이것이다. 정산할 것이 없으면(`null`) 끝낸다. 신청·수락·제안·한쪽 확정은 여기서 끝난다.
+- **정산 요청은 루프 안에서 만든다**(`BuildSettleRequest`). 두 사람의 writer lease(`OwnerId`·`OwnerEpoch`)가 요청에 실려야 DBWorker가 낡은 Field의 정산을 거절할 수 있고, 그 값은 루프가 지키는 `PlayerState`에서 읽는다.
+- **`SettleTradeAsync`** 정산은 **루프 밖**에서 한다. DB 왕복 동안 게임 루프를 붙잡을 수 없다. `CommandId`는 클라이언트가 만든 값도, 호출마다 새로 만든 값도 아니라 **거래 세션의 `TradeId`**다. 상점·퀘스트는 클라이언트가 만든 `CommandId`를 쓰지만 거래는 두 사람이 걸려 있어 어느 쪽의 ID도 쓸 수 없고, 세션마다 하나라야 결과를 몰라 같은 정산을 다시 보내도 영수증이 첫 결과를 재생한다(22.4.6). 결과가 `Unavailable`(응답 유실·시간 초과·DB 경합)이면 **같은 요청을 같은 번호로** 최대 3번(처음 포함) 보낸다.
+- **끝난 뒤** 성공이든 실패든 두 사람의 골드·가방을 DB에서 다시 읽어 메모리를 맞추고 `Closed = true`를 알린다. 읽지 못했으면 메모리를 그대로 둔다(추측해서 고치지 않는다).
 
-이 구조의 핵심은 **정산하는 동안 `Settling`이 문을 잠근다**는 것이다. 정산이 DB에서 도는 동안 게임 루프는 계속 돌고 사람들은 계속 패킷을 보낸다. `Settling` 없이는 정산 중에 한쪽이 `Confirm`을 다시 보내 **같은 거래를 두 번 정산**시킬 수 있다(`Offer`로 제시를 바꾸는 것은 양쪽 확정을 풀어 버리므로 두 번째 정산을 부르지 못하고, 정산 중 제시가 바뀌어 화면과 어긋나는 문제만 만든다). 757행의 한 줄이 그것을 막는다.
+이 구조의 핵심은 **정산하는 동안 `Settling`이 문을 잠근다**는 것이다. 정산이 DB에서 도는 동안 게임 루프는 계속 돌고 사람들은 계속 패킷을 보낸다. `Settling` 없이는 정산 중에 한쪽이 `Confirm`을 다시 보내 **같은 거래를 두 번 정산**시킬 수 있다(`Offer`로 제시를 바꾸는 것은 양쪽 확정을 풀어 버리므로 두 번째 정산을 부르지 못하고, 정산 중 제시가 바뀌어 화면과 어긋나는 문제만 만든다). `ApplyTradeCommand`의 `if (trade.Settling) { QueueTradeError(player, EconomyResult.PartnerBusy); return null; }` 한 줄이 그것을 막는다.
 
 ### 22.4.5 DBWorker의 한 트랜잭션
-
-정산 요청에는 두 사람의 ID와 제시만 있다.
 
 ```csharp
 public sealed class TradeSettleRequestData
@@ -874,15 +878,21 @@ public sealed class TradeSettleRequestData
     public string CommandId { get; set; } = string.Empty;
 
     public long LeftCharacterId { get; set; }
+    public string LeftOwnerId { get; set; } = string.Empty;
+    public long LeftOwnerEpoch { get; set; }
     public long LeftCharacterItemId { get; set; }
     public long LeftGold { get; set; }
 
     public long RightCharacterId { get; set; }
+    public string RightOwnerId { get; set; } = string.Empty;
+    public long RightOwnerEpoch { get; set; }
     public long RightCharacterItemId { get; set; }
     public long RightGold { get; set; }
 }
 ```
-*`SharedProtocol/EconomyDtos.cs:131-143`*
+*`SharedProtocol/EconomyDtos.cs`의 `TradeSettleRequestData`*
+
+정산 요청에는 두 사람의 ID와 제시, 그리고 **각자의 writer lease(`OwnerId`·`OwnerEpoch`)**가 있다. 낡은 Field가 새 writer가 쥔 캐릭터를 바꾸지 못하게 하는 장치다.
 
 `TradeSettleAttemptAsync`가 이것을 한 트랜잭션으로 처리한다. 앞부분(검증과 영수증)부터 본다.
 
@@ -890,7 +900,8 @@ public sealed class TradeSettleRequestData
     private async Task<CharacterServiceResponse<object>> TradeSettleAttemptAsync(TradeSettleRequestData request, CancellationToken token)
     {
         if (!ValidId(request.CommandId) || request.LeftCharacterId <= 0 || request.RightCharacterId <= 0
-            || request.LeftCharacterId == request.RightCharacterId || request.LeftGold < 0 || request.RightGold < 0)
+            || request.LeftCharacterId == request.RightCharacterId || request.LeftGold < 0 || request.RightGold < 0
+            || !ValidOwner(request.LeftOwnerId) || request.LeftOwnerEpoch <= 0 || !ValidOwner(request.RightOwnerId) || request.RightOwnerEpoch <= 0)
             return Fail<object>(EconomyResult.InvalidRequest, request.CommandId);
 
         try
@@ -903,153 +914,144 @@ public sealed class TradeSettleRequestData
             if (existing is not null) return existing;
             if (!await ReserveReceiptAsync(connection, transaction, request.CommandId, "trade", payloadHash, token))
             { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.Unavailable, request.CommandId); }
-
-            var left = await TradeSideAsync(connection, transaction, request.LeftCharacterId, request.LeftCharacterItemId, request.LeftGold, token);
-            var right = await TradeSideAsync(connection, transaction, request.RightCharacterId, request.RightCharacterItemId, request.RightGold, token);
-            if (left is null || right is null)
-            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.NotFound, request.CommandId); }
 ```
-*`DBWorkerServer/EconomyRepository.cs:340-360`*
+*`DBWorkerServer/EconomyRepository.cs`의 `TradeSettleAttemptAsync` 앞부분*
 
-- **342~344행** 입구 검사: `CommandId`가 `N` 형식 GUID여야 하고, 두 캐릭터가 같으면 안 되며, 골드가 음수면 안 된다. **Field가 이미 걸렀어도 DBWorker는 다시 확인한다.** 내부 서버의 입력도 믿지 않는 습관이다(34장).
-- **348행** `DatabaseWriteGate`는 DB 제공자별 쓰기 진입 제어다. SQLite처럼 쓰기가 하나뿐인 DB에서 직렬화한다.
-- **350행** 쓰기 트랜잭션을 연다. Serializable이다([단일 writer와 일관성](../../docs/single-writer-and-consistency.md)).
-- **351~355행** 영수증 조회와 예약이다. 같은 `CommandId`의 앞선 결과가 있으면 그것을 돌려주고 끝낸다.
+- **입구 검사** `CommandId`가 `N` 형식 GUID여야 하고, 두 캐릭터가 같으면 안 되며, 골드가 음수면 안 되고, 두 쪽의 lease 값(`OwnerId`·`OwnerEpoch`)이 있어야 한다. **Field가 이미 걸렀어도 DBWorker는 다시 확인한다.** 내부 서버의 입력도 믿지 않는 습관이다(34장).
+- **`DatabaseWriteGate`**는 DB 제공자별 쓰기 진입 제어다. SQLite처럼 쓰기가 하나뿐인 DB에서 직렬화한다.
+- **쓰기 트랜잭션**을 연다. Serializable이다([단일 writer와 일관성](../../docs/single-writer-and-consistency.md)).
+- **영수증** 조회와 예약이다. 같은 `CommandId`의 앞선 결과가 있으면 그것을 돌려주고 끝낸다.
 
 본문은 이렇다.
 
 ```csharp
-            var left = await TradeSideAsync(connection, transaction, request.LeftCharacterId, request.LeftCharacterItemId, request.LeftGold, token);
-            var right = await TradeSideAsync(connection, transaction, request.RightCharacterId, request.RightCharacterItemId, request.RightGold, token);
-            if (left is null || right is null)
+            // 두 캐릭터를 CharacterId 오름차순으로 먼저 잠그면서 writer lease(주인·epoch·시한)를 확인한다.
+            // 어느 쪽이 신청했든 같은 두 캐릭터는 같은 순서로 잠기므로 겹친 두 정산은 교착이 아니라 줄을 선다.
+            var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
+            var leftFirst = request.LeftCharacterId < request.RightCharacterId;
+            long? leftGold, rightGold;
+            if (leftFirst)
+            {
+                leftGold = await OwnedGoldAsync(connection, transaction, request.LeftCharacterId, request.LeftOwnerId, request.LeftOwnerEpoch, now, token);
+                rightGold = await OwnedGoldAsync(connection, transaction, request.RightCharacterId, request.RightOwnerId, request.RightOwnerEpoch, now, token);
+            }
+            else { /* 오른쪽을 먼저 같은 질의로 잠근다 */ }
+            if (leftGold is null || rightGold is null)
+            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.Unavailable, request.CommandId); }
+
+            if (!await TradeSideOwnsAsync(connection, transaction, request.LeftCharacterId, request.LeftCharacterItemId, request.LeftGold, leftGold.Value, token)
+                || !await TradeSideOwnsAsync(connection, transaction, request.RightCharacterId, request.RightCharacterItemId, request.RightGold, rightGold.Value, token))
             { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.NotFound, request.CommandId); }
+
+            if (!GoldMath.TryAdd(leftGold.Value - request.LeftGold, request.RightGold, out var leftAfter)
+                || !GoldMath.TryAdd(rightGold.Value - request.RightGold, request.LeftGold, out var rightAfter))
+            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.GoldLimit, request.CommandId); }
 
             // 소유권을 서로 옮긴다. 아이템 행을 지우고 새로 만들지 않는 것이 중요하다 —
             // 새로 만들면 그 순간 세상에 같은 아이템이 둘이 되고, 중간에 실패하면 둘 다 남는다.
-            // 교착을 피하려면 어느 요청에서든 같은 두 캐릭터를 같은 순서로 잠가야 한다.
-            if (request.LeftCharacterId < request.RightCharacterId)
-            {
-                await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId,
-                    request.LeftCharacterItemId, left.Value - request.LeftGold + request.RightGold, token);
-                await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId,
-                    request.RightCharacterItemId, right.Value - request.RightGold + request.LeftGold, token);
-            }
-            else
-            {
-                await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId,
-                    request.RightCharacterItemId, right.Value - request.RightGold + request.LeftGold, token);
-                await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId,
-                    request.LeftCharacterItemId, left.Value - request.LeftGold + request.RightGold, token);
-            }
+            if (!await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId, request.LeftCharacterItemId, leftAfter, token)
+                || !await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId, request.RightCharacterItemId, rightAfter, token))
+            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.NotFound, request.CommandId); }
 
             var response = Ok<object>(new(), request.CommandId);
             await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
             await transaction.CommitAsync(token);
 
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             gameLog?.Enqueue(
             [
-                new GameEventRecord { EventType = GameEventType.CurrencyChange, OccurredAtUnixMs = now, WorldId = options.WorldId, CharacterId = request.LeftCharacterId, IntA = request.RightGold - request.LeftGold, Detail = "trade" },
-                new GameEventRecord { EventType = GameEventType.CurrencyChange, OccurredAtUnixMs = now, WorldId = options.WorldId, CharacterId = request.RightCharacterId, IntA = request.LeftGold - request.RightGold, Detail = "trade" },
+                new GameEventRecord { EventType = GameEventType.CurrencyChange, ..., CharacterId = request.LeftCharacterId, IntA = request.RightGold - request.LeftGold, Detail = "trade" },
+                new GameEventRecord { EventType = GameEventType.CurrencyChange, ..., CharacterId = request.RightCharacterId, IntA = request.LeftGold - request.RightGold, Detail = "trade" },
             ]);
-            _logger.LogInformation("Trade settled. Left={Left} Right={Right} Command={CommandId}",
-                request.LeftCharacterId, request.RightCharacterId, request.CommandId);
             return response;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) { return FailFromDatabase<object>(exception, nameof(TradeSettleAsync), request.CommandId); }
     }
 ```
-*`DBWorkerServer/EconomyRepository.cs:357-396`*
+*`DBWorkerServer/EconomyRepository.cs`의 `TradeSettleAttemptAsync` 본문. 발췌는 줄여 썼다(`...`, `else` 가지).*
 
-- **357~360행** 양쪽의 제시가 **사실인지** 확인한다(`TradeSideAsync`). 하나라도 어긋나면 `NotFound`로 롤백한다. 이유를 구분하지 않고 한 가지 답을 주는 것은 상대에게 정보를 흘리지 않기 위해서다.
-- **362~364행(주석)** 아이템 행을 **지우고 새로 만들지 않는다.** 새로 만들면 그 순간 같은 아이템이 둘이 되고 중간에 실패하면 둘 다 남는다. 소유자 컬럼만 바꾸면 아이템은 언제나 정확히 한 행이다.
-- **365~378행** 두 캐릭터를 **`CharacterId` 오름차순**으로 갱신한다. 어느 쪽이 신청했든 같은 두 캐릭터는 같은 순서로 만진다. 이것이 교착(두 거래가 서로 상대가 가진 행을 기다림)을 피하는 장치다. 22.4.9에서 이 순서가 완전한지 다시 본다.
-- **380~382행** 응답을 영수증에 저장하고 **한 번에 커밋**한다.
-- **384~389행** 게임 로그는 커밋 **뒤에** 큐에 올린다. 롤백된 거래가 로그에 남으면 안 된다.
-- **395행** 예외는 `FailFromDatabase`로 `Unavailable`을 돌려준다.
+- **잠금 읽기 + lease 확인** `OwnedGoldAsync`는 `Character`와 `CharacterRuntime`을 조인해 주인·epoch·시한을 확인하고 `FOR UPDATE`로 두 행을 잠근 채 현재 골드를 돌려준다(상점·우편이 쓰는 것과 같은 함수다). 두 캐릭터를 **`CharacterId` 오름차순**으로 잠그므로 반대 방향의 두 정산은 교착 대신 줄을 서고, 격리 수준을 낮춰도 읽은 골드가 쓰기 전까지 바뀌지 않는다. 하나라도 어긋나면(낡은 epoch, 만료된 lease) `Unavailable`로 롤백한다.
+- **`TradeSideOwnsAsync`** 양쪽의 제시가 **사실인지** 확인한다. 하나라도 어긋나면 `NotFound`로 롤백한다. 이유를 구분하지 않고 한 가지 답을 주는 것은 상대에게 정보를 흘리지 않기 위해서다.
+- **`GoldMath.TryAdd`** 더한 골드가 `long`을 넘기면 조용히 음수로 돌지 않고 `GoldLimit`(13)으로 거절한다.
+- **`ApplyTradeSideAsync`** 아이템 행을 **지우고 새로 만들지 않는다.** 소유자 컬럼만 바꾸면 아이템은 언제나 정확히 한 행이다. 이전은 `CharacterId=@from AND Status=0`을 조건으로 걸어, 앞의 확인과 쓰기 사이에 무슨 일이 있었어도 남의 아이템이나 이미 처분된 아이템은 옮기지 못한다(조건부 UPDATE로 이중 방어).
+- 응답을 영수증에 저장하고 **한 번에 커밋**한다. 게임 로그는 커밋 **뒤에** 큐에 올린다. 롤백된 거래가 로그에 남으면 안 된다.
+- 예외는 `FailFromDatabase`로 `Unavailable`을 돌려준다.
 
 양쪽 제시를 확인하는 함수가 어뷰징 방어의 핵심이다.
 
 ```csharp
-    private async Task<long?> TradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId, long characterItemId, long gold, CancellationToken token)
+    private async Task<bool> TradeSideOwnsAsync(DbConnection connection, DbTransaction transaction, long characterId, long characterItemId, long offeredGold, long ownedGold, CancellationToken token)
     {
-        var value = await ScalarAsync(connection, transaction, "SELECT Gold FROM Character WHERE CharacterId=@id AND IsDelete=0", token, ("@id", characterId));
-        if (value is null) return null;
-        var owned = Convert.ToInt64(value);
-        if (owned < gold) return null;
-        if (characterItemId <= 0) return owned;
+        if (ownedGold < offeredGold) return false;
+        if (characterItemId <= 0) return true;
 
         // 내놓은 아이템이 본인 것이고, 정상 상태이며, 장착 중이 아니고, 귀속(Tradable=0)이 아니어야 한다.
         var code = await ScalarAsync(connection, transaction, "SELECT Code FROM CharacterItem WHERE CharacterItemId=@item AND CharacterId=@id AND Status=0", token,
             ("@item", characterItemId), ("@id", characterId));
-        if (code is null) return null;
+        if (code is null) return false;
         if (await ScalarAsync(connection, transaction, "SELECT Slot FROM CharacterEquipment WHERE CharacterId=@id AND CharacterItemId=@item", token,
-                ("@id", characterId), ("@item", characterItemId)) is not null) return null;
+                ("@id", characterId), ("@item", characterItemId)) is not null) return false;
         var item = await ItemAsync(Convert.ToInt32(code), token);
-        return item is { Tradable: true } ? owned : null;
+        return item is { Tradable: true };
     }
 
-    private async Task ApplyTradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId,
+    private async Task<bool> ApplyTradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId,
         long receivingCharacterId, long characterItemId, long gold, CancellationToken token)
     {
         if (characterItemId > 0)
-            await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item", token,
-                ("@to", receivingCharacterId), ("@item", characterItemId));
+        {
+            var moved = await ExecuteAsync(connection, transaction,
+                "UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item AND CharacterId=@from AND Status=0", token,
+                ("@to", receivingCharacterId), ("@item", characterItemId), ("@from", characterId));
+            if (moved != 1) return false;
+        }
+
         await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
             ("@gold", gold), ("@id", characterId));
+        return true;
     }
 ```
-*`DBWorkerServer/EconomyRepository.cs:402-428`*
+*`DBWorkerServer/EconomyRepository.cs`의 `TradeSideOwnsAsync`·`ApplyTradeSideAsync`*
 
-- **404~407행** 그 캐릭터가 존재하고 삭제되지 않았으며(`IsDelete=0`) **내놓은 골드 이상을 가졌는가.** 골드 검증은 여기서 DB의 값으로 한다. 클라이언트가 "골드 100을 내놓는다"고 해도 가진 것이 99면 `NotFound`다.
-- **408행** 아이템을 내놓지 않았으면(`characterItemId <= 0`) 골드만 오간다.
-- **411~413행** 그 아이템이 **본인 것**이고(`CharacterId=@id`) 정상 상태(`Status=0`)인가.
-- **414~415행** **장착 중이 아닌가.** 장착 중인 아이템을 거래로 빼면 캐릭터가 존재하지 않는 장비를 들고 있게 된다.
-- **416~417행** 마스터 데이터의 `Tradable`이 1인가. `Tradable=0`인 귀속 아이템이면 `null`이다.
-- **420~428행** 교환 자체는 단 두 줄의 `UPDATE`다. 아이템은 `CharacterItem.CharacterId`를 받는 사람으로, 골드는 `Character.Gold`를 계산한 값으로 바꾼다.
+- **골드 비교** `ownedGold`는 위에서 잠금 읽기로 얻은 DB의 값이다. 클라이언트가 "골드 100을 내놓는다"고 해도 가진 것이 99면 `NotFound`다.
+- 아이템을 내놓지 않았으면(`characterItemId <= 0`) 골드만 오간다.
+- 그 아이템이 **본인 것**이고(`CharacterId=@id`) 정상 상태(`Status=0`)인가. **장착 중이 아닌가.** 장착 중인 아이템을 거래로 빼면 캐릭터가 존재하지 않는 장비를 들고 있게 된다. 마스터 데이터의 `Tradable`이 1인가. `Tradable=0`인 귀속 아이템이면 거절한다.
+- 교환 자체는 `UPDATE` 두 줄이다. 아이템은 `CharacterItem.CharacterId`를 받는 사람으로, 골드는 `Character.Gold`를 계산한 값으로 바꾼다.
 
-골드 계산을 눈여겨보자(367~377행). `left.Value - LeftGold + RightGold`, 즉 **각자 가진 골드에서 내놓은 것을 빼고 받은 것을 더한다.** 읽은 값에서 새 값을 계산해 쓰므로 읽은 뒤 다른 곳에서 골드가 바뀌면 덮어쓴다. 이 트랜잭션이 Serializable이라 읽은 행이 끝까지 보호된다는 전제가 있고, 그 전제가 22.4.9의 약점 하나와 연결된다.
+골드 계산을 눈여겨보자. `leftGold.Value - LeftGold + RightGold`, 즉 **각자 가진 골드에서 내놓은 것을 빼고 받은 것을 더한다.** 읽은 값에서 새 값을 계산해 쓰므로 읽은 뒤 다른 곳에서 골드가 바뀌면 덮어쓴다. 그래서 읽기를 `FOR UPDATE`로 잠그고, 그 위에 Serializable이 안전망으로 한 겹 더 있다. 예전에는 이 읽기에 잠금이 없어 Serializable 하나에 기댔고, 격리 수준을 낮추면 같은 두 캐릭터의 정산 둘이 모두 성사됐다(28.4.6).
 
 ![거래 정산의 DBWorker 트랜잭션. 영수증 예약, 양쪽 읽기와 검사, 소유자 교환, 영수증 완료와 커밋 순서와 행이 어떻게 바뀌는지](../images/ch22-trade-settle.svg)
 
 이 트랜잭션을 확인하는 DB 계약 검사가 있다. **같은 두 아이템을 반대 방향으로 동시에 거래**시키는 시나리오다.
 
 ```csharp
-        var tradeA = economy.TradeSettleAsync(new TradeSettleRequestData
-        {
-            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = leftId,
-            LeftCharacterItemId = leftItemId, RightCharacterId = rightId, RightCharacterItemId = rightItemId,
-        }, CancellationToken.None);
-        var tradeB = economy.TradeSettleAsync(new TradeSettleRequestData
-        {
-            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = rightId,
-            LeftCharacterItemId = rightItemId, RightCharacterId = leftId, RightCharacterItemId = leftItemId,
-        }, CancellationToken.None);
+        var tradeA = economy.TradeSettleAsync(Trade(leftId, leftItemId, rightId, rightItemId), CancellationToken.None);
+        var tradeB = economy.TradeSettleAsync(Trade(rightId, rightItemId, leftId, leftItemId), CancellationToken.None);
         var trades = await Task.WhenAll(tradeA, tradeB);
         Require(trades.Count(result => result.Result == 0) == 1
             && trades.Count(result => result.Result == (int)EconomyResult.NotFound) == 1,
             $"content contract: trade lock/order contract failed: {string.Join(',', trades.Select(result => result.Result))}");
 ```
-*`tests/ImplementationChecks/DatabaseContractVerification.cs:431-444`*
+*`tests/ImplementationChecks/DatabaseContractVerification.cs`(`Trade(...)`는 양쪽의 lease를 채워 요청을 만드는 지역 함수)*
 
-두 요청은 같은 두 아이템을 서로 반대 방향으로 옮기려 한다. 어느 쪽이 먼저 커밋하든 **하나만 성공하고 하나는 `NotFound`**여야 한다. 먼저 커밋한 쪽이 아이템 소유자를 바꾸면 늦은 쪽의 "이 아이템은 내 것인가" 검사가 실패하기 때문이다. 아이템이 둘이 되지도 사라지지도 않는다. 귀속 아이템 거절도 같은 검사에 있다(454~459행).
+두 요청은 같은 두 아이템을 서로 반대 방향으로 옮기려 한다. 어느 쪽이 먼저 커밋하든 **하나만 성공하고 하나는 `NotFound`**여야 한다. 먼저 커밋한 쪽이 아이템 소유자를 바꾸면 늦은 쪽의 "이 아이템은 내 것인가" 검사가 실패하기 때문이다. 아이템이 둘이 되지도 사라지지도 않는다. 귀속 아이템 거절도 같은 검사에 있다. 같은 계약 검사는 낡은 epoch의 정산이 거절되는 것, 같은 `CommandId`로 다시 보낸 골드 정산이 골드를 한 번만 옮기는 것, 가산이 `long`을 넘기는 정산이 `GoldLimit`으로 거절되는 것, `Character.Gold`에 음수를 쓰면 DB가 거절하는 것도 확인한다.
 
 ### 22.4.6 멱등 영수증은 정확히 무엇을 막는가
 
 `OperationReceipt`는 `(RequestId)`에 요청 지문과 완료 응답을 저장해 **같은 요청의 재처리가 두 번째 효과를 내지 못하게** 한다. 퀘스트에서는 이것이 분명히 효과를 낸다. 클라이언트가 같은 `CommandId`로 다시 보내기 때문이다.
 
-거래에서는 사정이 다르다. `commandId`를 **Field가 정산 직전에 새로 만들고**(`FieldRuntime.cs:709`) Field→DBWorker 호출에는 **재시도가 없다**(`DbWorkerClient.PostRequestAsync`는 한 번 보내고 실패를 `DatabaseFailure`로 바꿀 뿐이다). 그래서 영수증이 실제로 막는 것은 다음이다.
+거래도 같은 장치를 쓴다. `CommandId`는 **거래 세션의 `TradeId`**라서 한 거래에 하나이고, Field가 결과를 모를 때(`Unavailable`) 같은 번호로 정산을 다시 보낸다(`SettleTradeAsync`, 최대 3번). 그래서 영수증이 막는 것은 다음이다.
 
-1. **DBWorker 안의 재시도.** `RetryDatabaseFailureAsync`가 일시 오류에서 같은 요청을 다시 돌릴 때(`EconomyRepository.cs:337-338`) 앞선 시도가 사실은 커밋됐다면 영수증이 이를 알아본다.
+1. **DBWorker 안의 재시도.** `RetryDatabaseFailureAsync`가 일시 오류에서 같은 요청을 다시 돌릴 때 앞선 시도가 사실은 커밋됐다면 영수증이 이를 알아본다.
 2. **같은 `commandId`가 동시에 두 번 도착하는 경우.** 두 번째는 영수증 예약이 키 중복으로 실패해 `Unavailable`이 된다.
+3. **Field의 재전송.** DB는 이미 커밋했는데 응답이 Field에 닿지 못했을 때, Field가 같은 `commandId`로 다시 보내면 영수증이 첫 성공 응답을 재생한다. 골드와 아이템이 두 번 오가지 않는다.
 
-반대로 **막지 못하는 것**도 있다. Field가 응답을 못 받은 경우(HTTP 타임아웃)다. DB는 이미 커밋했는데 Field는 `DatabaseFailure`를 본다. Field는 같은 `commandId`로 재확인할 방법이 없다. 새 `commandId`를 쓰는 새 정산 요청은 애초에 없다(세션은 닫힌다). 이 경우 DB와 Field 메모리가 어긋난다. 이것은 22.4.9의 첫 번째 약점과 같이 맞물려 있다.
+그래도 끝내 결과를 모르면(세 번 모두 `Unavailable`) 거래는 `Unavailable`로 닫히지만 Field는 **추측하지 않는다.** 오간 만큼 더하고 빼는 대신 두 사람의 골드와 가방을 DB에서 다시 읽어 메모리를 맞춘다(22.4.4). DB가 커밋했든 아니든 화면이 DB와 같아진다. 예전에는 `commandId`를 정산마다 새로 만들고 재시도가 없어 이 경로가 없었다.
 
 | 거래 방식 | `CommandId`를 누가 만드나 | 응답 유실 시 복구 |
 | --- | --- | --- |
 | 상점·퀘스트·우편 | 클라이언트(버튼마다 새로) | 같은 ID로 재전송하면 영수증이 응답을 재생 |
-| 거래 정산 | Field(정산마다 새로) | **복구 경로 없음**. 사용자가 인벤토리를 새로 열어 확인해야 함 |
+| 거래 정산 | Field(거래 세션마다 하나, `TradeId`) | Field가 같은 ID로 최대 3번 재전송. 끝내 몰라도 DB에서 다시 읽어 맞춤 |
 
 ### 22.4.7 취소, 타임아웃, 연결 끊김
 
@@ -1151,16 +1153,26 @@ flowchart TD
 
 코드를 읽고 가능한 곳은 직접 실행해 확인했다. **직접 실행해 확인한 것**과 **코드에서 도출한 것**을 구분해 적는다.
 
-**약점 1. 정산이 실패해도 메모리의 골드가 오간 것처럼 바뀐다 (직접 실행으로 확인).**
+**약점 1. 정산이 실패해도 메모리의 골드가 오간 것처럼 바뀐다 (직접 실행으로 확인, 고침).**
 
-`TradeAsync`의 714~722행을 다시 보자. 결과가 0이든 아니든 `RefreshTraded`를 부른다. 그 함수는 이렇다.
+**고치기 전.** `RefreshTraded`가 정산 결과를 보지 않고 `member.SetGold(member.Gold + goldDelta)`로 제시 차이를 더했다. 인벤토리는 성공일 때만 다시 읽었지만 골드 계산은 무조건이었다. 가짜 DBWorker가 `Unavailable`을 돌려주게 하고 같은 Field 안에서 거래를 끝까지 진행해 확인했다. 앨리스(골드 1000)가 100을 내놓고 밥(골드 500)이 0을 내놓은 거래의 정산이 실패했을 때 결과는 이랬다.
+
+```
+-> alice: Result=9 ... Closed=True
+-> bob:   Result=9 ... Closed=True
+정산 요청 횟수=1, 응답 Result=9
+alice.Gold=900 (DB는 1000 그대로), bob.Gold=600 (DB는 500 그대로)
+```
+
+실제 소유물은 DB가 쥐고 있고 Field의 `Gold`는 캐시다. 저장(`PlayerSave`)은 골드를 쓰지 않고 상점·우편·퀘스트는 DB 응답의 골드로 덮어쓰므로 복제로 이어지지는 않았지만 사용자는 그 사이 틀린 골드를 보았다. 같은 정산이 **성공**했는데 응답이 유실된 경우(22.4.6)에는 이 버그 덕분에 우연히 맞았다.
+
+**지금.** 오간 만큼 더하는 계산을 없앴다. 정산이 끝나면(성공이든 실패든 결과를 모르든) 두 사람의 골드와 가방을 `LoadEquipmentAsync`로 DB에서 다시 읽어 메모리를 맞춘다.
 
 ```csharp
-    // 거래가 끝난 두 사람의 메모리 상태를 DB와 다시 맞춘다. 골드는 오간 만큼만 더한다.
-    private void RefreshTraded(long characterId, CharacterServiceResponse<EquipmentStateData>? equipment, long goldDelta)
+    // 거래가 끝난 두 사람의 메모리 상태를 DB에서 읽은 값으로 다시 맞춘다. 읽지 못했으면 그대로 둔다(추측해서 고치지 않는다).
+    private void RefreshTraded(long characterId, CharacterServiceResponse<EquipmentStateData> equipment)
     {
         if (!_world.TryGetByCharacter(characterId, out var member)) return;
-        member.SetGold(member.Gold + goldDelta);
         if (equipment is { Result: 0, Data: not null })
         {
             member.ChangeEquipment(equipment.Data);
@@ -1170,32 +1182,23 @@ flowchart TD
         QueuePublic(member, member.Progress(), PacketId.CharacterProgress);
     }
 ```
-*`FieldServer/World/FieldRuntime.cs:810-822`*
+*`FieldServer/World/FieldRuntime.cs`의 `RefreshTraded`*
 
-- **814행** `member.SetGold(member.Gold + goldDelta)`가 **결과를 보지 않고** 골드 차이를 더한다. 인벤토리는 성공일 때만 다시 읽지만(`equipment`가 null이면 815행이 건너뛴다) 골드 계산은 무조건이다.
-
-정산이 실패하면 DB의 골드는 그대로인데 Field 메모리의 골드는 제시 차이만큼 바뀐다. 가짜 DBWorker가 `Unavailable`을 돌려주게 하고 같은 Field 안에서 거래를 끝까지 진행해 직접 확인했다(22.10 실습 1). 앨리스(골드 1000)가 100을 내놓고 밥(골드 500)이 0을 내놓은 거래의 정산이 실패했을 때 결과는 이렇다.
-
-```
--> alice: Result=9 ... Closed=True
--> bob:   Result=9 ... Closed=True
-정산 요청 횟수=1, 응답 Result=9
-alice.Gold=900 (DB는 1000 그대로), bob.Gold=600 (DB는 500 그대로)
-```
-
-클라이언트에게는 "실패, 거래 종료"가 가는데 상태창의 골드는 변해 있다. **실제 소유물은 DB가 쥐고 있고 Field의 `Gold`는 캐시**다. 저장(`PlayerSave`)은 골드를 쓰지 않고(`FieldServer/Infrastructure/DbWorkerClient.cs:111`의 `PlayerSave` 정의) 상점·우편·퀘스트는 DB 응답의 골드로 덮어쓰므로(`SetGold(result.Data.Gold)`) **복제로 이어지지는 않는다.** 다음 상점 이용이나 재접속에서 맞춰진다. 하지만 사용자는 그 사이 틀린 골드를 보고 있고, 같은 정산이 **성공**했는데 응답이 유실된 경우(22.4.6)에는 이 버그 덕분에 우연히 맞는다. 고치는 방법은 `result.Result == 0`일 때만 골드를 더하는 것이다.
+`ChangeEquipment`가 `Gold = equipment.Gold`로 골드도 DB 값으로 바꾼다. 실패한 정산에서는 DB가 그대로이므로 화면의 골드도 그대로고, 응답이 유실됐지만 DB가 커밋한 정산에서는 DB의 새 골드가 보인다. 실패 시 DB 왕복이 두 번 늘지만 실패는 드물다. 응답 번호도 함께 고쳤다. DBWorker에 닿지 못해 Field가 스스로 만든 실패는 `CharacterServiceResult`의 7·8이 아니라 `EconomyResult.Unavailable`(9)로 나간다(21.5.1).
 
 **약점 2. 받는 사람의 가방 용량을 보지 않는다 (코드에서 도출).**
 
 상점(`EconomyRepository.cs:123`), 우편(300행), 운영 지급(`GmRepository.cs:102`), 퀘스트(`QuestRepository.cs:175`), 전투 드롭(`CombatRepository.cs:158`)은 모두 `InventoryCapacity`를 확인한다. 거래 정산(340~396행)에는 **그 검사가 없다.** `ApplyTradeSideAsync`는 `CharacterItem.CharacterId`만 바꾼다. 가방이 가득 찬 사람에게 아이템을 한쪽으로 몰아 줄 수 있고(예: 받는 사람은 아무것도 내놓지 않는 선물), 그 결과 한계(기본 64)를 넘은 상태가 영속된다. 아이템이 복제되거나 사라지지는 않으므로 경제 사고는 아니지만 **용량이라는 불변식이 한 경로에서 깨진다.** 이후 그 캐릭터는 드롭·상점 구매·퀘스트 보상을 모두 `InventoryFull`로 거절당한다.
 
-**약점 3. 정산이 writer lease를 확인하지 않는다 (코드에서 도출).**
+**약점 3. 정산이 writer lease를 확인하지 않는다 (코드에서 도출, 고침).**
 
-상점·퀘스트·우편은 `OwnerId`·`OwnerEpoch`·`LeaseExpiresAtUnixMs`를 조인해 "이 요청을 보낸 Field가 지금 writer인가"를 확인한다(퀘스트는 22.3.3에서 봤다). `TradeSettleRequestData`(22.4.5)에는 **그 필드가 아예 없다.** 정산은 두 캐릭터의 ID만 믿는다. 어떤 Field가 이미 lease를 잃었는데(긴 정지 뒤 깨어난 낡은 프로세스) 세션을 쥐고 있었다면 새 Field가 쥔 캐릭터의 인벤토리를 바꿀 수 있어 보인다(실행하지 않았다). [단일 writer와 일관성](../../docs/single-writer-and-consistency.md)이 막으려는 바로 그 상황이다. 두 캐릭터 모두의 lease를 한 트랜잭션에서 확인해야 하므로 설계가 단순하지는 않다. 내부 서버만 부를 수 있는 엔드포인트라는 신뢰 경계가 현재 방어선이다.
+**고치기 전.** 상점·퀘스트·우편은 `OwnerId`·`OwnerEpoch`·`LeaseExpiresAtUnixMs`를 조인해 "이 요청을 보낸 Field가 지금 writer인가"를 확인한다(퀘스트는 22.3.3에서 봤다). `TradeSettleRequestData`에는 그 필드가 아예 없었다. 정산은 두 캐릭터의 ID만 믿었고, lease를 잃은 낡은 Field(긴 정지 뒤 깨어난 낡은 프로세스)가 세션을 쥐고 있었다면 새 Field가 쥔 캐릭터의 인벤토리를 바꿀 수 있어 보였다(실행하지 않았다). [단일 writer와 일관성](../../docs/single-writer-and-consistency.md)이 막으려는 바로 그 상황이다.
+
+**지금.** 요청에 양쪽의 `OwnerId`·`OwnerEpoch`가 실리고(`TradeSession.ToSettleRequest`), 정산이 두 캐릭터를 `CharacterId` 오름차순으로 `FOR UPDATE` 잠그면서 lease(주인·epoch·시한)를 확인한 뒤에야 아무것도 바꾼다(`OwnedGoldAsync`, 22.4.5). 낡은 epoch의 정산이 거절되는 것을 DB 계약 검사가 SQLite와 MySQL에서 확인한다. 한 가지는 남는다. lease를 잃은 경우도 `Unavailable`로 답하므로 DBWorker 안의 재시도와 Field의 재전송이 소용없이 반복된다(세 번 모두 같은 결과이고 합쳐 수백 ms다). "일시 불가"와 "자격 없음"을 한 번호가 겸하는 문제는 상점·우편과 같다(21.6.1 약점 7).
 
 **약점 4. 아이템 이동이 게임 로그에 남지 않는다 (코드에서 도출).**
 
-정산 뒤 로그는 두 개의 `CurrencyChange`뿐이다(`EconomyRepository.cs:385-389`). 아이템이 어디로 옮겨 갔는지를 나타내는 `ItemGain`/`ItemLoss`가 **없다.** 우편 수령은 `ItemGain`을 남긴다(`EconomyRepository.cs:325-328`). 사고가 났을 때 운영자는 거래로 아이템이 오간 기록을 로그에서 볼 수 없다. 운영 도구의 복구는 `item_loss` 이벤트의 ID를 받아 실행되므로(종단 검사 `tests/EndToEndChecks/Program.cs:766-768`) 거래로 잃은 아이템은 복구 근거 이벤트가 없다.
+정산 뒤 로그는 두 개의 `CurrencyChange`뿐이다(`EconomyRepository.cs`의 `TradeSettleAttemptAsync` 끝부분). 아이템이 어디로 옮겨 갔는지를 나타내는 `ItemGain`/`ItemLoss`가 **없다.** 우편 수령은 `ItemGain`을 남긴다(`EconomyRepository.cs:325-328`). 사고가 났을 때 운영자는 거래로 아이템이 오간 기록을 로그에서 볼 수 없다. 운영 도구의 복구는 `item_loss` 이벤트의 ID를 받아 실행되므로(종단 검사 `tests/EndToEndChecks/Program.cs:766-768`) 거래로 잃은 아이템은 복구 근거 이벤트가 없다.
 
 **약점 5. 타임아웃이 없다 (직접 실행으로 확인).**
 
@@ -1235,9 +1238,11 @@ alice.Gold=900 (DB는 1000 그대로), bob.Gold=600 (DB는 500 그대로)
 
 남은 사람은 `Cancel`을 보내야 풀린다. 떠난 사람이 이 Field로 돌아오면 같은 `_trades[캐릭터]` 항목 때문에 `PartnerBusy`일 것이다(코드에서 도출, 실행하지 않음). 그리고 신청 때 확인한 "같은 Field, 300px 이내"라는 전제가 이후에는 **한 번도 다시 확인되지 않는다.** 신청한 뒤 멀리 걸어가도 거래는 성사된다(코드에서 도출).
 
-**약점 7. 교착 회피가 읽기 순서까지는 덮지 못할 수 있다 (코드에서 도출, 검증하지 못함).**
+**약점 7. 교착 회피가 읽기 순서까지는 덮지 못한다 (코드에서 도출, 고침).**
 
-`docs/single-writer-and-consistency.md`는 "거래의 두 캐릭터는 항상 `CharacterId` 오름차순으로 잠가 역할이 뒤집혀도 교착 순서를 같게 한다"고 쓴다. 코드에서 오름차순인 것은 365~378행의 **`UPDATE` 순서**다. 그 앞의 읽기(`TradeSideAsync` 357~358행)는 `Left` 다음 `Right`라 **신청한 쪽이 먼저**이고 `FOR UPDATE`도 없다. MySQL의 Serializable에서는 일반 `SELECT`가 공유 잠금 읽기가 되므로(일반 규칙에 따른 추론이다), 서로 반대 방향의 두 거래가 같은 두 행에 공유 잠금을 쥐고 서로 쓰기 잠금을 기다리는 상황이 가능해 보인다. MySQL은 교착을 감지해 한쪽을 롤백하고 코드는 이를 `Unavailable`로 바꿔 재시도하며(`RetryDatabaseFailureAsync`) 계약 검사(22.4.5)는 "하나만 성공"을 확인한다. 즉 **안전은 유지되지만 문서의 "오름차순으로 잠근다"는 설명은 정확하지 않을 수 있다.** 이 저장소의 MySQL 계약 검사(`Invoke-ContentMySqlChecks.ps1`)를 이 절에서 실행하지는 않았다.
+**고치기 전.** `docs/single-writer-and-consistency.md`는 "거래의 두 캐릭터는 항상 `CharacterId` 오름차순으로 잠가 역할이 뒤집혀도 교착 순서를 같게 한다"고 썼다. 코드에서 오름차순인 것은 `UPDATE` 순서뿐이었고 그 앞의 읽기(`TradeSideAsync`)는 `Left` 다음 `Right`라 **신청한 쪽이 먼저**이고 `FOR UPDATE`도 없었다. 서로 반대 방향의 두 거래는 MySQL의 Serializable에서 같은 두 행에 공유 잠금을 쥔 채 서로의 쓰기 잠금을 기다려 교착했다(28장에서 MySQL 15/15, PostgreSQL 직렬화 실패 15/15로 확인했고, 재시도로 흡수되어 정합성은 지켜졌다).
+
+**지금.** 읽기가 곧 잠금이다. 두 캐릭터를 `CharacterId` 오름차순으로 `FOR UPDATE` 읽기하면서 시작하므로 반대 방향의 두 정산은 교착이 아니라 줄을 선다. MySQL 계약 검사에서 반대 방향 동시 정산이 교착 로그 없이 "하나만 성공"으로 끝나는 것을 확인했다(같은 실행의 동시 상점 구매는 여전히 교착 한 번을 재시도로 흡수한다). PostgreSQL은 이 환경에서 돌리지 못했다. PostgreSQL의 Serializable은 잠금과 별개로 직렬화 실패를 낼 수 있어 재시도가 계속 필요하다.
 
 **약점 8. 거래에 대한 단위 테스트가 없다.**
 
@@ -1357,7 +1362,7 @@ alice.Gold=900 (DB는 1000 그대로), bob.Gold=600 (DB는 500 그대로)
 ```
 *`GatewayServer/Handlers/PartySubscriber.cs:56-93`*
 
-- **59행** 서명을 먼저 확인한다. `MessageSigner.TryUnwrap`이 Gateway끼리만 아는 키(`GatewayBusKey`)로 붙인 서명을 검증하고, 서명이 없거나 틀린 방송은 경고만 남기고 버린다. Redis에 쓸 수 있는 아무나 파티 방송을 위조해 남의 화면에 초대나 명단을 띄우지 못하게 하려는 것이다. 이 장을 처음 쓸 때는 이 줄이 없었다.
+- **59행** 서명을 먼저 확인한다. `MessageSigner.TryUnwrap`이 Gateway끼리만 아는 키(`GatewayBusKey`)로 붙인 서명을 검증하고, 서명이 없거나 틀린 방송은 경고만 남기고 버린다. Redis에 쓸 수 있는 아무나 파티 방송을 위조해 남의 화면에 초대나 명단을 띄우지 못하게 하려는 것이다. 이 장을 처음 쓸 때는 이 줄이 없었다.
 - **60~62행** 서명을 벗긴 본문을 JSON으로 읽는다. 읽지 못하거나 **다른 월드의 방송**이면 버린다. 한 Redis를 여러 월드가 공유해도 월드 ID로 구분한다.
 - **64~72행** `invite`는 대상 캐릭터의 세션을 이 Gateway가 가졌을 때만 `PartyInviteNotice`를 보낸다. 가지지 않았으면 조용히 버린다(`sessionId is null`). **대상이 어느 Gateway에 있든 그 Gateway만 반응**하는 구조다.
 - **74~83행** `state`와 `disband`는 명단을 `PartyStateNotice`로 만든다. 해산이면 파티장 0과 빈 명단을 보낸다.
@@ -1437,7 +1442,7 @@ alice.Gold=900 (DB는 1000 그대로), bob.Gold=600 (DB는 500 그대로)
 ```
 *`GatewayServer/Redis/PartyStore.cs:173-204`*
 
-- **178~181행** 최대 `MaxWriteAttempts`(5)번까지 **읽고 → 고치고 → 쓰기**를 되풀이한다. 매번 본문 **원문**(`raw`)을 읽어 둔다. 이 루프와 원문은 이 장을 처음 쓴 뒤에 들어온 것이다(22.5.5).
+- **178~181행** 최대 `MaxWriteAttempts`(5)번까지 **읽고 → 고치고 → 쓰기**를 되풀이한다. 매번 본문 **원문**(`raw`)을 읽어 둔다. 이 루프와 원문은 이 장을 처음 쓴 뒤에 들어온 것이다(22.5.5).
 - **183~185행** 멤버를 빼고 남은 인원이 둘 이상이면 파티가 **유지**된다. 나간 사람이 파티장이었으면 **남은 목록의 첫 번째 사람이 새 파티장**이 된다(185행). 파티장 위임은 자동이고 가입 순서가 기준이다.
 - **187~190행** `LeaveScript`는 역색인이 이 파티를 가리킬 때만, 그리고 **본문이 읽었던 원문(`ARGV[4]`)과 같을 때만** 지우고 본문을 갱신한다. 본문이 그 사이 바뀌었으면 `-2`(`ConflictResult`)를 돌려주고 `continue`로 처음부터 다시 읽는다.
 - **191~194행** 남은 사람이 한 명 이하면 파티를 지운다. "혼자 남은 파티는 파티가 아니다"라는 주석 그대로다. 마지막 한 명의 역색인도 함께 걷는다. 그러지 않으면 사라진 파티를 가리키는 색인이 남는다.
@@ -1813,7 +1818,7 @@ flowchart TD
     /// <summary>채팅에서 가릴 낱말. 기획 자료라 설정으로 뺀다 — 바꾸려고 재배포하지 않기 위해서다.</summary>
     public List<string> BannedWords { get; set; } = [];
 ```
-*`GatewayServer/GatewayOptions.cs:97-102`*
+*`GatewayServer/GatewayOptions.cs:104-109`*
 
 버킷은 최대 2개까지 모아 두므로(`_tokens`의 상한이 `rate`) 순간 2줄은 통과하고 꾸준히 초당 2줄을 넘기면 넘친 줄은 **조용히 버려진다.** 한 세션이 끊기려면 한 창(60초) 안에 **넘친 횟수가 200**에 닿아야 한다(`RateLimitViolationsBeforeClose`). 실제로 이 한도가 무엇을 막는지 계산해 보자(코드에서 도출한 값이다).
 
@@ -1934,13 +1939,13 @@ Sanitize("a\nb\u0007c  ")         → "abc"
 
 이 장의 코드를 읽으며 `docs/`의 서술과 맞지 않았던 곳이다.
 
-- **`docs/single-writer-and-consistency.md`**: "거래의 두 캐릭터는 항상 `CharacterId` 오름차순으로 잠가 역할이 뒤집혀도 교착 순서를 같게 한다." 코드에서 오름차순인 것은 `UPDATE`의 순서(`EconomyRepository.cs:365-378`)뿐이고 앞선 읽기(357~358행)는 신청한 쪽이 먼저다(22.4.9 약점 7).
+- **`docs/single-writer-and-consistency.md`**: "거래의 두 캐릭터는 항상 `CharacterId` 오름차순으로 잠가 역할이 뒤집혀도 교착 순서를 같게 한다." 예전 코드에서 오름차순인 것은 `UPDATE`의 순서뿐이고 앞선 읽기는 신청한 쪽이 먼저였다(22.4.9 약점 7). 지금은 읽기 자체가 오름차순 `FOR UPDATE`다.
 - **`docs/architecture.md:132`**: `mmorpg:chat`을 "전체·귓속말 전달"로 적는다. 코드는 **맵 범위**도 같은 채널로 전달한다(`ChatSubscriber.cs:86`). [패킷 규약](../../docs/network-protocol.md)(172행)은 "전체/맵/귓속말"로 맞게 적었다. 문서끼리 어긋난다.
 - **`docs/security.md`**: 거래와 채팅 어뷰징을 다루는 절이 없다. 채팅 한도는 [패킷 규약 7절](../../docs/network-protocol.md)에만, 거래의 검증은 코드 주석에만 있다. 이 장이 그 공백을 메우려 22.4.8과 22.6.4에 표로 정리했다.
 - **`docs/redis-patterns.md`**: "게임 세션 키는 split-brain을 피해야 하므로" 등 파티를 Redis에 두는 근거는 맞다. 다만 **Field로 가는 사본**(22.5.4)의 갱신 경로는 어느 문서에도 없다.
 - **`SharedProtocol/EconomyDtos.cs:152`의 `TradeSessionData`**: 저장소에서 쓰이는 곳이 없다(실제 세션은 `FieldServer/World/FieldContent.cs`의 `TradeSession`). 주석의 "맵을 넘는 거래는 할 수 없다"는 신청 때만 지켜진다(22.4.9 약점 6).
 - **`ChatHandler.cs:48`** 주석의 "그 소속은 파티·길드 기능이 들여온다"와 `ChatBroadcast.GroupId`는 파티·길드가 생긴 지금 낡았다(22.6.5).
-- **`docs/content-expansion.md`**: "수락·구매·판매·완료는 `OperationReceipt`로 멱등"은 맞지만 **거래(`TradeSettle`)는 Field가 `commandId`를 만들어 재확인 경로가 없다**는 차이를 쓰지 않았다(22.4.6).
+- **`docs/content-expansion.md`**: "수락·구매·판매·완료는 `OperationReceipt`로 멱등"이다. 거래(`TradeSettle`)도 지금은 같다 — `commandId`가 거래 세션마다 하나라서 Field가 같은 번호로 재전송한다(22.4.6).
 - **`docs/operations-runbook.md:590`**: "Pub/Sub 구독이 끊기면 채팅·파티·공지가 함께 죽는다 → Gateway 재기동". 코드는 시작할 때 한 번 구독하고(`StartAsync`) 재구독 로직이 없다. 라이브러리의 자동 재구독에 기대는지는 확인하지 않았다.
 
 ---
@@ -1949,7 +1954,7 @@ Sanitize("a\nb\u0007c  ")         → "abc"
 
 **직접 실행으로 확인한 것**
 
-1. **거래 정산이 실패해도 Field 메모리의 골드가 제시 차이만큼 바뀐다**(`FieldRuntime.cs:814`). 복제로 이어지지는 않으나 사용자가 틀린 골드를 본다.
+1. **[고침] 거래 정산이 실패해도 Field 메모리의 골드가 제시 차이만큼 바뀌던 것.** 이제 정산이 끝나면 DB에서 다시 읽어 맞춘다(22.4.9 약점 1).
 2. **거래 세션에 타임아웃이 없다.** 신청만 걸어도 상대가 영구히 `PartnerBusy`다(받은 쪽이 `Cancel`하면 풀린다).
 3. **한쪽이 포털로 맵을 옮기면 세션이 `_trades`에 남는다.** 남은 쪽은 `Cancel`을 보내야 한다.
 4. **[고침] 파티 `Join`의 갱신 손실.** 처음 쓸 때 세 명이 동시에 수락하면 50번 모두 한 명만 남았다. 지금은 같은 실험에서 50번 모두 4명이 남는다(22.5.5).
@@ -1958,7 +1963,7 @@ Sanitize("a\nb\u0007c  ")         → "abc"
 **코드에서 도출한 것 (실행하지 못함)**
 
 6. **파티 명단이 Field로 가는 길이 약하다.** 수락을 처리한 Gateway에 붙은 파티원만 갱신되고, 맵 이동·재입장 뒤 `PlayerState`는 빈 명단으로 시작한다. 경험치 분배가 조용히 사라진다. 가장 우선순위가 높은 약점이다.
-7. **거래 정산이 writer lease, 받는 사람의 가방 용량을 확인하지 않고, 아이템 이동을 게임 로그에 남기지 않는다.**
+7. **[고침] 거래 정산이 writer lease를 확인하지 않던 것.** 지금은 두 캐릭터의 lease를 오름차순 잠금 읽기로 확인한다. 받는 사람의 가방 용량을 확인하지 않고, 아이템 이동을 게임 로그에 남기지 않는 것은 그대로다.
 8. **신청 후 거리를 다시 확인하지 않는다.**
 9. **파티·채팅 명령이 샤드 스레드에서 동기 Redis·HTTP 호출을 한다.**
 10. **연결을 끊거나 로그아웃해도 파티를 나가지 않는다.** 정원 4명을 24시간 점유할 수 있다.
@@ -2182,7 +2187,7 @@ sealed class Handler : HttpMessageHandler
     -> jane: Result=0 Accepted=True My(g=0,ok=False) Partner(g=250,ok=False) Closed=False
 ```
 
-- **실험 A** 정산 `Result=9`(`Unavailable`)로 거래가 닫혔는데 `alice.Gold`가 900, `bob.Gold`가 600이다. 22.4.9 약점 1이다. `FieldRuntime.cs:814`의 `member.Gold + goldDelta`에 `result.Result == 0` 조건을 붙이면 사라진다.
+- **실험 A** 정산 `Result=9`(`Unavailable`)로 거래가 닫혔는데 `alice.Gold`가 900, `bob.Gold`가 600이다. 22.4.9 약점 1이다. **고쳤다.** 이 실험은 고치기 전 코드의 출력이고, 지금은 정산이 끝난 뒤 두 사람의 골드를 DB에서 다시 읽어 맞추므로 `Result=9`로 닫혀도 골드는 DB의 1000·500 그대로다.
 - **실험 B** 가짜 시계를 3시간 앞당긴 뒤에도 신청만 걸린 세션이 남아 제3자(erin)가 `Result=10`(`PartnerBusy`)을 받았다. 약점 5다.
 - **실험 C** 전이를 확정한 frank는 월드에서 사라졌지만 gina의 세션은 남아 hank의 신청이 `PartnerBusy`다. gina가 직접 `Cancel`하면 풀린다. 약점 6이다.
 - **실험 D** ivan이 jane의 확정 **뒤에** 제안을 바꾸자 양쪽 `ok`가 모두 `False`로 돌아갔다. 바꿔치기 방어(22.4.1)가 의도대로 동작한다.
@@ -2227,8 +2232,8 @@ Expansion: real CSV import, starter isolation, prices/stock, shop replay, boss q
 DB03 all except Redis contract checks passed for Sqlite.
 ```
 
-`DatabaseContractVerification.cs`의 동시 반대 거래(22.4.5), 귀속 거절, `ContentExpansionContracts.cs`의 퀘스트 수락 재생·충돌·낡은 소유자 거절·가방 가득 참 롤백·1회 보상이 이 한 줄에 들어 있다.
-
+`DatabaseContractVerification.cs`의 동시 반대 거래(22.4.5), 귀속 거절, `ContentExpansionContracts.cs`의 퀘스트 수락 재생·충돌·낡은 소유자 거절·가방 가득 참 롤백·1회 보상이 이 한 줄에 들어 있다.
+
 같은 검사는 `--provider MySql`, `--provider PostgreSql`로도 돈다. 이 장의 퀘스트 완료는 레벨업 판정을 위해 `LevelExp` 표(`SELECT Level,NeedExp FROM LevelExp`)를 읽는다(`QuestRepository.LevelCurveAsync`). `QuestRepository`는 SQL의 표·칸 이름을 방언에 맞게 따옴표로 감싸는데, 감쌀 이름의 목록(`SqlIdentifiers`)에 `LevelExp`와 `NeedExp`가 빠져 있었다. PostgreSQL은 따옴표 없는 식별자를 소문자로 접으므로 이 두 이름이 빠지면 퀘스트 완료가 PostgreSQL에서만 실패한다. 저장소가 두 이름을 목록에 추가해 고쳤고, 수정 기록에 따르면 SQLite·MySQL·PostgreSQL 세 곳의 DB 계약 검사가 통과한다. 이 장의 직접 실행은 SQLite만 다뤘고 PostgreSQL 쪽은 다시 돌리지 않았다. 새 표를 읽는 쿼리를 추가할 때 이 목록을 함께 고쳐야 한다는 점은 여전히 사람이 기억해야 하는 규칙이다.
 
 ### 실습 4. 관련 단위 테스트를 돌린다 [직접 실행]
@@ -2260,9 +2265,9 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~PartyR
 
 ### 도전 과제
 
-1. `RefreshTraded`(`FieldRuntime.cs:810-822`)를 고쳐 정산이 성공일 때만 골드를 바꾸게 하고, 실습 1의 실험 A를 단위 테스트로 만들어 보자. 이 테스트를 지우면 어떤 실제 버그를 놓치는가? 정산 실패 후 골드 표시가 틀어지는 버그다.
+1. (이 과제의 수정은 이미 들어갔다.) `RefreshTraded`가 DB에서 읽은 값으로만 골드를 맞추도록 바뀌었다. 실습 1의 실험 A를 단위 테스트로 만들어 보자. 가짜 DBWorker가 `Unavailable`을 돌려줘도 골드가 1000·500 그대로여야 한다. 이 테스트를 지우면 어떤 실제 버그를 놓치는가? 정산 실패 후 골드 표시가 틀어지는 버그다.
 2. 거래 세션에 **유휴 제한 시간**을 넣어 보자. 세션이 마지막 명령을 받은 시각을 기록하고 틱에서 오래된 세션을 닫는다. 가짜 시계로 테스트하자(`FakeTimeProvider`가 이미 있다).
-3. 정산 요청에 `OwnerId`·`OwnerEpoch`를 실어 두 캐릭터의 lease를 같은 트랜잭션에서 확인해 보자. 어떤 순서로 잠가야 교착하지 않는가?
+3. (이 과제의 수정은 이미 들어갔다.) 정산 요청에 `OwnerId`·`OwnerEpoch`를 실어 두 캐릭터의 lease를 같은 트랜잭션에서 확인한다. `OwnedGoldAsync`를 오름차순으로 부르는 대신 신청한 쪽부터 부르면 어떤 실험으로 교착을 볼 수 있겠는가?
 4. 저장소의 `PartyStore.Join`은 "읽은 원문과 같을 때만 쓰고 달라졌으면 다시 읽는" 비교 후 쓰기(CAS)로 고쳐졌다. 실습 2의 동시 수락 실험이 `4명`으로 나오는지 본 뒤, 같은 문제를 멤버 추가 자체를 Lua 안에서 하는 방식으로 풀면 어떻게 다른지 비교해 보자. 재시도 한도(5번)를 넘기는 경합은 어떻게 되는가?
 5. 파티 변경을 모든 Gateway가 받아 **자기 세션의 Field로 명단을 밀도록** `PartySubscriber`를 바꿔 보자. 두 Gateway를 띄운 종단 검사에서 어떻게 확인하겠는가?
 6. 채팅에 **뮤트 목록**을 넣어 보자. 받는 쪽 Gateway가 판정하므로 `Receives`에서 걸러야 한다. 뮤트 목록은 어디에 저장해야 하는가?

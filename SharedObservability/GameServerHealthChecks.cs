@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 
 namespace SharedObservability;
 
@@ -32,8 +33,14 @@ public static class GameServerHealthChecks
     /// <summary>DI에서 꺼낸 서비스 하나로 판정하는 검사를 등록한다. 판정에 왕복이 필요한 경우다(DB 접속, 의존 서버 호출).</summary>
     public static IHealthChecksBuilder AddServiceCheck<TService>(this IHealthChecksBuilder builder, string name,
         Func<TService, CancellationToken, Task<bool>> probe, params string[] tags) where TService : notnull
-        => builder.Add(new HealthCheckRegistration(name,
-            services => new ServiceHealthCheck<TService>(services.GetRequiredService<TService>(), probe), null, tags));
+    {
+        // 판정이 바뀐 순간만 로그로 남기려면 이전 판정을 기억해야 한다. 검사 객체는 실행마다 새로 만들어지므로
+        // 기억하는 자리는 등록 때 한 번 만들어 둔 이 객체다.
+        var transitions = new HealthTransitionLog(name);
+        return builder.Add(new HealthCheckRegistration(name,
+            services => new ServiceHealthCheck<TService>(services.GetRequiredService<TService>(), probe, transitions,
+                services.GetRequiredService<ILoggerFactory>().CreateLogger("Health")), null, tags));
+    }
 
     public static void MapGameServerHealthChecks(this IEndpointRouteBuilder endpoints)
     {
@@ -60,13 +67,37 @@ public static class GameServerHealthChecks
 }
 
 // 서버마다 IHealthCheck 구현을 따로 만들지 않기 위한 어댑터. 판정식 한 줄만 서버가 갖는다.
-internal sealed class ServiceHealthCheck<TService>(TService service, Func<TService, CancellationToken, Task<bool>> probe)
-    : IHealthCheck
+internal sealed class ServiceHealthCheck<TService>(TService service, Func<TService, CancellationToken, Task<bool>> probe,
+    HealthTransitionLog transitions, ILogger logger) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken token)
     {
         // 의존성이 죽어 있으면 예외가 정상 경로다. 준비되지 않았다고만 답하고 끝낸다.
-        try { return await probe(service, token) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy(); }
-        catch (Exception exception) { return HealthCheckResult.Unhealthy(exception: exception); }
+        // 오케스트레이터가 초마다 부르므로 판정이 바뀐 순간에만 한 줄 남긴다(스택 없이 예외 형식만).
+        try
+        {
+            var healthy = await probe(service, token);
+            transitions.Record(healthy, null, logger);
+            return healthy ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            transitions.Record(false, exception, logger);
+            return HealthCheckResult.Unhealthy(exception: exception);
+        }
+    }
+}
+
+/// <summary>검사 하나의 직전 판정을 기억해 바뀐 순간만 로그로 남긴다. 처음부터 정상이면 아무것도 남기지 않는다.</summary>
+internal sealed class HealthTransitionLog(string check)
+{
+    private int _unhealthy;
+
+    public void Record(bool healthy, Exception? exception, ILogger logger)
+    {
+        var wasUnhealthy = Interlocked.Exchange(ref _unhealthy, healthy ? 0 : 1) == 1;
+        if (healthy == !wasUnhealthy) return;
+        if (healthy) logger.LogInformation("Health check recovered. Check={Check}", check);
+        else logger.LogWarning("Health check failed. Check={Check} Error={Error}", check, exception?.GetType().Name ?? "False");
     }
 }

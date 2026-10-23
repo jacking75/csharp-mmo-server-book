@@ -70,6 +70,23 @@ public sealed class InternalTlsOptions
     }
 }
 
+/// <summary>
+/// 암호화를 켜지 않은 구간이 "설정을 빠뜨려서" 생기지 않게 한다. 평문으로 뜨려면 <c>Security:AllowPlaintext=true</c>를
+/// 명시해야 하고, 그러지 않으면 기동을 거부한다. 앞단 프록시가 종단하거나 개발 PC처럼 의도한 평문만 통과한다.
+/// 설정을 빠뜨린 서버가 아무 말 없이 평문으로 도는 것이 더 위험하다.
+/// </summary>
+public static class TransportSecurity
+{
+    public const string AllowPlaintextKey = "Security:AllowPlaintext";
+
+    public static void Require(string link, bool encrypted, bool allowPlaintext)
+    {
+        if (encrypted || allowPlaintext) return;
+        throw new InvalidOperationException(
+            $"{link} is not encrypted. Configure its certificate, or set {AllowPlaintextKey}=true to run in plaintext on purpose.");
+    }
+}
+
 /// <summary>지문을 고정한 TLS로 서버 간 스트림을 감싼다.</summary>
 public static class InternalTls
 {

@@ -58,7 +58,7 @@ public sealed class ClientConnectionRegistry
         catch (Exception ex)
         {
             // 전송 타임아웃 등이 발생할 수 있다.
-            _logger.LogError(ex, "세션 {SessionId} 전송 실패", sessionId);
+            _logger.LogError(ex, "Send to session {SessionId} failed", sessionId);
             entry.Session.SendEndWhenSendingTimeOut();
             entry.Session.Close();
         }

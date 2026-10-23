@@ -81,7 +81,7 @@ public sealed class PacketDispatcher
         var sessionId = packet.SessionId;
         if (sessionId == null)
         {
-            _logger.LogWarning("SessionId 없는 패킷을 버린다");
+            _logger.LogWarning("Dropping a packet without SessionId");
             return;
         }
 
@@ -90,7 +90,7 @@ public sealed class PacketDispatcher
         // 내부 패킷(해제 통지, 조회 결과)은 유실되면 상태 누수가 생기므로 제한하지 않는다.
         if (!packet.IsInternal && queue.Count >= _queueSoftLimit)
         {
-            _logger.LogWarning("패킷 큐 포화 — 세션 {SessionId} 종료", sessionId);
+            _logger.LogWarning("Packet queue saturated; closing session {SessionId}", sessionId);
             _connections.Close(sessionId);
             return;
         }
@@ -138,7 +138,7 @@ public sealed class PacketDispatcher
                 // 내부 전용 ID를 네트워크로 보낸 위조 패킷.
                 if (!packet.IsInternal && id >= PacketIdRange.InternalStart)
                 {
-                    _logger.LogWarning("내부 전용 패킷 위조 Id={PacketId} Session={SessionId} — 종료", id, packet.SessionId);
+                    _logger.LogWarning("Forged internal-only packet. Id={PacketId} Session={SessionId}; closing", id, packet.SessionId);
                     _connections.Close(packet.SessionId);
                     continue;
                 }
@@ -160,14 +160,14 @@ public sealed class PacketDispatcher
                 else
                 {
                     // 게이트웨이가 모르는 ID = 프로토콜 위반. 방치하지 않고 끊는다.
-                    _logger.LogWarning("처리기가 없는 패킷 Id={PacketId} Session={SessionId} — 종료", id, packet.SessionId);
+                    _logger.LogWarning("Packet without handler. Id={PacketId} Session={SessionId}; closing", id, packet.SessionId);
                     _connections.Close(packet.SessionId);
                 }
             }
             catch (Exception ex)
             {
                 // 예외가 난 세션은 처리 상태를 신뢰할 수 없다. 종료가 가장 안전한 복구다.
-                _logger.LogError(ex, "패킷 처리 중 예외 — 세션 {SessionId} 종료", packet.SessionId);
+                _logger.LogError(ex, "Packet handling failed; closing session {SessionId}", packet.SessionId);
                 _connections.Close(packet.SessionId);
             }
         }

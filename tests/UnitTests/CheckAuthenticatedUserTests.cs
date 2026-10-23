@@ -60,6 +60,7 @@ public class CheckAuthenticatedUserTests
     private sealed class FakeRedisStore : IRedisStore
     {
         public Task<ErrorCode> SetAccountInfo(long accountId, string token) => Task.FromResult(ErrorCode.None);
+        public Task<ErrorCode> RevokeAccountInfo(long accountId) => throw new NotSupportedException();
         public Task<UserInfo> ValidAuthToken(long accountId, string tokenValue) => Task.FromResult<UserInfo>(
             accountId == 7 && tokenValue == "token" ? new UserInfo { AccountId = 7, AuthToken = "token" } : null!);
         public Task<bool> TryAcquireRequestLockAsync(long accountId, string ownerToken) => Task.FromResult(true);

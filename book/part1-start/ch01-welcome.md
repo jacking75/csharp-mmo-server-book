@@ -481,7 +481,7 @@ SDK 버전은 `global.json`이 정한다.
             return configured;
         }
 ```
-*`SharedWorld/MapCatalog.cs:77-82`*
+*`SharedWorld/MapCatalog.cs:109-114`*
 
 `MMORPG_MAP_DIR`에 저장소의 `data/maps` 절대 경로를 주면 맵 문제는 풀리지만 실패는 **16건 남았다**([직접 실행]). 남은 테스트들은 다른 방식으로 저장소 구조를 가정했다. 하나는 실행 파일에서 위로 올라가며 `MMORPG.slnx`를 찾는다.
 
@@ -717,7 +717,7 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~FieldR
 Remove-Item Env:MMORPG_MAP_DIR
 ```
 
-**기대 결과**: `MMORPG_MAP_DIR` 가 가리키는 디렉터리가 없다는 예외로 실패. 1.9.4절의 코드(`MapCatalog.cs:80`)가 **조용히 다른 곳을 찾지 않고** 예외를 낸다는 것을 눈으로 본다.
+**기대 결과**: `MMORPG_MAP_DIR` 가 가리키는 디렉터리가 없다는 예외로 실패. 1.9.4절의 코드(`MapCatalog.cs:112`)가 **조용히 다른 곳을 찾지 않고** 예외를 낸다는 것을 눈으로 본다.
 
 [직접 실행] 이 장의 결과는 두 건 모두 `System.InvalidOperationException : MMORPG_MAP_DIR 가 가리키는 디렉터리가 없다: C:\nonexistent`로 실패(`실패: 2, 통과: 0`)였다. 같은 필터를 환경 변수 없이 돌리면 `통과: 2`였다. 마지막 줄의 `Remove-Item`을 잊지 말자. 환경 변수가 그 세션에 남는다.
 

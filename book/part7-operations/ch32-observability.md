@@ -85,10 +85,12 @@
             GameServerHealthChecks.LiveTag, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<DbWorkerClient>("db-worker", (client, token) => client.IsReachableAsync(token),
             GameServerHealthChecks.ReadyTag)
+        // 표(스킬·전투·NPC 배치)를 못 읽은 Field는 잘못된 게임을 제공하므로 서비스에 들이지 않는다.
+        .AddServiceCheck<FieldRuntime>("catalogs", runtime => runtime.CatalogsReady, GameServerHealthChecks.ReadyTag)
         // 종료가 시작되면 readiness가 먼저 내려간다.
         .AddDrainCheck();
 ```
-*`FieldServer/Program.cs:28-44`*
+*`FieldServer/Program.cs:28-46`*
 
 여섯 서버 중 다섯은 웹 호스트(`WebApplication`)라 `/metrics`와 `/health/*`를 **서비스 포트에 함께** 연다. 프로세스마다 서비스 포트가 이미 고유해서 포트를 따로 두면 오히려 열다섯 개가 더 필요해지기 때문이다. Gateway만 SuperSocketLite TCP 서버라 웹 호스트가 아니므로, 별도 리스너(32.3.6절)로 `서비스 포트 + 1000`에 연다.
 
@@ -224,7 +226,7 @@ DBWorker의 `Serilog` 설정은 아래와 같다. 최소 레벨은 `Information`
 
 서버 코드가 부르는 로그 호출의 분포를 대충 세어 보면 레벨 감각이 보인다. 서버 프로젝트의 `.LogDebug(`, `.LogInformation(`, `.LogWarning(`, `.LogError(` 호출은 각각 3, 53, 84, 68번이다(`grep -rho "\.LogXxx("` 기준, 재현 가능한 대략의 수). **`Warning`과 `Error`가 `Information`의 세 배에 가깝다.** `Warning`을 "정상에서 벗어났지만 서비스는 계속"으로, `Error`를 "한 작업이 실패"로 쓴다고 읽히지만 문서로 못 박은 규약은 아니다. 또 첫 인자가 문자열 상수인 호출 208개 가운데 36개(17%)가 한글 메시지다(`Warning` 13, `Error` 17, `Information` 5, `Debug` 1). 나머지는 영어다. **메시지 언어가 섞여 있어** 같은 종류의 사건을 검색하는 문자열이 한 가지가 아니다. 한글 로그가 나쁜 것은 아니지만 검색어를 통일할 필요가 있다.
 
-**한글 로그와 인코딩.** `Console.OutputEncoding = Encoding.UTF8;`를 콘솔 싱크를 만들기 전에 고정한다(26행). 안 하면 Windows 콘솔 코드페이지(949)로 써져 표준 출력을 리다이렉트한 파일이 깨진다. 로그 **파일**은 UTF-8이고 **BOM이 없다.** 이 장을 쓰며 파일의 앞 세 바이트를 보니 `32 30 32`(문자 `202`, 날짜의 시작)였다. 그래서 이 파일을 읽는 쪽이 기본 인코딩을 추측하면 깨진다. Windows PowerShell 5.1에서 직접 해 보았다.
+**한글 로그와 인코딩.** (로그 메시지 템플릿은 영어로 통일했다. 한글은 속성 값에서만 나온다. 아래 인코딩 설정은 그래도 필요하다.) `Console.OutputEncoding = Encoding.UTF8;`를 콘솔 싱크를 만들기 전에 고정한다(26행). 안 하면 Windows 콘솔 코드페이지(949)로 써져 표준 출력을 리다이렉트한 파일이 깨진다. 로그 **파일**은 UTF-8이고 **BOM이 없다.** 이 장을 쓰며 파일의 앞 세 바이트를 보니 `32 30 32`(문자 `202`, 날짜의 시작)였다. 그래서 이 파일을 읽는 쪽이 기본 인코딩을 추측하면 깨진다. Windows PowerShell 5.1에서 직접 해 보았다.
 
 ```text
 기본값    : DB ?덉쇅 Kind: "Other"
@@ -459,18 +461,15 @@ OpenTelemetry의 기본 히스토그램 버킷은 밀리초 기준 0~1000이라 
 
 `duration`은 한 틱이 **실제로 일한 시간**, `delay`는 직전 틱 시작부터 이번 틱 시작까지의 간격에서 50ms를 뺀 값이다. 둘이 다른 이야기를 하므로 따로 잰다는 것이 12장의 핵심이었다. 유휴 실행 값으로 보면 `duration` 합계 `0.0313`초를 `1721`틱으로 나눈 **평균 18µs**, `delay` 평균은 2.18ms였다. 일은 거의 안 하는데 깨어나는 것이 느린(타이머 해상도) 전형적 유휴 모양이다. 이 구분이 장애 때 어떻게 쓰이는지는 32.4.1절이다.
 
-게이지는 반대 방향으로 값을 받는다.
+게이지는 반대 방향으로 값을 받는다. 접속자 수는 루프가 밀어 넣는다.
 
 ```csharp
-    /// <summary>계기로 읽을 값은 권위 루프가 밀어 넣는다. 다른 스레드가 월드를 들여다보지 않게 하기 위해서다.</summary>
-    public void RecordWorldState(int characters, int commandQueueDepth, int publicPacketQueueDepth)
-    {
-        Volatile.Write(ref _characters, characters);
-        Volatile.Write(ref _commandQueueDepth, commandQueueDepth);
-        Volatile.Write(ref _publicPacketQueueDepth, publicPacketQueueDepth);
-    }
+    /// <summary>접속자 수는 권위 루프가 밀어 넣는다. 다른 스레드가 월드(딕셔너리)를 들여다보지 않게 하기 위해서다.</summary>
+    public void RecordCharacters(int characters) => Volatile.Write(ref _characters, characters);
 ```
-*`FieldServer/Infrastructure/FieldMetrics.cs:94-100`*
+*`FieldServer/Infrastructure/FieldMetrics.cs`의 `RecordCharacters`*
+
+**[고쳐짐]** 큐 깊이는 처음에는 이 방식(`RecordWorldState`가 명령·나가는 큐의 깊이를 `Volatile.Write`)이었고, 그래서 루프가 멈추면 게이지가 낡았다(26장 26.3.13절: 큐 8,192건에 게이지 0). 지금은 `ObserveLoop`가 지표를 읽는 순간 `ConcurrentQueue.Count`를 세고(전이 요청 큐도 더했다), 마지막 틱의 나이를 `field.tick.age`로 내보낸다. 아래 이 절의 서술 중 "틱 시작 시점"은 고치기 전의 의미다.
 
 루프가 매 틱 값을 `Volatile.Write`로 밀어 넣고, scrape 스레드가 `Volatile.Read`로 읽는다. 다른 스레드가 월드 자료구조를 들여다보지 않게 하려는 설계다. 대가는 **루프가 멈추면 값이 낡는다**는 것이다. 큐에 8,192건이 쌓여 있어도 루프가 죽었다면 게이지는 마지막으로 밀어 넣은 값(0일 수도 있다)을 계속 보여 준다. 26.3.13절이 "큐가 가득 찬 채 게이지 0"을 실행으로 확인했다. 그래서 큐 깊이 게이지는 반드시 `field_tick_delay`나 헬스체크의 "마지막 틱 나이"와 **짝으로** 본다.
 
@@ -488,7 +487,8 @@ OpenTelemetry의 기본 히스토그램 버킷은 밀리초 기준 0~1000이라 
 | Field | `field_tick_duration_seconds` | 히스토그램 | — | 한 틱이 실제로 일한 시간 |
 | Field | `field_tick_commands` | 히스토그램 | — | 한 틱에서 명령을 몇 개 처리했나 |
 | Field | `field_characters` | 게이지 | — | 접속자 수 |
-| Field | `field_queue_depth` | 게이지 | `queue`(2) | 명령·나가는 큐 깊이(틱 시작 시점) |
+| Field | `field_queue_depth` | 게이지 | `queue`(3) | 명령·나가는 큐·전이 요청 큐의 깊이(**읽는 순간**. 고치기 전에는 2개, 틱 시작 시점) |
+| Field | `field_tick_age_seconds` | 게이지 | — | 마지막 틱이 시작된 뒤로 지난 시간(고쳐짐으로 추가. 루프가 멈추면 오른다) |
 | Field | `field_db_queue_depth` | 게이지 | `lane`(3) | DB 레인 대기 수 |
 | Field | `field_queue_rejected_total` / `field_queue_dropped_total` | 카운터 | `queue`(3) | 상한을 넘겨 거절 / 수명이 지나 폐기 |
 | Field | `field_db_queue_rejected_total` | 카운터 | `lane`(3) | DB 레인이 가득 차 거절 |
@@ -632,7 +632,7 @@ flowchart TD
 
 판정식이 참을 돌려주지만 현실은 참이 아닐 수 있다. 실제로 둘을 만났다.
 
-**첫째, Field의 `db-worker` 검사는 DBWorker의 DB를 보지 않는다.** 검사 코드는 이렇다.
+**첫째, Field의 `db-worker` 검사는 DBWorker의 DB를 보지 않았다.** **[고쳐짐]** 지금 `IsReachableAsync`는 `GameServerHealthChecks.ReadyPath`(`/health/ready`)를 부른다. 그래서 DBWorker의 DB가 죽어 DBWorker의 readiness가 503이면 Field도 503이다. 이 장의 실습 7 질문("순환 의존의 위험은 없는가")의 답: DBWorker readiness는 자기 DB(접속과 핵심 표의 존재, `database`)와 종료 여부(`not-draining`)만 보고 Field를 보지 않으므로 순환은 없다. 이 검사는 `SchemaProbe`로 표까지 확인하므로, 마이그레이션 전의 빈 DB도 ready가 아니다(33장 33.11.1절 9번). 기동 순서는 DBWorker가 먼저라 `Start-Servers.ps1`의 폴링이 막히지 않는다. 아래는 고치기 전의 코드와 실행 결과다.
 
 ```csharp
     public async Task<bool> IsReachableAsync(CancellationToken token)
@@ -650,7 +650,7 @@ GET DBWorker /health/ready → 503 {"status":"Unhealthy","checks":{"not-draining
 GET Field    /health/ready → 200 {"status":"Healthy","checks":{"field-tick":"Healthy","db-worker":"Healthy","not-draining":"Healthy"}}
 ```
 
-**[실행 확인]** DBWorker는 "DB 못 연다"고 503을 말하는데 Field는 "DBWorker는 정상"이라고 200을 말한다. 이 Field로 입장을 보내면 입장은 DB 호출에서 실패한다. 판정이 의도한 "DBWorker에 닿을 수 있나"는 맞지만 의존성의 **의존성**은 보지 못한다. 이름 `db-worker`는 "DBWorker 프로세스가 응답한다"를 뜻하는데 운영자가 "DB 일을 할 수 있다"로 읽기 쉽다. 이 약점은 32.6절 표의 "readiness 허위"로 올린다.
+**[실행 확인]** DBWorker는 "DB 못 연다"고 503을 말하는데 Field는 "DBWorker는 정상"이라고 200을 말한다. 이 Field로 입장을 보내면 입장은 DB 호출에서 실패한다. 판정이 의도한 "DBWorker에 닿을 수 있나"는 맞지만 의존성의 **의존성**은 보지 못한다. 이름 `db-worker`는 "DBWorker 프로세스가 응답한다"를 뜻하는데 운영자가 "DB 일을 할 수 있다"로 읽기 쉽다. (고쳐짐) 이 약점은 32.6절 표의 "readiness 허위"로 올린다.
 
 **둘째, 종료 중 readiness가 503이 아니라 응답 없음이다.** 코드 주석(`ServiceDrain.cs`)과 문서(5절)는 "종료가 시작되면 `not-draining`이 즉시 실패하고 앞단이 빼 간다"고 쓴다. 이 점은 25장이 W2로 이미 적었고 이 장에서 다시 실행으로 확인했다. Field에 `POST /internal/shutdown`(운영 키 사용)을 보내고 곧바로 두 경로를 100ms 간격으로 읽었다.
 
@@ -1278,6 +1278,8 @@ rows with CharacterId=999: 9592
 
 위 숫자들은 결함의 모양을 보인다. 지표는 "받았다"를 말하는데 DB는 반만 갖고 있다. 대시보드가 `dropped`를 감시하고 있었다면 영원히 0(또는 부재)이라 평온했을 것이다.
 
+**[고쳐짐]** 원인은 큐 모드였다. `GameLogWriter`·`GameLogClient`의 큐를 `FullMode.Wait`로 바꿔 가득 찬 큐에서 `TryWrite`가 `false`를 돌려주게 했다. 이제 넘친 줄은 `gamelog_events_dropped_total`(Gateway·Field는 `gamelog_client_dropped_total`)로 센다. 단위 테스트(`GameLogQueueTests`)가 8,192+10줄 중 8,192만 받아들여지는지를 고정한다. 20,000줄 버스트를 실제 DBWorker에 다시 보내 지표가 오르는 것까지는 다시 돌리지 못했다(Redis·DB를 띄우지 않았다). 배치 INSERT 실패도 이제 버리기 전에 다음 주기에 두 번 더 시도하고, 열 크기를 넘는 값은 넣기 전에 잘라 한 줄이 배치 전체를 깨뜨리지 못한다. 아래 서술과 실행 결과는 고치기 전의 값이다.
+
 **그렇다면 어떻게 찾는가.** 지표를 믿을 수 없을 때는 **독립된 두 측정을 대조**한다. 한쪽은 "받았다"(`increase(gamelog_events_accepted_total[1h])`), 다른 쪽은 "저장됐다"(`SELECT COUNT(*) FROM GameEvent WHERE OccurredAtUnixMs >= ?`)다. 둘의 차이가 유실이다. 이 방법은 지표 구현이 틀려도 성립한다. 상용에서는 이 대조를 주기 작업으로 자동화해 차이가 임계를 넘으면 알린다(32.5절). 근본 수정은 26.3.11절이 제안한 세 가지(`FullMode.Wait`로 바꿔 `TryWrite`가 `false`일 때 센다, 넣기 전에 가득 참을 확인한다, `DropOldest`로 바꾼다) 중 하나다.
 
 ### 32.4.4 시나리오 D: 입장 요청 하나가 500이다
@@ -1327,11 +1329,13 @@ blockWhenFull=True:  쓰는 쪽 소요 8200ms, 싱크가 받은 수 50000 / 5000
 
 **[실행 확인]** 기본값에서는 쓰는 쪽이 81ms에 끝나고 **싱크는 약 20%(10,234건)만 받았다.** 나머지는 사라졌다. `blockWhenFull: true`는 5만 건을 모두 받지만 쓰는 쪽(여기서는 로그를 남기는 코드, 곧 게임 스레드)이 8.2초 막힌다. 두 선택은 게임 로그의 정책과 같은 갈림길이다. 로그를 지키자고 게임을 멈출 것인가, 게임을 지키자고 로그를 버릴 것인가. 이 저장소는 게임 로그에서는 후자를 의식적으로 골랐지만 **서버 로그에서는 같은 결정을 의식하지 않은 채 기본값에 맡겼다.** 디스크가 느려지거나 로그가 폭주하면 하필 장애 직전 로그가 가장 먼저 사라진다. 그리고 버린 수를 알려 주는 장치가 없다. 이 실험은 임시 모형이고 실제 서버의 디스크 속도로 재현하지 않았다.
 
-**로그가 폭주한다 (실행 확인).** 접속자가 한 명도 없는 Field를 DB가 깨진 DBWorker 옆에 두고 2분 남짓 띄웠다. DBWorker 로그가 146줄이 되었다. 카탈로그 읽기를 3번씩 재시도하는 Field의 기동 루프 때문에 DBWorker가 `[ERR] ... DB 예외 Kind: "Other"`를 **스택 트레이스 12줄**과 함께 9번 남겼다. 오류 한 건이 13줄이므로 요청이 초당 100건씩 같은 오류를 만나면 초당 1,300줄이다(산술). 그리고 DBWorker는 이때 HTTP **200**으로 응답했다(`HTTP POST /internal/skills/list responded 200`). 오류를 로그에 `Error`로 남기고 응답은 성공 모양으로 보내는 경로라서, 요청 지표(`http_server_request_duration_seconds{http_response_status_code}`)로는 장애가 보이지 않는다. 장애가 보이는 곳은 로그와 `dbworker_database_errors_total{kind}`이다. 다만 이 카운터를 올리는 저장소는 일곱 개이고 `SkillRepository`는 같은 `DB 예외` 로그를 남기면서 카운터를 올리지 않는다(`grep`으로 확인, 위 로그의 스킬 카탈로그 오류가 그 경우다).
+**[고쳐짐: 로그 싱크]** 싱크는 여전히 기본값(버퍼 10,000, 가득 차면 버림)이다. 게임 로그와 같은 선택이므로 의식적으로 유지하고, 버린 수를 `log_events_dropped_total`·대기 수를 `log_buffer_depth`로 센다(`LogSinkMonitor`, `Serilog.Sinks.Async`의 `monitor` 인자). 실제 서버의 디스크 속도로 버림이 발생하는 것은 재현하지 않았다.
 
-**scrape가 실패한다.** DBWorker가 멈추면 `/metrics`도 멈춘다. 지표가 "나쁜 값"이 아니라 **"없음"**으로 나타난다. 알림이 "값이 임계를 넘었다"만 보고 "지표가 사라졌다"를 보지 않으면 가장 심각한 장애에서 알림이 오지 않는다. Prometheus는 `up == 0`이나 `absent()`로 이를 잡는다. 이 저장소에는 알림 규칙 자체가 없다.
+**로그가 폭주한다 (실행 확인).** **[고쳐짐]** DB 예외 로그는 (저장소, 작업, 종류)마다 10초에 한 번만 스택과 함께 남기고(`LogThrottle.Shared`) 가린 횟수는 `Suppressed=`로 싣는다. `SkillRepository`도 `dbworker_database_errors_total`을 올린다. Field의 "큐 가득 참" 경고도 큐마다 10초에 한 줄이다. 헬스체크는 판정이 바뀐 순간만 한 줄 남기고, `/health` 503의 요청 로그는 Debug다. 로그 메시지는 영어로 통일했다. 아래는 고치기 전의 값이다. 접속자가 한 명도 없는 Field를 DB가 깨진 DBWorker 옆에 두고 2분 남짓 띄웠다. DBWorker 로그가 146줄이 되었다. 카탈로그 읽기를 3번씩 재시도하는 Field의 기동 루프 때문에 DBWorker가 `[ERR] ... DB 예외 Kind: "Other"`를 **스택 트레이스 12줄**과 함께 9번 남겼다. 오류 한 건이 13줄이므로 요청이 초당 100건씩 같은 오류를 만나면 초당 1,300줄이다(산술). 그리고 DBWorker는 이때 HTTP **200**으로 응답했다(`HTTP POST /internal/skills/list responded 200`). 오류를 로그에 `Error`로 남기고 응답은 성공 모양으로 보내는 경로라서, 요청 지표(`http_server_request_duration_seconds{http_response_status_code}`)로는 장애가 보이지 않는다. 장애가 보이는 곳은 로그와 `dbworker_database_errors_total{kind}`이다. 다만 이 카운터를 올리는 저장소는 일곱 개이고 `SkillRepository`는 같은 `DB 예외` 로그를 남기면서 카운터를 올리지 않는다(`grep`으로 확인, 위 로그의 스킬 카탈로그 오류가 그 경우다).
 
-**관측 코드는 시험이 거의 없다.** `tests/` 전체에서 `GameLogClient`, `GameLogWriter`, `ServiceDrain`, 헬스체크, `GameServerLogging`을 언급하는 파일은 하나도 없다(`SessionRateLimiterTests`가 `GatewayMetrics` 객체를 만들어 쓰는 것이 유일한 접점). 위의 결함 세 개(`DropWrite`의 센 값, `db-worker` 검사의 얕음, `WorldId` 미출력)는 모두 "정책의 이름과 구현의 조합을 시험하는 테스트"가 있었다면 막혔을 것이다. 반면 이 코드는 기능 하나(밖에서 보이는 게임 로그 한 줄)로 보면 단순하다. **단순해서 시험이 필요 없다고 느끼는 곳이 결함이 가장 오래 사는 곳**이다.
+**scrape가 실패한다.** (고쳐짐: `tools/observability/alerts.yml`의 `ServiceDown`·`ServiceMetricsAbsent`가 `up == 0`·`absent()`를 본다. Prometheus에서 로드해 보지는 못했다.) DBWorker가 멈추면 `/metrics`도 멈춘다. 지표가 "나쁜 값"이 아니라 **"없음"**으로 나타난다. 알림이 "값이 임계를 넘었다"만 보고 "지표가 사라졌다"를 보지 않으면 가장 심각한 장애에서 알림이 오지 않는다. Prometheus는 `up == 0`이나 `absent()`로 이를 잡는다. 이 장을 쓸 때는 알림 규칙 자체가 없었다.
+
+**관측 코드는 시험이 거의 없다.** (일부 고침: `GameLogQueueTests`·`LogThrottleTests`·`SchemaProbeTests`가 생겼다. `ServiceDrain`은 `ServiceDrainOrderTests`(drain이 다른 서비스의 `StopAsync`보다 먼저 도는지)와 `ServiceDrainFailureTests`(시한에 잘린 drain·저장 실패·백그라운드 실패의 종료 코드)가 따로 있다. 헬스체크 전이 로그와 `GameServerLogging`은 여전히 시험이 없다.) `tests/` 전체에서 `GameLogClient`, `GameLogWriter`, `ServiceDrain`, 헬스체크, `GameServerLogging`을 언급하는 파일은 하나도 없다(`SessionRateLimiterTests`가 `GatewayMetrics` 객체를 만들어 쓰는 것이 유일한 접점). 위의 결함 세 개(`DropWrite`의 센 값, `db-worker` 검사의 얕음, `WorldId` 미출력)는 모두 "정책의 이름과 구현의 조합을 시험하는 테스트"가 있었다면 막혔을 것이다. 반면 이 코드는 기능 하나(밖에서 보이는 게임 로그 한 줄)로 보면 단순하다. **단순해서 시험이 필요 없다고 느끼는 곳이 결함이 가장 오래 사는 곳**이다.
 
 ---
 
@@ -1392,23 +1396,23 @@ blockWhenFull=True:  쓰는 쪽 소요 8200ms, 싱크가 받은 수 50000 / 5000
 
 | # | 분류 | 약점 | 확인 수준 |
 | ---: | --- | --- | --- |
-| 1 | **dropped 관측 불가** | 게임 로그 큐가 넘쳐도 버린 수가 세어지지 않는다(`GameLogWriter`, `GameLogClient`). 20,000줄 중 9,592줄만 적재됐는데 `accepted`=20,003이고 `dropped`는 시계열이 없다. 운영 런북이 가리키는 `Dropped`는 읽을 길이 없다 | 실행 |
-| 2 | **readiness 허위** | Field의 `db-worker` 검사가 DBWorker의 `/health/live`만 부른다. DBWorker의 DB가 죽어 그쪽 readiness가 503이어도 Field는 200이다 | 실행 |
+| 1 | **dropped 관측 불가** | (고침: 큐를 `Wait` 모드로 바꿔 센다, `GameLogQueueTests`) 게임 로그 큐가 넘쳐도 버린 수가 세어지지 않는다(`GameLogWriter`, `GameLogClient`). 20,000줄 중 9,592줄만 적재됐는데 `accepted`=20,003이고 `dropped`는 시계열이 없다. 운영 런북이 가리키는 `Dropped`는 읽을 길이 없다 | 실행 |
+| 2 | **readiness 허위** | (고침: Field가 DBWorker의 `/health/ready`를 부르고, DBWorker·Login의 ready가 핵심 표의 존재까지 본다 — `SchemaProbe`) Field의 `db-worker` 검사가 DBWorker의 `/health/live`만 부른다. DBWorker의 DB가 죽어 그쪽 readiness가 503이어도 Field는 200이다 | 실행 |
 | 3 | **readiness 허위** | 종료 중 readiness·liveness가 503이 아니라 응답 없음이다(웹 서버가 먼저 닫힘). 오케스트레이터가 "응답 없음"을 이유로 마무리 중인 프로세스를 죽일 수 있다 | 실행(Field), 나머지 서버 코드 |
-| 4 | **로그 폭주·소실** | 로그 싱크가 `Serilog.Sinks.Async` 기본값(버퍼 10,000, `blockWhenFull: false`)이라 느려지면 말없이 버린다. 버린 수를 세는 장치가 없다 | 실행(임시 모형) |
-| 5 | **로그 폭주** | DB 장애 시 오류마다 스택 트레이스 12줄. readiness 503마다 probe당 `Error` 두 줄. 거절마다 경고 한 줄(26장). 같은 오류의 속도 제한이 없다 | 실행 + 앞 장 |
-| 6 | **낡은 게이지** | `field_queue_depth`는 루프가 갱신한 값이라 루프가 멈추면 낡는다(큐 8,192건인데 게이지 0). 틱 지연·마지막 틱 나이와 짝으로 봐야 한다 | 앞 장(26장 실행) |
-| 7 | **지표 누락** | `RedisProcessor`, `FieldAdmissionProcessor`, Gateway→Field 링크 송신 잠금은 깊이도 거절도 지표가 없다. 가장 위험한 링크 송신 잠금(상한 없는 숨은 큐)이 가장 안 보인다 | 앞 장 |
-| 8 | **지표 누락** | 카탈로그(스킬·전투·NPC 종류·퀘스트) 로드 실패 시 Fallback으로 조용히 동작하는데 지표도 readiness도 없다. 이 장의 실행에서도 Field가 `Skill catalog load failed`를 `Warning` 한 줄 남기고 기동을 계속했다 | 실행 + 앞 장 |
+| 4 | **로그 폭주·소실** | (일부 고침: 싱크는 그대로 버리는 쪽이고 버린 수를 `log_events_dropped_total`로 센다) 로그 싱크가 `Serilog.Sinks.Async` 기본값(버퍼 10,000, `blockWhenFull: false`)이라 느려지면 말없이 버린다. 버린 수를 세는 장치가 없다 | 실행(임시 모형) |
+| 5 | **로그 폭주** | (고침: DB 예외·큐 가득 참 경고는 10초에 한 번, 헬스체크 로그는 판정이 바뀔 때만 — `LogThrottle`, `HealthTransitionLog`) DB 장애 시 오류마다 스택 트레이스 12줄. readiness 503마다 probe당 `Error` 두 줄. 거절마다 경고 한 줄(26장). 같은 오류의 속도 제한이 없다 | 실행 + 앞 장 |
+| 6 | **낡은 게이지** | (고침: 큐 깊이를 읽는 순간 계산하고 `field_tick_age_seconds`를 더했다) `field_queue_depth`는 루프가 갱신한 값이라 루프가 멈추면 낡는다(큐 8,192건인데 게이지 0). 틱 지연·마지막 틱 나이와 짝으로 봐야 한다 | 앞 장(26장 실행) |
+| 7 | **지표 누락** | (고침: `gateway_work_queue_depth`·`gateway_work_rejected_total`·`gateway_field_link_send_waiting`, Field 전이 요청 큐 깊이. 링크 송신 잠금의 상한 없음은 그대로) `RedisProcessor`, `FieldAdmissionProcessor`, Gateway→Field 링크 송신 잠금은 깊이도 거절도 지표가 없다. 가장 위험한 링크 송신 잠금(상한 없는 숨은 큐)이 가장 안 보인다 | 앞 장 |
+| 8 | **지표 누락(Field 표는 고침)** | 카탈로그(스킬·전투·NPC 배치) 로드 실패는 이제 `field.catalog.load.failed`·`field.catalog.loaded` 지표, `Error` 로그, `catalogs` readiness로 드러나고 Field는 성공할 때까지 재시도한다. 이 장을 처음 쓸 때는 Field가 `Skill catalog load failed`를 `Warning` 한 줄 남기고 기동을 계속했다 | 실행(고치기 전) + 코드 |
 | 9 | **지표 누락** | LoginServer·CharacterInfoServer는 게임 지표가 하나도 없다(공통 HTTP·런타임 지표만). 로그인 성공·실패율은 `gateway_auth_total`로만 보인다 | 코드 |
-| 10 | **알림 규칙 없음** | 알림 규칙 파일이 없고 대시보드는 하나뿐이다. SLO 표는 읽기 계약일 뿐 집행 장치가 없다. `up == 0`, `absent()` 알림도 없다 | 코드 |
-| 11 | **상관 ID 끊김** | 배경 루프의 로그는 상관 ID가 비어 같은 사건이 서버마다 다른 ID로 흩어진다(실행). TCP 게임 링크 구간은 TraceId를 싣지 못한다. 클라이언트에게 요청 ID를 돌려주지 않는다 | 실행 + 코드 |
-| 12 | **죽은 로그 필드** | `WorldId`는 템플릿에 없어 출력되지 않는다. `LogFields`의 세 상수는 쓰이지 않는다. `FromLogContext`도 쓰는 곳이 없다. 로그 메시지 언어가 한글·영어 섞여 있다(208개 중 36개가 한글) | 코드(grep) |
+| 10 | **알림 규칙 없음** | (고침: `tools/observability/alerts.yml` 25개 규칙, `up == 0`·`absent()` 포함. 대시보드는 셋. 로드해 보지는 못했다) 알림 규칙 파일이 없고 대시보드는 하나뿐이다. SLO 표는 읽기 계약일 뿐 집행 장치가 없다. `up == 0`, `absent()` 알림도 없다 | 코드 |
+| 11 | **상관 ID 끊김** | (일부 고침: 게임 로그 전송·적재·Field 표 읽기 재시도는 `BackgroundActivity`로 상관 ID를 갖는다. TCP 링크 구간과 클라이언트로의 요청 ID 반환은 그대로) 배경 루프의 로그는 상관 ID가 비어 같은 사건이 서버마다 다른 ID로 흩어진다(실행). TCP 게임 링크 구간은 TraceId를 싣지 못한다. 클라이언트에게 요청 ID를 돌려주지 않는다 | 실행 + 코드 |
+| 12 | **죽은 로그 필드** | (일부 고침: 로그 언어는 영어로 통일했다. `WorldId` 미출력 등은 그대로) `WorldId`는 템플릿에 없어 출력되지 않는다. `LogFields`의 세 상수는 쓰이지 않는다. `FromLogContext`도 쓰는 곳이 없다. 로그 메시지 언어가 한글·영어 섞여 있다(208개 중 36개가 한글) | 코드(grep) |
 | 13 | **노출** | LoginServer는 `0.0.0.0`에 바인딩되고 `/metrics`·`/health`가 인증에서 면제된다. 외부에서 읽히는지는 실행하지 않았다 | 코드 |
 | 14 | **게임 로그 범위** | 아이템 증감 사건이 일부 경로(`npc_drop`·`mail`·`gm_grant`, `discard`)뿐이다. 상점·거래의 아이템 이동은 로그에 남지 않는다. `Detail` 값이 문서와 다르다(`shop_buy`·`gm_grant` 대 `shop`·`gm`). 거래의 `currency`는 `IntB`(잔액)를 채우지 않는다 | 코드(grep), 질의 실행 |
-| 15 | **게임 로그 정확성** | 커밋과 `Enqueue` 사이, `Enqueue`와 INSERT 사이의 프로세스 종료에서 줄이 사라진다. `logout`은 강제 종료 시 없다. 배치 실패 시 200줄이 재시도 없이 버려진다. 엔진별 열 크기(MySQL `VARCHAR(256)`) 불일치로 한 줄이 배치 전체를 깨뜨릴 수 있다 | 코드(MySQL은 도출) |
+| 15 | **게임 로그 정확성** | (일부 고침: 배치 INSERT 실패는 두 번 더 시도하고, `EventType`·`Detail`은 열 크기로 잘라 한 줄이 배치를 깨뜨리지 못한다. 커밋과 `Enqueue` 사이의 소실과 강제 종료 시 `logout` 없음은 그대로 — `docs/game-log.md` 3절) 커밋과 `Enqueue` 사이, `Enqueue`와 INSERT 사이의 프로세스 종료에서 줄이 사라진다. `logout`은 강제 종료 시 없다. 배치 실패 시 200줄이 재시도 없이 버려진다. 엔진별 열 크기(MySQL `VARCHAR(256)`) 불일치로 한 줄이 배치 전체를 깨뜨릴 수 있다 | 코드(MySQL은 도출) |
 | 16 | **게임 로그 운영** | 보존 정책도 집계 표도 없다. DAU 질의는 시간 조건이 없다. 시각은 서버 시계다 | 코드 |
-| 17 | **시험 부재** | 관측 코드(`SharedObservability`)를 시험하는 코드가 사실상 없다. 위 1·2·12번은 정책 이름과 구현 조합을 시험했다면 잡혔을 결함이다 | 코드(`tests/` 검색) |
+| 17 | **시험 부재** | (일부 고침: `GameLogQueueTests`·`LogThrottleTests`·`SchemaProbeTests` 추가) 관측 코드(`SharedObservability`)를 시험하는 코드가 사실상 없다. 위 1·2·12번은 정책 이름과 구현 조합을 시험했다면 잡혔을 결함이다 | 코드(`tests/` 검색) |
 | 18 | **검증 못 함** | Prometheus·Grafana·Jaeger 실제 실행, PromQL 결과, 대시보드 렌더링, OTLP 내보내기, MySQL/PostgreSQL에서의 게임 로그 INSERT | 미실행 |
 
 ---

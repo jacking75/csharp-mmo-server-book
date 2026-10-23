@@ -23,7 +23,7 @@ public sealed class NpcState(NpcSpawnData data)
         var distance = MathF.Sqrt(dx * dx + dy * dy);
         if (distance <= 0.01f) { Data.PatrolTarget = (byte)(1 - Data.PatrolTarget); Dirty = true; return; }
 
-        var step = Math.Min(Data.MoveSpeed * TickSeconds, distance);
+        var step = Math.Min(Math.Clamp(Data.MoveSpeed, 0f, SharedWorld.MovementLimits.MaxSpeedPerSecond) * TickSeconds, distance);
         var x = Data.PositionX + dx / distance * step;
         var y = Data.PositionY + dy / distance * step;
         if (!SharedWorld.MapCatalog.IsWalkable(Data.MapId, x, y)) { Data.PatrolTarget = (byte)(1 - Data.PatrolTarget); Dirty = true; return; }

@@ -26,6 +26,7 @@ public sealed class LoginHandler
     private readonly FieldAdmissionProcessor _fieldAdmission;
     private readonly GatewayMetrics _metrics;
     private readonly GameLogClient _gameLog;
+    private readonly ServiceDrainState _drain;
     private readonly ILogger<LoginHandler> _logger;
 
     // 접속 시각. 종료 로그의 "얼마나 있었나"를 여기서 뺀다. 세션마다 하나라 세션 종료 때 지운다.
@@ -43,6 +44,7 @@ public sealed class LoginHandler
         FieldAdmissionProcessor fieldAdmission,
         GatewayMetrics metrics,
         GameLogClient gameLog,
+        ServiceDrainState drain,
         ILogger<LoginHandler> logger)
     {
         _connections = connections;
@@ -52,6 +54,7 @@ public sealed class LoginHandler
         _fieldAdmission = fieldAdmission;
         _metrics = metrics;
         _gameLog = gameLog;
+        _drain = drain;
         _logger = logger;
     }
 
@@ -69,6 +72,14 @@ public sealed class LoginHandler
 
         // 버전 협상은 로그인 한 번으로 끝낸다. 이후 패킷은 같은 클라이언트가 보내므로 매번 볼 이유가 없다.
         if (!AcceptProtocolVersion(sessionId, packet)) return;
+
+        // 종료 중인 Gateway 는 새 손님을 받지 않는다. 토큰을 쓰기(소비) 전에 거절해야 클라이언트가 같은 토큰으로 다른 Gateway 에 다시 시도할 수 있다.
+        if (_drain.IsDraining)
+        {
+            Reply(sessionId, GatewayErrorCode.ServerShuttingDown);
+            _connections.Close(sessionId);
+            return;
+        }
 
         // 이미 로그인했거나 조회가 진행 중이면 중복 요청이다.
         if (_users.Find(sessionId) != null || !_pendingLogins.TryAdd(sessionId, 0))
@@ -122,6 +133,15 @@ public sealed class LoginHandler
             return;
         }
 
+        // 조회하는 사이에 종료가 시작됐다. 입장을 시작하면 DrainAsync 가 이미 훑은 뒤에 활성화될 수 있으므로 여기서 돌려보낸다.
+        if (_drain.IsDraining)
+        {
+            Reply(sessionId, GatewayErrorCode.ServerShuttingDown);
+            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
+            _connections.Close(sessionId);
+            return;
+        }
+
         if (result.Result.Ticket.AccountId != result.AccountId)
         {
             Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
@@ -164,7 +184,7 @@ public sealed class LoginHandler
         _fieldAdmission.Begin(sessionId, _users.Find(sessionId));
         _loginAtUnixMs[sessionId] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _gameLog.Enqueue(GameEventType.Login, result.AccountId, result.Result.Ticket.CharacterId);
-        _logger.LogDebug("로그인 성공 Account={AccountId} Nick={NickName}", result.AccountId, result.UserInfo.NickName);
+        _logger.LogDebug("Login succeeded. Account={AccountId} Nick={NickName}", result.AccountId, result.UserInfo.NickName);
     }
 
     /// <summary>
@@ -175,6 +195,14 @@ public sealed class LoginHandler
     {
         var sessionId = packet.SessionId;
         if (!AcceptProtocolVersion(sessionId, packet)) return;
+
+        // 종료 중인 Gateway 에는 재개도 받지 않는다. 이어받은 입장을 DrainAsync 가 이미 정리한 뒤일 수 있다.
+        if (_drain.IsDraining)
+        {
+            ReplyResume(sessionId, GatewayErrorCode.ServerShuttingDown);
+            _connections.Close(sessionId);
+            return;
+        }
 
         if (_users.Find(sessionId) != null || _pendingLogins.ContainsKey(sessionId))
         {
@@ -211,7 +239,7 @@ public sealed class LoginHandler
     private bool AcceptProtocolVersion(string sessionId, NetworkPacket packet)
     {
         if (PacketHeader.ReadVersion(packet.Data) == PacketHeader.ProtocolVersion) return true;
-        _logger.LogWarning("프로토콜 버전 불일치 Session={SessionId} Client={ClientVersion} Server={ServerVersion}",
+        _logger.LogWarning("Protocol version mismatch. Session={SessionId} Client={ClientVersion} Server={ServerVersion}",
             sessionId, PacketHeader.ReadVersion(packet.Data), PacketHeader.ProtocolVersion);
         Reply(sessionId, GatewayErrorCode.ProtocolVersionMismatch);
         Notify(sessionId, GatewayErrorCode.ProtocolVersionMismatch);

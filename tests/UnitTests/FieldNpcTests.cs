@@ -123,6 +123,18 @@ public class FieldNpcTests
     }
 
     [Fact]
+    public void 드롭이_보상_요청_상한보다_많이_나오면_상한만큼만_남겨_보상이_거절되지_않게_한다()
+    {
+        var catalog = new NpcTypeCatalog();
+        catalog.Load([], Enumerable.Range(1, 20).Select(code => new DropEntryData { NpcTypeId = 4, ItemCode = 3000 + code, Permille = 1000 }));
+
+        var rolled = catalog.RollDrops(4, new Random(1));
+
+        Assert.Equal(CombatRewardRequest.MaxItemCodes, rolled.Length);
+        Assert.Equal(rolled.Length, rolled.Distinct().Count());
+    }
+
+    [Fact]
     public void 알_수_없는_NpcTypeId는_내장_기본값으로_떨어진다()
     {
         var type = FieldFixtures.NpcTypes().For(999);

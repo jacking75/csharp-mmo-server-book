@@ -107,7 +107,7 @@ TTL의 길이는 제각각이지만 정하는 규칙은 하나다. **"그 키를
 
 ![60초 동안 로그인 세션, 티켓, 계정 lease, 접속 표시가 만들어지고 갱신되고 사라지는 애니메이션](../images/ch09-key-lifetimes.svg)
 
-1. 로그인 때 `login:{계정}`과 `login-generation:{계정}`이 하루짜리로 만들어진다.
+1. 로그인 때 `login:{계정}`과 `login-generation:{계정}`이 설정 수명(기본 하루)짜리로 만들어진다.
 2. `EnterField`에서 티켓이 만들어진다(`field-ticket:{해시}`, 30초). 클라이언트가 Gateway에 내밀면 **소비되며 사라진다.**
 3. 같은 순간 `online-account:{계정}`(계정 lease)이 만들어진다. Gateway는 **5초마다** 이 키의 TTL을 20초로 되돌린다. 접속 표시(`online-character`, `online-nick`)와 `world-online`의 점수도 같은 주기로 다시 쓴다.
 4. 정상 퇴장이면 Gateway가 즉시 반납한다. 붉은 점선은 Gateway가 죽은 경우다. 갱신이 끊기고, 남은 TTL이 0이 되는 순간 키가 사라진다.
@@ -157,13 +157,13 @@ sequenceDiagram
             user.LoginGeneration = generation;
             await _connection.GetDatabase().ScriptEvaluateAsync(SetLoginScript,
                 [RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)],
-                [JsonSerializer.Serialize(user), generation, ExpiryTimes.AuthTokenDay * 86400]);
+                [JsonSerializer.Serialize(user), generation, (long)_tokenLifetime.TotalSeconds]);
             return ErrorCode.None;
         }
         catch (Exception e) { _logger.LogError(e, "Login session save failed. AccountId={AccountId}", accountId); return ErrorCode.LoginFailSetAuthToken; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:39-52`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:47-60`*
 
 `SetAccountInfo`는 세션 JSON과 새 `generation`을 만들어 스크립트 하나에 넘긴다. 스크립트 본문은 17행의 한 줄이다.
 
@@ -185,7 +185,7 @@ return 1
 - **왜 스크립트로 묶는가.** 키 두 개(`login:{계정}`, `login-generation:{계정}`)가 **항상 같은 로그인을 가리켜야** 하기 때문이다. 나눠서 쓰면 두 번째 `SET` 전에 다른 로그인이 끼어들어 세션은 새 로그인의 것이고 세대는 옛 로그인의 것인 상태가 잠깐 생긴다. 그 순간 Gateway의 티켓 검사(9.3.4)가 엉뚱한 결과를 낸다.
 - **왜 세대를 따로 한 키로 두는가.** Gateway는 로그인 세션 JSON의 모양을 모른다. 문자열 하나인 `login-generation`이면 Lua 안에서 `GET` 한 번으로 비교할 수 있다. 서로 다른 서버가 같은 자료를 볼 때는 **서로 약속할 모양을 최소로** 둔다.
 - **세대가 하는 일.** 로그인할 때마다 새 값이 되므로, **이전 로그인에서 받은 티켓은 새 로그인 뒤에 쓸 수 없다**(9.3.4의 코드 2). 다른 기기에서 다시 로그인했다면 전에 받은 티켓은 죽는다.
-- **TTL은 1일(`ExpiryTimes.AuthTokenDay * 86400`)이다.** 아래 9.5절에서 보듯 이 값은 활동 중에 늘어나지 않는다.
+- **TTL은 설정 수명(`Login:TokenLifetimeMinutes`, 기본 1440분 = 1일)이다.** 아래 9.5절에서 보듯 이 값은 활동 중에 늘어나지 않는다. `POST /Logout`은 두 키를 함께 지운다.
 
 > **관찰** (Redis 7.4.1, 스크립트를 소스에서 추출해 실행)
 > ```
@@ -213,7 +213,7 @@ return 1
         catch (Exception e) { _logger.LogError(e, "Login session lookup failed. AccountId={AccountId}", accountId); return null; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:54-65`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:76-87`*
 
 ```csharp
                 var userInfo = await _redis.ValidAuthToken(accountId, authToken);
@@ -239,7 +239,7 @@ return 1
         catch (Exception e) { _logger.LogError(e, "HTTP request lock acquire failed. AccountId={AccountId}", accountId); return false; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:81-85`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:103-107`*
 
 TTL 30초(`AuthTokenNxSec`)에, 값은 요청마다 새로 만든 `owner`다. 요청이 끝나면 `finally`에서 반납한다(`CheckAuthenticatedUser.cs:114`). 이 반납은 **소유자 일치 반납**이고, 같은 모양이 9.3.5의 계정 lease에도 나온다. 한 사용자가 버튼을 연타하거나 두 기기에서 동시에 `EnterField`를 눌러도 처리가 겹치지 않게 하는 장치다. 대기열 스트림 한 곳(`/EnterFieldQueue`)만 이 자물쇠를 건너뛴다. 응답이 분 단위로 열려 있어 자물쇠를 쥔 채 두면 같은 계정의 다른 요청이 전부 막히기 때문이다(`CheckAuthenticatedUser.cs`의 주석이 그 이유를 적고 있다).
 
@@ -262,7 +262,7 @@ TTL 30초(`AuthTokenNxSec`)에, 값은 요청마다 새로 만든 `owner`다. �
         catch (Exception e) { _logger.LogError(e, "Field ticket issuance failed. AccountId={AccountId}", user.AccountId); return ErrorCode.LoginFailSetAuthToken; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:67-79`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:89-101`*
 
 ```csharp
     private const string IssueTicketScript = "if redis.call('EXISTS', KEYS[3]) == 1 then return 0 end; redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2]); return 1";
@@ -498,7 +498,7 @@ local rank = redis.call('ZRANK', KEYS[2], account)
 if rank < capacity - online then return admit() end
 return {0, rank + 1}";
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:164-189`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:186-211`*
 
 세 ZSET의 역할은 다음과 같다. 점수는 모두 "시각(ms)"이다.
 
@@ -571,7 +571,7 @@ flowchart TD
         }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:194-213`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:216-235`*
 
 정원을 셀 수 없을 때 모두를 막으면 Redis 장애가 곧 서비스 정지가 된다. 그래서 **정원 판정은 방어 장치일 뿐**이라며 **fail-open**(열린 채로 실패)을 택했다. 앞의 로그인 세션 확인(fail-closed)과 정반대 선택이고, 둘 다 의도된 것이다. 9.4.2에서 모아서 비교한다. `capacity <= 0`이면 판정 자체를 건너뛴다(정원 없는 월드는 왕복도 없다).
 
@@ -816,12 +816,12 @@ sequenceDiagram
         }
         catch (Exception exception) when (exception is RedisException or JsonException)
         {
-            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", resumeToken);
+            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", LogMask.Fingerprint(resumeToken));
             return null;
         }
     }
 ```
-*`GatewayServer/Redis/HandoverStore.cs:49-61`*
+*`GatewayServer/Redis/HandoverStore.cs:55-67`*
 
 `StringGetDelete`는 Redis의 `GETDEL`이다. **읽기와 삭제가 한 명령**이므로 두 Gateway가 같은 기록을 동시에 집으면 하나만 값을 받고 다른 하나는 빈 값을 받는다. 스크립트가 필요 없다. 12초는 Field의 입장 lease(15초)보다 **짧아야** 뜻이 있다. 그보다 오래 걸리면 Field가 먼저 캐릭터를 걷어가므로 기록이 남아 있어도 이어받을 것이 없다(코드 주석). 재개와 인계의 전체 흐름은 [11장](ch11-session-lifecycle.md)이다.
 
@@ -972,7 +972,7 @@ Redis 프로세스가 죽었다 다시 뜨면 메모리의 키는 사라진다(�
 | **파티 `Join`·`Leave`의 재시도 한도** | 낡은 본문으로 쓰는 것은 -2로 거절하고 다시 읽는다(비교 후 쓰기). 그래도 5번 연속 충돌하면 포기하고 `null`을 돌려준다. 이 한도에서 실패한 사용자는 수락이 실패한 것으로 보인다(9.3.7) | 단위 수준: 통합 검사의 동시 가입 30라운드(`VerifyPartyConcurrentJoinAsync`)와 `redis-cli`로 `JoinScript`를 직접 실행한 실험. 서로 다른 Gateway 프로세스에서의 동시 수락은 시험하지 않았다 | 멤버 추가를 스크립트 안에서 하면 재시도가 필요 없다. 지금 방식은 충돌이 드문 자료에 맞는 단순한 선택이다 |
 | **Redis 값 서명의 남은 한계** | 티켓·운영 명령·채팅/파티 방송에 HMAC 서명을 붙여 Redis에 쓸 수 있는 쪽의 위조는 막았다(9.3.2). 그러나 서명 키가 서비스마다 하나뿐이라 **키를 바꾸는 동안 옛 키와 새 키를 함께 받는 겹침 구간이 없고**, 서명은 만든 이를 보증할 뿐이라 **한 번 유효했던 메시지를 다시 보내는 재생(replay)은 막지 못한다**(티켓은 30초 TTL과 소비 스크립트의 `DEL`이 막는다. 운영 명령과 방송을 다시 보냈을 때의 영향은 따져 보지 않았다). 서명 확인이 소비 스크립트 뒤라서 위조 티켓도 잠깐 계정 lease를 잡는다(10장) | 코드 읽기. 재생·겹침 부재는 구조에서 도출했고 재현하지 않았다 | 키를 `현재,이전` 둘로 받아 확인하고, 메시지에 시각이나 번호를 넣어 재생을 거른다 |
 | **`Renew`가 오류와 "소유자 아님"을 구분하지 않음** | `Renew`는 둘 다 `false`이고 호출부(`RenewRouteGroup`)는 곧바로 연결을 닫는다. Redis의 일시 오류 한 번이 접속자 한 명의 종료가 된다(9.3.5, 9.4.3) | 코드 읽기(`RedisTokenStore.cs:51-55`, `FieldAdmissionProcessor.cs:818-823`). 실제 장애를 일으켜 보지는 않았다 | 결과를 세 가지(갱신됨/소유자 아님/오류)로 나누고 오류는 lease 시한 안에서 재시도 |
-| **로그인 세션 TTL 1일 고정** | `login:{계정}`은 만든 때부터 하루가 지나면 사라지고, 활동해도 연장하지 않는다. 연장 코드 `SetChangeUserInfo`는 테스트 대역에만 있고 서버 코드에서 부르지 않는다. 그 함수는 읽기-수정-쓰기라 원자적이지도 않다 | 코드 검색(`grep`): 호출처가 `tests/UnitTests`뿐 | 슬라이딩 만료 또는 갱신 토큰을 따로 두고, 쓰지 않는 함수는 지운다 |
+| **로그인 세션 TTL 고정**(기본 1일, 설정 수명. 로그아웃은 생김) | `login:{계정}`은 만든 때부터 하루가 지나면 사라지고, 활동해도 연장하지 않는다. 연장 코드 `SetChangeUserInfo`는 테스트 대역에만 있고 서버 코드에서 부르지 않는다. 그 함수는 읽기-수정-쓰기라 원자적이지도 않다 | 코드 검색(`grep`): 호출처가 `tests/UnitTests`뿐 | 슬라이딩 만료 또는 갱신 토큰을 따로 두고, 쓰지 않는 함수는 지운다 |
 | **키 이름이 두 곳에 따로 적힘** | LoginServer는 `RedisKeyDefs`, Gateway는 `$"online-account:{accountId}"` 같은 문자열을 직접 쓴다. 값을 한쪽만 바꾸면 서버가 서로 키를 찾지 못한다. `RedisKeys.cs` 주석이 경고만 한다 | 코드 대조 | 키 정의를 공유 라이브러리 한 곳에 두고 양쪽이 참조 |
 | **같은 스크립트가 여러 곳에** | "내 것이면 지운다"가 `RedisStore.ReleaseIfOwnerScript`와 `RedisTokenStore.ReleaseScript`로 둘이고, 갱신도 둘이다(`RenewIfOwnerScript`와 `RenewScript`) | 코드 대조 | 공유 라이브러리의 스크립트 하나 |
 | **`IssueTicketScript`의 안 쓰는 키** | `KEYS[1]`을 받고 쓰지 않는다. 같은 계정에 티켓이 여러 장 동시에 살 수 있다(9.3.2) | 스크립트 읽기, 실험 | 인자를 줄이고, 필요하면 계정당 한 장으로 제한 |

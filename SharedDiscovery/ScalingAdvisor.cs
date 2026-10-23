@@ -36,7 +36,8 @@ public sealed record ScalingDecision(ScalingAction Action, int MapId, int Channe
 ///   3. <b>방금 움직였으면 쉰다</b> — 새 채널이 실제로 사람을 받기까지 시간이 걸린다. 그 사이의 점유율로
 ///      다시 판단하면 늘렸다 줄였다를 반복한다(flapping).
 ///
-/// 판단을 <b>순수 함수</b>로 둔 이유는 그래야 시험할 수 있기 때문이다. 실제로 프로세스를 띄우고 내리는 것은
+/// 판단을 시계(<c>TimeProvider</c>)와 입력만으로 결정되게 둔 이유는 그래야 시험할 수 있기 때문이다. 연속 횟수와 쉬는 시간을
+/// 위해 맵별 표본 상태를 갖지만, 부수 효과는 없다. 실제로 프로세스를 띄우고 내리는 것은
 /// 오케스트레이터의 몫이고, 이 저장소에서는 <c>tools/ops/Invoke-AutoScale.ps1</c> 이 그 자리를 맡는다.
 /// </summary>
 public sealed class ScalingAdvisor(ScalingPolicy policy, TimeProvider time)

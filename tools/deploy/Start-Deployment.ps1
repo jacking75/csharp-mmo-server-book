@@ -7,6 +7,11 @@
 #
 # 필요한 환경변수:
 #   MMORPG_REDIS, MMORPG_DATA_DIR
+#   MMORPG_DB_PROVIDER (Sqlite|MySql|PostgreSql), MMORPG_DB_ACCOUNT, MMORPG_DB_MASTER, MMORPG_DB_GAME_WORLD_1, MMORPG_DB_LOG
+#                            — DB 종류와 논리 DB별 연결 문자열. 빠지면 앱이 SQLite 기본값으로 뜨므로 이 스크립트가 멈춘다.
+#   MMORPG_INTERNAL_TLS_CERT, MMORPG_INTERNAL_TLS_CERT_PASSWORD, MMORPG_INTERNAL_TLS_THUMBPRINT
+#                            — Gateway<->Field 링크 TLS. 빠지면 평문으로 뜨므로 이 스크립트가 멈춘다.
+#   MMORPG_ADVERTISE_HOST    — 다른 서비스가 이 머신을 부를 주소(등록소에 올라간다). 기본값 127.0.0.1 은 한 머신 밖에서 닿지 않는다.
 #   MMORPG_DISCOVERY_REDIS   — 등록소가 쓸 Redis. 쉼표로 여러 대를 적으면 이중으로 쓴다.
 #                              나누지 않을 것이면 MMORPG_REDIS 와 같은 값을 넣는다 —
 #                              이 스크립트는 빈 값을 허용하지 않는다(빈 설정으로 뜬 서버가 더 위험하다).
@@ -74,6 +79,39 @@ if (@($deployment.Processes | Where-Object { $_.ReadyUrl -like "https://*" }).Co
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
 $started = @()
 
+# 프로세스 하나가 받을 환경변수: 공통 -> 서비스 -> 프로세스 순으로 덮어쓴다. 같은 이름이면 나중 것이 이긴다.
+function Get-ProcessEnvironment {
+    param($Process)
+    $service = $deployment.Services.($Process.Service)
+    $environment = $commonEnvironment.Clone()
+    # 키는 그 서비스에 필요한 것만 받는다. 공통 환경에 두면 프로세스 하나가 뚫렸을 때 모든 키가 같이 샌다.
+    foreach ($entry in (ConvertTo-Hashtable $service.Environment).GetEnumerator()) { $environment[$entry.Key] = $entry.Value }
+    foreach ($entry in (ConvertTo-Hashtable $Process.Environment).GetEnumerator()) { $environment[$entry.Key] = $entry.Value }
+    # 인스턴스 이름은 로그 파일 이름이 된다. 프로세스마다 달라야 로그가 한 파일에 뒤섞이지 않는다.
+    if (-not $environment.ContainsKey("ServiceIdentity__ServiceId")) { $environment["ServiceIdentity__ServiceId"] = $Process.Name }
+    return $environment
+}
+
+# manifest 린트. 앱의 기본값(SQLite, 평문 링크, 127.0.0.1 광고 주소)으로 조용히 뜨는 배포를 막는다.
+# 아래 키는 서비스가 설정에서 읽는 것이다. 여기 없으면 manifest 에서 빠진 것이므로 하나도 띄우기 전에 멈춘다.
+# (값이 비어 있는 경우는 Resolve-Value 가 이미 막는다.)
+$requiredKeys = @{
+    "login"     = @("RelationalDatabase__Provider", "RelationalDatabase__Connections__Account", "RelationalDatabase__Connections__Master", "RelationalDatabase__Connections__Log")
+    "db-worker" = @("RelationalDatabase__Provider", "RelationalDatabase__Connections__Master", "RelationalDatabase__Connections__Game", "RelationalDatabase__Connections__Log", "DBWorker__AdvertiseHost")
+    "field"     = @("InternalTls__CertificatePath", "InternalTls__CertificatePassword", "InternalTls__Thumbprint", "Field__AdvertiseHost")
+    "gateway"   = @("InternalTls__CertificatePath", "InternalTls__CertificatePassword", "InternalTls__Thumbprint")
+    "npc"       = @("NPC__AdvertiseHost")
+}
+$lintErrors = [System.Collections.Generic.List[string]]::new()
+foreach ($process in $deployment.Processes) {
+    if ($null -eq $deployment.Services.($process.Service)) { throw "Unknown service in manifest: $($process.Service)" }
+    $effective = Get-ProcessEnvironment $process
+    foreach ($key in @($requiredKeys[$process.Service])) {
+        if ($key -and -not $effective.ContainsKey($key)) { $lintErrors.Add("$($process.Name) needs $key") }
+    }
+}
+if ($lintErrors.Count -gt 0) { throw "deployment.json is missing required settings (the app would start with its insecure/local default): $($lintErrors -join '; ')" }
+
 function Wait-Ready {
     param([string]$Name, [System.Diagnostics.Process]$Process, [string]$ReadyUrl, [int]$TimeoutSeconds)
 
@@ -103,18 +141,7 @@ try {
         $assembly = Join-Path $workingDirectory $service.Assembly
         if (-not (Test-Path -LiteralPath $assembly)) { throw "Published assembly is missing: $assembly" }
 
-        $environment = $commonEnvironment.Clone()
-        # 키는 그 서비스에 필요한 것만 받는다. 공통 환경에 두면 프로세스 하나가 뚫렸을 때 모든 키가 같이 샌다.
-        foreach ($entry in (ConvertTo-Hashtable $service.Environment).GetEnumerator()) {
-            $environment[$entry.Key] = $entry.Value
-        }
-        foreach ($entry in (ConvertTo-Hashtable $process.Environment).GetEnumerator()) {
-            $environment[$entry.Key] = $entry.Value
-        }
-        # 인스턴스 이름은 로그 파일 이름이 된다. 프로세스마다 달라야 로그가 한 파일에 뒤섞이지 않는다.
-        if (-not $environment.ContainsKey("ServiceIdentity__ServiceId")) {
-            $environment["ServiceIdentity__ServiceId"] = $process.Name
-        }
+        $environment = Get-ProcessEnvironment $process
 
         $previous = @{}
         foreach ($name in $environment.Keys) {
@@ -127,11 +154,16 @@ try {
                 -WindowStyle Hidden -PassThru `
                 -RedirectStandardOutput (Join-Path $LogDirectory "$($process.Name).stdout.log") `
                 -RedirectStandardError (Join-Path $LogDirectory "$($process.Name).stderr.log")
+            # PowerShell 5.1 은 Handle 을 한 번 건드려 두지 않으면 종료 코드를 잃는다(Wait-Ready 의 오류 메시지가 빈칸이 된다).
+            $null = $handle.Handle
+            # 실행 파일 경로와 DLL 경로를 함께 남긴다. Stop-Deployment.ps1 이 PID 가 아직 이 서버의 것인지 확인하는 근거다.
             $started += [pscustomobject]@{
                 Name = $process.Name
                 ProcessId = $handle.Id
                 ShutdownUrl = $process.ShutdownUrl
                 Service = $process.Service
+                ImagePath = $dotnetPath
+                AssemblyPath = $assembly
             }
             Wait-Ready -Name $process.Name -Process $handle -ReadyUrl $process.ReadyUrl -TimeoutSeconds $ReadyTimeoutSeconds
         }

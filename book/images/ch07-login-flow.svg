@@ -73,6 +73,6 @@
 <circle r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2" opacity="0"><animateMotion path="M 420 658 L 110 658" dur="12.0s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.8571;0.9429;1"/><animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.8571;0.9429;1" calcMode="discrete" dur="12.0s" begin="0s" repeatCount="indefinite"/></circle>
 <text class="w" x="30" y="658" text-anchor="middle" style="fill:#fff">10</text>
 <rect x="30" y="728" width="1140" height="62" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
-<text class="l" x="46" y="754" text-anchor="start" style="stroke:none">3~4단계의 PBKDF2 대조(21만 회)는 LoginServer 프로세스 안에서 일어나는 CPU 계산이다. DB가 하는 일이 아니다.</text>
+<text class="l" x="46" y="754" text-anchor="start" style="stroke:none">3~4단계의 PBKDF2 대조(60만 회)는 LoginServer 프로세스 안에서 일어나는 CPU 계산이다. DB가 하는 일이 아니다.</text>
 <text class="s" x="46" y="776" text-anchor="start" style="stroke:none">월드 이름은 시작할 때 Master DB에서 메모리로 읽어 둔 값이고, 채널 목록은 서비스 등록소가 알려 준다. 그래서 10단계에는 DB 왕복이 없다.</text>
 </svg>

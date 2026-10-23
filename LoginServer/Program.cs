@@ -40,6 +40,7 @@ try
         .RequireCallers("Login:InternalKeys", InternalSecurity.OperatorRole);
     var tls = configuration.GetSection("LoginTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     tls.Validate();
+    TransportSecurity.Require("LoginTls (client-Login HTTPS)", tls.Enabled, configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
     var serverAddress = configuration["ServerAddress"] ?? throw new InvalidOperationException("ServerAddress is required.");
     if (tls.Enabled != (new Uri(serverAddress).Scheme == Uri.UriSchemeHttps))
         throw new InvalidOperationException("LoginTls and ServerAddress scheme disagree.");
@@ -65,11 +66,9 @@ try
         // 종료가 시작되면 readiness가 먼저 내려간다. 앞단은 이 신호로 새 요청을 다른 인스턴스로 보낸다.
         .AddDrainCheck()
         .AddServiceCheck<RedisStore>("redis", store => store.IsConnected, GameServerHealthChecks.ReadyTag)
-        .AddServiceCheck<IRelationalConnectionFactory>("database", async (connections, token) =>
-        {
-            await using var connection = await connections.OpenAsync("Account", token);
-            return true;
-        }, GameServerHealthChecks.ReadyTag);
+        // 접속만이 아니라 계정 표가 있는지까지 본다. 마이그레이션 전의 빈 DB는 ready가 아니다.
+        .AddServiceCheck<SchemaProbe>("database", (schema, token) => schema.TablesExistAsync("Account", ["Account"], token),
+            GameServerHealthChecks.ReadyTag);
     builder.Services.AddSingleton(identity);
     builder.Services.AddSingleton(new ServerInstance(identity));
 
@@ -93,7 +92,10 @@ try
     // 헬스체크가 Redis 연결 상태를 읽어야 해서 구현체로도 꺼낼 수 있게 둔다(MasterDataProvider와 같은 방식).
     builder.Services.AddSingleton<RedisStore>();
     builder.Services.AddSingleton<IRedisStore>(sp => sp.GetRequiredService<RedisStore>());
+    // 점검 상태의 원본은 Account DB 이고 OpsRedisStore 는 Redis 를 사본으로 쓴다.
+    builder.Services.AddTransient<MaintenanceStateRepository>();
     builder.Services.AddSingleton<IOpsStore, OpsRedisStore>();
+    builder.Services.AddSingleton<OpsKeys>();
     builder.Services.AddTransient<IAccountSanctionRepository, AccountSanctionRepository>();
     builder.Services.AddTransient<IOpsAuditLog, OpsAuditRepository>();
     // 치팅 관찰 기록의 검토·제재 경로. 감사 로그와 같은 Log DB 를 본다.
@@ -136,7 +138,7 @@ try
         .AddJsonOptions(options => options.JsonSerializerOptions.AllowDuplicateProperties = false);
 
     // 유입 제한. 계정 생성과 로그인은 인증 전 경로라 아무나 두드릴 수 있고,
-    // 로그인 한 번에 PBKDF2 21만 회가 돌기 때문에 그대로 두면 그 자체가 부하 통로가 된다.
+    // 로그인 한 번에 PBKDF2 60만 회가 돌기 때문에 그대로 두면 그 자체가 부하 통로가 된다.
     // 나머지 경로는 인증 토큰이 필요하고 이미 계정 단위 잠금이 있어 더 느슨하게 잡는다.
     //
     // 한도를 설정으로 뺀 이유: 부하 클라이언트(tests/LoadClient)는 봇마다 계정을 새로 만들면서

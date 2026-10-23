@@ -64,9 +64,41 @@ public static class MapCatalog
             }
         }
 
+        VerifyRoutes(maps);
+
         // 최상위 비트를 떨어뜨려 항상 양수로 만든다. 이 값이 패킷에 int로 실린다.
         return new MapSet(maps, (int)(version & 0x7FFFFFFF));
     }
+
+    /// <summary>
+    /// 맵끼리 이어지는 자료를 읽는 순간 확인한다. 어긋난 자료로 기동하면 첫 입장이나 첫 포털에서 엉뚱하게 터지기 때문이다.
+    /// 기본 Spawn과 포털 출발·도착 위치는 걸을 수 있는 칸이어야 하고, 도착 위치가 다시 포털이면 끝없이 전이한다.
+    /// 포털 출발 위치는 포털 사각형의 중심이다(DataPipeline 검증과 같다).
+    /// </summary>
+    private static void VerifyRoutes(IReadOnlyDictionary<int, MapDefinition> maps)
+    {
+        foreach (var map in maps.Values)
+        {
+            if (!IsTileWalkable(map, map.SpawnX, map.SpawnY))
+                throw new InvalidOperationException($"맵 {map.MapId}: 기본 Spawn ({map.SpawnX}, {map.SpawnY})이 걸을 수 없는 칸이다.");
+            foreach (var portal in map.Portals)
+            {
+                var where = $"맵 {map.MapId}의 포털 ({portal.X}, {portal.Y})";
+                if (!IsTileWalkable(map, portal.X + portal.Width / 2, portal.Y + portal.Height / 2))
+                    throw new InvalidOperationException($"{where}: 출발 위치가 걸을 수 없는 칸이다.");
+                if (!maps.TryGetValue(portal.TargetMapId, out var target))
+                    throw new InvalidOperationException($"{where}: 없는 맵 {portal.TargetMapId}로 이어진다.");
+                if (!IsTileWalkable(target, portal.TargetX, portal.TargetY))
+                    throw new InvalidOperationException($"{where}: 도착 위치 ({portal.TargetX}, {portal.TargetY})가 맵 {target.MapId}에서 걸을 수 없는 칸이다.");
+                if (target.Portals.Any(other => portal.TargetX >= other.X && portal.TargetX < other.X + other.Width
+                        && portal.TargetY >= other.Y && portal.TargetY < other.Y + other.Height))
+                    throw new InvalidOperationException($"{where}: 도착 위치가 다시 포털 안이라 끝없이 전이한다.");
+            }
+        }
+    }
+
+    private static bool IsTileWalkable(MapDefinition map, float x, float y)
+        => float.IsFinite(x) && float.IsFinite(y) && map.IsTileWalkable((int)MathF.Floor(x / map.TileSize), (int)MathF.Floor(y / map.TileSize));
 
     /// <summary>
     /// 맵 디렉터리를 찾는다. 실행 파일 옆에서 위로 올라가며 <c>data/maps</c> 를 찾고,

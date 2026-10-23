@@ -20,11 +20,11 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
     private const int TurnIntervalMs = 500;
     private const int SkillRetryMs = 1000;
 
-    // 맵 1의 포털은 스폰에서 약 945픽셀 떨어져 있다. 봇이 포털을 밟아 맵 2로 넘어가면 "맵 1에 N명"이라는
-    // 측정 조건이 흐트러지므로, 흩어질 자리를 고를 때도 이 근처는 피한다.
-    private const float PortalX = 2176f;
-    private const float PortalY = 1280f;
-    private const float PortalKeepOut = 400f;
+    // 봇이 포털을 밟아 다른 맵으로 넘어가면 "맵 1에 N명"이라는 측정 조건이 흐트러진다.
+    // 포털 위치는 서버와 같은 맵 자료(MapCatalog)에서 읽는다. 하드코딩하면 맵에 포털이 늘 때 조용히 어긋난다.
+    // 흩어질 자리는 포털에서 이만큼 떨어진 곳으로 고르고, 걷다가 이 거리 안으로 다가가면 방향을 돌린다.
+    private const float PortalKeepOut = 200f;
+    private const float PortalLookAhead = 100f;
 
     // 맵 1(6400×4096)의 안쪽. 바깥 두 타일은 넘어갈 수 없는 산맥이라 그보다 넉넉히 잡는다.
     private const float MapMinX = 320f;
@@ -254,9 +254,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         {
             var x = Math.Clamp(_spawnX + (float)(random.NextDouble() * 2 - 1) * spread, MapMinX, MapMaxX);
             var y = Math.Clamp(_spawnY + (float)(random.NextDouble() * 2 - 1) * spread, MapMinY, MapMaxY);
-            var dx = x - PortalX;
-            var dy = y - PortalY;
-            if (dx * dx + dy * dy < PortalKeepOut * PortalKeepOut) continue;
+            if (DistanceToNearestPortal(x, y) < PortalKeepOut) continue;
             _homeX = x;
             _homeY = y;
             return;
@@ -265,7 +263,7 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         _homeY = _spawnY;
     }
 
-    /// <summary>맴돌 자리에서 멀어지면 그쪽으로 돌아온다. 포털을 밟으면 맵이 바뀌어 측정 조건이 흐트러진다.</summary>
+    /// <summary>맴돌 자리에서 멀어지면 그쪽으로 돌아온다. 포털을 밟으면 맵이 바뀌어 측정 조건이 흐트러지므로 포털에도 다가가지 않는다.</summary>
     private (sbyte X, sbyte Y) ChooseDirection(Random random)
     {
         var vision = _vision;
@@ -273,7 +271,27 @@ sealed class LoadBot(int index, string tag, HttpClient http, string gatewayHost,
         var dy = vision.Y - _homeY;
         if (dx * dx + dy * dy > wanderRadius * wanderRadius)
             return ((sbyte)Math.Sign(-dx), (sbyte)Math.Sign(-dy));
-        return ((sbyte)random.Next(-1, 2), (sbyte)random.Next(-1, 2));
+
+        var direction = ((sbyte)random.Next(-1, 2), (sbyte)random.Next(-1, 2));
+        // 가려는 쪽이 포털 근처이고 지금보다 포털에 가까워지면 반대로 간다. 이미 포털 근처에서 멀어지는 방향은 막지 않는다.
+        var ahead = DistanceToNearestPortal(vision.X + direction.Item1 * PortalLookAhead, vision.Y + direction.Item2 * PortalLookAhead);
+        if (ahead < PortalKeepOut && ahead < DistanceToNearestPortal(vision.X, vision.Y))
+            return ((sbyte)-direction.Item1, (sbyte)-direction.Item2);
+        return direction;
+    }
+
+    /// <summary>지금 있는 맵의 가장 가까운 포털 가장자리까지의 거리. 포털이 없거나 맵을 모르면 무한대다.</summary>
+    private float DistanceToNearestPortal(float x, float y)
+    {
+        if (!SharedWorld.MapCatalog.TryGet(MapId, out var map)) return float.MaxValue;
+        var nearest = float.MaxValue;
+        foreach (var portal in map.Portals)
+        {
+            var dx = Math.Max(0f, Math.Max(portal.X - x, x - (portal.X + portal.Width)));
+            var dy = Math.Max(0f, Math.Max(portal.Y - y, y - (portal.Y + portal.Height)));
+            nearest = Math.Min(nearest, MathF.Sqrt(dx * dx + dy * dy));
+        }
+        return nearest;
     }
 
     /// <summary>쿨다운이 끝난 스킬을 하나 쓴다. 적을 겨냥하는 스킬은 사거리 안에 NPC가 있을 때만 쓴다.</summary>

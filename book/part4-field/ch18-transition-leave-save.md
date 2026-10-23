@@ -475,7 +475,7 @@ commit이 성공하면 **도착** Field에 `activate`를 부른다. 응답이 �
         return Results.Ok(await runtime.ActivateTransferAsync(transfer, join, token));
     });
 ```
-*`FieldServer/Program.cs:199-204`*
+*`FieldServer/Program.cs:202-207`*
 
 - **202행** 변환이 핵심이다. `AdmissionId = transfer.AdmissionId`, `AccountAdmissionId = transfer.AdmissionId`. **입장 번호가 전이 전과 같다.** 입장 번호는 writer lease의 주인 이름(`field:{AdmissionId}`, `PlayerState.OwnerIdOf`)의 재료이므로, 전이 앞뒤의 lease가 **같은 주인 이름에 다른 epoch**를 갖게 된다. 이름으로 구분하지 않고 epoch로 구분하는 것이 펜싱의 요점이다([27장](../part6-concurrency/ch27-single-writer-lease-epoch.md)).
 - **202행** `MapId = transfer.TargetMapId`, `RouteEpoch = transfer.RouteEpoch`. 새 epoch가 도착 Field의 `PlayerState.RouteEpoch`가 된다.
@@ -911,7 +911,9 @@ Field가 이 호출을 만드는 모양도 봐 두자.
 ```
 *`FieldServer/Infrastructure/DbWorkerClient.cs:15-19`*
 
-`RequestId = Guid.NewGuid()`. **호출할 때마다 새 번호**를 만든다. DBWorker는 저장에 요청 번호로 영수증(`OperationReceipt`)을 남겨 같은 번호의 재전송을 한 번만 반영하지만, Field는 같은 저장을 다시 보내는 일이 없으므로 이 영수증은 DBWorker **안**의 재시도(`RetryDatabaseFailureAsync`, 최대 3회, 20ms부터 지수 증가에 지터)를 안전하게 만드는 데만 쓰인다. 이 점이 응답 유실 시나리오(18.5.7)에서 약점이 된다.
+`RequestId = state.RequestId`. 번호는 **저장 한 건(`PlayerSave`)이 태어날 때 한 번** 정해진다(`PlayerState.CreateSave`의 `Guid.NewGuid()`). 예전에는 이 줄이 호출할 때마다 `Guid.NewGuid()`를 불러, Field가 같은 저장을 다시 보내도 번호가 달랐고 영수증은 DBWorker **안**의 재시도(`RetryDatabaseFailureAsync`, 최대 3회, 20ms부터 지수 증가에 지터)를 안전하게 만드는 데만 쓰였다. 그 약점이 응답 유실 시나리오(18.5.7)였고, 지금은 번호를 저장이 들고 다니므로 Field가 **같은 저장을 같은 번호로** 다시 보낼 수 있다.
+
+(발췌의 `Guid.NewGuid()` 위치는 위 인용과 줄이 다르다. 인용은 고치기 전의 `DbWorkerClient.SaveAsync`다. 현재 `SaveAsync`는 `RequestId = state.RequestId`이고 `ReleaseAsync`만 `Guid.NewGuid()`를 쓴다 — 반납은 `OwnerId`·`OwnerEpoch` 조건으로 이미 멱등하다.)
 
 ### 18.4.4 주기 저장과 저장되는 값, 안 되는 값
 
@@ -1261,12 +1263,12 @@ DB가 오래 멈추는 경우도 비슷하다. 저장 SQL의 `LeaseExpiresAtUnix
 | cancel | 캐릭터가 있으면 `true`, 이미 풀려 있어도 그대로. 캐릭터가 없으면 `false` | 실행(있는 경우) | 실패 경로에서 한 번만 |
 | leave | 없으면 `true`(멱등) | 코드 | Gateway는 한 번, 실패하면 TTL이 받는다 |
 | DB acquire | 아니다(같은 주인이어도 `Busy`) | 코드 | DBWorker 안에서 3회 |
-| DB save | **같은 요청 번호**면 영수증이 같은 결과를 재생한다 | DB 계약 검사 | DBWorker 안에서 3회. Field는 번호를 **매번 새로** 만든다 |
+| DB save | **같은 요청 번호**면 영수증이 같은 결과를 재생한다 | DB 계약 검사, 단위 테스트 | DBWorker 안에서 3회. Field는 결과를 모르면(`DatabaseFailure`·`Overloaded`) **같은 저장을 같은 번호로** 다음 저장 앞에 먼저 다시 보낸다 |
 | DB release | 멱등(영향 행 0도 성공) | DB 계약 검사 | 없음 |
 
 "누가 다시 부르나" 칸이 거의 비어 있다는 것이 요점이다. **Gateway는 전이의 어떤 호출도 재시도하지 않는다.** 재시도 없이 실패를 TTL과 정리 주기가 받아 준다는 것이 이 저장소의 전략이고, 그래서 재시도가 안전한가보다 **재시도하지 않을 때 어디서 멈추는가**가 중요해진다. 그 답이 18.5.3~18.5.5의 절들이다.
 
-그 전략이 한 곳에서 새는 것을 실험으로 찾았다. 저장은 DBWorker 안에서는 영수증으로 멱등이지만, Field는 같은 저장을 같은 요청 번호로 다시 보내지 않는다(18.4.3의 `RequestId = Guid.NewGuid()`). DB는 저장을 **커밋했는데 응답이 Field에 닿지 못한** 경우를 생각해 보자. DB의 `StateVersion`은 2가 되었는데 Field는 실패로 알고 자기 버전을 1로 둔다. 다음 저장은 `ExpectedVersion=1`로 나가고 `StateVersion=@version` 조건에서 거절된다. 이것을 가짜 DBWorker로 재현했다(E3). 첫 저장의 응답을 잃게 한 뒤 5초 주기를 네 번 돌렸다.
+그 전략이 한 곳에서 새는 것을 실험으로 찾았고 지금은 고쳤다(아래 "지금"). 다음은 **고치기 전**의 실험이다. 저장은 DBWorker 안에서는 영수증으로 멱등이지만, Field는 같은 저장을 같은 요청 번호로 다시 보내지 않았다(예전 `RequestId = Guid.NewGuid()`). DB는 저장을 **커밋했는데 응답이 Field에 닿지 못한** 경우를 생각해 보자. DB의 `StateVersion`은 2가 되었는데 Field는 실패로 알고 자기 버전을 1로 둔다. 다음 저장은 `ExpectedVersion=1`로 나가고 `StateVersion=@version` 조건에서 거절된다. 이것을 가짜 DBWorker로 재현했다(E3). 첫 저장의 응답을 잃게 한 뒤 5초 주기를 네 번 돌렸다.
 
 ```text
 시작: Field의 StateVersion=1
@@ -1291,7 +1293,18 @@ DB가 오래 멈추는 경우도 비슷하다. 저장 SQL의 `LeaseExpiresAtUnix
 3. **퇴장도 마지막 저장은 못 한다**(`save#5` 충돌). 그러나 `release#1`은 나간다. 정합성은 지켜지고 그 세션의 5번 저장(마지막 주기 저장 이후의 진행)은 잃는다. 사용자가 보는 것은 "한 번의 불운한 응답 유실 뒤 이동이 막힌다"이다.
 4. **이 실험은 가짜 DB 핸들러가 "반영하고 실패로 답한다"를 흉내 낸 것이다.** 실제 DBWorker에서 저장의 응답이 Field에 닿지 못하는 일이 얼마나 일어나는지는 재 보지 않았다. 3초 시간 초과(`FieldServer/Program.cs`의 DbWorker `HttpClient`)와 DBWorker의 지연이 겹치면 가능하다고 읽을 뿐이다.
 
-`docs/single-writer-and-consistency.md`는 같은 상황의 대응을 "충돌을 받은 쪽은 자기 사본으로 덮지 말고 재조회하거나 세션을 종료해야 한다"고 쓴다. 코드는 덮어쓰지는 않지만 재조회도 종료도 하지 않는다. 가장 작은 수정은 **같은 요청 번호로 저장을 한 번 다시 보내는 것**이다. DBWorker의 영수증이 첫 번째 결과(새 버전 포함)를 그대로 재생하므로 Field가 버전을 따라잡는다. 이미 있는 장치를 쓰는 길이다(18.6절).
+`docs/single-writer-and-consistency.md`는 같은 상황의 대응을 "충돌을 받은 쪽은 자기 사본으로 덮지 말고 재조회하거나 세션을 종료해야 한다"고 쓴다. 고치기 전 코드는 덮어쓰지는 않지만 재조회도 종료도 하지 않았다.
+
+**지금.** 가장 작은 수정, 곧 **같은 요청 번호로 저장을 다시 보내는 것**을 넣었다. DBWorker의 영수증이 첫 번째 결과(새 버전 포함)를 그대로 재생하므로 Field가 버전을 따라잡는다. 이미 있는 장치를 쓰는 길이다.
+
+- `PlayerSave`가 `RequestId`를 들고 다닌다. `PlayerState.CreateSave`가 저장마다 한 번 만든다.
+- 저장이 `DatabaseFailure`·`Overloaded`(응답을 못 받았거나 DB가 결과를 정해 주지 못함)로 끝나면 Field가 그 저장을 `PlayerState.UnconfirmedSave`로 기억한다(`FieldRuntime.SendSaveAsync`).
+- 다음 저장(주기 저장, 퇴장 저장, 전이 commit의 저장 모두 같은 `SendSaveAsync`를 지난다)은 새 저장보다 **먼저 기억한 저장을 같은 번호·같은 내용으로** 보낸다. DB가 이미 반영했다면 영수증이 새 `StateVersion`을 돌려주어 Field가 받아들이고(`AdoptSavedVersion`), 그 버전으로 새 저장이 나간다. 반영되지 않았다면 이제 반영되고 새 저장이 이어진다. 같은 번호에 **내용이 다르면** 영수증이 `RequestConflict`로 거절하므로 반드시 같은 내용을 다시 보낸다(새 위치로 덮어쓴 저장을 같은 번호로 보내지 않는다).
+- 다시 보낸 저장도 결과를 모르면 새 저장을 보내지 않고 이번 주기를 실패로 센다(`SaveFailed`). 버전 충돌처럼 확정적으로 거절되면 기억을 버리고 새 저장으로 넘어간다.
+
+같은 실험 E3를 단위 테스트로 저장소에 넣었다(`tests/UnitTests/FieldRuntimeSaveReplayTests.cs`). 가짜 핸들러가 첫 저장을 반영하되 응답은 `DatabaseFailure`로 돌려주고 같은 `RequestId`의 재전송에는 첫 결과를 재생한다. 퇴장을 부르면 저장 버전이 `[1, 1, 2]`로 나간다. 1번은 응답이 유실된 저장, 2번은 같은 번호의 재전송(영수증이 버전 2를 알려 준다), 3번은 그 버전으로 나가는 새 저장이고, 모두 성공해 DB 버전이 3이 되고 반납이 한 번 나간다. 고치기 전에는 같은 상황에서 이후 모든 저장이 `VersionConflict`였다.
+
+한계가 둘 있다. 이 검증은 가짜 DB 핸들러이고 실제 DBWorker에서 저장 응답이 얼마나 유실되는지는 재 보지 않았다. 또 기억은 Field 메모리에만 있어, 응답이 유실된 직후 Field 프로세스가 죽으면 새 프로세스는 DB의 새 버전을 입장 때 `acquire`로 읽으므로 문제가 없고(입장은 DB의 `StateVersion`을 가져온다) 마지막 5초의 진행만 잃는다.
 
 ### 18.5.8 전이 중 세션이 끝나면
 
@@ -1381,6 +1394,8 @@ PROBE ChangeChannel(2): no ChannelChangeResponse within 10 s
 
 이 첫 실험의 결론은 이렇다. **도착 Field가 없는 포털을 밟으면 캐릭터가 그 자리에 얼어붙고, 연결이 끊어지거나 서버가 내려갈 때까지 풀리지 않는다.** 원인은 579~584행 한 곳이 아니다. 같은 증상을 만드는 길이 코드에 네 곳 있다.
 
+> **고침 (2026-10-23)**: 네 길을 이렇게 막았다. (1) 도착 Field를 모르는 포털은 Gateway `TransferAsync`가 `Portal target has no Field` 경고를 남기고 출발 Field에 cancel을 보낸다. (2) 공개 `TransferAsync`가 내부 호출의 예외를 잡아 cancel을 보낸 뒤 다시 던진다(이미 commit됐다면 cancel은 대상이 없어 아무 일도 하지 않는다). (3) 첫 가드(낡은 요청)는 그대로 둔다. 그 요청의 세션은 이미 바뀌었고 출발 Field의 항목도 같이 사라졌다고 보기 때문이다. (4) Field `TakeTransfers`가 5초 안에 가져가지 않아 버린 요청의 캐릭터는 `Transferring`을 끈다. 취소된 직후 포털 위에서 곧바로 전이를 다시 시작해 Gateway를 두드리지 않도록 `PlayerState.PortalRetryNotBefore`로 3초 쉰다. 도착 Field가 돌아오면 3초 안에 다시 전이된다. 서버를 띄운 실험으로 다시 확인하지는 못했다.
+
 | 길 | 어디서 | 왜 cancel이 안 가나 |
 | --- | --- | --- |
 | 도착 `(맵, 채널)`의 Field를 모른다 | `TransferAsync` 579~584행(포털) | 포털은 "알릴 상대가 없다"며 `return`만 한다 |
@@ -1432,6 +1447,8 @@ Field는 `Busy` 응답을 만들었다. 그런데 클라이언트에는 오지 �
 
 목록의 20개 항목 가운데 `ChannelChangeResponse`는 없다. 232행의 검사(`if (!ForwardableToClient.Contains(...)) continue;`)는 **지표도 로그도 남기지 않고** 건너뛴다. 앞서 본 226~231행의 `ForwardDropped`와 달리 이 줄에는 세는 곳이 없다. 이 목록을 고정하는 단위 테스트(`ForwardAllowlistTests`)는 기대 목록을 코드와 똑같이 20개로 적어 두었으므로 **누락을 잡지 못하고 오히려 고정한다.** 결과적으로 `ChannelChangeResponse` 가운데 **Gateway가 직접 만든 것**(`ChannelNotFound`, `Failed`, `None`; 18.3.8의 `ReplyChannelChange`)만 클라이언트에 닿고, **Field가 만든 것**(`Busy`, `InvalidRequest`, `NotAllowedHere`, 큐가 가득 찬 `Failed`)은 닿지 않는다. 사용자가 채널 변경 단추를 눌렀는데 아무 일도 일어나지 않는 이유가 이것일 수 있다. 종단 검사가 정상 성공 경로와 없는 채널(Gateway가 직접 거절)만 시험하므로 이 누락을 지나친다. 그리고 TestClient(`GatewayClient.cs:459`)에는 이 응답을 처리하는 분기가 있어서, 클라이언트는 응답을 **받으면 쓰도록** 만들어져 있다.
 
+> **고침 (2026-10-23)**: `ForwardableToClient`에 `ChannelChangeResponse`를 더하고 `ForwardAllowlistTests`의 기대 목록도 21개로 고쳤다. 테스트가 코드를 베낀 목록이라는 한계는 그대로다. 이 테스트는 "허용 목록을 바꿀 때 이 파일도 같이 고친다"는 의식을 강제할 뿐 누락 자체를 찾지는 못한다.
+
 ---
 
 ## 18.6 상용에서 더 하는 일
@@ -1445,7 +1462,7 @@ Field는 `Busy` 응답을 만들었다. 그런데 클라이언트에는 오지 �
 | **호출을 같은 `TransferId`로 재시도한다.** 이를 위해 commit과 activate가 "두 번째 호출"에 "이미 끝났다"를 구분해서 답한다 | 재시도가 없고 commit의 두 번째 호출은 그냥 `false`다 |
 | **자리를 prepare에서 센다.** 예약도 정원에 포함한다 | 예약은 정원을 차지하지 않는다 |
 | **포털 거절에 쿨다운을 둔다.** 같은 포털을 다시 시도하기 전에 기다리고, 사용자에게 "지금 들어갈 수 없다"를 알린다 | 거절된 사람이 포털 위에 있으면 매 틱 다시 시작한다 |
-| **저장을 같은 요청 번호로 재전송한다.** 응답 유실 뒤에도 Field의 버전이 DB를 따라잡는다. 충돌의 원인(낡은 epoch, 만료, 낡은 버전)을 구분해 세션을 정리한다 | 요청 번호를 매번 새로 만들고 `VersionConflict`는 한 코드다 |
+| **저장을 같은 요청 번호로 재전송한다.** 응답 유실 뒤에도 Field의 버전이 DB를 따라잡는다. 충돌의 원인(낡은 epoch, 만료, 낡은 버전)을 구분해 세션을 정리한다 | **재전송은 한다**(`SendSaveAsync`). 충돌의 원인 구분은 없다. `VersionConflict`는 한 코드다 |
 | **lease 만료 임박을 경보한다.** 저장 성공이 N초 끊기면 알람을 울린다 | `field.save.failed`와 `field.leave.save_failed` 지표가 있지만 lease 잔여 시간 지표는 없다 |
 | **종료는 순위 단위로 기다린다.** 같은 순위가 모두 끝난 뒤 다음 순위에 요청한다. 인원이 많으면 병렬로 저장하되 DB 레인 한도 안에서 한다 | 요청만 순서대로 보내고 기다리지 않는다. Field의 `DrainAsync`는 순차다 |
 | **전이·채널 변경·퇴장의 지표와 로그를 모은다.** 성공률, 단계별 지연, cancel 수, 얼어붙은 캐릭터(전이 중 상태 시간이 길다) 수 | 요청 로그와 일반 지표만 있다. 전이 전용 지표는 없다 |
@@ -1594,7 +1611,7 @@ Gateway를 내리는 데 약 15초가 걸렸다. 접속자를 다른 Gateway가 
 이 실습은 이 장을 쓰며 만든 실험이고 저장소에는 넣지 않았다. 새 xUnit 프로젝트(어셈블리 이름을 `UnitTests`로 해야 `FieldServer`의 `internal` 멤버를 쓸 수 있다)를 만들어 `FieldServer`와 `SharedProtocol`, `SharedWorld`를 참조하고, `tests/UnitTests`의 `FieldRuntimeFixture.cs`, `FieldFixtures.cs`, `FakeDbWorkerHandler.cs`를 복사한다. 맵 자료를 찾도록 `MMORPG_MAP_DIR=저장소/data/maps`를 지정한다. 가짜 핸들러를 두 군데 고친다. 저장 처리에서 `_version++` 바로 뒤에 `if (saveNumber == LoseSaveResponseNumber) return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.DatabaseFailure });`를 넣고, 반납 처리에서 한 번 실패를 돌려주는 스위치를 넣는다.
 
 - **멱등성(E1)**: `Join` 뒤 `player.BeginTransfer()`, 그리고 `PrepareTransferAsync` 두 번, `CommitTransferAsync` 두 번, `ActivateTransferAsync` 두 번, `CancelTransferAsync` 두 번을 부르고 결과를 찍는다. 기대 결과는 `true, true / false(전이 중 아님), true, false / 0, 1 / true, true`다.
-- **저장 응답 유실(E3)**: `LoseSaveResponseNumber = 1`로 두고 `Time.Advance(5초)`와 `RunTick`을 네 번 반복한 뒤 `LeaveAsync`를 부른다. `Field의 StateVersion`이 1에서 멈추고 이후 저장이 모두 `VersionConflict`가 된다.
+- **저장 응답 유실(E3)**: `LoseSaveResponseNumber = 1`로 두고 `Time.Advance(5초)`와 `RunTick`을 네 번 반복한 뒤 `LeaveAsync`를 부른다. **고치기 전**에는 `Field의 StateVersion`이 1에서 멈추고 이후 저장이 모두 `VersionConflict`가 됐다. 지금은 저장소의 `FieldRuntimeSaveReplayTests`가 이 장면을 덮는다. 가짜 핸들러에 `LoseResponseOfSaveNumber`와 요청 번호별 영수증이 들어 있어 이 실습을 위해 핸들러를 고치지 않아도 된다.
 
 위 결과는 모두 집필 중 직접 얻은 값이다(18.5.3, 18.5.7). 같은 방식으로 `QueueClientPacketAsync`에 `ChannelChangeRequest`를 넣고 `TakeOutboundAsync`로 꺼내면 `Busy` 응답이 만들어지는 것(E4)도 볼 수 있다.
 
@@ -1645,7 +1662,7 @@ TestClient로 로그인해 마을의 동굴 포털(마을 스폰에서 남쪽으
 - `ForwardableToClient`에 `ChannelChangeResponse`를 넣고, `ForwardAllowlistTests`의 기대 목록도 고쳐 보라. 테스트가 "기대 목록을 코드와 똑같이 적는 것"의 한계(18.5.9)를 어떻게 보여 주는지 한 문단으로 정리해 보라.
 - commit의 `ReleaseAsync` 결과를 확인해 한 번 재시도하는 코드를 쓰고, 실습 5의 E2를 단위 시험으로 만들어 보라. 이 시험은 "이걸 지우면 어떤 실제 버그를 놓칠까?"에 명확히 답한다(반납 실패 때 도착지 입장이 막히는 결함).
 - `Stop-Servers.ps1`의 `Invoke-GracefulShutdown`을 순위 단위로 기다리도록 고쳐 보라. 어떤 순위 경계를 두어야 하는가? (힌트: 런북 2.5절의 순서와 `Get-DrainRank`)
-- 저장을 같은 `RequestId`로 한 번 재전송하게 고친 뒤 실습 5의 E3를 다시 돌려 `StateVersion`이 DB를 따라잡는지 확인해 보라.
+- (이 수정은 들어갔다.) `FieldRuntimeSaveReplayTests`의 `[1, 1, 2]`를 읽고, 재전송을 빼면 어디서 `VersionConflict`가 나는지 확인해 보라. 재전송하는 저장의 내용을 현재 위치로 바꿔 보내면 왜 `RequestConflict`가 되는지도 확인해 보라.
 - 18.7의 7번 약점(activate가 실패 응답을 받으면 계정 lease를 반납하지 않는다)이 사실인지 확인하는 방법을 설계해 보라. 도착 Field의 정원을 채우는 방법, 두 전이를 같은 순간에 시작하는 방법, 그리고 `redis-cli`로 `online-account:{계정}`의 `TTL`을 읽는 시점을 정해야 한다. 이 장은 코드로만 도출했고 실행하지 않았다.
 
 ---

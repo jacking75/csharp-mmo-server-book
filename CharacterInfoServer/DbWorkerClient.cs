@@ -26,7 +26,7 @@ public sealed class DbWorkerClient(IHttpClientFactory clients, CharacterInfoOpti
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "[DbWorkerClient.Post] DBWorker 호출 실패 WorldId: {WorldId} Path: {Path}", worldId, path);
+            _logger.LogError(exception, "[DbWorkerClient.Post] DBWorker call failed. WorldId: {WorldId} Path: {Path}", worldId, path);
             return new CharacterServiceResponse<T> { Result = 7 };
         }
     }

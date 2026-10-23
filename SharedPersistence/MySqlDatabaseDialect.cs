@@ -10,6 +10,8 @@ public sealed class MySqlDatabaseDialect : DatabaseDialect
     protected override string CurrentUnixMillisecondsSql =>
         "SELECT CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS SIGNED);";
 
+    protected override string? IsolationLevelSql => "SELECT @@transaction_isolation;";
+
     public override DatabaseErrorKind Classify(Exception exception)
     {
         if (exception is not MySqlException mySqlException)

@@ -97,6 +97,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
             throw new InvalidOperationException("Gateway Field admission configuration is invalid.");
 
         _commands = new BlockingCollection<FieldAdmissionCommand>(Math.Max(1, _options.FieldAdmissionQueueCapacity));
+        _metrics.ObserveWorkQueue("field admission", () => _commands.Count);
         // traceparent는 HttpClient 기본 계측이 실어 보낸다. 별도 핸들러가 필요 없다.
         _http = new HttpClient
         {
@@ -192,7 +193,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         user = user with { ChannelId = channelId };
         var command = new FieldAdmissionCommand(sessionId, Guid.NewGuid().ToString("N"), user, FieldAdmissionKind.Join,
             Interlocked.Increment(ref _routeEpoch), Guid.NewGuid().ToString("N"));
-        if (!_pending.TryAdd(sessionId, command) || !_commands.TryAdd(command))
+        if (!_pending.TryAdd(sessionId, command) || !TryQueue(command))
         {
             _pending.TryRemove(sessionId, out _);
             _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldAdmissionResult, sessionId,
@@ -240,7 +241,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         }
 
         var resumed = detached.Command with { SessionId = sessionId, Kind = FieldAdmissionKind.Resume };
-        if (!_pending.TryAdd(sessionId, resumed) || !_commands.TryAdd(resumed))
+        if (!_pending.TryAdd(sessionId, resumed) || !TryQueue(resumed))
         {
             _pending.TryRemove(sessionId, out _);
             _detached[resumeToken] = detached;
@@ -266,7 +267,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
             record.ChannelId, record.MapId, record.AccountOwnerToken);
         var command = new FieldAdmissionCommand(sessionId, record.AdmissionId, taken, FieldAdmissionKind.Resume,
             record.RouteEpoch, resumeToken, record.PreviousGatewayInstanceId);
-        if (!_pending.TryAdd(sessionId, command) || !_commands.TryAdd(command))
+        if (!_pending.TryAdd(sessionId, command) || !TryQueue(command))
         {
             _pending.TryRemove(sessionId, out _);
             return false;
@@ -384,11 +385,19 @@ public sealed class FieldAdmissionProcessor : IDisposable
         return drained;
     }
 
+    // 작업 큐에 넣는 유일한 문. 가득 차서 거절되면 지표로 남긴다(거절은 호출자가 각자 응답으로 바꾼다).
+    private bool TryQueue(FieldAdmissionCommand command)
+    {
+        if (_commands.TryAdd(command)) return true;
+        _metrics.WorkRejected("field admission");
+        return false;
+    }
+
     // 처리되지 않고 남은 반납 수. 종료 절차가 "저장이 끝났는가"를 이 값 하나로 판정한다.
     private bool EnqueueLeave(FieldAdmissionCommand command)
     {
         Interlocked.Increment(ref _pendingLeaves);
-        if (_commands.TryAdd(command with { Kind = FieldAdmissionKind.Leave })) return true;
+        if (TryQueue(command with { Kind = FieldAdmissionKind.Leave })) return true;
         Interlocked.Decrement(ref _pendingLeaves);
         return false;
     }
@@ -522,7 +531,7 @@ public sealed class FieldAdmissionProcessor : IDisposable
         // 접속 표시는 여기서 바로 건다. 갱신 주기(기본 5초)를 기다리면 그동안 이 사람은
         // 다른 Gateway 에게 "접속 중이 아님"으로 보이고, 파티 초대나 친구 목록이 그를 놓친다.
         _tokens.MarkOnline(_options.WorldId, command.User.AccountId, command.User.CharacterId, command.User.NickName);
-        _commands.TryAdd(command with { Kind = FieldAdmissionKind.VisionReset });
+        TryQueue(command with { Kind = FieldAdmissionKind.VisionReset });
     }
 
     /// <summary>
@@ -567,8 +576,20 @@ public sealed class FieldAdmissionProcessor : IDisposable
             || !_routes.TryGet(request.SourceMapId, current.User.ChannelId, out var source)) return;
         if (!_transferring.TryAdd(request.SessionId, 0)) return;
         try { await TransferAsync(request, current, source, token); }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            // 어느 단계에서 던졌든 출발 Field 는 이 사람을 "전이 중"으로 붙잡고 있을 수 있다. 풀어 주지 않으면 재접속 전까지 움직이지 못한다.
+            // 이미 commit 이 끝났다면 취소는 대상이 없어 아무 일도 하지 않는다. 취소 자체의 실패는 원래 예외를 가리지 않는다.
+            try { await CancelSourceTransferAsync(request, current, source, CancellationToken.None); } catch (Exception) { }
+            throw;
+        }
         finally { _transferring.TryRemove(request.SessionId, out _); }
     }
+
+    private Task<bool> CancelSourceTransferAsync(FieldTransferRequest request, FieldAdmissionCommand current, FieldRouteOptions source, CancellationToken token)
+        => PostOkAsync(new Uri(new Uri(source.HttpBaseUrl), "internal/field/transfer/cancel"),
+            new FieldTransferCommitRequest { TransferId = request.TransferId, GatewayInstanceId = _gatewayInstanceId, SessionId = request.SessionId, AdmissionId = request.AdmissionId, RouteEpoch = current.RouteEpoch, TargetMapId = request.TargetMapId, TargetX = request.TargetX, TargetY = request.TargetY },
+            token);
 
     private async Task TransferAsync(FieldTransferRequest request, FieldAdmissionCommand current, FieldRouteOptions source, CancellationToken token)
     {
@@ -578,8 +599,14 @@ public sealed class FieldAdmissionProcessor : IDisposable
         var targetChannelId = chosenChannel ? request.TargetChannelId : ResolveChannel(request.TargetMapId, current.User);
         if (targetChannelId == 0 || !_routes.TryGet(request.TargetMapId, targetChannelId, out var target))
         {
-            // 사람이 고른 채널이 없으면 그 사실을 알려야 한다. 포털은 알릴 상대가 없어 조용히 접는다.
+            // 사람이 고른 채널이 없으면 그 사실을 알려야 한다(ReplyChannelChange 가 취소도 함께 보낸다).
+            // 포털은 알릴 상대가 없으므로 출발 Field 의 전이 중 표시만 푼다. 도착 Field 가 돌아오면 다음 틱에 다시 시도된다.
             if (chosenChannel) ReplyChannelChange(request.SessionId, ChannelChangeResult.ChannelNotFound, current.User.ChannelId, request.SourceMapId, current);
+            else
+            {
+                _logger.LogWarning("Portal target has no Field. Session={SessionId} Map={SourceMapId}->{TargetMapId}", request.SessionId, request.SourceMapId, request.TargetMapId);
+                await CancelSourceTransferAsync(request, current, source, token);
+            }
             return;
         }
 

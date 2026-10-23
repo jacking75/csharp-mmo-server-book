@@ -19,9 +19,11 @@
     <ProjectReference Include="..\..\SharedProtocol\SharedProtocol.csproj" />
     <ProjectReference Include="..\..\SharedWorld\SharedWorld.csproj" />
     <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
+    <ProjectReference Include="..\..\tools\DataPipeline\DataPipeline.csproj" />
     <ProjectReference Include="..\..\FieldServer\FieldServer.csproj" />
     <ProjectReference Include="..\..\DBWorkerServer\DBWorkerServer.csproj" />
     <ProjectReference Include="..\..\GatewayServer\GatewayServer.csproj" />
     <ProjectReference Include="..\..\LoginServer\LoginServer.csproj" />
+    <ProjectReference Include="..\..\tools\DatabaseMigrator\DatabaseMigrator.csproj" />
   </ItemGroup>
 </Project>

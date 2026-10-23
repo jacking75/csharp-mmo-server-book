@@ -2,7 +2,7 @@
 
 현재 계약은 캐릭터 runtime/장비뿐 아니라 전투 보상, 상점·우편·거래, 친구·길드, 퀘스트, GM 명령, 이상 신고와 게임 로그를 월드별 관계형 DB에 기록하는 것이다. 모든 쓰기는 단일 writer·트랜잭션·멱등 영수증 규칙을 따르며 긴급/저장/콘텐츠 유입을 제한한다. `/health/*`, 메트릭, 추적, 마지막 로그 flush가 있는 인증된 종료를 제공한다.
 
-DBWorkerServer는 월드별 Game DB에 직접 접근하는 유일한 게임 업무 서버다. 캐릭터 원본 CRUD, 필드 runtime writer 임대·저장, NPC 월드 임대·상태 저장을 담당한다. SQLite·MySQL·PostgreSQL은 같은 HTTP 계약을 사용하며 provider 차이는 SharedPersistence에서 처리한다.
+DBWorkerServer는 월드별 Game DB에 직접 접근하는 유일한 게임 업무 서버다. 캐릭터 원본 CRUD, 필드 runtime writer 임대·저장, NPC 맵 단위 임대(월드가 아니라 맵마다 한 서버)·상태 저장을 담당한다. SQLite·MySQL·PostgreSQL은 같은 HTTP 계약을 사용하며 provider 차이는 SharedPersistence에서 처리한다.
 
 ## 내부 API
 
@@ -17,7 +17,7 @@ DBWorkerServer는 월드별 Game DB에 직접 접근하는 유일한 게임 업�
 
 ## 설정
 
-- `RelationalDatabase`에 provider와 Master·현재 월드 Game 연결을 설정한다.
+- `RelationalDatabase`에 provider와 Master·현재 월드 Game·Log 연결을 설정한다(게임 로그 적재가 Log DB를 쓴다).
 - `DBWorker:WorldId`, `WriterLeaseSeconds`, `InventoryCapacity`, `Redis`, `AdvertiseHost`, `InternalKeys:{caller}`를 설정한다. 호출 역할마다 키를 분리하고 Redis 인증은 사용하지 않는다.
 - `ServiceIdentity`의 world와 `DBWorker:WorldId`는 같아야 한다.
 

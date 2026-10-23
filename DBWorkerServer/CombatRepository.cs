@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
 
@@ -81,7 +82,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
     private async Task<CharacterServiceResponse<CombatRewardData>> RewardAttemptAsync(CombatRewardRequest request, CancellationToken token)
     {
         if (!ValidRequestId(request.RequestId) || request.CharacterId <= 0 || !ValidOwner(request.OwnerId) || request.OwnerEpoch <= 0
-            || request.Exp < 0 || request.Gold < 0 || request.ItemCodes.Count > 8
+            || request.Exp < 0 || request.Gold < 0 || request.ItemCodes.Count > CombatRewardRequest.MaxItemCodes
             || request.PartyMemberIds.Count > 8 || request.PartyMemberIds.Contains(request.CharacterId)
             || request.PartyMemberIds.Distinct().Count() != request.PartyMemberIds.Count)
             return Fail<CombatRewardData>(CharacterServiceResult.InvalidRequest, request.RequestId);
@@ -117,7 +118,8 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
             var share = request.PartyMemberIds.Count == 0 ? request.Exp : request.Exp / (request.PartyMemberIds.Count + 1);
             var ownExp = request.Exp - share * request.PartyMemberIds.Count;
             exp += ownExp;
-            gold += request.Gold;
+            if (!GoldMath.TryAdd(gold, request.Gold, out gold))
+            { await transaction.RollbackAsync(token); return Fail<CombatRewardData>(CharacterServiceResult.InvalidRequest, request.RequestId); }
             var startLevel = level;
             // 경험치가 여러 레벨을 한 번에 넘길 수 있으므로 더 이상 넘지 못할 때까지 반복한다.
             while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need) { exp -= need; level++; }
@@ -268,7 +270,8 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
     /// <summary>파티원의 현재 레벨·경험치. 지워진 캐릭터면 null이다. lease는 보지 않는다 — 이 캐릭터의 주인은 다른 Field일 수 있다.</summary>
     private async Task<(int Level, long Exp)?> MemberProgressAsync(DbConnection connection, DbTransaction transaction, long characterId, CancellationToken token)
     {
-        await using var command = Command(connection, transaction, "SELECT Level,Exp FROM Character WHERE CharacterId=@id AND IsDelete=0");
+        await using var command = Command(connection, transaction, "SELECT Level,Exp FROM Character WHERE CharacterId=@id AND IsDelete=0"
+            + (dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE"));
         Add(command, "@id", characterId);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
@@ -307,7 +310,9 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
     {
         await using var command = Command(connection, transaction,
             "SELECT Character.Level,Character.Exp,Character.Gold FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
-            + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now");
+            + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now"
+            // 잠금 읽기다. 읽은 경험치·골드에 더해 절대값으로 쓰므로, 격리 수준에 기대지 않고 읽은 뒤 쓰기 전까지 아무도 바꾸지 못하게 한다.
+            + (dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE"));
         Add(command, "@id", request.CharacterId); Add(command, "@owner", request.OwnerId);
         Add(command, "@epoch", request.OwnerEpoch); Add(command, "@now", now);
         await using var reader = await command.ExecuteReaderAsync(token);
@@ -374,7 +379,7 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
         {
-            _logger.LogWarning(exception, "[CombatRepository.ReserveReceipt] 같은 RequestId가 이미 진행 중이다. Operation: {Operation} RequestId: {RequestId}", operation, id);
+            _logger.LogWarning(exception, "[CombatRepository.ReserveReceipt] Same RequestId is already in progress. Operation: {Operation} RequestId: {RequestId}", operation, id);
             return false;
         }
     }
@@ -440,7 +445,8 @@ public sealed class CombatRepository(IRelationalConnectionFactory connections, I
     {
         var kind = dialect.Classify(exception);
         _metrics.DatabaseError(RepositoryName, kind);
-        _logger.LogError(exception, "[CombatRepository.{Operation}] DB 예외 Kind: {Kind} RequestId: {RequestId}", operation, kind, id);
+        if (LogThrottle.Shared.TryPass($"db:CombatRepository:{operation}:{kind}", out var suppressed))
+            _logger.LogError(exception, "[CombatRepository.{Operation}] Database exception. Kind: {Kind} RequestId: {RequestId} Suppressed: {Suppressed}", operation, kind, id, suppressed);
         return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure, id);
     }
 

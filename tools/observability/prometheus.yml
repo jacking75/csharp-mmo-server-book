@@ -6,6 +6,10 @@ global:
   scrape_interval: 5s
   evaluation_interval: 15s
 
+# 알림 규칙. 경로는 이 파일 기준이다. 규칙 문법은 `promtool check rules tools/observability/alerts.yml` 로 확인한다.
+rule_files:
+  - alerts.yml
+
 scrape_configs:
   - job_name: field
     static_configs:

@@ -143,12 +143,12 @@ public partial class MoveInput : PacketBase
 | 1102 | `LeaveFieldRequest` | C → G | 정상 퇴장 |
 | 1103 | `LeaveFieldResponse` | G → C | 퇴장 결과 |
 | 1104 | `ChannelChangeRequest` | C → G → F | 같은 맵의 다른 채널로 옮겨 달라 |
-| 1105 | `ChannelChangeResponse` | G → C | 채널 변경 결과. 성공하면 뒤이어 `MapChanged` 가 온다 |
+| 1105 | `ChannelChangeResponse` | G → C | 채널 변경 결과. 성공하면 뒤이어 `MapChanged` 가 온다. Field가 거절한 결과(Busy 등)도 Gateway 전달 허용 목록을 거쳐 온다 |
 | 1201 | `MoveInput` | C → G → F | 이동 입력(번호 + 방향) |
 | ~~1202~~ | ~~`WorldSnapshot`~~ | — | **폐기.** 맵 전체 상태를 100ms마다 보내던 패킷. 1210~로 대체 |
 | 1203 | `MapChanged` | F → G → C | 맵 전이 완료 |
 | 1210 | `EntityEnter` | F → G → C | 시야에 새로 들어온 엔티티(전체 상태 + 외형) |
-| 1211 | `EntityDelta` | F → G → C | 바뀐 것 + 내 입력 반영 번호. 매 주기 온다 |
+| 1211 | `EntityDelta` | F → G → C | 바뀐 것 + 내 입력 반영 번호 + 내 현재 이동 속도(`SelfMoveSpeed`). 매 주기 온다 |
 | 1212 | `EntityLeave` | F → G → C | 시야에서 사라진 엔티티(ID만) |
 | 1301 | `EquipmentInventoryRequest` | C → G → F | 인벤토리 조회 |
 | 1302 | `EquipmentInventoryResponse` | F → G → C | 인벤토리 + 장착 상태 |
@@ -292,7 +292,7 @@ public partial class PlayerDeltaData
 채팅을 따로 둔 이유는 상한이 사람이 치는 속도이기 때문이다. 조회와 섞으면 둘 중 하나는 반드시
 잘못된 한도를 갖게 된다.
 
-넘긴 패킷은 **조용히 버린다.** 화면 전환처럼 잠깐 몰리는 정상 동작까지 끊으면 그것대로 장애이기 때문이다. 다만 누적 위반이 `RateLimitViolationsBeforeClose`(기본 200)를 넘긴 세션은 끊는다.
+넘긴 패킷은 **조용히 버린다.** 화면 전환처럼 잠깐 몰리는 정상 동작까지 끊으면 그것대로 장애이기 때문이다. 다만 `RateLimitViolationWindowSeconds`(기본 60초) 창 안의 위반이 `RateLimitViolationsBeforeClose`(기본 200)를 넘긴 세션은 끊는다. 창이 지나면 위반 수는 0부터 다시 센다.
 
 ---
 
@@ -320,5 +320,5 @@ public partial class PlayerDeltaData
 - `ShopCommandRequest.ServiceId`는 맵의 비전투 NPC ID다. `Buy=0/Sell=1/List=2`이며 모든 상점 요청은 GUID N 형식 CommandId와 1~100 수량을 보낸다. 목록도 현재 맵·살아 있음·192픽셀 반경을 Field 루프에서 확인한다.
 - `ShopEntry.CanBuy`는 해당 NPC의 판매 품목 여부다. 목록에는 매입가를 표시할 거래 가능 전리품도 포함되므로 클라이언트는 CanBuy 품목만 구매 탭에 표시한다. 구매 가격·재고·골드·소유권은 DBWorker가 재확인한다.
 - `QuestCommandRequest.ServiceId`는 수락·완료에 필요하며 목록 조회에는 필요하지 않다. 수락과 완료 모두 명령 영수증과 유효한 writer lease로 보호한다. 완료 응답을 반영할 때 새 스킬 목록도 전송한다.
-- 통신 결과가 불확실하면 같은 요청 본문과 CommandId로 재전송한다. 성공한 작업의 중복 응답은 보상을 다시 지급하지 않는다. 명령 ID를 다른 본문에 재사용하면 충돌 결과다.
+- 통신 결과가 불확실하면 같은 요청 본문과 CommandId로 재전송한다. Field가 DBWorker에 닿지 못해 스스로 돌려주는 실패는 `EconomyResult.Unavailable`(9)이다. 클라이언트는 이 번호와 상점이 보낼 리 없는 번호를 끝난 실패로 보지 말고 같은 CommandId로 재확인한다. 성공한 작업의 중복 응답은 보상을 다시 지급하지 않는다. 명령 ID를 다른 본문에 재사용하면 충돌 결과다.
 - 서버·클라이언트·맵 파일을 함께 배포한다. 새 DTO를 구버전 수신자와 혼용하지 않는다.

@@ -108,14 +108,14 @@
 <text class="n" x="1034" y="340" style="fill:#6d28d9">GameLogWriter</text>
 <rect x="1348.0" y="324" width="42" height="22" rx="11" fill="#64748b"/>
 <text class="k" x="1369" y="339" text-anchor="middle" font-size="12">폐기</text>
-<text class="s" x="1034" y="362" font-size="14">Channel 8,192, DropWrite.</text>
+<text class="s" x="1034" y="362" font-size="14">Channel 8,192, Wait + TryWrite.</text>
 <text class="s" x="1034" y="383" font-size="14">가득 차면 새 줄을 버린다. 그런데 버린 수가 세어지지</text>
 <text class="s" x="1034" y="402" font-size="14">않는다(26.3.11).</text>
 <rect x="1020" y="464" width="380" height="136" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
 <text class="n" x="1034" y="488" style="fill:#6d28d9">GameLogClient (Gateway·Field)</text>
 <rect x="1348.0" y="472" width="42" height="22" rx="11" fill="#64748b"/>
 <text class="k" x="1369" y="487" text-anchor="middle" font-size="12">폐기</text>
-<text class="s" x="1034" y="510" font-size="14">Channel 4,096, DropWrite. 1초마다 200줄씩 전송.</text>
+<text class="s" x="1034" y="510" font-size="14">Channel 4,096, Wait + TryWrite. 1초마다 200줄씩 전송.</text>
 <text class="s" x="1034" y="531" font-size="14">큐가 넘친 몫은 세지 못한다. DBWorker가 없으면</text>
 <text class="s" x="1034" y="550" font-size="14">배치를 통째로 버린다.</text>
 <rect x="1020" y="612" width="380" height="136" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>

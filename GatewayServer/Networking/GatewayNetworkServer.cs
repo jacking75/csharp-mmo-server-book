@@ -39,6 +39,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     private readonly AuthTimeoutMonitor _authTimeout;
     // 클라이언트 구간 암호화. 손교환은 게임 패킷 처리기가 아니라 여기서 끝난다.
     private readonly ClientLinkHandshake _clientLink;
+    private readonly ClientAddressGuard _addressGuard;
 
     public GatewayNetworkServer(
         IOptions<GatewayOptions> options,
@@ -57,7 +58,8 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         SocialHandler socialHandler,
         ClientConnectionRegistry connections,
         AuthTimeoutMonitor authTimeout,
-        ClientLinkHandshake clientLink)
+        ClientLinkHandshake clientLink,
+        ClientAddressGuard addressGuard)
         : base(new DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>())
     {
         _options = options.Value;
@@ -77,6 +79,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _connections = connections;
         _authTimeout = authTimeout;
         _clientLink = clientLink;
+        _addressGuard = addressGuard;
 
         NewSessionConnected += OnConnected;
         SessionClosed += OnClosed;
@@ -108,7 +111,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
             throw new InvalidOperationException("게이트웨이 네트워크 시작 실패");
         }
 
-        _logger.LogInformation("게이트웨이 시작. Port={Port} ClientLinkEncryption={Encrypted}", _options.Port, _clientLink.Enabled);
+        _logger.LogInformation("Gateway started. Port={Port} ClientLinkEncryption={Encrypted}", _options.Port, _clientLink.Enabled);
         return Task.CompletedTask;
     }
 
@@ -120,7 +123,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         _redis.Stop();
         _fieldAdmissionProcessor.Dispose();
         _dispatcher.Stop();
-        _logger.LogInformation("게이트웨이 종료");
+        _logger.LogInformation("Gateway stopped");
         return Task.CompletedTask;
     }
 
@@ -136,18 +139,33 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         MaxRequestLength = _options.MaxRequestLength + ClientLinkCipher.Overhead,
         ReceiveBufferSize = _options.ReceiveBufferSize,
         SendBufferSize = _options.SendBufferSize,
+        // 접속 이벤트를 풀에 던지지 않고 수락 경로에서 끝낸다. 기본값이면 해제 이벤트가 접속 이벤트보다 먼저 돌 수 있어
+        // 닫힌 세션이 레지스트리에 남고(유령 세션) 주소별 연결 수도 돌아오지 않는다. OnConnected 는 등록뿐이라 짧다.
+        SyncSessionConnectedEvent = true,
     };
+
+    private static string AddressOf(ClientSession session)
+        => session.RemoteEndPoint?.Address.ToString() ?? "unknown";
 
     private void OnConnected(ClientSession session)
     {
         try
         {
+            // 로그인 전이라 이 연결이 누구인지 모른다. 주소 단위 상한을 넘으면 등록하기 전에 끊는다.
+            var address = AddressOf(session);
+            if (!_addressGuard.TryAcquire(address))
+            {
+                _logger.LogWarning("Session {SessionId} closed: concurrent connection limit exceeded for address {Address}", session.SessionID, address);
+                session.Close();
+                return;
+            }
+            session.CountedAddress = address;
             _connections.Register(session);
-            _logger.LogInformation("세션 {SessionId} 접속", session.SessionID);
+            _logger.LogInformation("Session {SessionId} connected", session.SessionID);
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "세션 {SessionId} 접속 처리 실패", session.SessionID);
+            _logger.LogError(exception, "Session {SessionId} connect handling failed", session.SessionID);
             session.Close();
         }
     }
@@ -156,13 +174,15 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
     {
         try
         {
+            // 상한 초과로 거절된 연결은 센 적이 없으므로 돌려주지 않는다.
+            if (session.CountedAddress is { } address) _addressGuard.Release(address);
             _connections.Unregister(session.SessionID);
             _dispatcher.Enqueue(NetworkPacket.ClientDisconnected(session.SessionID));
-            _logger.LogInformation("세션 {SessionId} 접속 해제: {Reason}", session.SessionID, reason);
+            _logger.LogInformation("Session {SessionId} disconnected: {Reason}", session.SessionID, reason);
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "세션 {SessionId} 접속 해제 처리 실패", session.SessionID);
+            _logger.LogError(exception, "Session {SessionId} disconnect handling failed", session.SessionID);
         }
     }
 
@@ -178,7 +198,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
             if (!SecureFrame.IsSealed(packet.Data) || !cipher.TryOpen(packet.Data, out opened))
             {
                 // 위조이거나 순서가 어긋났다. 어느 쪽이든 이 연결의 상태는 더 믿을 수 없다.
-                _logger.LogWarning("세션 {SessionId} 봉인 해제 실패 — 종료", session.SessionID);
+                _logger.LogWarning("Session {SessionId} closed: unseal failed", session.SessionID);
                 session.Close();
                 return;
             }
@@ -189,6 +209,12 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
 
         if (PacketHeader.ReadId(packet.Data) == (ushort)PacketId.SecureHandshakeRequest)
         {
+            if (!_addressGuard.AllowHandshake(session.CountedAddress ?? AddressOf(session)))
+            {
+                _logger.LogWarning("Session {SessionId} closed: handshake attempt limit exceeded", session.SessionID);
+                session.Close();
+                return;
+            }
             if (!_clientLink.TryComplete(session, packet.Data)) session.Close();
             return;
         }
@@ -197,7 +223,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         // 지우는 것만으로 평문으로 되돌릴 수 있다.
         if (_clientLink.Enabled)
         {
-            _logger.LogWarning("세션 {SessionId} 손교환 없이 패킷 전송 — 종료", session.SessionID);
+            _logger.LogWarning("Session {SessionId} closed: packet sent without handshake", session.SessionID);
             session.Close();
             return;
         }
@@ -207,7 +233,7 @@ public sealed class GatewayNetworkServer : AppServer<ClientSession, NetworkPacke
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "세션 {SessionId} 패킷 처리 실패", session.SessionID);
+            _logger.LogError(exception, "Session {SessionId} packet handling failed", session.SessionID);
             session.Close();
         }
     }

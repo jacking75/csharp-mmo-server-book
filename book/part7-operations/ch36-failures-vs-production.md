@@ -1,6 +1,6 @@
 # 36장 겪은 실패와 상용과의 거리
 
-> 이 장은 책의 본문 마지막 장이다. 새 코드를 읽는 장이 아니라 **지금까지 읽은 것을 뒤돌아보는 장**이다. 7~35장에서 만난 실패와 약점을 "같은 뿌리"로 묶어 지도를 만들고, 그 가운데 아직 열려 있는 것을 영역과 심각도로 나누고, 이 저장소가 상용 서비스와 얼마나 떨어져 있는지를 정직하게 적는다. 그리고 이 저장소로 다음에 해 볼 학습 과제와, 코드를 읽을 때 가져갈 사고방식을 정리한다. 저장소 스스로 적은 기록은 [겪은 실패와 그 원인](../../docs/lessons-learned.md)과 [상용과의 차이](../../docs/production-gap.md)이고, 이 장은 그 두 문서에 **이 책이 코드를 읽고 실험하며 새로 찾은 것**을 더해 한 장으로 합친다.
+> 이 장은 책의 본문 마지막 장이다. 새 코드를 읽는 장이 아니라 **지금까지 읽은 것을 뒤돌아보는 장**이다. 7~35장에서 만난 실패와 약점을 "같은 뿌리"로 묶어 지도를 만들고, 그 가운데 고쳐진 것과 아직 남은 것을 영역과 심각도로 나누고, 이 저장소가 상용 서비스와 얼마나 떨어져 있는지를 정직하게 적는다. 그리고 이 저장소로 다음에 해 볼 학습 과제와, 코드를 읽을 때 가져갈 사고방식을 정리한다. 저장소 스스로 적은 기록은 [겪은 실패와 그 원인](../../docs/lessons-learned.md)과 [상용과의 차이](../../docs/production-gap.md)이고, 이 장은 그 두 문서에 **이 책이 코드를 읽고 실험하며 새로 찾은 것**을 더해 한 장으로 합친다.
 
 **먼저 알고 오면 좋은 것**: 7~35장 가운데 마음에 걸렸던 장 몇 개. 이 장은 장마다 확인된 사실만 쓰고 숫자를 인용할 때는 해당 장의 조건을 함께 적으므로, 숫자가 이상하면 표의 장 링크를 따라 원문을 본다. 모든 장을 외우고 올 필요는 없다.
 
@@ -27,7 +27,7 @@
 ### 36.1.2 풀어야 할 다섯 질문
 
 1. **같은 뿌리의 실패가 어디서 반복되었는가.** (36.3절)
-2. **아직 열려 있는 것은 무엇이고, 얼마나 확실하며, 얼마나 심각한가.** 특히 여러 장이 서로 모르고 같은 결함을 따로 확인한 것은 무엇인가. (36.4절)
+2. **무엇이 고쳐졌고 무엇이 남았으며, 남은 것은 얼마나 확실하고 얼마나 심각한가.** 특히 여러 장이 서로 모르고 같은 결함을 따로 확인한 것은 무엇인가. (36.4절)
 3. **상용과 얼마나 떨어져 있는가.** 의도해서 떨어진 것과 못 해서 떨어진 것과 몰라서 떨어진 것은 어떻게 다른가. 상용 게임사는 같은 문제를 어떻게 푸는가. (36.5절)
 4. **이 저장소로 다음에 무엇을 해 볼 수 있는가.** (36.6절)
 5. **이 저장소를 읽으며 무엇을 가져가야 하는가.** (36.7~36.8절)
@@ -74,7 +74,7 @@ flowchart LR
 
 저장소가 스스로 적은 개발 순서(잠복 결함 → 측정 → 게임 루프 → 동기화 → 보안 → 운영 → 콘텐츠 → 확장)도 이 이력과 맞는다. `787ffee`(로드맵 0·1단계)가 `9b07ed9`(3·4단계)보다 앞서고, `74dbd05`(7단계)는 9월 10일에 있다. [겪은 실패](../../docs/lessons-learned.md) 12절이 "하고 싶은 것부터 하지 않은 것이 제일 잘한 결정"이라고 적은 순서가 커밋 이력으로 확인된다.
 
-그리고 마지막 두 커밋이 중요하다. 10월 21일의 `a568a9d`와 22일의 `b0c0135`는 새 기능이 아니라 **공개 전 보안·결함 수정과 문서 정비**다. 이 책이 처음 읽은 코드는 그 직후의 `HEAD`(`b0c0135`)이고, 이 책이 찾은 약점은 그 뒤에도 열려 있던 것들이다. 그 뒤 작업 트리에서 저장소가 이 약점 가운데 열 몇 건을 고쳤고(36.4.1절), 이 장은 **고친 뒤의 코드**를 기준으로 다시 썼다. 고친 것은 "고쳐짐"으로 표시하고 고친 경위를 남긴다. 29장이 그 두 커밋의 결함 수정 다섯 건 가운데 네 건에 회귀 시험이 없다고 적은 것([29장 29.4.5](../part6-concurrency/ch29-concurrency-bugs.md))이 이 맥락의 한 사실이다.
+그리고 마지막 두 커밋이 중요하다. 10월 21일의 `a568a9d`와 22일의 `b0c0135`는 새 기능이 아니라 **공개 전 보안·결함 수정과 문서 정비**다. 이 책이 처음 읽은 코드는 그 직후의 `HEAD`(`b0c0135`)이고, 이 책이 찾은 약점은 그 뒤에도 열려 있던 것들이다. 그 뒤 작업 트리에서 저장소가 이 약점 가운데 47건을 완전히 고쳤고 15건을 일부 고쳤으며(36.4.1절), 이 장은 **고친 뒤의 코드**를 기준으로 다시 썼다. 고친 것은 "고쳐짐"으로 표시하고 고친 경위를 남긴다. 29장이 그 두 커밋의 결함 수정 다섯 건 가운데 네 건에 회귀 시험이 없다고 적은 것([29장 29.4.5](../part6-concurrency/ch29-concurrency-bugs.md))이 이 맥락의 한 사실이다.
 
 ### 36.2.3 새로 나오는 말
 
@@ -114,17 +114,17 @@ flowchart LR
 | 사례 | 장 | 왜 조용했나 | 확인 |
 | --- | --- | --- | --- |
 | 링크 송신 루프의 예외 | [24장 24.5.3](../part6-concurrency/ch24-thread-model.md), [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md) | 태스크가 죽어도 핑은 계속 처리되어 링크가 살아 있는 것처럼 보였다. **고쳐짐**: 이제 경고 로그를 남기고 링크를 닫는다(36.4.3절 ③) | 재현(예외까지), 이후 연쇄는 도출 |
-| 게임 로그가 버린 수 | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md), [32장 32.6.3](ch32-observability.md) | `DropWrite` 큐에서 `TryWrite`가 가득 차도 `true`를 돌려준다 | 재현 |
+| 게임 로그가 버린 수 (**고침**: `Wait` + `TryWrite`) | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md), [32장 32.6.3](ch32-observability.md) | `DropWrite` 큐에서 `TryWrite`가 가득 차도 `true`를 돌려준다 | 재현 |
 | 큐 깊이 게이지 | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md) | 루프가 갱신하는 값이라 루프가 멈추면 낡는다(큐 8,192건에 게이지 0) | 재현 |
 | `ChannelChangeResponse`의 허용 목록 누락 | [18장 18.7.2](../part4-field/ch18-transition-leave-save.md), [35장 35.8.2](ch35-testing.md) | Gateway가 말없이 버리고, `ForwardAllowlistTests`가 그 누락을 정답으로 고정한다 | 코드 확인 |
 | `MapDataVersion` 불일치 | [14장 14.5.2](../part4-field/ch14-map-movement.md) | 로그 없이 링크를 닫고 클라이언트도 조용히 무시한다 | 코드 확인 |
-| 카탈로그 Fallback | [17장](../part4-field/ch17-npc.md), [19장 19.6.3](../part5-content/ch19-combat-growth.md), [23장 23.4.4](../part5-content/ch23-data-pipeline.md) | 표 로딩이 3회 실패하면 기본값(골렘 체력 30·보상 0)으로 조용히 돈다. 지표도 readiness도 없다 | 재현 |
+| 카탈로그 Fallback | [17장](../part4-field/ch17-npc.md), [19장 19.6.3](../part5-content/ch19-combat-growth.md), [23장 23.4.4](../part5-content/ch23-data-pipeline.md) | **고침.** (고치기 전: 표 로딩이 3회 실패하면 기본값으로 조용히 돌았다.) 지금은 성공할 때까지 재시도하고 지표·readiness·입장 거절로 드러낸다 | 재현(고치기 전), 코드(현재) |
 | 정의되지 않은 스킬 `Kind` | [20장 20.4.7](../part5-content/ch20-skills-buffs.md) | `default` 가지에서 조용히 버프로 저장·전파됐다. **고쳐짐**: 표 검증이 `Kind` 0~2 밖을 import 전에 거절한다(D8) | 재현 |
 | 파티 명단이 Field 사본으로 가는 길 | [22장 22.5.6](../part5-content/ch22-quest-trade-party-chat.md) | 전이·재입장 시 빈 사본이 되어 경험치 분배가 조용히 사라진다 | 코드 확인 |
 | 처치 보상 요청의 실패 | [19장 19.6.3](../part5-content/ch19-combat-growth.md) | 경고 로그 한 줄 뒤 재시도·보관 없이 사라진다 | 재현 |
 | 시야 `Publish`의 "보냈다" 기억 | [16장 16.6.1](../part4-field/ch16-aoi.md) | 큐에 넣기 전에 기억을 갱신해서 유실되면 영영 안 보인다([겪은 실패](../../docs/lessons-learned.md) 1절의 "시야 Enter 유실"과 같은 계열) | 코드 확인 |
 | 운영 API 감사 로그 | [33장 33.11.1](ch33-deploy-shutdown-backup.md), [34장 34.9](ch34-security-cheat.md) | 401·조회는 남지 않고, 쓰기 실패는 삼키고, 기록은 행위 뒤에 쓴다 | 재현 |
-| 구현 검사의 통과 건수 | [35장 35.8.2](ch35-testing.md) | 첫 실패에서 멈추고 통과 건수를 세지 않아 건너뛴 검사를 모른다 | 코드 확인 |
+| 구현 검사의 통과 건수 | [35장 35.8.2](ch35-testing.md) | **고쳐짐(T6).** 단계와 DB 계약 단언의 통과 건수를 세고 `ExpectedSteps`와 다르면 실패한다. 인라인 검사는 세지 않는다. Redis가 없어 전체 경로의 건수는 확인하지 못했다 | 코드 확인 |
 
 이 가운데 가장 교과서적인 것이 게임 로그다. 코드를 직접 보자.
 
@@ -144,6 +144,8 @@ flowchart LR
     }
 ```
 *`DBWorkerServer/GameLogWriter.cs:50-56`*
+
+**[고쳐짐]** 지금은 큐를 `FullMode.Wait`로 만들어 `TryWrite`의 false가 곧 "가득 참"이다(`GameLogQueueTests`). 아래는 고치기 전의 설명이다.
 
 `Enqueue`는 "가득 차 있으면 버리고 `false`다"라고 약속한다. 그런데 큐를 `DropWrite`로 만들었다. .NET의 이 모드에서 `TryWrite`는 가득 차도 **성공으로 보고하고 새 항목을 조용히 버린다.** 그래서 `_dropped.Add(1)`이 있는 줄은 **큐가 넘칠 때는 실행되지 않는다.** 이 줄이 실행되는 때는 배치 INSERT가 실패한 때뿐이다(`GameLogWriter.cs:90`). 26장은 이 약점을 이렇게 확인했다(**재현**). `GameLogClient`에 10,000건을 넣었더니 4,096건만 도착하고 `Dropped`는 0이었다. 32장은 20,000줄을 보냈더니 응답은 `accepted` 20,003인데 Log DB에는 9,592줄만 들어 있었다. 지표 이름까지 만들어 두고 정작 오르지 않는 지표가 된 것이다. **세어 둔다는 처방이 코드 모양으로는 있는데 동작으로는 없는 경우**이고, 이것이 조용한 실패가 가장 오래 숨는 모양이다.
 
@@ -178,7 +180,7 @@ sequenceDiagram
 | `RewardAsync` 실패 | [17장](../part4-field/ch17-npc.md), [19장 19.6.3](../part5-content/ch19-combat-growth.md) | 재시도·보관 없이 사라진다. 퀘스트 진행도도 함께 사라진다([22장 22.9](../part5-content/ch22-quest-trade-party-chat.md)) | 재현 |
 | 저장 응답 유실 | [18장 18.5.7](../part4-field/ch18-transition-leave-save.md), [27장 27.5.3](../part6-concurrency/ch27-single-writer-lease-epoch.md) | 위 그림. 새 `RequestId`가 영구 충돌을 만든다 | 재현 |
 | 상점 응답 번호 혼용 | [21장 21.5.1](../part5-content/ch21-items-shop.md) | Field의 결과 번호를 클라이언트가 다른 표로 읽어 "아이템을 찾을 수 없다"로 표시한다. 응답 유실 때 새 `CommandId`로 다시 사면 이중 구매다 | 재현 |
-| 거래 정산의 `commandId` | [29장 29.9.3](../part6-concurrency/ch29-concurrency-bugs.md) | 호출마다 새로 만들어 영수증이 중복 정산을 막지 못한다 | 도출 |
+| 거래 정산의 `commandId` | [29장 29.9.3](../part6-concurrency/ch29-concurrency-bugs.md) | **고침.** (고치기 전: 호출마다 새로 만들어 영수증이 중복 정산을 막지 못했다.) 지금은 거래 세션의 `TradeId`다 | 도출 |
 | 재시도 정책 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [30장 30.5.2](ch30-db-layer-migration.md) | 오류 종류를 보지 않고 3회 시도하며, 같은 함수가 여섯 저장소에 복사되어 있다. 영수증 14일 뒤 재전송은 본체를 다시 실행한다(이중 구매 재현) | 재현 |
 
 **다음에 알아채는 법.** 응답을 기다리는 모든 호출에 "응답이 안 오면 호출자는 무엇을 하는가, 그때 호출자가 보낼 요청은 이전 요청과 같은 키를 쓰는가"를 묻는다. 서버 쪽 멱등 장치를 만든 날, **호출하는 쪽 코드도 같은 날 확인**해야 한다.
@@ -229,7 +231,7 @@ sequenceDiagram
     // Field에서 한도 위반으로 쌓여 이동이 영구 차단된다.
     public int MoveInputRatePerSecond { get; set; } = 30;
 ```
-*`GatewayServer/GatewayOptions.cs:90-93`*
+*`GatewayServer/GatewayOptions.cs:97-100`*
 
 ```csharp
         if (_time.GetElapsedTime(_inputWindowStart, timestamp) >= InputWindow) { _inputWindowStart = timestamp; _inputCount = 0; }
@@ -279,9 +281,9 @@ sequenceDiagram
 | --- | --- | --- |
 | 시험 자체가 없다 | 거래, 맵 전이의 prepare·commit·activate, 접속·해제 순서, `SharedObservability`(게임 로그·헬스·drain), 입장 Lua, 세션 수명 판정 | [35장 35.7](ch35-testing.md)의 25건 |
 | 있어도 한 겹의 약화를 못 본다 | `OwnerEpoch` 조건만 지워도 DB 계약 검사가 통과한다(방어가 겹쳐서). `RecordInput` 호출을 지워도 단위 192건(실험 당시)이 통과한다(배선을 시험하지 않아서) | [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md), [35장 35.8.2](ch35-testing.md) |
-| 정기적으로 돌지 않는다 | PostgreSQL 계약 검사가 세 장에서 같은 줄에서 실패한 채 방치됐다(지금은 고쳐졌다). CI를 두지 않은 것은 의도이고, 그 대가가 이것이었다. 정기적으로 돌리는 장치는 여전히 없다 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [30장 30.5.2](ch30-db-layer-migration.md), [35장 35.7](ch35-testing.md) |
+| 정기적으로 돌지 않는다 | PostgreSQL 계약 검사가 세 장에서 같은 줄에서 실패한 채 방치됐다(지금은 고쳐졌다). CI를 두지 않은 것은 의도이고, 그 대가가 이것이었다. **T1로** 예약 작업(`Register-ContractChecksTask.ps1`)과 릴리스 전 게이트(`Test-ContractCheckFreshness.ps1`)를 더했다. 알림은 없고, 성공 경로는 Redis·PostgreSQL이 없는 환경이라 실행해 보지 못했다 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [30장 30.5.2](ch30-db-layer-migration.md), [35장 35.7](ch35-testing.md) |
 | 고칠 때 시험을 안 붙인다 | 공개 전 결함 수정 5건 중 4건에 회귀 시험이 없었다. 이번 수정에서는 이동 한도(단위 시험 1건), 파티 동시 가입·Redis 값 서명(구현 검사 2건)에는 시험이 같이 붙었고, PostgreSQL 식별자와 송신 루프에는 붙지 않았다 | [29장 29.4.5](../part6-concurrency/ch29-concurrency-bugs.md) |
-| 가짜가 진짜보다 관대하다 | `FakeDbWorkerHandler`가 epoch를 늘 1로 답하고 요청의 epoch·시한을 보지 않는다. 그 한계가 어디에도 적혀 있지 않다 | [35장 35.8.2](ch35-testing.md) |
+| 가짜가 진짜보다 관대하다 | `FakeDbWorkerHandler`가 epoch를 늘 1로 답하고 요청의 epoch·시한을 보지 않았다. **T4로 고침**: 진짜처럼 보고, 남은 차이(영수증 본문 해시, 정산 내용)는 클래스 주석에 적었다 | [35장 35.8.2](ch35-testing.md) |
 | 검증이 낡았다 | `ImplementationChecks`의 픽스처, 장비 단언, 귀속 거래가 동시성 검사를 깬 일([겪은 실패](../../docs/lessons-learned.md) 9절, 29장 사례 4.2) | [29장 29.4.2](../part6-concurrency/ch29-concurrency-bugs.md) |
 | 조건을 안 바꿔 본다 | 격리 수준을 READ COMMITTED로 낮춰 본 검사, 구매 도중 실패 주입, 마이그레이션 체크섬 위반 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [30장 30.5.2](ch30-db-layer-migration.md), [21장 21.6.1](../part5-content/ch21-items-shop.md) |
 
@@ -304,7 +306,7 @@ sequenceDiagram
 
 ## 36.4 남은 일 지도
 
-36.3절이 "왜 생기는가"의 지도라면 이 절은 "지금 무엇이 열려 있는가"의 지도다. 앞 장들의 "약점" 절을 모아 중복을 접고, 영역 일곱 개와 심각도 셋에 놓았다. 모두 62건이다. 이 집계는 `b0c0135`에서 처음 읽은 상태 기준이고, 그 뒤 저장소가 열한 건을 고쳤다. 고쳐진 항목은 표에서 **고쳐짐**으로 표시했고, 일부만 고쳐진 것은 남은 한계를 함께 적었다.
+36.3절이 "왜 생기는가"의 지도라면 이 절은 "무엇이 고쳐졌고 무엇이 남았는가"의 지도다. 앞 장들의 "약점" 절을 모아 중복을 접고, 영역 일곱 개와 심각도 셋에 놓았다. 모두 62건이다. 이 집계는 `b0c0135`에서 처음 읽은 상태 기준이고, 그 뒤 저장소가 62건 전부에 손을 댔다. 완전히 고쳐진 것이 47건, 일부만 고쳐진 것이 15건이고 손대지 않은 채 열려 있는 것은 없다. 고쳐진 항목은 표에서 **고쳐짐**으로, 일부만 고쳐진 것은 **일부 고쳐짐**으로 표시했고 남은 한계를 함께 적었다. "고쳐짐" 뒤에 붙은 "한계로 남긴 것"은 설계상 받아들인 한계이고 열린 결함이 아니다.
 
 ### 36.4.1 분류 기준
 
@@ -320,11 +322,11 @@ sequenceDiagram
 
 **확인 수준**은 36.1.3절의 세 가지다. 재현 41건, 코드 확인 16건, 도출 5건이다. 높음은 21건, 중간은 37건, 낮음은 4건이다. 높음 가운데 상당수가 **재현**이라는 점이 이 지도의 무게다. 책이 추측으로 겁을 준 것이 아니라, 대부분 실제로 돌려 본 것이다.
 
-**그 뒤 고쳐진 것.** 열한 건이다. 완전히 고쳐진 것은 C1(PostgreSQL 식별자), C7(송신 루프), C11(파티 갱신 손실), D1·D8(스킬 표 검증), X1(이동 한도 40 대 30)이고, 일부가 남은 것은 S1(로그인 토큰: 해시로 저장하게 됐으나 로그아웃·하루 고정은 그대로), S2(키 분리: DBWorker가 `ops`에게 모든 경로를 여는 코드는 그대로), S3(Redis 값 서명: 티켓·운영 명령·채팅·파티 방송만이고 키 회전 겹침과 재생 방지가 없음), O1(종료: 하나씩 기다리게 됐으나 `Failed=`를 읽지 못함), D4(스킬 버프 상한만이고 클래스 기본 이동 속도는 검사 없음)이다. 높음 21건 가운데 아홉 건(S1·S2·S3·C1·C7·O1·D1·D4·X1)이 여기 든다. T1·T3은 해당 시험 한 가지씩만 해소됐다. 아래 "금색 테두리" 그림과 36.4.3절의 그림은 **집계 시점 그대로**다.
+**그 뒤 고쳐진 것.** 집계 시점의 62건 가운데 **47건이 완전히 고쳐졌고**(높음 16, 중간 27, 낮음 4), **15건이 일부만 고쳐졌으며**(높음 5, 중간 10), 손대지 않은 채 열려 있는 것은 없다. 높음 21건 가운데 일부만 고쳐진 다섯은 S3(Redis 값 서명: 서명하지 않는 Redis 값이 남음), C5(처치 보상 재시도: 프로세스가 죽으면 사라짐), C8(Redis 정지: 실제 정지 재현 미확인), T2·T3(회귀 시험이 일부만 추가됨)이다. 중간의 열 건은 S4·S5·S7(보안), C9, O6·O8(운영), M5·M6(관측), D6, X2이고, 각각 무엇이 남았는지는 아래 표에 있다. 이 집계는 작업 문서의 체크박스(`[x]` 완료, `[~]` 부분, `[ ]` 열림)를 다시 센 것이다. 높음에서 처음부터 고쳐진 채 시작한 것은 C1·C7·D1·X1·S2이고, 중간은 C11·D8이다.
 
 ![남은 일 지도: 일곱 영역 × 심각도 세 칸, 약점 번호를 확인 수준에 따라 다른 모양으로 표시](../images/ch36-remaining-map.svg)
 
-금색 테두리(아래 표에서는 번호 옆의 ★)는 **여러 장이 따로 확인한** 항목이다(36.4.3절). 그림은 고치기 전의 집계라서 고쳐진 항목도 그대로 그려져 있다. 번호 `C1`은 아래 영역별 표의 같은 번호다. 표는 심각도 순으로 정렬했다.
+금색 테두리(아래 표에서는 번호 옆의 ★)는 **여러 장이 따로 확인한** 항목이다(36.4.3절). 그림의 번호 칸 모서리에는 처리 상태가 표시돼 있다(초록 체크 = 고쳐짐, 반쪽 원 = 일부 고쳐짐, 표시 없음 = 열림). 칸의 색과 모양은 집계 시점의 심각도와 확인 수준 그대로다. 번호 `C1`은 아래 영역별 표의 같은 번호다. 표는 심각도 순으로 정렬했다.
 
 ### 36.4.2 영역별 표
 
@@ -334,15 +336,15 @@ sequenceDiagram
 
 | 번호 | 심각도 | 확인 | 약점 | 근거 |
 | --- | --- | --- | --- | --- |
-| **S1** | 높음 | 재현 | **고쳐짐(일부).** 로그인 토큰을 Redis에 평문으로 두던 것을 SHA-256 해시로 바꿨다. 남은 것: 로그아웃이 없고, 만료가 하루 고정이다 | [34장 34.3.4](ch34-security-cheat.md) |
+| **S1** | 높음 | 재현 | **고쳐짐.** 로그인 토큰을 Redis에 평문으로 두던 것을 SHA-256 해시로 바꿨고, `POST /Logout`(세션·세대 키 삭제)과 설정 수명(`Login:TokenLifetimeMinutes`, 기본 1440, 5~10080)을 더했다. 한계로 남긴 것: 만료는 수명 고정이고 슬라이딩 갱신이 없으며, 로그아웃해도 이미 접속한 세션은 끊기지 않는다 | [34장 34.3.4](ch34-security-cheat.md) |
 | **S2** | 높음 | 도출 | **고쳐짐.** 배포 매니페스트가 모든 프로세스에 모든 키를 주던 것을 서비스별 `Environment`로 나눴고 종료(ops) 키도 서비스마다 다르다. Gateway 한 대가 뚫려도 DBWorker의 운영 경로를 못 연다. 남은 것: DBWorker가 ops 역할에 모든 경로를 여는 코드는 그대로다(그 키가 DBWorker 전용이 됐을 뿐) | [34장 34.4.8](ch34-security-cheat.md) |
-| **S3** | 높음 | 코드 | **고쳐짐(일부).** 입장 티켓, 운영 Pub/Sub 명령, 채팅·파티 방송에 HMAC-SHA256 서명을 붙였다. 남은 것: 키 회전 때 두 키가 겹치는 기간이 없고(키 하나), 재생(replay) 방지가 없고, 서명하지 않는 Redis 값(로그인 토큰 해시 항목, 계정 lease, 파티 상태, 점검 키, 인계 기록)이 있다 | [34장 34.4.9](ch34-security-cheat.md), [34장 34.11](ch34-security-cheat.md) |
-| **S4** | 중간 | 코드 | 서버 간 HTTP와 DB 연결의 TLS가 없거나 강제되지 않고, 설정을 빠뜨리면 조용히 평문으로 뜬다 | [34장 34.4.1](ch34-security-cheat.md), [30장 30.5.2](ch30-db-layer-migration.md) |
-| **S5** | 중간 | 재현 | 운영 API의 키가 하나이고 행위자는 자기 신고이며, 감사 로그가 401·조회를 남기지 않고 쓰기 실패를 삼킨다. 제재 기간을 빠뜨리면 영구 정지다 | [33장 33.11.1](ch33-deploy-shutdown-backup.md), [34장 34.9](ch34-security-cheat.md) |
-| **S6** | 중간 | 재현 | 계정 존재 여부가 응답 코드(7 대 8)와 응답 시간(약 7ms 대 29ms)에 드러난다 | [34장 34.3.3](ch34-security-cheat.md) |
-| **S7** | 중간 | 재현 | 접속 수에 IP별 상한이 없고, 인증 전 손교환(약 13ms/회)에 제한이 없다 | [34장 34.6.4](ch34-security-cheat.md) |
-| **S8** | 중간 | 코드 | 이메일이 평문으로 로그에 남고, 재개 토큰이 인계 Redis 키와 경고 로그에 평문으로 남는다 | [34장 34.3.6](ch34-security-cheat.md), [34장 34.10.1](ch34-security-cheat.md) |
-| **S9** | 낮음 | 도출 | PBKDF2 210,000회를 "OWASP 권고 하한"이라고 적은 주석·문서(책은 권고가 600,000회라고 적었으나 이 장은 원문을 대조하지 않았다) | [7장 7.5](../part3-entry/ch07-login-account.md), [34장 34.12](ch34-security-cheat.md) |
+| **S3** | 높음 | 코드 | **고쳐짐(일부).** 입장 티켓, 운영 Pub/Sub 명령, 채팅·파티 방송에 HMAC-SHA256 서명을 붙였고, 이제 `MessageSigner`가 키 꾸러미(`"새키,옛키"`)로 겹침 회전을 하며 방송은 발행 시각·nonce로 재생을 거절한다(60초 창, 본 번호는 프로세스 메모리). 남은 것: 서명하지 않는 Redis 값(로그인 토큰 해시 항목, 계정 lease, 파티 상태, 점검 키, 인계 기록 - 경합하는 상태 값이라 서명이 맞지 않고 Redis ACL·네트워크 격리가 답이다), 대칭 키, 재시작 직후의 재생 창 | [34장 34.4.9](ch34-security-cheat.md), [34장 34.11](ch34-security-cheat.md) |
+| **S4** | 중간 | 코드 | **고쳐짐(일부).** `LoginTls`·`InternalTls`·`ClientLink`는 인증서가 없으면 `Security:AllowPlaintext=true`를 명시하지 않는 한 기동을 거부한다(조용히 평문으로 뜨지 않는다). 남은 것: 서버 간 HTTP와 DB 연결의 TLS는 없거나 강제하지 않는다(DB 연결 설정은 운영 작업 몫이라 손대지 않았다) | [34장 34.4.1](ch34-security-cheat.md), [30장 30.5.2](ch30-db-layer-migration.md) |
+| **S5** | 중간 | 재현 | **고쳐짐(대부분).** 사람별 운영 키(`Ops:ActorKeys:{이름}`)로 행위자를 키 주인에 묶고, 감사 로그가 401(`auth-denied`)·조회·검증 거절을 남기며, 쓰기 실패는 응답을 `AuditFailed`로 바꾸고, 제재 기간을 빠뜨리면 거절한다. 남은 것: 공용 키(`Ops:ApiKey`)가 열려 있으면 자기 신고이고, 감사는 명령 뒤에 쓴다(write-ahead 아님) | [33장 33.11.1](ch33-deploy-shutdown-backup.md), [34장 34.9](ch34-security-cheat.md) |
+| **S6** | 중간 | 재현 | **고쳐짐.** 없는 이메일도 더미 솔트로 PBKDF2를 한 번 돌리고 8을 돌려줘 로그인 응답에서 코드·계산 비용으로는 구분되지 않는다(수정 뒤 응답 시간을 재지는 않았다). 한계로 남긴 것: 계정 생성이 중복 이메일을 알려 준다 | [34장 34.3.3](ch34-security-cheat.md) |
+| **S7** | 중간 | 재현 | **고쳐짐(일부).** `ClientAddressGuard`가 주소당 동시 연결(기본 20)과 분당 손교환(기본 60)을 제한한다. 남은 것: 프로세스 안의 값이라 Gateway 대수만큼 실효 한도가 늘고 NAT·프록시 뒤는 한 주소로 보인다 | [34장 34.6.4](ch34-security-cheat.md) |
+| **S8** | 중간 | 코드 | **고쳐짐.** 이메일과 재개 토큰은 로그에 `LogMask.Fingerprint` 지문으로만 남고, 재개 토큰은 인계 Redis 키에 SHA-256 해시로 들어간다. 틀린 비밀번호는 Warning으로 낮췄다 | [34장 34.3.6](ch34-security-cheat.md), [34장 34.10.1](ch34-security-cheat.md) |
+| **S9** | 낮음 | 도출 | **고쳐짐.** OWASP Password Storage Cheat Sheet를 직접 대조해 PBKDF2-HMAC-SHA256 권고가 600,000회임을 확인하고, 반복 횟수를 600,000(`HashVersion` 3)으로 올렸다. 행의 `HashParams`로 옛 행(210,000회)을 확인하고 로그인 때 새 정책으로 다시 저장한다. 주석·문서를 맞췄다 | [7장 7.5](../part3-entry/ch07-login-account.md), [34장 34.12](ch34-security-cheat.md) |
 
 보안 표에서 두 가지를 짚어 둔다. 첫째, S2·S3의 뿌리는 같았다. **신뢰 경계가 프로세스가 아니라 환경변수와 Redis 접근 권한에 걸려 있었다.** 서버 간 키를 쌍별로 나눈 것(`production-gap` 1.2절)은 맞는 설계인데, 배포 매니페스트가 모든 프로세스에 모든 키를 복사하면 그 설계의 효과가 사라졌다. 코드가 아니라 **배포 구성**이 신뢰 경계를 무너뜨린 예다. 저장소는 매니페스트를 서비스별로 나누고 Redis에 올라가는 값에 서명을 붙이는 것으로 두 곳을 고쳤다(둘 다 34장). 둘째, S6·S7처럼 응답 코드·시간·접속 수의 **관측 가능한 차이**는 개별로는 작지만 방어를 설계할 때 "무엇이 외부에서 보이는가"를 목록으로 만드는 습관이 필요하다는 신호다.
 
@@ -351,20 +353,20 @@ sequenceDiagram
 | 번호 | 심각도 | 확인 | 약점 | 근거 |
 | --- | --- | --- | --- | --- |
 | **C1** ★ | 높음 | 재현 | **고쳐짐.** PostgreSQL에서 퀘스트 완료가 전부 실패하던 것(식별자 목록에 LevelExp·NeedExp 누락, SQLite·MySQL은 따옴표 없이도 돌아 드러나지 않음). 두 이름을 목록에 더해 세 엔진 계약 검사가 통과한다. 목록을 손으로 맞추는 구조는 그대로다 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [30장 30.5.2](ch30-db-layer-migration.md), [35장 35.3.8](ch35-testing.md) |
-| **C2** | 높음 | 재현 | 거래 정산이 실패해도 Field의 골드가 바뀐다(Field는 alice 900/bob 600, DB는 1000/500) | [22장 22.4.9](../part5-content/ch22-quest-trade-party-chat.md) |
-| **C3** | 높음 | 재현 | 거래 정산이 주인·epoch·시한을 보지 않고, 같은 두 캐릭터의 두 정산이 겹치면 매번 충돌한다(MySQL 교착 15/15, PostgreSQL 직렬화 실패 15/15, 재시도로 흡수되고 정합성은 지켜짐). commandId를 호출마다 새로 만드는 점은 도출 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [29장 29.9.3](../part6-concurrency/ch29-concurrency-bugs.md) |
-| **C4** | 높음 | 재현 | 저장 응답이 유실된 뒤 새 RequestId로 다시 저장하면 영구 VersionConflict가 된다(가짜 DB 실험) | [18장 18.5.7](../part4-field/ch18-transition-leave-save.md), [27장 27.5.3](../part6-concurrency/ch27-single-writer-lease-epoch.md) |
-| **C5** | 높음 | 재현 | 처치 보상 요청이 실패하면 재시도·보관 없이 사라지고, 재시도 3회 한도가 경합에서 보상을 소실시킨다 | [19장 19.6.3](../part5-content/ch19-combat-growth.md), [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md) |
-| **C6** | 높음 | 재현 | 상점 응답 번호를 클라이언트가 다르게 읽어, 응답 유실 때 새 CommandId로 이중 구매가 가능하다 | [21장 21.5.1](../part5-content/ch21-items-shop.md) |
+| **C2** | 높음 | 재현 | **고쳐짐.** 정산이 끝나면(성공·실패·결과 불명) 두 사람의 골드와 가방을 DB에서 다시 읽어 맞춘다. (고치기 전: 거래 정산이 실패해도 Field의 골드가 바뀌었다 — Field는 alice 900/bob 600, DB는 1000/500) | [22장 22.4.9](../part5-content/ch22-quest-trade-party-chat.md) |
+| **C3** | 높음 | 재현 | **고쳐짐.** 정산이 두 캐릭터를 오름차순 `FOR UPDATE`로 잠그며 주인·epoch·시한을 확인하고, `commandId`는 거래 세션마다 하나(`TradeId`)라 Field가 같은 번호로 재전송한다. MySQL 계약 검사에서 교착 없이 통과했고 PostgreSQL은 이 환경에서 돌리지 못했다. (고치기 전: 거래 정산이 주인·epoch·시한을 보지 않고, 같은 두 캐릭터의 두 정산이 겹치면 매번 충돌한다(MySQL 교착 15/15, PostgreSQL 직렬화 실패 15/15, 재시도로 흡수되고 정합성은 지켜짐). commandId를 호출마다 새로 만드는 점은 도출) | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [29장 29.9.3](../part6-concurrency/ch29-concurrency-bugs.md) |
+| **C4** | 높음 | 재현 | **고쳐짐.** 결과를 모르는 저장을 같은 RequestId·같은 내용으로 다음 저장 앞에 먼저 다시 보낸다(단위 테스트 `FieldRuntimeSaveReplayTests`). (고치기 전: 저장 응답이 유실된 뒤 새 RequestId로 다시 저장하면 영구 VersionConflict가 된다 — 가짜 DB 실험) | [18장 18.5.7](../part4-field/ch18-transition-leave-save.md), [27장 27.5.3](../part6-concurrency/ch27-single-writer-lease-epoch.md) |
+| **C5** | 높음 | 재현 | **고쳐짐(부분).** 결과를 모르는 실패는 같은 RequestId로 약 1분 재시도하고 끝내 못 넣으면 요청 내용을 오류 로그와 `field.reward.lost`로 남긴다. 남은 것: 보관이 Field 메모리뿐(outbox 없음), Field 보상 재시도 경로의 단위 테스트 없음. (고치기 전: 처치 보상 요청이 실패하면 재시도·보관 없이 사라지고, 재시도 3회 한도가 경합에서 보상을 소실시켰다) | [19장 19.6.3](../part5-content/ch19-combat-growth.md), [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md) |
+| **C6** | 높음 | 재현 | **고쳐짐.** Field가 DBWorker에 닿지 못해 만드는 상점·우편·거래 실패는 `EconomyResult.Unavailable`로 나가고, TestClient는 확정 결과가 아닌 번호를 끝난 실패로 보지 않고 같은 CommandId로 재확인한다. (고치기 전: 상점 응답 번호를 클라이언트가 다르게 읽어, 응답 유실 때 새 CommandId로 이중 구매가 가능했다) | [21장 21.5.1](../part5-content/ch21-items-shop.md) |
 | **C7** ★ | 높음 | 재현 | **고쳐짐.** 링크 송신 루프에 catch가 없어, 명령 큐 포화 한 번의 예외로 링크 송신이 침묵하던 것(예외까지 재현, 이후 연쇄는 도출). 이제 경고 로그를 남기고 링크를 닫아 Gateway가 다시 붙게 한다. 남은 것: 송신 쪽 깊이·거절 지표(M3) | [24장 24.5.3](../part6-concurrency/ch24-thread-model.md), [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md) |
-| **C8** | 높음 | 재현 | Redis가 5초 넘게 멈추면 Field·DBWorker·NPCServer가 모두 내려가고, 종료 코드는 0이다 | [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md) |
-| **C9** | 중간 | 재현 | 보상·거래·장비가 Serializable 격리 하나에 기대고, 낮추면 조용히 깨지는데 지키는 장치가 없다 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md) |
-| **C10** | 중간 | 재현 | Character.Gold에 CHECK(Gold >= 0)이 없어 세 DB 모두 음수를 받고, 가산 오버플로 검사가 없다 | [21장 21.4.7](../part5-content/ch21-items-shop.md), [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md) |
+| **C8** | 높음 | 재현 | **일부 고쳐짐.** 서비스 등록소의 Redis 시간 초과(`TimeoutException`)를 잡고, 백그라운드 서비스가 죽으면 종료 코드 3으로 끝나게 했다. 남은 것: 실제 Redis 정지(`CLIENT PAUSE`)를 재현해 종료 코드 3을 확인하지는 못했고, Gateway의 `catch (RedisException)`(25장 W6)은 그대로다. 고치기 전의 서술: Redis가 5초 넘게 멈추면 Field·DBWorker·NPCServer가 모두 내려가고, 종료 코드는 0이다 | [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md) |
+| **C9** | 중간 | 재현 | **고쳐짐(부분).** 보상·거래 정산에 `FOR UPDATE`를 더했고(장비·버리기는 조건부 UPDATE), DBWorker가 시작할 때 쓰기 격리 수준을 DB에 물어 Serializable이 아니면 시작을 거부한다. 남은 것: 격리 수준을 낮춘 동시 실험이 검증에 없다. (고치기 전: 보상·거래·장비가 Serializable 격리 하나에 기대고, 낮추면 조용히 깨지는데 지키는 장치가 없었다) | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md) |
+| **C10** | 중간 | 재현 | **고쳐짐.** game 마이그레이션 0011이 세 엔진에 `CHECK (Gold >= 0)`을 건다(SQLite는 트리거). 가산은 `GoldMath.TryAdd`가 넘침을 거절한다. PostgreSQL 마이그레이션은 이 환경에서 못 돌렸다. (고치기 전: 세 DB 모두 음수를 받고 가산 오버플로 검사가 없었다) | [21장 21.4.7](../part5-content/ch21-items-shop.md), [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md) |
 | **C11** ★ | 중간 | 재현 | **고쳐짐.** 파티 Join이 읽고 고쳐 통째로 써서 동시 수락의 한쪽이 사라지던 것. 이제 읽은 원문이 그대로일 때만 쓰는 Lua(비교 후 쓰기)이고 어긋나면 최대 5회 다시 한다 | [9장 9.5](../part3-entry/ch09-redis-ticket.md), [22장 22.5.5](../part5-content/ch22-quest-trade-party-chat.md), [29장 29.3.3](../part6-concurrency/ch29-concurrency-bugs.md) |
-| **C12** | 중간 | 재현 | 접속·해제 이벤트 순서가 보장되지 않아 닫힌 세션이 레지스트리에 남는다(유령 세션) | [24장 24.5.1](../part6-concurrency/ch24-thread-model.md) |
-| **C13** | 중간 | 재현 | RecordKill이 루프 밖에서 Queue를 건드려 동시 호출에서 컬렉션이 깨진다 | [13장 13.5.4.2](../part4-field/ch13-player-world-model.md), [24장 24.4.4](../part6-concurrency/ch24-thread-model.md) |
-| **C14** | 중간 | 재현 | 도착 Field가 없는 포털을 밟으면 캐릭터가 포털 위에서 Transferring으로 얼어붙는다 | [18장 18.5.9](../part4-field/ch18-transition-leave-save.md) |
-| **C15** | 중간 | 도출 | RunTick에 try/catch가 없어 틱 본문 예외 한 번에 저장·반납 없이 종료 시한에 걸린다 | [12장 12.5](../part4-field/ch12-tick-loop.md), [24장 24.5.5](../part6-concurrency/ch24-thread-model.md) |
+| **C12** | 중간 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 접속·해제 이벤트 순서가 보장되지 않아 닫힌 세션이 레지스트리에 남는다(유령 세션) | [24장 24.5.1](../part6-concurrency/ch24-thread-model.md) |
+| **C13** | 중간 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). RecordKill이 루프 밖에서 Queue를 건드려 동시 호출에서 컬렉션이 깨진다 | [13장 13.5.4.2](../part4-field/ch13-player-world-model.md), [24장 24.4.4](../part6-concurrency/ch24-thread-model.md) |
+| **C14** | 중간 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 도착 Field가 없는 포털을 밟으면 캐릭터가 포털 위에서 Transferring으로 얼어붙는다 | [18장 18.5.9](../part4-field/ch18-transition-leave-save.md) |
+| **C15** | 중간 | 도출 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). RunTick에 try/catch가 없어 틱 본문 예외 한 번에 저장·반납 없이 종료 시한에 걸린다 | [12장 12.5](../part4-field/ch12-tick-loop.md), [24장 24.5.5](../part6-concurrency/ch24-thread-model.md) |
 
 이 표에서 눈에 띄는 것은 **돈과 직결된 항목이 거래·보상·상점에 몰려 있다**는 점이다(C2~C6). 앞 장들이 이 저장소의 방어를 높이 평가한 곳(영수증, 낙관적 동시성, 한 문장 조건부 `UPDATE`)과 바로 이웃해 있다. 방어는 "한 번의 DB 요청"을 단위로 정확하고, 약점은 그 요청을 **부르는 쪽의 조립**(응답 유실 뒤의 재시도, 실패 뒤의 메모리 갱신, 새 키 생성)에 있다.
 
@@ -372,70 +374,70 @@ sequenceDiagram
 
 | 번호 | 심각도 | 확인 | 약점 | 근거 |
 | --- | --- | --- | --- | --- |
-| **O1** ★ | 높음 | 재현 | **고쳐짐(일부).** 종료 스크립트가 요청은 순위대로 보내고 대기는 한꺼번에 해서 접속자의 마지막 저장이 실패하는데도 성공으로 보고하던 것. 이제 프로세스 하나에 종료를 요청하고 끝나길 기다린 뒤 다음으로 간다. 남은 것: 스크립트가 Field의 `Failed=`를 읽지 못해 "drained and exited"가 저장 성공을 뜻하지 않는다 | [18장 18.5](../part4-field/ch18-transition-leave-save.md), [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
-| **O2** | 중간 | 재현 | drain 중 liveness·readiness가 응답하지 않아 오케스트레이터가 마무리 중인 프로세스를 죽일 수 있다(Field 실행 확인, 나머지는 도출) | [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
-| **O3** | 중간 | 재현 | publish가 출력 폴더를 지워 롤백용 산출물이 없고, 돌고 있는 배포 위에 다시 publish하면 폴더가 반쯤 지워진다 | [33장 33.3.1](ch33-deploy-shutdown-backup.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
-| **O4** | 중간 | 코드 | deployment.json이 DB 종류·내부 링크 TLS·광고 주소를 주입하지 않아 SQLite·평문·127.0.0.1 기본값으로 뜬다 | [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
-| **O5** | 중간 | 재현 | PID 기록이 무관한 프로세스를 가리켜도 Stop-Deployment.ps1 -Force가 그 프로세스를 죽인다 | [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
-| **O6** | 중간 | 재현 | 백업은 전체뿐이고 자동 주기·암호화·원격 복사·해시가 없으며, 복구 전 현재 상태를 보관하지 않고, 복구 훈련의 판정이 약하다 | [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
-| **O7** | 중간 | 재현 | MySQL은 마이그레이션이 중간에 실패하면 재실행이 Duplicate column으로 막히고, DB 연결·문장 시한과 풀 상한을 정하지 않았다 | [30장 30.4.1](ch30-db-layer-migration.md), [30장 30.5.2](ch30-db-layer-migration.md) |
-| **O8** | 중간 | 재현 | 점검 상태가 Redis 키 하나뿐이라 Redis를 재시작하면 풀리고, 게임 Redis는 한 대이며, 증설의 실행은 오케스트레이터 몫이다 | [33장 33.5.1](ch33-deploy-shutdown-backup.md), [31장 31.10](ch31-scale-out.md) |
-| **O9** | 중간 | 도출 | Gateway에 drain 중 새 접속 거절이 없고, 서비스 등록이 ready가 아니라 live만 뜻한다 | [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md), [31장 31.10](ch31-scale-out.md) |
+| **O1** ★ | 높음 | 재현 | **고쳐짐.** 종료 스크립트가 요청은 순위대로 보내고 대기는 한꺼번에 해서 접속자의 마지막 저장이 실패하는데도 성공으로 보고하던 것. 이제 프로세스 하나에 종료를 요청하고 끝나길 기다린 뒤 다음으로 간다. **그 뒤 고쳐짐:** 마무리 실패·시한 초과 시 서버가 종료 코드 2로 끝나고 스크립트가 그 코드를 읽는다. 한계로 남긴 것: 몇 명이 실패했는지는 로그로만 알고 Gateway의 부분 실패는 세지 않는다 | [18장 18.5](../part4-field/ch18-transition-leave-save.md), [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
+| **O2** | 중간 | 재현 | **고쳐짐.** drain 중 liveness·readiness가 응답하지 않아 오케스트레이터가 마무리 중인 프로세스를 죽일 수 있던 것(Field 실행 확인, 나머지는 도출)을, drain을 `StoppingAsync`로 옮겨 웹 서버가 열린 채 돌게 고쳤다(임시 서버 실행: liveness 200·readiness 503, 순서는 `ServiceDrainOrderTests`) | [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
+| **O3** | 중간 | 재현 | **고쳐짐.** publish가 출력 폴더를 지워 롤백용 산출물이 없고 돌고 있는 배포 위에서는 폴더가 반쯤 지워지던 것을, staging에 만들고 다 된 뒤 바꿔 끼우며 이전 산출물을 `.prev-<시각>`으로 남기고(최근 3개) 돌고 있는 배포가 있으면 빌드 전에 거부하게 고쳤다 | [33장 33.3.1](ch33-deploy-shutdown-backup.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
+| **O4** | 중간 | 코드 | **고쳐짐.** deployment.json이 DB 종류·내부 링크 TLS·광고 주소를 주입하지 않아 SQLite·평문·127.0.0.1 기본값으로 뜨던 것을 모두 주입하게 하고, `Start-Deployment.ps1`이 서비스별 필수 키와 대조하는 린트를 한다 | [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
+| **O5** | 중간 | 재현 | **고쳐짐.** PID 기록이 무관한 프로세스를 가리켜도 `-Force`가 죽이던 것을, 기록에 실행 파일·DLL 경로를 남기고 둘 다 맞을 때만 다루게 고쳤다(`ping.exe` 시뮬레이션으로 확인) | [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
+| **O6** | 중간 | 재현 | **고쳐짐(일부).** 해시(manifest의 SHA-256)·암호화·원격 복사·보관 개수·주기 등록(`Register-BackupTask.ps1`)·복구 전 현재 상태 보관·서비스 정지 확인을 더했고, 복구 훈련은 전 DB 손상과 모든 표의 내용 지문 대조, 변조 백업 거부 확인으로 강화했다. 남은 것: 백업은 여전히 전체뿐이고(증분·로그 보관 없음), MySQL·PostgreSQL 경로는 실행하지 못했다 | [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
+| **O7** | 중간 | 재현 | **고쳐짐.** MySQL은 마이그레이션을 문장 단위로 실행하고 진행을 `SchemaMigrationStep`에 기록해 고쳐서 다시 돌리면 이어서 진행하고, 연결 3초·문장 10초·풀 64를 기본값으로 정했다. MySQL 서버로는 실행하지 못했고 같은 경로를 SQLite에서 시험했다 | [30장 30.4.1](ch30-db-layer-migration.md), [30장 30.5.2](ch30-db-layer-migration.md) |
+| **O8** | 중간 | 재현 | **고쳐짐(일부).** 점검 상태의 원본을 Account DB(`MaintenanceState`)에 두고 Redis를 사본으로 쓰게 고쳐 Redis를 재시작해도 풀리지 않는다(Redis가 없어 실행 검증은 못 했다). 남은 것: 게임 Redis는 한 대이고, 증설의 실행은 오케스트레이터 몫이다 | [33장 33.5.1](ch33-deploy-shutdown-backup.md), [31장 31.10](ch31-scale-out.md) |
+| **O9** | 중간 | 도출 | **고쳐짐.** Gateway가 drain 중 로그인·재개 요청에 `ServerShuttingDown`으로 답하고, 서비스 등록이 readiness를 따르게 고쳤다(`ServiceHeartbeat`). 실행 검증과 Gateway 단위 시험은 만들지 못했다 | [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md), [31장 31.10](ch31-scale-out.md) |
 
 #### 관측
 
 | 번호 | 심각도 | 확인 | 약점 | 근거 |
 | --- | --- | --- | --- | --- |
-| **M1** ★ | 높음 | 재현 | 게임 로그 큐가 넘쳐도 버린 수를 세지 못한다(dropped가 오르지 않는다) | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md), [32장 32.6.3](ch32-observability.md) |
-| **M2** | 중간 | 재현 | 큐 깊이 게이지가 루프가 갱신하는 값이라 루프가 멈추면 낡는다(큐 8,192건에 게이지 0) | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md) |
-| **M3** | 중간 | 코드 | RedisProcessor·FieldAdmissionProcessor·링크 송신 잠금에는 깊이·거절 지표가 없다 | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md), [32장 32.6.3](ch32-observability.md) |
-| **M4** | 중간 | 재현 | readiness가 얕다: DBWorker의 DB가 깨져도 Field는 ready 200이고, 표가 없는 빈 DB 파일로도 서버 4개가 ready다 | [32장 32.4](ch32-observability.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
-| **M5** | 중간 | 코드 | 알림 규칙이 없고 대시보드가 1개이며, 배경 루프·TCP 링크 구간에서 상관 ID가 끊긴다 | [32장 32.6.3](ch32-observability.md) |
-| **M6** | 중간 | 도출 | 게임 로그 정확성: 커밋과 Enqueue 사이 크래시의 줄 소실, 강제 종료 시 logout 없음, 배치 실패 시 200줄 폐기 | [32장 32.6.3](ch32-observability.md) |
-| **M7** | 낮음 | 재현 | 로그 폭주(DB 장애 시 오류 한 건에 스택 13줄, 거절마다 경고 한 줄)와 로그 언어 혼재 | [32장 32.4.5](ch32-observability.md), [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md) |
+| **M1** ★ | 높음 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 게임 로그 큐가 넘쳐도 버린 수를 세지 못한다(dropped가 오르지 않는다) | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md), [32장 32.6.3](ch32-observability.md) |
+| **M2** | 중간 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 큐 깊이 게이지가 루프가 갱신하는 값이라 루프가 멈추면 낡는다(큐 8,192건에 게이지 0) | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md) |
+| **M3** | 중간 | 코드 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). RedisProcessor·FieldAdmissionProcessor·링크 송신 잠금에는 깊이·거절 지표가 없다 | [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md), [32장 32.6.3](ch32-observability.md) |
+| **M4** | 중간 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). readiness가 얕다: DBWorker의 DB가 깨져도 Field는 ready 200이고, 표가 없는 빈 DB 파일로도 서버 4개가 ready다 | [32장 32.4](ch32-observability.md), [33장 33.11.1](ch33-deploy-shutdown-backup.md) |
+| **M5** | 중간 | 코드 | **일부 고쳐짐.** 알림 규칙 25개(`tools/observability/alerts.yml`)와 대시보드 둘(`gateway.json`, `dbworker-gamelog.json`)을 파일로 만들었고 배경 루프의 상관 ID를 이었다. 남은 것: 실제 Prometheus에 올려 보지는 못했고, TCP 링크 구간의 상관 ID는 프로토콜 변경이 필요해 그대로다. 고치기 전의 서술: 알림 규칙이 없고 대시보드가 1개이며, 배경 루프·TCP 링크 구간에서 상관 ID가 끊긴다 | [32장 32.6.3](ch32-observability.md) |
+| **M6** | 중간 | 도출 | **일부 고쳐짐.** INSERT에 실패한 배치를 비우지 않고 다음 주기에 다시 보내며(세 번째 실패에서만 버리고 센다) 열 크기를 넘는 값은 잘라서 한 줄이 배치를 깨지 못하게 했다. 남은 것: 커밋과 `Enqueue` 사이 크래시의 줄 소실과 강제 종료 때 `logout`이 없는 것은 outbox 설계가 필요해 그대로다. 고치기 전의 서술: 게임 로그 정확성: 커밋과 Enqueue 사이 크래시의 줄 소실, 강제 종료 시 logout 없음, 배치 실패 시 200줄 폐기 | [32장 32.6.3](ch32-observability.md) |
+| **M7** | 낮음 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 로그 폭주(DB 장애 시 오류 한 건에 스택 13줄, 거절마다 경고 한 줄)와 로그 언어 혼재 | [32장 32.4.5](ch32-observability.md), [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md) |
 
 #### 테스트
 
 | 번호 | 심각도 | 확인 | 약점 | 근거 |
 | --- | --- | --- | --- | --- |
-| **T1** ★ | 높음 | 재현 | **일부 고쳐짐.** PostgreSQL 계약 검사를 정기적으로 돌리는 장치가 없어, 실패하는 채로 방치되던 것(CI 없음은 의도적). 실패한 이유(C1)는 고쳐져 세 엔진이 통과하지만, 다음 실패가 방치되지 않게 하는 장치는 여전히 없다 | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [30장 30.5.2](ch30-db-layer-migration.md), [35장 35.7](ch35-testing.md) |
-| **T2** | 높음 | 코드 | 최근 결함 수정 5건 중 4건에 회귀 시험이 없다 | [29장 29.4.5](../part6-concurrency/ch29-concurrency-bugs.md) |
-| **T3** | 높음 | 재현 | **일부 고쳐짐.** 거래·접속 해제 순서·마이그레이션 체크섬을 겨눈 시험이 없다. 두 이동 한도를 묶는 시험은 이제 `SessionRateLimiterTests`에 있다(X1) | [35장 35.7](ch35-testing.md), [35장 35.8.2](ch35-testing.md) |
-| **T4** | 중간 | 코드 | 가짜 FakeDbWorkerHandler가 epoch를 늘 1로 답하고 시한을 보지 않아 진짜보다 관대하다 | [35장 35.8.2](ch35-testing.md) |
-| **T5** | 중간 | 재현 | 변이 실험에서 RecordInput 호출 제거와 OwnerEpoch 조건 제거가 시험을 통과했다(배선·한 겹 약화를 못 본다) | [35장 35.8.2](ch35-testing.md) |
-| **T6** | 중간 | 코드 | SharedObservability·drain·취소 분기를 쓰는 시험이 0개이고, 구현 검사가 통과 건수를 세지 않는다 | [35장 35.8.2](ch35-testing.md), [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md) |
-| **T7** | 중간 | 코드 | ForwardAllowlistTests가 ChannelChangeResponse의 누락을 정답으로 고정한다 | [35장 35.8.2](ch35-testing.md), [18장 18.7.2](../part4-field/ch18-transition-leave-save.md) |
+| **T1** ★ | 높음 | 재현 | **고쳐짐.** PostgreSQL 계약 검사를 정기적으로 돌리는 장치가 없어, 실패하는 채로 방치되던 것(CI 없음은 의도적). 실패한 이유(C1)는 고쳐져 세 엔진이 통과하고, 다음 실패가 방치되지 않게 하는 장치는 T1로 더했다(예약 작업 + 릴리스 전 게이트, 알림 없음) | [28장 28.7.3](../part6-concurrency/ch28-transaction-idempotency.md), [30장 30.5.2](ch30-db-layer-migration.md), [35장 35.7](ch35-testing.md) |
+| **T2** | 높음 | 코드 | **일부 고쳐짐(T2).** 최근 결함 수정 5건 중 4건에 회귀 시험이 없던 것 중 거래 중복 정산 가드에 시험을 더했다(`TradeSettlementTests`, 가드를 지우면 빨개짐). 전이 중 갱신 경쟁과 갱신 오류 격리·타이머 재진입은 `FieldAdmissionProcessor`의 private 갱신 경로가 Redis 저장소·HTTP·연결 관리자에 직접 묶여 있어 주입 지점을 먼저 만들어야 해서 못 했고, HTTP 스레드의 월드 수정은 경로가 지워져 시험할 대상이 없다 | [29장 29.4.5](../part6-concurrency/ch29-concurrency-bugs.md) |
+| **T3** | 높음 | 재현 | **일부 고쳐짐.** 거래 중복 정산(`TradeSettlementTests`)과 마이그레이션 체크섬(`MigrationRunnerStepTests` 2건)은 시험을 더했다. 두 이동 한도를 묶는 시험은 `SessionRateLimiterTests`에 있다(X1). 접속 해제 순서(`ClientConnectionRegistry`)는 C12 수정(묘비)이 먼저라 못 했다 - 지금 시험을 넣으면 빨갛다 | [35장 35.7](ch35-testing.md), [35장 35.8.2](ch35-testing.md) |
+| **T4** | 중간 | 코드 | **고쳐짐.** 가짜 FakeDbWorkerHandler가 epoch를 늘 1로 답하고 시한을 보지 않아 진짜보다 관대하던 것을 진짜처럼 다루게 했다(캐릭터별 상태, acquire마다 epoch 증가, 저장·반납의 owner·epoch 대조, 저장의 시한 대조) | [35장 35.8.2](ch35-testing.md) |
+| **T5** | 중간 | 재현 | **고쳐짐.** 변이 실험에서 RecordInput 호출 제거와 OwnerEpoch 조건 제거가 시험을 통과하던 것을 막았다. `PlayerInputTests`의 배선 시험과 DB 계약 검사의 같은 owner 재acquire 뒤 낡은 epoch 저장 검사를 더했고, 두 변이를 실제로 넣어 빨개지는 것을 확인한 뒤 되돌렸다 | [35장 35.8.2](ch35-testing.md) |
+| **T6** | 중간 | 코드 | **고쳐짐.** SharedObservability·drain·취소 분기를 쓰는 시험이 0개이고 구현 검사가 통과 건수를 세지 않던 것에 `ServiceDrainFailureTests`(시한에 잘린 drain, 저장 실패 표시, 백그라운드 실패 종료 코드)를 더하고 구현 검사가 단계·단언 수를 세게 했다. `ServiceDrainOrderTests`는 `BackgroundFailureExitCodeService`가 자기 자신을 포함한 `IEnumerable<IHostedService>`를 받아 순환 의존으로 실패하던 **실제 기동 결함**을 드러내 고쳤다 | [35장 35.8.2](ch35-testing.md), [25장 25.7.3](../part6-concurrency/ch25-async-task-cancel.md) |
+| **T7** | 중간 | 코드 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). ForwardAllowlistTests가 ChannelChangeResponse의 누락을 정답으로 고정한다 | [35장 35.8.2](ch35-testing.md), [18장 18.7.2](../part4-field/ch18-transition-leave-save.md) |
 
 #### 데이터 검증
 
 | 번호 | 심각도 | 확인 | 약점 | 근거 |
 | --- | --- | --- | --- | --- |
 | **D1** | 높음 | 재현 | **고쳐짐.** skill.csv의 Kind=300이 검증·import를 통과해 스킬 10개가 전부 로드에 실패하고 퀘스트 완료도 Unavailable이 되던 것. 이제 `Validate`가 `Kind` 0~2 밖을 거절한다 | [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
-| **D2** | 높음 | 재현 | class_stat.csv의 ClassCode=300이 전투 표 4개의 로드를 통째로 실패시킨다(Enabled=0 재import로 복구) | [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
-| **D3** | 높음 | 재현 | 표 로딩 3회 실패 뒤 기본값으로 조용히 동작한다(골렘 체력 30·보상 0). 재시도·지표·readiness가 없다 | [19장 19.6.3](../part5-content/ch19-combat-growth.md), [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
-| **D4** | 높음 | 재현 | **고쳐짐(일부).** MoveSpeed·BuffValue에 상한이 없어 걸음이 64px을 넘으면 벽을 통과하던 것. 이제 스킬 버프는 `SkillBuffLimits`(이동 속도 100%, 방어 100%, 공격력 300%)를 표 검증과 `PlayerState.ApplyBuff`의 clamp가 함께 지킨다. 남은 것: 클래스 기본 이동 속도(`class_stat.csv`)와 NPC 속도는 범위를 검사하지 않는다 | [14장 14.4.9](../part4-field/ch14-map-movement.md), [14장 14.6.1](../part4-field/ch14-map-movement.md), [20장 20.4.6](../part5-content/ch20-skills-buffs.md) |
-| **D5** | 중간 | 코드 | 보스 드롭이 9개 이상이면 보상 전체가 거절된다(경험치·골드 포함) | [19장 19.5.1](../part5-content/ch19-combat-growth.md), [19장 19.6.3](../part5-content/ch19-combat-growth.md) |
-| **D6** | 중간 | 재현 | 삭제가 DB에 전파되지 않고, 월드 반영이 원자적이지 않고, 복합 키 중복을 뒤 줄이 조용히 덮고, 인코딩 검증이 없다 | [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
-| **D7** | 중간 | 코드 | Spawn·포털 도착 좌표가 걸을 수 있는 칸인지 로드 시점에 검사하지 않는다 | [14장 14.6.3](../part4-field/ch14-map-movement.md) |
+| **D2** | 높음 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). class_stat.csv의 ClassCode=300이 전투 표 4개의 로드를 통째로 실패시킨다(Enabled=0 재import로 복구) | [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
+| **D3** | 높음 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 표 로딩 3회 실패 뒤 기본값으로 조용히 동작한다(골렘 체력 30·보상 0). 재시도·지표·readiness가 없다 | [19장 19.6.3](../part5-content/ch19-combat-growth.md), [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
+| **D4** | 높음 | 재현 | **고쳐짐.** MoveSpeed·BuffValue에 상한이 없어 걸음이 64px을 넘으면 벽을 통과하던 것. 이제 스킬 버프는 `SkillBuffLimits`(이동 속도 100%, 방어 100%, 공격력 300%)를 표 검증과 `PlayerState.ApplyBuff`의 clamp가 함께 지킨다. 한계로 남긴 것: 클래스 기본 이동 속도(`class_stat.csv`)와 NPC 속도는 범위를 검사하지 않는다 | [14장 14.4.9](../part4-field/ch14-map-movement.md), [14장 14.6.1](../part4-field/ch14-map-movement.md), [20장 20.4.6](../part5-content/ch20-skills-buffs.md) |
+| **D5** | 중간 | 코드 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 보스 드롭이 9개 이상이면 보상 전체가 거절된다(경험치·골드 포함) | [19장 19.5.1](../part5-content/ch19-combat-growth.md), [19장 19.6.3](../part5-content/ch19-combat-growth.md) |
+| **D6** | 중간 | 재현 | **일부 고쳐짐.** CSV에서 없어진 `NpcDrop` 줄은 DB에서 지우고 `NpcSpawn`은 `Enabled=0`으로 끄며, 반영은 Master와 모든 월드를 한 번에 커밋하고, 복합 키 중복(`class_stat`·`npc_drop`)과 UTF-8이 아닌 파일은 거절한다. 남은 것: 다른 표가 참조하는 표(`Item`·`NpcType`·`ClassStat` 등)의 삭제는 전파하지 않는 정책이고, 커밋 단계 자체의 실패는 틈으로 남는다. 고치기 전의 서술: 삭제가 DB에 전파되지 않고, 월드 반영이 원자적이지 않고, 복합 키 중복을 뒤 줄이 조용히 덮고, 인코딩 검증이 없다 | [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
+| **D7** | 중간 | 코드 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). Spawn·포털 도착 좌표가 걸을 수 있는 칸인지 로드 시점에 검사하지 않는다 | [14장 14.6.3](../part4-field/ch14-map-movement.md) |
 | **D8** | 중간 | 재현 | **고쳐짐.** 스킬 표는 SkillId 중복만 검사해 음수 쿨다운·Kind=9·Target=7 같은 행이 통과하던 것. 이제 `Kind` 0~2, `Target` 0~1, `BuffKind` 0~3, 음수 금지, 피해 스킬의 적 대상·사거리, 버프 스킬의 `BuffKind`·지속을 검사한다 | [20장 20.4.7](../part5-content/ch20-skills-buffs.md) |
-| **D9** | 낮음 | 재현 | 검증 오류 메시지의 질: 헤더 오타 하나가 연쇄 오류 15건을 내고, 줄 번호가 0이거나 없다 | [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
+| **D9** | 낮음 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 검증 오류 메시지의 질: 헤더 오타 하나가 연쇄 오류 15건을 내고, 줄 번호가 0이거나 없다 | [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
 
 #### 클라이언트-서버 일치
 
 | 번호 | 심각도 | 확인 | 약점 | 근거 |
 | --- | --- | --- | --- | --- |
 | **X1** ★ | 높음 | 재현 | **고쳐짐.** Gateway 이동 한도(초당 40)와 Field 입력 창(30)이 어긋나, 정상 입력도 MovementBlocked로 영구 차단되던 것. 이제 둘 다 30이고 시험이 지킨다. 남은 것: `MovementBlocked`를 풀거나 알리는 경로는 없다 | [13장 13.9.1](../part4-field/ch13-player-world-model.md), [26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md), [34장 34.12](ch34-security-cheat.md), [35장 35.8.2](ch35-testing.md) |
-| **X2** | 중간 | 코드 | 클라이언트 속도 상수 240이 서버의 클래스별 속도·버프와 다르고, 서버가 입력을 거절해도 클라이언트는 모른다 | [15장 15.6](../part4-field/ch15-client-prediction.md) |
-| **X3** | 중간 | 코드 | ChannelChangeResponse(Busy 등)가 Gateway 전달 허용 목록에 없어 버려진다 | [18장 18.7.2](../part4-field/ch18-transition-leave-save.md), [35장 35.8.2](ch35-testing.md) |
-| **X4** | 중간 | 코드 | 시야 Publish가 "보냈다"는 기억을 큐에 넣기 전에 갱신해, 유실되면 재동기화 경로가 없다 | [16장 16.6.1](../part4-field/ch16-aoi.md), [16장 16.7](../part4-field/ch16-aoi.md) |
-| **X5** | 중간 | 코드 | MapDataVersion 불일치를 로그 없이 링크를 닫고, 클라이언트도 조용히 무시한다 | [14장 14.5.2](../part4-field/ch14-map-movement.md), [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
-| **X6** | 낮음 | 재현 | 부하 봇이 포털을 몰라 --spread 900에서 8명 중 1명이 맵 3으로 넘어가 기준선의 "전원 같은 맵" 조건이 흔들린다 | [35장 35.8.2](ch35-testing.md) |
+| **X2** | 중간 | 코드 | **일부 고쳐짐.** 서버가 실제 이동 속도를 `EntityDelta.SelfMoveSpeed`로 본인에게 알려 클라이언트가 예측에 쓰고(240은 첫 delta 전 초기값), 대기 입력이 40개를 넘으면 서버 위치로 맞춘다. 남은 것: 서버가 거절 사유를 담아 보내는 별도 패킷은 없고 클라이언트는 ack 정체로만 감지한다. 고치기 전의 서술: 클라이언트 속도 상수 240이 서버의 클래스별 속도·버프와 다르고, 서버가 입력을 거절해도 클라이언트는 모른다 | [15장 15.6](../part4-field/ch15-client-prediction.md) |
+| **X3** | 중간 | 코드 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). ChannelChangeResponse(Busy 등)가 Gateway 전달 허용 목록에 없어 버려진다 | [18장 18.7.2](../part4-field/ch18-transition-leave-save.md), [35장 35.8.2](ch35-testing.md) |
+| **X4** | 중간 | 코드 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 시야 Publish가 "보냈다"는 기억을 큐에 넣기 전에 갱신해, 유실되면 재동기화 경로가 없다 | [16장 16.6.1](../part4-field/ch16-aoi.md), [16장 16.7](../part4-field/ch16-aoi.md) |
+| **X5** | 중간 | 코드 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). MapDataVersion 불일치를 로그 없이 링크를 닫고, 클라이언트도 조용히 무시한다 | [14장 14.5.2](../part4-field/ch14-map-movement.md), [23장 23.4.4](../part5-content/ch23-data-pipeline.md) |
+| **X6** | 낮음 | 재현 | **고쳐짐.** 아래는 고치기 전의 서술이다(고친 방법은 근거 장). 부하 봇이 포털을 몰라 --spread 900에서 8명 중 1명이 맵 3으로 넘어가 기준선의 "전원 같은 맵" 조건이 흔들린다 | [35장 35.8.2](ch35-testing.md) |
 
 ### 36.4.3 여러 장이 따로 확인한 결함 여섯 가지
 
 7~35장은 장마다 자기 실험을 새로 했다. 앞 장의 결과를 받아 쓴 곳도 있지만, 대부분의 장은 자기 주제를 직접 돌려 보았다. 그런데도 같은 결함이 여러 장에서 **각자의 실험으로** 다시 나타났다. 서로 다른 조건에서 같은 결론이 나왔다는 사실이 확신의 근거다. 아래 그림이 여섯 가지를 모은 것이다. 그림은 **고치기 전** 상태를 기준으로 했다.
 
-그 뒤 저장소는 여섯 가운데 **다섯을 고쳤다**(PostgreSQL 퀘스트 완료, 배포 종료의 순서, 이동 한도, 링크 송신 루프, 파티 `Join`). 열려 있는 것은 게임 로그 소실 하나이고, 종료는 `Failed=`를 읽지 못하는 한계가 남았다. 아래 항목은 "당시"와 "고친 뒤"를 나누어 쓴다. 증거의 가치는 고쳐진 뒤에도 그대로다. 서로 다른 장이 따로 본 결함이 실제로 고칠 가치가 있는 결함이었음을 이 수정이 확인해 준다.
+그 뒤 저장소는 여섯 가운데 **여섯을 모두 고쳤다**(PostgreSQL 퀘스트 완료, 배포 종료 저장 실패, 이동 한도, 게임 로그 소실, 링크 송신 루프, 파티 `Join`). 게임 로그는 가득 찬 큐가 버린 줄을 세게 됐고(M1) 일시 오류의 배치 폐기를 막았지만, 커밋과 `Enqueue` 사이에 프로세스가 죽을 때의 줄 소실은 outbox 설계가 필요해 남았다(M6). 아래 항목은 "당시"와 "고친 뒤"를 나누어 쓴다. 증거의 가치는 고쳐진 뒤에도 그대로다. 서로 다른 장이 따로 본 결함이 실제로 고칠 가치가 있는 결함이었음을 이 수정이 확인해 준다.
 
 ![여러 장에서 따로 확인된 결함 여섯 가지: PostgreSQL 퀘스트 완료, 배포 종료 저장 실패, 이동 한도 40 대 30, 게임 로그 소실, 링크 송신 루프, 파티 Join](../images/ch36-repro-evidence.svg)
 
@@ -503,7 +505,7 @@ flowchart TB
 
 세 장의 증상이 다르다는 점이 중요하다. 18장은 저장 실패, 25장은 시한 절단, 33장은 최종 저장 실패와 `OwnerId`가 남는 것을 보았는데 **뿌리는 같다.** 종료 요청은 순위대로 보내지만 끝나길 기다리지는 않는다는 것이다. 33장의 대조군은 **코드를 바꾸지 않고 순서만 지켜서** `Failed=0`을 얻었다. 결함의 성질이 Field의 `DrainAsync`가 아니라 종료 오케스트레이션에 있다는 결론이 세 장 모두에서 같다. 그리고 두 번째 문제가 겹쳤다. 스크립트는 `Failed=`를 읽지 않아 `-StrictDrain`을 줘도 "drained and exited"로 끝난다. 실패가 성공으로 보고되는 **조용한 실패**다. 다만 33장도 한 가지는 설명하지 못했다. 1회차에서 `Failed=2`였는데 `OwnerId`가 4명 모두 남은 이유다(미해결). 한 결함 아래에 더 있을 수 있다는 단서다.
 
-**고친 뒤.** 저장소는 `Stop-Deployment.ps1`을 대조군과 같은 모양으로 고쳤다. 종료 요청을 보낸 뒤 `WaitForExit`로 그 프로세스가 끝나길 기다리고 나서 다음으로 넘어간다(gateway → field → npc → db-worker → character-info → login). 그래서 위 왼쪽 그림의 "DBWorker가 먼저 끝나 Field의 마지막 저장 실패"로 가는 경로는 코드 위에서 없어졌다. 33장 표의 `Failed=2`·`Failed=4`는 **고치기 전 결과**이고, 고친 뒤의 스크립트로는 이 장이 다시 실험하지 않았다. 코드를 읽어 확인한 것은 순서뿐이다. **남은 한계**는 그대로다. 스크립트는 로그의 `Failed=`를 읽지 못하므로 "drained and exited"는 프로세스가 끝났다는 뜻일 뿐 저장이 성공했다는 뜻이 아니다. 기록된 PID가 같은 프로세스인지 확인하는 장치도 없다(O5).
+**고친 뒤.** (뒤에 `Failed=`를 종료 코드로 읽게 한 것은 이 단락 끝의 "그 뒤"를 본다.) 저장소는 `Stop-Deployment.ps1`을 대조군과 같은 모양으로 고쳤다. 종료 요청을 보낸 뒤 `WaitForExit`로 그 프로세스가 끝나길 기다리고 나서 다음으로 넘어간다(gateway → field → npc → db-worker → character-info → login). 그래서 위 왼쪽 그림의 "DBWorker가 먼저 끝나 Field의 마지막 저장 실패"로 가는 경로는 코드 위에서 없어졌다. 33장 표의 `Failed=2`·`Failed=4`는 **고치기 전 결과**이고, 고친 뒤의 스크립트로는 이 장이 다시 실험하지 않았다. 코드를 읽어 확인한 것은 순서뿐이다. **그 뒤(O1·O5).** 처음 남았던 한계 둘도 고쳤다. 서버가 마무리에 실패하거나 시한에 잘리면 프로세스 종료 코드 2로 끝나고(`ServiceDrainService`), 스크립트가 그 코드를 읽어 "drained and exited"가 저장 성공까지 뜻하게 했다(임시 서버로 정상 0·실패 2를 확인). 기록된 PID가 같은 프로세스인지도 실행 파일·DLL 경로로 확인한다(O5). 남은 한계는 몇 명이 실패했는지는 로그(`Failed=`)로만 알 수 있고 Gateway의 부분 실패는 세지 않는다는 것이다.
 
 #### ③ 링크 송신 루프의 침묵 (C7) — 고쳐짐
 
@@ -580,7 +582,7 @@ flowchart TB
 ### 36.4.5 이 지도의 한계
 
 - **심각도와 뿌리는 이 책의 판단이다.** 저장소의 우선순위와 다를 수 있다.
-- **고쳐진 것은 코드를 읽어 반영했을 뿐 다시 재지 않았다.** 이 책은 `HEAD`(`b0c0135`)를 기준으로 처음 쓰였고, 그 뒤 저장소가 고친 열한 건을 코드로 확인해 이 장에 반영했다. 고친 뒤의 재현 실험(33장의 종료 비교, 28장의 PostgreSQL 검사 등)은 이 장이 다시 돌리지 않았다. 앞으로 저장소가 더 고쳐질 수 있으므로 36.10절의 확인 명령으로 다시 본다.
+- **고쳐진 것은 코드를 읽어 반영했을 뿐 다시 재지 않았다.** 이 책은 `HEAD`(`b0c0135`)를 기준으로 처음 쓰였고, 그 뒤 저장소가 고친 항목(완전히 47건, 일부 15건)을 코드로 확인해 이 장에 반영했다. 고친 뒤의 재현 실험(33장의 종료 비교, 28장의 PostgreSQL 검사 등)은 이 장이 다시 돌리지 않았다. 앞으로 저장소가 더 고쳐질 수 있으므로 36.10절의 확인 명령으로 다시 본다.
 - **빈도를 모른다.** [재현]은 "일어날 수 있다"를 보였지, "얼마나 자주 일어난다"를 보이지 않았다. 대부분 실제 운영에서의 빈도는 재지 않았다.
 - **중복을 접었다.** 한 결함이 여러 장에 있어도 한 줄로 합쳤다. 같은 표에 줄 수가 적은 영역이 안전하다는 뜻이 아니다.
 - **모든 약점이 같은 비용으로 고쳐지지 않는다.** 높음이라도 고치기 쉬운 것(송신 루프의 `try/catch`)과 어려운 것(거래 정산 재설계)이 섞여 있다. 36.6절이 이를 학습 과제의 순서로 다시 나눈다.
@@ -611,13 +613,13 @@ flowchart TB
 | --- | --- |
 | 1.1 클라이언트 구간이 암호화되고 평문 클라이언트는 거절한다 | 위조 프레임이 모두 연결 종료로 끝났다(34장). 단 Gateway 인증서와 `InternalTls`를 빠뜨리면 조용히 평문으로 뜬다(S4). 서버 간 HTTP는 TLS가 없다 |
 | 1.2 키가 쌍마다 다르고 무중단으로 회전한다 | 회전 3단계는 재현됐다(33장). 책이 처음 읽었을 때는 배포 매니페스트가 모든 프로세스에 모든 키를 줘서 분리의 효과가 약했다(S2). 지금은 서비스별로 나뉘어 문서와 맞는다. 다만 Redis 값 서명 키는 회전 때 겹침이 없다(S3) |
-| 1.3 Gateway가 내려가며 세션을 넘긴다 | 인계는 입장을 넘기는 것이고 TCP 연결은 다시 붙는다(문서도 적었다). 종료 순서 문제가 Field의 마지막 저장에서 나타났다(O1). 지금은 스크립트가 하나씩 기다리지만 `Failed=`를 읽지는 못한다 |
+| 1.3 Gateway가 내려가며 세션을 넘긴다 | 인계는 입장을 넘기는 것이고 TCP 연결은 다시 붙는다(문서도 적었다). 종료 순서 문제가 Field의 마지막 저장에서 나타났다(O1). 지금은 스크립트가 하나씩 기다리고 종료 코드로 마무리 실패를 안다 |
 | 1.4 등록소가 한 대 죽어도 산다 | 이중화가 죽은 Redis와 멈춘 Redis를 구분하지 못한다. 한 대가 죽으면 호출마다 약 5초가 지연되고, 한 대가 멈추면 `Announce`가 시간 초과 예외를 던져 Field가 내려간다([31장 31.10](ch31-scale-out.md) ⑥). 같은 뿌리가 C8이다. Redis가 5초 넘게 멈추면 Field·DBWorker·NPCServer가 모두 내려간다 |
-| 3.3 시점 복구를 한다 | PITR 훈련은 재현됐다(기준 백업 14.9초, 복구 11.88초, 500/0행, [33장](ch33-deploy-shutdown-backup.md)). MySQL PITR 훈련은 없다. 백업은 전체뿐이다(O6) |
+| 3.3 시점 복구를 한다 | PITR 훈련은 재현됐다(기준 백업 14.9초, 복구 11.88초, 500/0행, [33장](ch33-deploy-shutdown-backup.md)). MySQL PITR 훈련은 없다. 백업은 전체뿐이다(O6: 해시·암호화·원격 복사·주기 등록은 더했다) |
 | 4.1 증설·축소를 판단한다 | `ScalingAdvisor`의 표본 37개 → 60초에 ScaleOut, 495초에 ScaleIn이 재현됐다. 단 채널 점유율을 안 보고 합산만 본다([31장 31.10](ch31-scale-out.md)) |
 | 4.2 치팅 탐지 신호가 사람 앞까지 온다 | 경로는 있다. 단 `input-cadence`가 현실 입력(50ms 타이머, 표준편차 약 6ms)에서 안 잡히고 임계값에 근거 자료가 없다([34장 34.8](ch34-security-cheat.md)) |
 | scale-out 문서 349행: PostgreSQL 18.6 계약 검사 전 항목 통과 | **책이 처음 읽은 `HEAD`에서는 성립하지 않았다**(C1). 식별자 두 개를 고친 지금은 성립한다 |
-| 7절: "그래도 열지 않는다. 이유가 '구멍이 있다'에서 '운영이 없다'로 옮겨 갔다" | 이 책이 읽기에는 **두 이유가 다 남아 있다.** 운영이 없다는 말은 맞다. 구멍이 없다는 말은 36.4절의 높음 21건이 반박했다. 그중 아홉 건이 그 뒤 고쳐져 구멍은 줄었지만 모두 닫힌 것은 아니다 |
+| 7절: "그래도 열지 않는다. 이유가 '구멍이 있다'에서 '운영이 없다'로 옮겨 갔다" | 이 책이 읽기에는 **두 이유가 다 남아 있다.** 운영이 없다는 말은 맞다. 구멍이 없다는 말은 36.4절의 높음 21건이 반박했다. 그중 열여섯 건이 그 뒤 완전히 고쳐지고 다섯 건(S3·C5·C8·T2·T3)이 일부만 고쳐져 구멍은 크게 줄었지만 모두 닫힌 것은 아니다 |
 
 마지막 줄을 비판으로 읽지는 않는다. 문서는 어느 시점의 판단을 적은 것이고, 그 뒤 코드가 바뀌었으며, 새로 쓴 눈이 다른 것을 찾았다. 저장소가 "못 한 것은 감추지 않고 문서에 남긴다"는 원칙을 가졌기에 이 대조 자체가 가능했다. 대조할 서술이 없었다면 이 표도 없었다.
 
@@ -736,7 +738,7 @@ flowchart LR
 - **방법**: 송신 쪽 지표(깊이·거절)를 달고([26장 26.6.3](../part6-concurrency/ch26-actor-queue-backpressure.md)의 3번), 이 복원 동작에 **회귀 시험**을 붙인다. 이 수정에는 시험이 붙지 않았다. 송신 태스크가 죽었을 때 수신 루프도 같은 토큰으로 멈추는지를 가짜 링크로 본다.
 - **완료 기준**: 명령 큐를 일부러 8,192건에 채워 24장의 예외를 다시 만들어도 링크가 닫히고 Gateway가 다시 붙는 것을 시험이 보인다. 시험에서 `catch`를 지우면 빨갛게 변한다.
 
-**C2. 거래 정산을 고친다** (C2, C3)
+**C2. 거래 정산을 고친다** (C2, C3) — 아래 (1)~(4)는 저장소가 해냈다. (5) 받는 사람 가방 용량 검사만 남았다.
 
 - **목적**: 이 저장소에서 돈이 가장 위험한 곳을 닫는다.
 - **방법**: 다섯 가지를 한 번에 하지 않고 차례로 한다. (1) 정산 실패 뒤 Field 골드를 바꾸지 않는다(`Result == 0`일 때만 갱신, [22장 22.4.9](../part5-content/ch22-quest-trade-party-chat.md)). (2) `commandId`를 호출마다 새로 만들지 않고 **거래 세션에서 정한 번호**를 쓴다. (3) 정산에 writer lease·epoch 확인을 넣는다([27장](../part6-concurrency/ch27-single-writer-lease-epoch.md)). (4) 읽기에 잠금을 넣어 교착을 줄인다(28장이 선잠금 임시 수정으로 MySQL을 15건에서 0~3건으로 줄였다). (5) 받는 사람 가방 용량을 검사한다.
@@ -745,7 +747,7 @@ flowchart LR
 **C3. 종료 결과의 판정** (O1) — 순서는 저장소가 고쳤다
 
 - **목적**: 36.4.3절 ②에서 남은 부분을 닫는다. `Stop-Deployment.ps1`은 이제 프로세스를 하나씩 기다린다. 남은 것은 **결과를 읽는 일**이다.
-- **방법**: 로그의 `Field drained. Characters=N Failed=M`을 읽어 `Failed > 0`이면 **비정상 종료 코드**로 끝낸다. 호스트 시한(30초)과 스크립트 시한(60초)을 한 곳에서 정한다. 기록된 PID가 같은 프로세스인지 확인한다(O5). drain 중에도 liveness가 응답하게 종료 훅을 `ApplicationStopping`으로 옮기는 것은 25장이 제안한 것이다(시험하지 않았다).
+- **방법(대부분 해냈다)**: `Failed > 0`이면 **비정상 종료 코드**로 끝낸다(O1, 코드 2), 기록된 PID가 같은 프로세스인지 확인한다(O5), drain 중에도 liveness가 응답하게 drain을 `StoppingAsync`로 옮긴다(O2). 남은 것은 호스트 시한(30초)과 스크립트 시한(60초)을 한 곳에서 정하는 일이다.
 - **완료 기준**: 33장의 접속자 4명 비교를 고친 스크립트로 다시 돌려 `Failed=0`을 얻고, 일부러 DBWorker를 먼저 죽이면 스크립트가 **실패로 보고**한다.
 
 **C4. 캐릭터 단위 샤딩의 0번 작업: 한 월드 DB의 한계를 잰다**
@@ -785,7 +787,7 @@ flowchart LR
 
 **6. 규칙은 한 곳에 둔다. 두 곳이면 이어 붙인 시험으로 묶는다.** 한도 40과 30, SQL 문자열과 식별자 목록, 재개 유예의 세 사본이 같은 모양이다. 두 숫자를 묶는 시험 한 줄(`SessionRateLimiterTests`)이 저장소에 들어오기 전에는 부품마다의 시험이 둘 다 통과했다는 사실이 이 원칙의 증명이다. 35장이 복사본에 쓴 합성 시험은 고치기 전 코드에서 실제로 빨갰다.
 
-**7. 통과를 의심한다.** 시험이 녹색인 것과 방어가 살아 있는 것은 다르다. 한 줄을 지워 보고 시험이 빨개지는지 보면(변이) 안다. 35장의 실험에서 `RecordInput` 호출을 지워도 (당시) 192건이 통과했다. 가짜는 진짜보다 관대하고, 정기적으로 돌지 않는 검사는 실패해도 방치된다(PostgreSQL 계약 검사. 지금은 고쳐졌으나 정기적으로 돌리는 장치는 여전히 없다). [지침](../../AGENTS.md)의 질문이 여기서도 쓰인다. **"이걸 지우면 어떤 실제 버그를 놓칠까?"**
+**7. 통과를 의심한다.** 시험이 녹색인 것과 방어가 살아 있는 것은 다르다. 한 줄을 지워 보고 시험이 빨개지는지 보면(변이) 안다. 35장의 실험에서 `RecordInput` 호출을 지워도 (당시) 192건이 통과했다(지금은 시험이 막는다). 가짜는 진짜보다 관대하고, 정기적으로 돌지 않는 검사는 실패해도 방치된다(PostgreSQL 계약 검사. 지금은 고쳐졌고 예약 작업 스크립트가 있으나 알림은 없다). [지침](../../AGENTS.md)의 질문이 여기서도 쓰인다. **"이걸 지우면 어떤 실제 버그를 놓칠까?"**
 
 **8. 상태의 주인을 먼저 묻는다.** 주인을 늦게 정하면 반드시 두 벌이 생긴다([겪은 실패](../../docs/lessons-learned.md) 3절). 이 책의 약점 가운데 상태가 두 벌인 곳은 이렇다. 정산 실패 뒤의 Field 골드와 DB 골드, Field의 파티 사본과 Redis의 파티, NPCServer의 위치와 Field의 스폰 좌표다.
 
@@ -894,7 +896,7 @@ flowchart TB
 
 앞 장들이 이미 찾은 것은 다시 쓰지 않았다. 이 장에서 새로 본 것만 적는다.
 
-- **[상용과의 차이](../../docs/production-gap.md) 7절**은 "열지 않는 이유가 '구멍이 있다'에서 '운영이 없다'로 옮겨 갔다"고 적었다. 36.4절의 높음 21건 가운데 보안 S1~S3, 종료 O1, 일관성 C1~C8처럼 **구멍에 가까운 것**이 있었다. 36.5.2절에서 다루었다. 문서가 쓰일 때의 판단과 처음 읽은 시점의 코드가 달랐던 것이고, S1~S3·O1·C1·C7은 이후 고쳐졌다.
+- **[상용과의 차이](../../docs/production-gap.md) 7절**은 "열지 않는 이유가 '구멍이 있다'에서 '운영이 없다'로 옮겨 갔다"고 적었다. 36.4절의 높음 21건 가운데 보안 S1~S3, 종료 O1, 일관성 C1~C8처럼 **구멍에 가까운 것**이 있었다. 36.5.2절에서 다루었다. 문서가 쓰일 때의 판단과 처음 읽은 시점의 코드가 달랐던 것이고, S1·S2·O1·C1~C4·C6·C7은 이후 고쳐졌고 S3·C5는 일부만 고쳐졌으며 C8은 종료 코드와 시간 초과 처리를 고쳤지만 실제 Redis 정지 재현은 하지 못했다.
 - **[`docs/scale-out.md`](../../docs/scale-out.md) 349행**은 "SQLite·MySQL 8.0·PostgreSQL 18.6 계약 검사 전 항목 통과"를 적었다. 책이 처음 읽은 `HEAD`에서는 성립하지 않았다. 앞 장들이 `usage.md`와 런북 11절도 같은 문제로 짚었다. 식별자 두 개를 고친 지금은 이 서술이 다시 맞는다.
 - **[겪은 실패](../../docs/lessons-learned.md) 5절**의 `Validate()` 설명은 위 표 2번과 어긋난다. 틀린 서술이 아니라 **적용 범위가 불완전**하다.
 - **`GatewayServer/GatewayOptions.cs:87`의 주석**("Field 쪽 `ResumeGraceSeconds`와 뜻이 같지만 …")은 Field 쪽이 읽히지 않는 지금 낡았다.
@@ -993,7 +995,7 @@ foreach ($c in 'a077314','8027ace','104cb53','b0c0135') { "{0} {1} {2}" -f $c, (
 이 장이 한 일을 한 줄씩 줄인다.
 
 - **실패는 여섯 뿌리로 묶인다.** 조용한 실패, 응답 유실과 재시도, 시간·시계 가정, 순서 가정, 한 규칙의 두 사본, 검증이 못 보는 곳. 점은 7~35장 어디에나 있다.
-- **남은 일은 62건으로 집계했고 일곱 영역에 있다.** 높음 21건 가운데 18건이 재현이다. 여러 장이 따로 확인한 결함이 여섯이다(PostgreSQL 퀘스트 완료, 배포 종료 저장 실패, 이동 한도 40 대 30, 게임 로그 소실, 링크 송신 루프, 파티 `Join`). **그 뒤 저장소가 열한 건을 고쳤다.** 여섯 가운데 게임 로그만 열려 있고, 종료는 `Failed=`를 읽지 못하는 한계가 남았다. 보안 ★★★ 네 가지(토큰 해시, 키 분리, Redis 값 서명, 버프 상한)도 고쳐졌지만 로그아웃, 키 회전 겹침, 재생 방지, 기본 이동 속도 검사는 열려 있다.
+- **약점은 62건으로 집계했고 일곱 영역에 있다.** 높음 21건 가운데 18건이 재현이다. 여러 장이 따로 확인한 결함이 여섯이다(PostgreSQL 퀘스트 완료, 배포 종료 저장 실패, 이동 한도 40 대 30, 게임 로그 소실, 링크 송신 루프, 파티 `Join`). **그 뒤 저장소가 62건 전부에 손을 대, 47건을 완전히 고치고 15건을 일부 고쳤다. 손대지 않고 열려 있는 것은 없다.** 여섯 모두 고쳐졌고 게임 로그는 크래시 때 줄 소실(M6)만 남았다. 보안 ★★★ 네 가지(토큰 해시, 키 분리, Redis 값 서명, 버프 상한)는 로그아웃·수명 설정과 키 회전 겹침·방송 재생 방지까지 더해 고쳤고, 서명하지 않는 Redis 값(S3)과 서버 간 TLS의 강제 범위(S4) 같은 한계가 남았다.
 - **방어는 한 번의 원자 연산에 담긴 곳에서 정확하다.** 약점은 구조 사이의 조립(호출하는 쪽, 두 한도 사이, 종료 순서, 버린 수 세기)에 있다.
 - **상용과의 거리는 세 칸이다.** 의도적으로 하지 않은 것, 하려 했으나 못 했던 것, 이 책이 새로 발견한 것. 세 번째 칸이 고칠 일이다. 거리는 구조가 아니라 **운영과 검증**에 있다.
 - **학습 과제는 세 계단이다.** 초급(죽은 설정 정리, 문서 정정), 중급(식별자 목록 완전성 시험, `MovementBlocked` 복구, 남은 데이터 검증 보강, 게임 로그의 버린 수 세기), 고급(송신 루프 지표와 회귀 시험, 거래 정산, 종료 결과 판정, 샤딩 0번 작업). 앞의 둘은 저장소가 일부를 먼저 했으므로 남은 부분만이다.

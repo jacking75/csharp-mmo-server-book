@@ -126,7 +126,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "큐 깊이 (틱 시작 시점)",
+      "title": "큐 깊이와 마지막 틱 나이 (읽는 순간)",
       "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 18 },
       "fieldConfig": {
@@ -140,6 +140,12 @@
           "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
           "expr": "field_queue_depth{service=~\"$service\"}",
           "legendFormat": "{{service}} {{queue}}"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "mmorpg-prometheus" },
+          "expr": "field_tick_age_seconds{service=~\"$service\"}",
+          "legendFormat": "{{service}} 마지막 틱 나이(초) — 오르면 루프 정지"
         }
       ]
     },

@@ -1,0 +1,497 @@
+{
+  "uid": "mmorpg-dbworker-gamelog",
+  "title": "MMORPG DBWorker 와 게임 로그",
+  "tags": [
+    "mmorpg",
+    "dbworker",
+    "gamelog"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "인스턴스",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "mmorpg-prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(dbworker_database_errors_total, service)",
+          "refId": "service"
+        },
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "요청 지연 p95 (경로별)",
+      "description": "DBWorker가 받은 요청의 경로별 지연.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{job=\"db-worker\", service=~\"$service\"}[1m])))",
+          "legendFormat": "{{http_route}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "5xx 비율",
+      "description": "오류가 HTTP 200으로 나가는 경로가 있어 이 값만으로는 장애를 놓친다. 오른쪽 DB 오류와 함께 본다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "sum by (service) (rate(http_server_request_duration_seconds_count{job=\"db-worker\", http_response_status_code=~\"5..\", service=~\"$service\"}[1m])) / sum by (service) (rate(http_server_request_duration_seconds_count{job=\"db-worker\", service=~\"$service\"}[1m]))",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "DB 오류 (분류별, 초당)",
+      "description": "데드락·타임아웃·중복키.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "sum by (service, repository, kind) (rate(dbworker_database_errors_total{service=~\"$service\"}[1m]))",
+          "legendFormat": "{{service}} {{repository}} {{kind}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "트랜잭션 재시도·리미터 거절 (초당)",
+      "description": "재시도가 늘면 경합, 거절이 있으면 과부하.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "sum by (service, repository) (rate(dbworker_transaction_retries_total{service=~\"$service\"}[1m]))",
+          "legendFormat": "재시도 {{service}} {{repository}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "sum by (service) (rate(dbworker_limiter_rejected_total{service=~\"$service\"}[1m]))",
+          "legendFormat": "리미터 거절 {{service}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "게임 로그 적재 (초당)",
+      "description": "받은 줄, 버린 줄, INSERT 실패 배치. 버린 줄과 실패는 0이어야 한다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "sum by (service) (rate(gamelog_events_accepted_total{service=~\"$service\"}[1m]))",
+          "legendFormat": "받음 {{service}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "sum by (service) (rate(gamelog_events_dropped_total{service=~\"$service\"}[1m]))",
+          "legendFormat": "버림 {{service}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "sum by (service) (rate(gamelog_insert_failed_total{service=~\"$service\"}[1m]))",
+          "legendFormat": "INSERT 실패 {{service}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "게임 로그 큐 깊이",
+      "description": "DBWorker 적재 대기(8,192 상한)와 Gateway·Field의 전송 대기(4,096 상한).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "gamelog_queue_depth{service=~\"$service\"}",
+          "legendFormat": "적재 대기 {{service}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "gamelog_client_queue_depth{service=~\"$service\"}",
+          "legendFormat": "전송 대기 {{service}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "게임 로그 클라이언트 폐기 (누적)",
+      "description": "Gateway·Field가 큐가 차거나 전송 실패로 버린 줄.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "gamelog_client_dropped_total{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "로그 싱크가 버린 줄 (누적)",
+      "description": "로그 파일·콘솔 버퍼 초과. 0이 아니면 장애 직전 로그가 사라졌을 수 있다.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mmorpg-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "log_events_dropped_total{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mmorpg-prometheus"
+          },
+          "expr": "log_buffer_depth{service=~\"$service\"}",
+          "legendFormat": "버퍼 {{service}}"
+        }
+      ]
+    }
+  ]
+}

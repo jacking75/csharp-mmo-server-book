@@ -31,6 +31,13 @@ using PlayerSave = FieldServer.Infrastructure.PlayerSave;
 var databasePath = Path.Combine(Path.GetTempPath(), $"shared-persistence-{Guid.NewGuid():N}.db");
 var requestedProvider = GetArgument(args, "--provider", "Sqlite");
 
+// 통과한 검사를 센다. 조용히 건너뛴 검사가 있어도 종료 코드는 0이므로, 건수가 기대와 다르면 실패시킨다.
+// 검사를 더하거나 빼면 아래 ExpectedSteps 도 함께 고친다.
+const int ExpectedSteps = 16;
+var passedSteps = new List<string>();
+void Step(string name, Action check) { check(); passedSteps.Add(name); }
+async Task StepAsync(string name, Func<Task> check) { await check(); passedSteps.Add(name); }
+
 await DatabaseContractVerification.RunAsync(requestedProvider, includeRedis: !args.Contains("--database-only", StringComparer.Ordinal));
 if (args.Contains("--database-only", StringComparer.Ordinal)) return;
 
@@ -42,18 +49,18 @@ if (!requestedProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
 
 try
 {
-    VerifySharedProtocol();
-    VerifyFieldRuntimeContracts();
-    VerifyAdmissionRegistry();
-    VerifyMapRoutes();
-    VerifyMapScopedSnapshot();
-    VerifyInjectedClock();
-    VerifyServerConfigurationContracts();
-    await VerifyBoundedQueuesAndTransferCancellationAsync();
-    VerifyInstanceSlotLifecycle();
-    VerifyServiceRegistryRedundancy();
-    await VerifyPartyConcurrentJoinAsync();
-    VerifyRedisValueSigning();
+    Step(nameof(VerifySharedProtocol), VerifySharedProtocol);
+    Step(nameof(VerifyFieldRuntimeContracts), VerifyFieldRuntimeContracts);
+    Step(nameof(VerifyAdmissionRegistry), VerifyAdmissionRegistry);
+    Step(nameof(VerifyMapRoutes), VerifyMapRoutes);
+    Step(nameof(VerifyMapScopedSnapshot), VerifyMapScopedSnapshot);
+    Step(nameof(VerifyInjectedClock), VerifyInjectedClock);
+    Step(nameof(VerifyServerConfigurationContracts), VerifyServerConfigurationContracts);
+    await StepAsync(nameof(VerifyBoundedQueuesAndTransferCancellationAsync), VerifyBoundedQueuesAndTransferCancellationAsync);
+    Step(nameof(VerifyInstanceSlotLifecycle), VerifyInstanceSlotLifecycle);
+    Step(nameof(VerifyServiceRegistryRedundancy), VerifyServiceRegistryRedundancy);
+    await StepAsync(nameof(VerifyPartyConcurrentJoinAsync), VerifyPartyConcurrentJoinAsync);
+    Step(nameof(VerifyRedisValueSigning), VerifyRedisValueSigning);
 
     var invalidProviderRejected = false;
     try
@@ -207,10 +214,10 @@ try
             }
         }
 
-        await VerifyDbWorkerReplayAndOwnershipAsync(developmentDirectory);
-        await VerifyOperationReceiptRetentionAsync(developmentDirectory);
-        await VerifyCharacterCacheFailureAndRaceAsync();
-        await VerifyDbWorkerTimeoutAsync();
+        await StepAsync(nameof(VerifyDbWorkerReplayAndOwnershipAsync), () => VerifyDbWorkerReplayAndOwnershipAsync(developmentDirectory));
+        await StepAsync(nameof(VerifyOperationReceiptRetentionAsync), () => VerifyOperationReceiptRetentionAsync(developmentDirectory));
+        await StepAsync(nameof(VerifyCharacterCacheFailureAndRaceAsync), VerifyCharacterCacheFailureAndRaceAsync);
+        await StepAsync(nameof(VerifyDbWorkerTimeoutAsync), VerifyDbWorkerTimeoutAsync);
     }
     finally
     {
@@ -220,7 +227,9 @@ try
         }
     }
 
-    Console.WriteLine("SharedPersistence SQLite probe passed.");
+    if (passedSteps.Count != ExpectedSteps)
+        throw new InvalidOperationException($"통과한 검사가 {passedSteps.Count}건이다(기대 {ExpectedSteps}건). 건너뛴 검사가 있거나 ExpectedSteps 를 고치지 않았다.");
+    Console.WriteLine($"SharedPersistence SQLite probe passed. Steps={passedSteps.Count}");
 }
 finally
 {
@@ -944,7 +953,6 @@ static void VerifyServerConfigurationContracts()
         FieldAdmissionWorkerCount = 1,
         FieldAdmissionTimeoutSeconds = 3,
         FieldRenewIntervalSeconds = 5,
-        FieldRenewConfirmationSeconds = 10,
         AccountLeaseSeconds = 20,
     };
     gateway.Validate();
@@ -1038,9 +1046,9 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         throw new InvalidOperationException("Field admission lane overflow was not rejected immediately.");
     }
     var pendingSave = Enumerable.Range(0, 256)
-        .Select(index => processor.SaveAsync(new PlayerSave(1, index + 1, $"save:{index}", 1, 1, 1, 1312, 896, 100, 0), FieldServer.Infrastructure.DbLane.Save, pendingCancellation.Token))
+        .Select(index => processor.SaveAsync(new PlayerSave(1, index + 1, $"save:{index}", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N")), FieldServer.Infrastructure.DbLane.Save, pendingCancellation.Token))
         .ToArray();
-    var overloadedSave = await processor.SaveAsync(new PlayerSave(1, 999, "save:overflow", 1, 1, 1, 1312, 896, 100, 0), FieldServer.Infrastructure.DbLane.Save, CancellationToken.None);
+    var overloadedSave = await processor.SaveAsync(new PlayerSave(1, 999, "save:overflow", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N")), FieldServer.Infrastructure.DbLane.Save, CancellationToken.None);
     if (overloadedSave.Result != (int)CharacterServiceResult.Overloaded)
         throw new InvalidOperationException("Field save lane overflow was not rejected immediately.");
     var pendingContent = Enumerable.Range(0, 128)

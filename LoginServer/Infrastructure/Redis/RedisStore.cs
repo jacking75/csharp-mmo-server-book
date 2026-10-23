@@ -23,6 +23,10 @@ public sealed class RedisStore : IRedisStore
     private readonly IConnectionMultiplexer _connection;
     private readonly ILogger<RedisStore> _logger;
 
+    // 로그인 토큰이 Redis에 머무는 시간. 설정으로 정하되 범위를 벗어나면 기동을 거부한다 —
+    // 0이나 음수는 곧바로 만료되거나 EXPIRE 오류가 되고, 너무 길면 탈취한 토큰의 수명이 늘어난다.
+    private readonly TimeSpan _tokenLifetime;
+
     // 티켓 본문에 서명을 붙여 Redis에 쓴다. Gateway만 같은 키로 확인하므로 Redis에 쓸 수 있는 쪽이 티켓을 만들어 넣지 못한다.
     private readonly MessageSigner _ticketSigner;
 
@@ -30,6 +34,10 @@ public sealed class RedisStore : IRedisStore
     {
         _logger = logger; _connection = connection;
         _ticketSigner = new MessageSigner(configuration["Security:TicketSigningKey"] ?? string.Empty);
+        var lifetimeMinutes = configuration.GetValue("Login:TokenLifetimeMinutes", ExpiryTimes.DefaultAuthTokenMinutes);
+        if (lifetimeMinutes is < ExpiryTimes.MinAuthTokenMinutes or > ExpiryTimes.MaxAuthTokenMinutes)
+            throw new InvalidOperationException($"Login:TokenLifetimeMinutes must be {ExpiryTimes.MinAuthTokenMinutes}-{ExpiryTimes.MaxAuthTokenMinutes}.");
+        _tokenLifetime = TimeSpan.FromMinutes(lifetimeMinutes);
     }
 
     /// <summary>Redis 연결이 살아 있는가. readiness가 읽는다.</summary>
@@ -45,10 +53,24 @@ public sealed class RedisStore : IRedisStore
             user.LoginGeneration = generation;
             await _connection.GetDatabase().ScriptEvaluateAsync(SetLoginScript,
                 [RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)],
-                [JsonSerializer.Serialize(user), generation, ExpiryTimes.AuthTokenDay * 86400]);
+                [JsonSerializer.Serialize(user), generation, (long)_tokenLifetime.TotalSeconds]);
             return ErrorCode.None;
         }
         catch (Exception e) { _logger.LogError(e, "Login session save failed. AccountId={AccountId}", accountId); return ErrorCode.LoginFailSetAuthToken; }
+    }
+
+    /// <summary>
+    /// 로그아웃. 세션과 세대 키를 함께 지운다. 세대 키가 사라지면 이미 발급된 티켓의 세대도 더는 맞지 않는다.
+    /// 지우지 못하면 토큰이 살아 있으므로 실패를 호출자에게 알린다.
+    /// </summary>
+    public async Task<ErrorCode> RevokeAccountInfo(long accountId)
+    {
+        try
+        {
+            await _connection.GetDatabase().KeyDeleteAsync([RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)]);
+            return ErrorCode.None;
+        }
+        catch (Exception e) { _logger.LogError(e, "Login session revoke failed. AccountId={AccountId}", accountId); return ErrorCode.LogoutFailException; }
     }
 
     public async Task<UserInfo> ValidAuthToken(long accountId, string token)
@@ -110,7 +132,7 @@ public sealed class RedisStore : IRedisStore
 
     public async Task<ErrorCode> SetChangeUserInfo(long accountId, UserInfo user)
     {
-        try { await _connection.GetDatabase().StringSetAsync(RedisKeyDefs.LoginKey(accountId), JsonSerializer.Serialize(user), TimeSpan.FromDays(ExpiryTimes.AuthTokenDay)); return ErrorCode.None; }
+        try { await _connection.GetDatabase().StringSetAsync(RedisKeyDefs.LoginKey(accountId), JsonSerializer.Serialize(user), _tokenLifetime); return ErrorCode.None; }
         catch (Exception e) { _logger.LogError(e, "Login session update failed. AccountId={AccountId}", accountId); return ErrorCode.LoginFailSetAuthToken; }
     }
 
@@ -139,7 +161,7 @@ public sealed class RedisStore : IRedisStore
             if (failures < LoginFailureLimit) return false;
             await database.StringSetAsync(RedisKeyDefs.LoginLock(email), failures, TimeSpan.FromSeconds(ExpiryTimes.LoginLockSeconds));
             await database.KeyDeleteAsync(RedisKeyDefs.LoginFailures(email));
-            _logger.LogWarning("Account login locked after repeated failures. Email={Email}", email);
+            _logger.LogWarning("Account login locked after repeated failures. Email={Email}", LogMask.Fingerprint(email));
             return true;
         }
         catch (Exception e) { _logger.LogWarning(e, "Login failure record failed."); return false; }

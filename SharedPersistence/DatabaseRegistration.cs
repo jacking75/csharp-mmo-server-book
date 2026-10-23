@@ -24,6 +24,7 @@ public static class DatabaseRegistration
         }
         services.AddSingleton<IRelationalConnectionFactory, RelationalConnectionFactory>();
         services.AddSingleton<IDatabaseDialect>(CreateDialect);
+        services.AddSingleton<SchemaProbe>();
         return services;
     }
 

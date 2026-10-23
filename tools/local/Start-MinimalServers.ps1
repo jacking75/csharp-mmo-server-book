@@ -51,6 +51,8 @@ try {
         "DBWorker__Redis" = $redisEndpoint
         "Field__Redis" = $redisEndpoint
         "NPC__Redis" = $redisEndpoint
+        # 최소 구성은 인증서 없이 뜬다. 평문은 명시해야만 허용된다(Security:AllowPlaintext).
+        "Security__AllowPlaintext" = "true"
     }
 
     # 내부 키는 쌍마다 다르다. 기본 키 하나에서 유도한다.

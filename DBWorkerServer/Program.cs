@@ -33,12 +33,11 @@ try
     builder.Services.AddHealthChecks()
         // 종료가 시작되면 readiness가 먼저 내려간다. Field·NPC는 이 신호로 다른 DBWorker를 찾는다.
         .AddDrainCheck()
-        .AddServiceCheck<IRelationalConnectionFactory>("database", async (connections, token) =>
-        {
-            await using var connection = await connections.OpenAsync("Game", token);
-            await using var master = await connections.OpenAsync("Master", token);
-            return true;
-        }, GameServerHealthChecks.ReadyTag);
+        // 접속만이 아니라 핵심 표가 있는지까지 본다. 마이그레이션 전의 빈 DB는 ready가 아니다.
+        .AddServiceCheck<SchemaProbe>("database", async (schema, token) =>
+            await schema.TablesExistAsync("Game", ["Character", "CharacterRuntime", "OperationReceipt"], token)
+            && await schema.TablesExistAsync("Master", ["CharacterInfo", "Skill", "ClassStat", "NpcType"], token),
+            GameServerHealthChecks.ReadyTag);
     builder.Services.AddSingleton<DbWorkerMetrics>();
     builder.Services.AddSingleton(options);
     builder.Services.AddSingleton(identity);
@@ -86,6 +85,19 @@ try
     app.MapGameServerMetrics();
     app.MapGameServerHealthChecks();
     app.MapServiceShutdown(options.AcceptedKeys);
+
+    // 보상·거래·장비 변경은 Serializable 격리에 기댄다(잠금 읽기·조건부 UPDATE로 이중 방어했지만 안전망은 유지한다).
+    // 낮아져 있으면 조용히 재산이 틀어지기 전에 시작을 거부한다. DB에 닿지 못한 것은 readiness가 따로 다루므로 여기서는 경고만 한다.
+    try
+    {
+        var connections = app.Services.GetRequiredService<IRelationalConnectionFactory>();
+        await using var gameConnection = await connections.OpenAsync("Game");
+        await app.Services.GetRequiredService<IDatabaseDialect>().VerifyWriteIsolationAsync(gameConnection);
+    }
+    catch (Exception exception) when (exception is not WriteIsolationException)
+    {
+        Log.Warning(exception, "Write isolation check skipped because the database is unreachable.");
+    }
 
     var metrics = app.Services.GetRequiredService<DbWorkerMetrics>();
     // 무인증 요청은 DB를 쓰지 않으므로 한정된 DB 슬롯을 점유할 이유가 없다.
@@ -226,7 +238,7 @@ try
 }
 catch (Exception exception)
 {
-    Log.Fatal(exception, "DB 워커 서버가 예기치 않게 종료되었습니다");
+    Log.Fatal(exception, "DBWorker server terminated unexpectedly");
 }
 finally
 {

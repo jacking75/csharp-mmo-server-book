@@ -151,7 +151,7 @@ after removal: world 1 channels = [1,2] gateway-world-1 ready: 200
 아무것도 못 맡거나 둘 중 하나였고, **NPCServer는 월드당 1대가 강제**였다.
 
 `NpcMapLease(MapId PK, ...)`로 바꿨다(migration `0009_npc_map_lease`). NPCServer는 맵마다 따로 lease를 다투고,
-맵 하나마다 독립된 사이클(획득 → 적재 → 순찰 → 반납)을 돈다. 여러 대가 맵을 나눠 맡고, 한 대가 죽으면 그 맵만 남은 대가 가져간다.
+맵 하나마다 독립된 사이클(획득 → 적재 → 순찰 → 반납)을 돈다. 맵 단위 임대라서 여러 대를 띄우면 먼저 뜬 서버가 맡을 수 있는 맵을 전부 가져가고 나중에 뜬 서버는 비어 있게 된다(균등 분배는 하지 않는다). 가져간 서버가 죽으면 임대가 만료된 뒤 남은 서버가 그 맵을 가져간다.
 
 맡을 맵이 하나도 없는 경우(모든 맵을 Field가 소유하는 지금의 로컬 배치)는 **고장이 아니다.** readiness를 내리지 않고
 "왜 아무 일도 안 하는가"를 로그로 남긴다.
@@ -206,7 +206,10 @@ after removal: world 1 channels = [1,2] gateway-world-1 ready: 200
 
 ### 3.4 커넥션 풀
 
-`RelationalDatabase:MaxPoolSize`로 상한을 둔다(0이면 provider 기본값, SQLite에는 적용하지 않는다).
+`RelationalDatabase:MaxPoolSize`로 상한을 둔다(기본 64 = DBWorker의 동시 DB 요청 제한기와 같은 값. 0이면 provider 기본값 100, SQLite에는 적용하지 않는다).
+연결 시한(`ConnectTimeoutSeconds`, 기본 3초)과 문장 시한(`CommandTimeoutSeconds`, 기본 10초)도 같은 자리에서 정한다 —
+호출자(Field→DBWorker, CharacterInfo→DBWorker)가 3초 뒤 포기하므로, DB를 기다리는 쪽이 그보다 오래 연결을 붙잡지 않게 연결 시한을 맞췄다.
+세 값은 연결 문자열 뒤에 덧붙으므로 문자열에 같은 열쇠가 있어도 설정이 이긴다. 마이그레이션 도구는 문장 시한을 600초로 올린다.
 상한이 필요한 이유는 DB가 아니라 서버 쪽에 있다 — 풀이 무제한이면 DB가 느려진 순간 모든 요청이 새 연결을 열어
 DB의 접속 상한을 먼저 밀어 버리고, 그때는 이미 회복 경로가 없다. 상한이 있으면 초과분은 풀에서 기다리다 타임아웃으로 떨어진다.
 **그쪽이 다루기 쉬운 실패다.**

@@ -63,9 +63,6 @@ public sealed class FieldOptions
     /// <summary>한 세션이 아직 가져가지 못한 AOI 패킷이 이보다 많으면 이번 주기를 건너뛴다(느린 클라이언트 대응).</summary>
     public int MaxPendingAoiPacketsPerSession { get; set; } = 24;
 
-    /// <summary>끊긴 세션의 캐릭터를 월드에 붙잡아 두는 시간. 이 안에 돌아오면 로그인부터 다시 하지 않는다.</summary>
-    public int ResumeGraceSeconds { get; set; } = 60;
-
     public void Validate()
     {
         if (WorldId <= 0 || ChannelId <= 0 || MapId <= 0 || MaxCharacters is < 1 || MaxCharacters > MaxCharactersCeiling
@@ -80,7 +77,6 @@ public sealed class FieldOptions
             || !float.IsFinite(NearRadius) || NearRadius < 0f
             || AoiIntervalTicks is < 1 or > 20 || FarUpdateIntervalCycles is < 1 or > 100
             || MaxPendingAoiPacketsPerSession is < 3 or > 1000
-            || ResumeGraceSeconds is < 0 or > 600
             || !Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey))
         {
             throw new InvalidOperationException("Field configuration is invalid.");

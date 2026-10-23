@@ -9,6 +9,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\SharedPersistence\SharedPersistence.csproj" />
+    <!-- 직업 번호(CharacterClassCode)가 정의된 값인지 확인하려면 열거형이 필요하다. -->
+    <ProjectReference Include="..\..\SharedProtocol\SharedProtocol.csproj" />
     <!-- NPC 배치가 걸을 수 있는 칸인지 확인하려면 맵 자료가 필요하다. -->
     <ProjectReference Include="..\..\SharedWorld\SharedWorld.csproj" />
     <ProjectReference Include="..\DatabaseMigrator\DatabaseMigrator.csproj" />

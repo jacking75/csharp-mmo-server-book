@@ -22,6 +22,10 @@ public static class GameServerMetrics
             .ConfigureResource(resource => resource.AddService(serviceName))
             .WithMetrics(metrics => metrics
                 .AddMeter(meterNames)
+                // 게임 로그를 보내는 서버(Gateway·Field)의 버린 수와 큐 깊이. 쓰지 않는 서버에서는 시계열이 생기지 않는다.
+                .AddMeter(GameLogClient.MeterName)
+                // 로그 싱크가 버린 수. 모든 서버가 같은 싱크를 쓴다.
+                .AddMeter(GameServerLogging.LogSinkMonitor.MeterName)
                 // GC 컬렉션·일시정지, 할당률, ThreadPool 큐 길이는 런타임 계측이 전부 준다. 직접 만들지 않는다.
                 .AddRuntimeInstrumentation()
                 // 엔드포인트별 요청율·지연(http.server.request.duration)과 서버 간 호출 지연도 기본 계측이 준다.

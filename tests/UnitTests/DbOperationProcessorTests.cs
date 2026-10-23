@@ -65,5 +65,5 @@ public class DbOperationProcessorTests
         MaxCharacters = 32, LeaseSeconds = 20, CleanupIntervalSeconds = 1, DbWorkerUrl = "http://worker.test/", DbWorkerInternalKey = "test-key", SaveWorkers = 2,
     };
 
-    private static PlayerSave Save(long characterId) => new(1, characterId, "field:test", 1, 1, 1, 1312, 896, 100, 0);
+    private static PlayerSave Save(long characterId) => new(1, characterId, "field:test", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N"));
 }

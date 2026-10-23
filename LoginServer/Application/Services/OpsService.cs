@@ -50,21 +50,21 @@ public class OpsService
 
     public async Task<OpsResult> NoticeAsync(String actor, Int32 worldId, String message)
     {
-        if (String.IsNullOrWhiteSpace(message) || message.Length > 200) return OpsResult.InvalidRequest;
+        if (String.IsNullOrWhiteSpace(message) || message.Length > 200) return await RejectedAsync(actor, "notice");
         var receivers = await _ops.PublishAsync(new OpsCommand { Kind = OpsCommandKind.Notice, WorldId = worldId, Message = message });
         return await AuditAsync(actor, "notice", String.Empty, $"world={worldId} receivers={receivers} message={message}", OpsResult.Ok);
     }
 
     public async Task<OpsResult> KickAsync(String actor, Int64 accountId, String reason)
     {
-        if (accountId <= 0) return OpsResult.InvalidRequest;
+        if (accountId <= 0) return await RejectedAsync(actor, "kick");
         var receivers = await _ops.PublishAsync(new OpsCommand { Kind = OpsCommandKind.Kick, AccountId = accountId });
         return await AuditAsync(actor, "kick", reason, $"receivers={receivers}", OpsResult.Ok, accountId);
     }
 
     public async Task<OpsResult> TeleportAsync(String actor, Int32 worldId, Int64 characterId, Int32 mapId, Single x, Single y, String reason)
     {
-        if (worldId <= 0 || characterId <= 0 || mapId <= 0) return OpsResult.InvalidRequest;
+        if (worldId <= 0 || characterId <= 0 || mapId <= 0) return await RejectedAsync(actor, "teleport", 0, characterId);
         var receivers = await _ops.PublishAsync(new OpsCommand
         {
             Kind = OpsCommandKind.Teleport, WorldId = worldId, CharacterId = characterId, MapId = mapId, X = x, Y = y
@@ -73,10 +73,10 @@ public class OpsService
             OpsResult.Ok, 0, characterId);
     }
 
-    /// <summary>계정을 정지한다. <paramref name="minutes"/>가 0이면 무기한이다.</summary>
+    /// <summary>계정을 정지한다. <paramref name="minutes"/>가 0이면 무기한이다. 음수(요청에서 기간을 빠뜨린 경우)는 거절한다.</summary>
     public async Task<OpsResult> BanAsync(String actor, Int64 accountId, Int32 minutes, String reason)
     {
-        if (accountId <= 0 || minutes < 0) return OpsResult.InvalidRequest;
+        if (accountId <= 0 || minutes < 0) return await RejectedAsync(actor, "ban", accountId);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         await _sanctions.UpsertAsync(new AccountSanction
         {
@@ -94,7 +94,7 @@ public class OpsService
 
     public async Task<OpsResult> UnbanAsync(String actor, Int64 accountId, String reason)
     {
-        if (accountId <= 0) return OpsResult.InvalidRequest;
+        if (accountId <= 0) return await RejectedAsync(actor, "unban");
         await _sanctions.RemoveAsync(accountId);
         return await AuditAsync(actor, "unban", reason, String.Empty, OpsResult.Ok, accountId);
     }
@@ -113,7 +113,7 @@ public class OpsService
     {
         if (request.WorldId <= 0 || request.CharacterId <= 0 || request.ItemCode <= 0 || request.Quantity is < 1 or > 100
             || !Guid.TryParseExact(request.RequestId, "N", out _))
-            return OpsResult.InvalidRequest;
+            return await RejectedAsync(actor, "item-grant", 0, request.CharacterId);
         var response = await _gm.GrantItemAsync(request);
         var result = Map(response.Result);
         // 접속 중이면 Field가 들고 있는 인벤토리 사본을 다시 읽게 한다. 그러지 않으면 재접속 전까지 보이지 않는다.
@@ -135,7 +135,7 @@ public class OpsService
     public async Task<OpsResult> RestoreItemAsync(String actor, OpsItemRestore request, String reason)
     {
         if (request.WorldId <= 0 || request.CharacterId <= 0 || request.EventId <= 0)
-            return OpsResult.InvalidRequest;
+            return await RejectedAsync(actor, "item-restore", 0, request.CharacterId);
 
         var lost = await _gameEvents.FindAsync(request.EventId);
         if (lost is null || lost.EventType != GameEventType.ItemLoss
@@ -179,7 +179,7 @@ public class OpsService
     {
         if (request.WorldId <= 0 || request.CharacterId <= 0 || request.TargetAccountId <= 0
             || !Guid.TryParseExact(request.RequestId, "N", out _))
-            return OpsResult.InvalidRequest;
+            return await RejectedAsync(actor, "character-transfer", request.TargetAccountId, request.CharacterId);
 
         var response = await _gm.TransferCharacterAsync(request);
         var result = Map(response.Result);
@@ -201,10 +201,12 @@ public class OpsService
     /// </summary>
     public async Task<OpsResult> AnomalyReviewAsync(String actor, AnomalyReviewRequest request)
     {
-        if (request.ReportId <= 0 || request.BanMinutes < 0 || (request.Note?.Length ?? 0) > 200) return OpsResult.InvalidRequest;
         var isSanction = String.Equals(request.Decision, AnomalyReviewDecision.Sanction, StringComparison.Ordinal);
-        if (!isSanction && !String.Equals(request.Decision, AnomalyReviewDecision.Dismiss, StringComparison.Ordinal))
-            return OpsResult.InvalidRequest;
+        // 제재는 정지 기간을 명시해야 한다. 기간을 빠뜨린 요청이 무기한 정지가 되지 않게 한다.
+        if (request.ReportId <= 0 || (request.Note?.Length ?? 0) > 200
+            || (isSanction && request.BanMinutes is null or < 0)
+            || (!isSanction && !String.Equals(request.Decision, AnomalyReviewDecision.Dismiss, StringComparison.Ordinal)))
+            return await RejectedAsync(actor, "anomaly-review");
 
         var report = await _anomalies.FindAsync(request.ReportId);
         if (report is null) return OpsResult.NotFound;
@@ -217,7 +219,7 @@ public class OpsService
         {
             // 제재의 사유에는 어떤 신호를 보고 내린 결정인지를 남긴다. 나중에 임계값을 다시 정할 때의 재료다.
             var reason = String.IsNullOrWhiteSpace(note) ? $"anomaly:{report.Kind}" : $"anomaly:{report.Kind} {note}";
-            await BanAsync(actor, report.AccountId, request.BanMinutes, reason);
+            await BanAsync(actor, report.AccountId, request.BanMinutes!.Value, reason);
         }
 
         return await AuditAsync(actor, "anomaly-review", note,
@@ -238,10 +240,28 @@ public class OpsService
         _ => OpsResult.Unavailable,
     };
 
+    /// <summary>검증에서 거절한 요청도 남긴다. "누가 무엇을 시도했나"는 성공한 것만으로는 답할 수 없다.</summary>
+    private Task<OpsResult> RejectedAsync(String actor, String action, Int64 accountId = 0, Int64 characterId = 0)
+        => AuditAsync(actor, action, String.Empty, "rejected: invalid request", OpsResult.InvalidRequest, accountId, characterId);
+
+    /// <summary>
+    /// 인증에 실패한 호출. 행위자 헤더는 인증되지 않은 주장이므로 감사의 행위자 칸에는 쓰지 않고 상세에만 적는다.
+    /// 응답 코드는 호출자가 정한다(401) - 여기서는 기록만 한다.
+    /// </summary>
+    public Task AuditDeniedAsync(String claimedActor, String method, String path, String remoteAddress)
+    {
+        var detail = $"claimed={claimedActor} {method} {path} from={remoteAddress}";
+        return AuditAsync("(unauthenticated)", "auth-denied", String.Empty, detail.Length > 250 ? detail[..250] : detail, OpsResult.Unauthorized);
+    }
+
+    /// <summary>상태를 바꾸지 않는 조회도 누가 봤는지 남긴다.</summary>
+    public Task AuditReadAsync(String actor, String action, String detail)
+        => AuditAsync(actor, action, String.Empty, detail, OpsResult.Ok);
+
     private async Task<OpsResult> AuditAsync(String actor, String action, String reason, String detail, OpsResult result,
         Int64 accountId = 0, Int64 characterId = 0)
     {
-        await _audit.WriteAsync(new OpsAuditEntry
+        var written = await _audit.WriteAsync(new OpsAuditEntry
         {
             OccurredAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             Actor = actor,
@@ -252,6 +272,12 @@ public class OpsService
             Detail = detail,
             Result = result.ToString(),
         });
+        if (!written)
+        {
+            // 명령은 이미 나갔다. 감사 줄만 없는 상태이므로 운영자가 알아야 한다 - 성공 응답으로 덮지 않는다.
+            _logger.LogError("[Ops] Audit write failed. Actor={Actor} Action={Action} Result={Result}", actor, action, result);
+            if (result == OpsResult.Ok) result = OpsResult.AuditFailed;
+        }
         _logger.LogInformation("[Ops] Actor={Actor} Action={Action} Account={AccountId} Character={CharacterId} Result={Result} Detail={Detail}",
             actor, action, accountId, characterId, result, detail);
         return result;
@@ -267,6 +293,12 @@ public enum OpsResult
 
     /// <summary>지금은 할 수 없다. 캐릭터가 접속 중이라 계정 이관이 거절된 경우다.</summary>
     Busy = 4,
+
+    /// <summary>호출자를 인증하지 못했다. 감사 로그에만 쓰이고 응답은 HTTP 401이다.</summary>
+    Unauthorized = 5,
+
+    /// <summary>명령은 실행됐지만 감사 기록을 남기지 못했다. 같은 명령을 다시 보내지 말고 운영 로그에서 확인한다.</summary>
+    AuditFailed = 6,
 }
 
 /// <summary>잃은 아이템을 되돌려 달라는 요청. 근거가 되는 게임 로그 줄 번호를 함께 받는다.</summary>

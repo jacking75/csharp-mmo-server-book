@@ -20,14 +20,30 @@ public sealed class RelationalDatabaseOptions
     public Dictionary<string, string> ReadReplicas { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 커넥션 풀 상한. 0 이하이면 provider 기본값을 그대로 쓴다.
+    /// 커넥션 풀 상한. 0 이하이면 provider 기본값(둘 다 100)을 그대로 쓴다.
     ///
     /// 상한이 필요한 이유는 DB가 아니라 서버 쪽에 있다. 풀이 무제한이면 DB가 느려진 순간
     /// 모든 요청이 새 연결을 열어 DB의 접속 상한을 먼저 밀어 버리고, 그때는 이미 회복 경로가 없다.
     /// 상한이 있으면 초과분은 풀에서 기다리다 타임아웃으로 떨어진다 — 그쪽이 다루기 쉬운 실패다.
+    /// 기본값 64는 DBWorker의 동시 DB 요청 제한기(DbRequestLimiter, 64)와 같다 —
+    /// 제한기를 통과한 요청이 풀에서 또 줄 서는 일이 없다. 둘 중 하나를 바꾸면 다른 하나도 맞춘다.
     /// SQLite에는 뜻이 없어 적용하지 않는다.
     /// </summary>
-    public int MaxPoolSize { get; set; }
+    public int MaxPoolSize { get; set; } = 64;
+
+    /// <summary>
+    /// DB 연결을 여는 시한(초). 0 이하이면 드라이버 기본값(15초)이다.
+    /// 호출자(Field→DBWorker, CharacterInfo→DBWorker)가 3초 뒤 포기하므로 그보다 짧게 둔다 —
+    /// 호출자가 떠난 뒤에도 DBWorker가 연결을 기다리며 풀을 붙잡는 일을 막는다.
+    /// </summary>
+    public int ConnectTimeoutSeconds { get; set; } = 3;
+
+    /// <summary>
+    /// SQL 문장 하나의 실행 시한(초). 0 이하이면 드라이버 기본값(30초)이다.
+    /// 호출자의 3초보다는 길게 둔다 — 짧으면 정상적으로 느린 문장(랭킹 스냅샷, 영수증 정리)까지 끊는다.
+    /// 마이그레이션처럼 오래 걸릴 수 있는 일을 하는 도구는 이 값을 따로 올린다.
+    /// </summary>
+    public int CommandTimeoutSeconds { get; set; } = 10;
 
     public DatabaseProvider GetProvider()
     {
@@ -75,14 +91,21 @@ public sealed class RelationalDatabaseOptions
         return Normalize(logicalName, replica);
     }
 
+    // 설정 값을 연결 문자열 뒤에 덧붙인다. 같은 열쇠가 문자열에 이미 있어도 뒤의 것(설정)이 이긴다 —
+    // 한 클러스터의 한도는 연결 문자열이 아니라 이 설정 한 곳에서 정한다. 열쇠 이름은 드라이버마다 다르다.
+    private string AppendLimits(string connectionString)
+    {
+        var mySql = GetProvider() == DatabaseProvider.MySql;
+        var limits = new List<string>();
+        if (MaxPoolSize > 0) limits.Add($"Maximum Pool Size={MaxPoolSize}");
+        if (ConnectTimeoutSeconds > 0) limits.Add($"{(mySql ? "Connection Timeout" : "Timeout")}={ConnectTimeoutSeconds}");
+        if (CommandTimeoutSeconds > 0) limits.Add($"{(mySql ? "Default Command Timeout" : "Command Timeout")}={CommandTimeoutSeconds}");
+        return limits.Count == 0 ? connectionString : $"{connectionString.TrimEnd(';')};{string.Join(';', limits)}";
+    }
+
     private string Normalize(string logicalName, string connectionString)
     {
-        if (GetProvider() != DatabaseProvider.Sqlite)
-        {
-            return MaxPoolSize > 0
-                ? $"{connectionString.TrimEnd(';')};Maximum Pool Size={MaxPoolSize}"
-                : connectionString;
-        }
+        if (GetProvider() != DatabaseProvider.Sqlite) return AppendLimits(connectionString);
 
         if (string.IsNullOrWhiteSpace(DataDirectory))
         {

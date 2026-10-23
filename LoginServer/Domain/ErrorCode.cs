@@ -68,4 +68,7 @@ public enum ErrorCode
     LoginQueued = SharedProtocol.LoginApiErrorCode.LoginQueued,
 
     QueueStreamBusy = SharedProtocol.LoginApiErrorCode.QueueStreamBusy,
+
+    /// <summary>로그아웃 처리(Redis 삭제)에 실패했다. 토큰이 아직 살아 있으니 다시 시도해야 한다.</summary>
+    LogoutFailException = 38,
 }

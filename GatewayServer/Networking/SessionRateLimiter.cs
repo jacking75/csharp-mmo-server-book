@@ -15,8 +15,8 @@ namespace GatewayServer.Networking;
 /// 그래서 공격·스킬·인벤토리 요청은 무제한으로 들어와 Field 게임 루프와 DB까지 그대로 흘러갔다.
 /// 여기서 막으면 그 비용이 애초에 발생하지 않는다.
 ///
-/// 종류를 셋으로만 나눈다. 이동은 초당 수십 번이 정상이고, 전투 행동은 그보다 훨씬 드물며,
-/// 목록 조회는 화면을 열 때만 필요하다. 더 잘게 나누면 표만 늘고 판단은 나아지지 않는다.
+/// 종류를 넷으로만 나눈다(이동·행동·조회·채팅). 이동은 초당 수십 번이 정상이고, 전투 행동은 그보다 훨씬 드물며,
+/// 목록 조회는 화면을 열 때만 필요하고, 채팅은 도배를 따로 막아야 한다. 더 잘게 나누면 표만 늘고 판단은 나아지지 않는다.
 ///
 /// 버킷 하나를 만지는 것은 항상 그 세션의 샤드 스레드다(PacketDispatcher가 세션 ID로 샤딩한다).
 /// 세션 등록·해제만 다른 스레드에서 오므로 바깥 사전만 동시 자료구조로 둔다.
@@ -48,7 +48,7 @@ public sealed class SessionRateLimiter
         // 한 번 넘친 것은 조용히 버리고, 짧은 시간 안에 계속 넘치는 세션만 끊는다.
         // 화면 전환처럼 순간적으로 몰리는 정상 동작까지 끊으면 그것대로 장애다.
         if (buckets.Violations < _options.RateLimitViolationsBeforeClose) return false;
-        _logger.LogWarning("세션 {SessionId} 유입 제한 초과 — 종료. Kind={Kind}", sessionId, kind);
+        _logger.LogWarning("Session {SessionId} closed: inbound rate limit exceeded. Kind={Kind}", sessionId, kind);
         buckets.RequestClose = true;
         return false;
     }

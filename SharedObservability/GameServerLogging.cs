@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Text;
 
 using Microsoft.Extensions.Configuration;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
+using Serilog.Sinks.Async;
 
 namespace SharedObservability;
 
@@ -34,21 +36,66 @@ public static class GameServerLogging
         // 한 바이너리를 여러 프로세스로 띄우기 때문에(Field 4개, Gateway 3개 …) 경로가 같으면 로그가 한 파일에 뒤섞인다.
         Log.Logger = new LoggerConfiguration()
             .ReadFrom.Configuration(builder.Configuration)
+            // 헬스체크 서비스는 준비 안 됨마다 Error를 두 줄 남긴다. 같은 정보는 판정이 바뀐 순간 한 줄로 남기므로(GameServerHealthChecks) 끈다.
+            .MinimumLevel.Override("Microsoft.Extensions.Diagnostics.HealthChecks", LogEventLevel.Fatal)
             .Enrich.FromLogContext()
             .Enrich.With(new CorrelationIdEnricher())
             .Enrich.WithProperty(LogFields.ServiceName, serviceName)
             .Enrich.WithProperty(LogFields.WorldId, worldId)
             // 동기 콘솔 싱크는 부하 시 모든 처리 스레드를 잠금 앞에 줄 세운다. 배경 스레드가 대신 쓴다.
-            .WriteTo.Async(sink => sink.Console(outputTemplate: OutputTemplate))
+            // 버퍼가 차면 버리는 쪽이 기본값(blockWhenFull=false)이다 — 로그를 지키자고 게임 스레드를 막지 않는다는 선택이다.
+            // 다만 버린 수는 센다. 장애 직전 로그가 사라졌는지 알 수 있어야 한다(LogSinkMonitor).
+            .WriteTo.Async(sink => sink.Console(outputTemplate: OutputTemplate), monitor: LogSinkMonitor.Instance)
             .WriteTo.Async(sink => sink.File(
                 $"logs/{serviceName}-.log",
                 outputTemplate: OutputTemplate,
                 rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: 14))
+                retainedFileCountLimit: 14), monitor: LogSinkMonitor.Instance)
             .CreateLogger();
 
         builder.Logging.ClearProviders();
         builder.Services.AddSerilog();
+    }
+
+    /// <summary>
+    /// 비동기 로그 싱크의 버퍼 상태를 지표로 내보낸다. 싱크가 둘(콘솔·파일)이라 합산한다.
+    /// 지표 이름: <c>log.events.dropped</c>(버린 수), <c>log.buffer.depth</c>(대기 중인 수).
+    /// </summary>
+    public sealed class LogSinkMonitor : IAsyncLogEventSinkMonitor
+    {
+        public const string MeterName = "MMORPG.Logging";
+        public static LogSinkMonitor Instance { get; } = new();
+
+        private readonly object _gate = new();
+        private readonly List<IAsyncLogEventSinkInspector> _inspectors = [];
+
+        private LogSinkMonitor()
+        {
+            var meter = new Meter(MeterName);
+            meter.CreateObservableCounter("log.events.dropped", () => Sum(inspector => inspector.DroppedMessagesCount), "{event}",
+                "로그 싱크 버퍼가 가득 차 버린 로그 줄 수. 0이 아니면 로그 디스크·콘솔이 느리거나 로그가 폭주하고 있다.");
+            meter.CreateObservableGauge("log.buffer.depth", () => Sum(inspector => inspector.Count), "{event}",
+                "로그 싱크가 아직 쓰지 못하고 쌓아 둔 줄 수.");
+        }
+
+        public void StartMonitoring(IAsyncLogEventSinkInspector inspector) { lock (_gate) _inspectors.Add(inspector); }
+
+        public void StopMonitoring(IAsyncLogEventSinkInspector inspector) { lock (_gate) _inspectors.Remove(inspector); }
+
+        private long Sum(Func<IAsyncLogEventSinkInspector, long> read)
+        {
+            lock (_gate)
+            {
+                long total = 0;
+                foreach (var inspector in _inspectors)
+                {
+                    try { total += read(inspector); }
+                    catch (ObjectDisposedException) { }
+                }
+
+                return total;
+            }
+        }
     }
 
     // 상관 ID는 TraceId다. 로그에서 본 ID를 그대로 Jaeger에 넣으면 그 요청의 span이 나온다.

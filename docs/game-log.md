@@ -78,9 +78,9 @@ CREATE INDEX IX_GameEvent_Character ON GameEvent (CharacterId, OccurredAtUnixMs)
 | `login` | | | | |
 | `logout` | 접속 유지 시간(초) | | | |
 | `level_up` | 새 레벨 | | | `party`면 파티 경험치로 오른 것 |
-| `item_gain` | 아이템 코드 | 수량 | | 획득 경로(`npc_drop`, `shop`, `trade`, `quest`, `gm`) |
+| `item_gain` | 아이템 코드 | 수량 | | 획득 경로(`npc_drop`, `mail`, `gm_grant`). 상점·거래·퀘스트로 얻은 아이템은 아직 `item_gain`을 남기지 않는다 |
 | `item_loss` | 아이템 코드 | 수량 | | 사유 |
-| `currency` | 변화량(부호 있음) | 변동 뒤 잔액 | | 사유(`npc_kill`, `shop`, `trade`, `quest`) |
+| `currency` | 변화량(부호 있음) | 변동 뒤 잔액 | | 사유(`npc_kill`, `shop_buy`, `shop_sell`, `trade`, `quest`) |
 | `npc_kill` | NPC 종류 | 경험치 | 골드 | |
 | `skill_use` | 스킬 ID | | | |
 | `death` | 죽인 NPC ID | | | |
@@ -91,9 +91,21 @@ CREATE INDEX IX_GameEvent_Character ON GameEvent (CharacterId, OccurredAtUnixMs)
 
 큐가 가득 차면 **버린다.** `Enqueue`는 절대 막히지 않는다.
 
-- `GameLogClient`(Gateway·Field): 큐 4096, 1초마다 최대 200줄 전송, `Dropped` 카운터.
+- `GameLogClient`(Gateway·Field): 큐 4096, 1초마다 최대 200줄 전송. 버린 수는 `Dropped`이자 지표
+  `gamelog.client.dropped`, 큐 깊이는 `gamelog.client.queue.depth`.
 - `GameLogWriter`(DBWorker): 큐 8192, 1초/200줄 배치 INSERT, 지표 `gamelog.events.accepted` /
-  `gamelog.events.dropped`.
+  `gamelog.events.dropped` / `gamelog.insert.failed` / `gamelog.queue.depth`.
+- 두 큐 모두 `BoundedChannelFullMode.Wait` + `TryWrite`다. `DropWrite`는 가득 차도 `TryWrite`가 true를 돌려주며
+  조용히 버려서 센 값이 실제와 어긋났다(20,000줄 중 9,592줄만 적재되고 `accepted`=20,003, `dropped`는 시계열 없음).
+
+**배치 INSERT가 실패하면 버리기 전에 다시 시도한다.** `GameLogWriter`는 실패한 배치를 비우지 않고 다음 주기(1초)에 같은
+줄을 다시 보내며, 3번째 실패에서야 버리고 `gamelog.events.dropped`에 더한다. `GameLogClient`도 일시 오류(연결 실패·시간 초과·5xx)에
+같은 규칙을 쓰고, 거절(4xx)은 다시 보내도 같으므로 바로 버린다. 응답만 유실된 경우 같은 줄이 두 번 적재될 수 있다(최소 한 번 전달).
+`EventType`(32자)·`Detail`(256자)은 넣기 전에 열 크기로 잘라, 한 줄이 같은 배치의 199줄을 함께 잃게 하지 않는다.
+
+**한계(고치지 못한 것)**: 게임 트랜잭션 커밋과 `Enqueue` 사이, `Enqueue`와 INSERT 사이에 프로세스가 죽으면 그 줄은 사라진다
+(트랜잭션 안에서 outbox 표에 쓰고 비동기로 옮기는 설계가 필요하다 — 이 저장소는 로그를 "사본"으로 보아 하지 않았다). `logout`은
+Gateway가 강제 종료되면 남지 않는다. 세션 길이·DAU 질의는 `login`만 있고 짝이 되는 `logout`이 없는 세션을 "미종결"로 보아야 한다.
 
 **로그 한 줄을 지키자고 전투를 멈추는 것이 더 나쁘다.** 대신 버린 수를 지표로 드러내므로 조용히
 사라지지는 않는다. `dropped`가 0이 아니면 적재가 밀리고 있다는 신호다.
@@ -206,7 +218,7 @@ FROM GameEvent WHERE EventType = 'item_gain'
 GROUP BY IntA, Detail ORDER BY Quantity DESC LIMIT 30;
 ```
 
-`gm` 경로가 다른 경로에 비해 크면 그것부터 확인한다.
+`gm_grant` 경로가 다른 경로에 비해 크면 그것부터 확인한다.
 
 ### 4.8 CS 문의 대응 — 한 캐릭터의 최근 이력
 

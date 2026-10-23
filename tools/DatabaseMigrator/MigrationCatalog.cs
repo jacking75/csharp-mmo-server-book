@@ -67,7 +67,7 @@ public static class MigrationCatalog
                 throw new InvalidOperationException($"마이그레이션 파일 이름은 NNNN_이름.sql 이어야 한다: {path}");
             var down = Path.Combine(directory, "down", id + ".sql");
             var script = File.ReadAllText(path);
-            migrations.Add(new Migration(id, Checksum(script), path, File.Exists(down) ? down : null, PhaseOf(script)));
+            migrations.Add(new Migration(id, ChecksumOf(script), path, File.Exists(down) ? down : null, PhaseOf(script)));
         }
 
         if (migrations.Count == 0) throw new InvalidOperationException($"마이그레이션이 하나도 없다: {directory}");
@@ -77,7 +77,7 @@ public static class MigrationCatalog
         return migrations;
     }
 
-    private static string Checksum(string script)
+    public static string ChecksumOf(string script)
         // 줄 끝 문자는 내용이 아니다. 같은 스크립트가 CRLF·LF로 갈려 체크섬이 달라지면 적용된 DB가 전부 거짓 경보를 낸다.
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script.ReplaceLineEndings("\n")))).ToLowerInvariant();
 

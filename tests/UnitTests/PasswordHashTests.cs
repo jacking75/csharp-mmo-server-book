@@ -41,6 +41,19 @@ public class PasswordHashTests
     }
 
     [Fact]
+    public void 저장된_반복_횟수로_옛_해시를_확인할_수_있다()
+    {
+        // 정책을 올려도(210,000 -> 600,000) 옛 행은 자기 횟수로 맞춰 봐야 로그인된다.
+        var salt = Security.SaltString();
+        var storedHash = Security.MakeHashingPassWord(salt, "pw", 210_000);
+
+        Assert.Equal(210_000, Security.ParseIterations("iterations=210000"));
+        Assert.Equal(0, Security.ParseIterations("garbage"));
+        Assert.True(Security.HashesEqual(storedHash, Security.MakeHashingPassWord(salt, "pw", Security.ParseIterations("iterations=210000"))));
+        Assert.NotEqual(storedHash, Security.MakeHashingPassWord(salt, "pw"));
+    }
+
+    [Fact]
     public void 인증_토큰의_문자_분포가_한쪽으로_치우치지_않는다()
     {
         // 예전에는 바이트 % 36이라 256 % 36 = 4만큼 앞쪽 네 글자가 더 자주 나왔다.

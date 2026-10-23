@@ -709,7 +709,7 @@ flowchart TD
             return true;
         }, GameServerHealthChecks.ReadyTag);
 ```
-*`LoginServer/Program.cs:61-72`*
+*`LoginServer/Program.cs:62-73`*
 
 readiness는 **Login이 실제로 쓰는 두 의존성(Redis, Account DB)**만 본다. CharacterInfo를 일부러 뺀 이유가 주석에 있다. "이 서버보다 뒤에 뜨므로 여기서 기다리지 않는다." 서로를 기다리면 기동 순서가 서로를 막기 때문이다(3.10절).
 
@@ -821,7 +821,7 @@ readiness는 **Login이 실제로 쓰는 두 의존성(Redis, Account DB)**만 �
     // 마지막에 등록해야 가장 먼저 멈춘다 — 네트워크와 작업 스레드가 아직 살아 있을 때 반납해야 하기 때문이다.
     builder.Services.AddServiceDrainHandler(host => host.GetRequiredService<GatewayDrainService>().DrainAsync);
 ```
-*`GatewayServer/Program.cs:158-167`*
+*`GatewayServer/Program.cs:161-170`*
 
 네트워크 서버, Field 링크 관리자, 운영·채팅·파티 구독자 셋, 게임 로그 전송기가 백그라운드 일꾼이다. 3.2.1절의 "Login과 Gateway 사이에 직접 선이 없다"는 말의 근거가 이 구독자들이다. 운영 명령은 Redis의 `mmorpg:ops` 채널로 들어온다(`OpsSubscriber`). 명령에는 Login이 붙인 서명이 있고, 서명이 맞지 않는 메시지는 버린다. 166행 주석은 이 서버의 종료 철학이다. "마지막에 등록해야 가장 먼저 멈춘다. 네트워크와 작업 스레드가 아직 살아 있을 때 반납해야 하기 때문이다."
 
@@ -850,10 +850,12 @@ readiness는 **Login이 실제로 쓰는 두 의존성(Redis, Account DB)**만 �
             GameServerHealthChecks.LiveTag, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<DbWorkerClient>("db-worker", (client, token) => client.IsReachableAsync(token),
             GameServerHealthChecks.ReadyTag)
+        // 표(스킬·전투·NPC 배치)를 못 읽은 Field는 잘못된 게임을 제공하므로 서비스에 들이지 않는다.
+        .AddServiceCheck<FieldRuntime>("catalogs", runtime => runtime.CatalogsReady, GameServerHealthChecks.ReadyTag)
         // 종료가 시작되면 readiness가 먼저 내려간다.
         .AddDrainCheck();
 ```
-*`FieldServer/Program.cs:33-44`*
+*`FieldServer/Program.cs:33-46`*
 
 프로세스가 살아 있어도 틱이 5초 넘게 한 번도 돌지 않았다면 게임은 멈춘 것이다(34행). 그래서 `field-tick` 검사는 **live와 ready 양쪽**에 걸려 있다. 반면 `db-worker` 검사는 ready에만 있어 DBWorker가 없을 때 Field는 "살아 있지만 일할 준비는 안 된" 상태가 된다(3.11절 실험에서 직접 보았다). 일꾼 조립은 이렇다.
 
@@ -871,7 +873,7 @@ readiness는 **Login이 실제로 쓰는 두 의존성(Redis, Account DB)**만 �
         // Gateway가 renew 응답으로 이 Field의 이탈을 알아차릴 틈을 준다(FieldRenewIntervalSeconds보다 짧게).
         readinessGrace: TimeSpan.FromMilliseconds(500));
 ```
-*`FieldServer/Program.cs:105-116`*
+*`FieldServer/Program.cs:108-119`*
 
 게임 루프(`FieldRuntime`), DB 작업 큐(`DbOperationProcessor`), Gateway 링크 서버(`FieldGameServer`), 입장 정리(`AdmissionCleanupService`), 게임 로그 전송기가 한 프로세스에 산다. Field는 Redis를 **등록소로만** 쓴다. FieldServer 폴더에서 Redis 라이브러리(`StackExchange.Redis`)를 쓰는 파일은 `Program.cs` 하나뿐이라는 것을 검색으로 확인했다. 파티 명단처럼 Redis에 있는 것도 Gateway가 읽어 HTTP로 Field에 전해 준다(`/internal/field/party`).
 

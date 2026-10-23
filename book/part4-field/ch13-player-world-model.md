@@ -647,9 +647,9 @@ public sealed class SessionVision
 *`FieldServer/World/StatCatalog.cs:17-31`*
 
 - **`volatile`로 선언한 사전 참조**(17~18행)를 통째로 교체한다(`Load`, 27~28행). 읽는 쪽은 참조를 한 번 읽으면 **그 순간 사전은 아무도 고치지 않는 자료**다. 상태를 고치는 대신 새 사전을 만들어 포인터를 바꾸는 방식이다. 잠금 없이 안전한 이유다.
-- 이 표는 `FieldRuntime.LoadCatalogsAsync`가 **게임 루프가 아닌 배경 태스크**에서 `Load`한다(`FieldRuntime.cs:957~1004`, 호출은 `ExecuteAsync`의 1300행). 루프가 읽는 중에 다른 스레드가 쓰는 드문 경우인데 참조 교체 하나라 안전하다.
+- 이 표는 `FieldRuntime.LoadCatalogsAsync`가 **게임 루프가 아닌 배경 태스크**에서 `Load`한다(`FieldRuntime.cs:957~1019`, 호출은 `ExecuteAsync`의 1318행). 루프가 읽는 중에 다른 스레드가 쓰는 드문 경우인데 참조 교체 하나라 안전하다.
 - 다만 두 사전(`_stats`, `_needExp`)을 **따로 교체**하고 `Loaded`와 `MaxLevel`은 `volatile`이 아닌 일반 속성이라, 아주 짧은 순간에 새 능력치 표와 옛 경험치 표를 같이 볼 수 있다. 시작 직후 한 번이라 실제 위험은 작다고 판단하지만, "한 묶음으로 바뀌어야 하는 둘"이 따로 바뀐다는 점은 기록해 둔다(13.9).
-- 못 읽으면 `Fallback`(MaxHp 100, MoveSpeed 240 등)으로 돈다. 주석은 "없다고 전투를 멈추지 않고, 대신 로그와 readiness로 드러낸다"고 말한다.
+- 못 읽는 동안은 `Fallback`(MaxHp 100, MoveSpeed 240 등)이 되지만, 그 구간의 Field는 readiness가 503이고 입장을 받지 않는다(`CatalogsReady`). 읽을 때까지 재시도한다(23장 23.5.4절).
 
 ---
 
@@ -1050,7 +1050,7 @@ sequenceDiagram
 | 세 카탈로그 | 배경 태스크가 쓰고 루프가 읽음 | `volatile` 참조 교체 | 안전. 단 13.3.8의 틈 |
 | `_commands` | 여럿이 넣고 루프가 꺼냄 | `ConcurrentQueue` | 안전 |
 | `_publicPackets`, `_transferRequests` | 현재 코드에서는 넣는 곳과 꺼내는 곳이 모두 루프 안(`TakeOutboundAsync`가 `OnLoopAsync` 안에서 꺼낸다) | `ConcurrentQueue` | 동작에는 해가 없다. 다만 `ConcurrentQueue`가 필요한지는 의문이다([24장 24.4.2](../part6-concurrency/ch24-thread-model.md)가 코드로 따진다) |
-| `PlayerState.Anomalies.RecordKill` | **루프가 아닌 스레드** | 없음 | **위반. 13.5.4.2** |
+| `PlayerState.Anomalies.RecordKill` | **루프가 아닌 스레드** | 없음 | **위반. 13.5.4.2 (고침: `OnLoopAsync` 안으로 이동)** |
 | `PlayerState`의 읽기 전용 값 | 루프 밖에서 읽음 | 관례 | 동작하지만 타입이 보장 안 함. 13.5.4.3 |
 
 #### 13.5.4.1 등록소는 두 스레드가 나눠 쓴다
@@ -1067,7 +1067,7 @@ Gateway의 갱신은 HTTP로 들어오며 루프를 거치지 않는다.
         return Results.Ok(registry.Renew(renew.GatewayInstanceId, renew.AdmissionIds));
     });
 ```
-*`FieldServer/Program.cs:168-175`*
+*`FieldServer/Program.cs:171-178`*
 
 `registry.Renew`를 **`FieldRuntime`을 거치지 않고** 직접 부른다(174행). 그래서 `AdmissionRegistry`는 자체 `lock`으로 사전을 지키고, `Renew`는 **월드를 건드리지 않는다.** `AdmissionRegistry.Renew`(`AdmissionRegistry.cs:143~165`)의 주석이 이를 명시한다.
 
@@ -1123,6 +1123,8 @@ Gateway의 갱신은 HTTP로 들어오며 루프를 거치지 않는다.
 - **하지만 주석은 거짓이 되었다.** 이 클래스의 주석이 "루프에서만 만진다"고 말하는데 코드는 그렇지 않다. 규칙이 코드 구조가 아니라 주석에 있다는 사실이 드러나는 지점이다.
 - 고치는 법은 간단하다. 330행을 `OnLoopAsync` 안(보상을 적용하는 338행 이후의 블록)으로 옮기면 된다. 다음 장들에서 고치지는 않고 약점 표에 적는다(13.9).
 - **이 지적은 코드를 읽고 낸 것이며 재현하지 않았다.** 확인하려면 같은 캐릭터가 거의 동시에 둘 이상 처치하게 하고 시간당 600처치 임계를 낮춰서 `Queue` 손상을 노려야 한다. 재현이 어려운 종류의 버그라는 점이 이 항목이 6부(29장)의 소재인 이유이기도 하다.
+> **고침 (2026-10-23)**: `RecordKill`을 `ApplyKillRewardAsync`의 `OnLoopAsync` 블록 안(`current.Anomalies.RecordKill(...)`, 플레이어가 아직 월드에 있을 때만)으로 옮겼다. 이제 `AnomalyWatch`는 주석대로 루프에서만 만져진다. 아래 줄 번호는 고치기 전 기준이다.
+
 
 #### 13.5.4.3 `PlayerState` 참조가 루프 밖으로 나간다
 
@@ -1224,7 +1226,7 @@ AOI의 그릇은 더 극단적이다. 주기마다 새로 만들지 않고 계�
 | 개인 알림 | `CharacterProgress`, 스킬 목록, 장비 사본 | `Progress()`, `QueuePublic` | **본인** 세션만 | 남의 경험치·골드는 안 나간다 |
 | 저장 | `PlayerSave` | `CreateSave` | DBWorker | 루프에서 만든 한 장의 사진 |
 | 전이 요청 | `FieldTransferRequest` | 틱의 포털 검사 | Gateway | 번호·좌표만 |
-| 관측 | 틱 지표, 큐 깊이, 게임 로그, 이상 신호 | `RecordWorldState`, `gameLog`, `ReportAnomalies` | 지표·로그 시스템 | 숫자와 문자열만 |
+| 관측 | 틱 지표, 큐 깊이, 게임 로그, 이상 신호 | `RecordCharacters`·`ObserveLoop`, `gameLog`, `ReportAnomalies` | 지표·로그 시스템 | 숫자와 문자열만 |
 
 Redis로는 **나가지 않는다.** `FieldOptions`가 못 박는다.
 
@@ -1333,7 +1335,7 @@ Field는 게임 상태를 Redis에 두지 않는다. 등록소가 쓰는 Redis�
     // Field에서 한도 위반으로 쌓여 이동이 영구 차단된다.
     public int MoveInputRatePerSecond { get; set; } = 30;
 ```
-*`GatewayServer/GatewayOptions.cs:91-93`*
+*`GatewayServer/GatewayOptions.cs:98-100`*
 
 주석이 이유를 적는다. 이동 한도가 Field보다 크면 Gateway를 통과한 정상 입력이 Field에서 한도 위반으로 쌓여 이동이 영구 차단된다. `SessionRateLimiterTests`에는 `GatewayOptions`의 기본값이 `PlayerState.MaxInputsPerSecond` 이하인지 확인하는 시험이 생겼다. 누가 한쪽 숫자만 고치면 시험이 깨진다.
 
@@ -1361,7 +1363,7 @@ Gateway는 `Unavailable`로 처리하고 `Leave`를 시도하지만 Field의 `Le
 
 | 번호 | 위치 | 내용 | 영향 | 확인 |
 | --- | --- | --- | --- | --- |
-| 1 | `FieldRuntime.cs:330` | `RecordKill`이 `await` 뒤(루프 밖)에서 `AnomalyWatch`를 고친다. 클래스 주석(16행)은 루프에서만 만진다고 한다 | 낮음(드문 조건에서 `Queue` 경쟁) | 코드 읽기 |
+| 1 | `FieldRuntime.cs:330` | `RecordKill`이 `await` 뒤(루프 밖)에서 `AnomalyWatch`를 고친다. 클래스 주석(16행)은 루프에서만 만진다고 한다 | 낮음(드문 조건에서 `Queue` 경쟁). **고침**: `OnLoopAsync` 안으로 이동 | 코드 읽기 |
 | 2 | `FieldRuntime.cs:304~322` | `PlayerState` 참조가 루프 밖으로 나가 읽힌다. `Equipment`는 교체될 수 있다 | 낮음(지금은 불변 값만 읽음) | 코드 읽기 |
 | 3 | `PlayerState.cs:48` | `Dirty`는 쓰기만 있고 **읽는 곳이 없다**(`MoveTo`, `ApplyDamage`, `Saved`). 저장은 `Dirty`와 상관없이 5초마다 일어난다 | 혼동. 저장 최적화를 하려는 사람이 `Dirty`가 쓰인다고 오해 | 코드 읽기 + 실험 3 |
 | 4 | `PlayerState.cs:140, 302` | `MovementBlocked`를 끄는 곳이 없다. Gateway 한도와 Field 한도는 이제 같은 30이지만, 토큰 버킷과 1초 고정 창이라 경계에서 정상 입력도 영구 차단될 수 있다(위 추론) | 중간(사용자는 재로그인) | 실험 4, 나머지는 추론 |

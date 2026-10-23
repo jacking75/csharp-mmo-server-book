@@ -50,14 +50,22 @@ public sealed class TradeSession
         else RightConfirmed = true;
     }
 
-    public TradeSettleRequestData ToSettleRequest(int worldId, string commandId) => new()
+    /// <summary>
+    /// DBWorker 정산 요청. CommandId는 <b>거래 세션마다 하나</b>(<see cref="TradeId"/>)라서, 응답을 못 받아 다시 보낼 때 같은 번호가 나간다.
+    /// 두 사람의 writer lease(주인·epoch)를 함께 실어 낡은 Field의 정산을 DBWorker가 거절하게 한다.
+    /// </summary>
+    public TradeSettleRequestData ToSettleRequest(int worldId, PlayerState? left, PlayerState? right) => new()
     {
         WorldId = worldId,
-        CommandId = commandId,
+        CommandId = TradeId,
         LeftCharacterId = LeftCharacterId,
+        LeftOwnerId = left?.OwnerId ?? string.Empty,
+        LeftOwnerEpoch = left?.OwnerEpoch ?? 0,
         LeftCharacterItemId = LeftItemId,
         LeftGold = LeftGold,
         RightCharacterId = RightCharacterId,
+        RightOwnerId = right?.OwnerId ?? string.Empty,
+        RightOwnerEpoch = right?.OwnerEpoch ?? 0,
         RightCharacterItemId = RightItemId,
         RightGold = RightGold,
     };

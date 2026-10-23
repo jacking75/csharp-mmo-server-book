@@ -418,7 +418,7 @@ public interface IAoiPacketSink
 ```csharp
         : base(new DefaultReceiveFilterFactory<PacketReceiveFilter, NetworkPacket>())
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:61-61`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:63`*
 필터 본체는 50줄이 안 된다.
 
 ```csharp
@@ -525,7 +525,7 @@ stateDiagram-v2
         SendBufferSize = _options.SendBufferSize,
     };
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:127-139`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:130-142`*
 SuperSocketLite는 요청 길이가 `MaxRequestLength` **이상**이면 거절하는 것으로 보인다(8,213 통과, 8,214 거절은 실험으로 확인했고, 비교 연산이 `>=`라는 해석은 이 결과에서 추정한 것이다). 그래서 안쪽 프레임이 정확히 8,192바이트인 봉인 프레임(선로에서 8,214바이트)은 클라이언트에서 Gateway로 가는 방향에서 거절된다. 클라이언트가 보내는 패킷은 이동·채팅처럼 작아서 실제로는 영향이 없지만 **주석이 약속한 경계와 실제 경계가 한 칸 다르다**. 경계 값은 이렇게 실험으로 재 봐야 드러난다.
 
 ### 4.3.6 서버 이벤트와 디스패처: 번호는 알지만 본문은 열지 않는다
@@ -552,6 +552,12 @@ SuperSocketLite는 요청 길이가 `MaxRequestLength` **이상**이면 거절�
 
         if (PacketHeader.ReadId(packet.Data) == (ushort)PacketId.SecureHandshakeRequest)
         {
+            if (!_addressGuard.AllowHandshake(session.CountedAddress ?? AddressOf(session)))
+            {
+                _logger.LogWarning("세션 {SessionId} 손교환 횟수 상한 초과 — 종료", session.SessionID);
+                session.Close();
+                return;
+            }
             if (!_clientLink.TryComplete(session, packet.Data)) session.Close();
             return;
         }
@@ -568,7 +574,7 @@ SuperSocketLite는 요청 길이가 `MaxRequestLength` **이상**이면 거절�
         packet.SessionId = session.SessionID;
         _dispatcher.Enqueue(packet);
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:173-206`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:190-229`*
 세 갈래다. (1) **봉인된 연결**이면 받은 프레임이 봉인된 것이어야 하고, 풀리지 않으면 즉시 끊는다. 풀린 안쪽 프레임은 새 `NetworkPacket`으로 만들어 디스패처로 보낸다. 봉인을 푸는 함수는 안쪽 프레임의 `TotalSize`가 실제 길이와 같은지도 검사한다(`ClientLinkSecurity.cs:172-173`). (2) **손교환 요청**이면 손교환을 마친다. (3) **암호화를 켠 Gateway**가 손교환 없이 오는 다른 패킷을 받으면 끊는다. 위 주석대로 받아 주면 중간자가 손교환을 지우는 것만으로 평문으로 되돌릴 수 있기 때문이다. 이 세 검사를 통과한 `NetworkPacket`만 `_dispatcher.Enqueue`로 간다.
 
 디스패처는 세션 ID의 해시로 **샤드**(전용 스레드 + 큐)를 고르고, 한 세션의 패킷은 늘 같은 스레드에서 차례로 처리한다([10.2.3절](../part3-entry/ch10-gateway-field-entry.md#1023-gateway-안의-스레드)). 스레드가 큐에서 패킷을 꺼내 처리하는 루프가 `Run`이다.
@@ -734,7 +740,7 @@ flowchart TD
 
     protected virtual void QueueFrame(byte[] data) => Send(data, 0, data.Length);
 ```
-*`GatewayServer/Networking/ClientSession.cs:29-39`*
+*`GatewayServer/Networking/ClientSession.cs:32-42`*
 `SendFrame`이 세션별 잠금(`_sendGate`) 안에서 **봉인(순번 발급)과 송신 큐 등록을 함께** 한다. 주석이 이유를 적었다. 암호문의 순번과 실제 큐의 순서가 같아야 한다. 봉인 안의 잠금만으로는 두 호출 사이의 추월을 막지 못하므로 한 겹 바깥에서 묶었다. 봉인되지 않은 연결이면 `Cipher`가 null이라 데이터가 그대로 나간다. `QueueFrame`은 SuperSocketLite의 `Send`로 바이트를 넘길 뿐이다. 실패하면(전송 시간 초과 등) `Registry.Send`가 로그를 남기고 세션을 닫는다.
 
 ```mermaid
@@ -1060,7 +1066,7 @@ public static class ClientBuild
             return new LoginResult { Result = ErrorCode.ClientUpdateRequired, ClientUpdateUrl = _access.ClientUpdateUrl };
         }
 ```
-*`LoginServer/Application/Services/LoginService.cs:28-35`*
+*`LoginServer/Application/Services/LoginService.cs:29-36`*
 비교 함수는 다음과 같다.
 
 ```csharp

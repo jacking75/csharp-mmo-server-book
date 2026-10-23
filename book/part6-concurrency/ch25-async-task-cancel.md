@@ -503,7 +503,7 @@ HTTP 엔드포인트는 ASP.NET Core가 **요청 취소 토큰**(`HttpContext.Re
         return Results.Ok(await runtime.JoinAsync(join, token));
     });
 ```
-*`FieldServer/Program.cs:127-132`*
+*`FieldServer/Program.cs:130-135`*
 
 `CancellationToken token`은 클라이언트가 연결을 끊거나 타임아웃으로 포기하면 취소된다. 이 토큰이 `JoinAsync`로 들어가 아래의 큐 코드로 이어진다.
 
@@ -723,7 +723,7 @@ flowchart TD
         client.Timeout = TimeSpan.FromSeconds(3);
     });
 ```
-*`FieldServer/Program.cs:86-92`*
+*`FieldServer/Program.cs:89-95`*
 
 Field의 DBWorker 호출, 게임 로그 전송, Gateway의 게임 로그·친구·길드, Login·NPC·CharacterInfo의 호출이 모두 3초(`client.Timeout = TimeSpan.FromSeconds(3)`)다. 예외가 하나 있다.
 
@@ -961,7 +961,7 @@ info: Microsoft.Hosting.Lifetime[0] Application is shutting down...
         // Gateway가 renew 응답으로 이 Field의 이탈을 알아차릴 틈을 준다(FieldRenewIntervalSeconds보다 짧게).
         readinessGrace: TimeSpan.FromMilliseconds(500));
 ```
-*`FieldServer/Program.cs:105-116`*
+*`FieldServer/Program.cs:108-119`*
 
 게임 로그 → DB 큐 → 게임 루프 → 정리 → Gateway 링크 → drain 순이다. 그래서 정지는 drain → 링크 → 정리 → 루프 → DB 큐 → 게임 로그 순이고, 그 앞에 웹 서버가 있다. 주석이 말하는 바가 의도다. **drain이 일하는 동안 게임 루프와 DB 큐는 살아 있다.** 이 의존이 뒤집히면(DB 큐가 먼저 멈추면) 저장을 못 한다. 시작 쪽에서는 `ServiceHeartbeat`가 `AddServiceDiscovery`(64행)에서 이보다 앞서 등록된다. 이 서비스의 정지 코드와 그 위 주석을 읽어 보자.
 
@@ -1092,6 +1092,8 @@ sequenceDiagram
 *`SharedObservability/AdminEndpointHost.cs:26-41`*
 
 (`AdminEndpointHost`가 자기 DI를 가져 `IHostApplicationLifetime`이 리스너 자신의 것이 되는 문제는 `HostLifetime` 래퍼로 풀었다. 같은 파일의 주석을 참고하라.) 다른 서버도 Gateway처럼 별도 관리 리스너를 두거나, drain을 웹 서버가 닫히기 전의 단계(예: `ApplicationStopping` 콜백)로 옮기면 문서대로 될 것이다(제안이며 시험하지 않았다). 어느 쪽이든 이 장의 범위 밖의 변경이다. 불일치는 25.7절 표에 적는다.
+
+> **고친 뒤(O2).** 저장소는 두 번째 방법을 택했다. `ServiceDrainService`가 `IHostedLifecycleService`를 구현하고 마무리를 `StopAsync`가 아니라 **`StoppingAsync`**에서 한다(`SharedObservability/ServiceDrain.cs`). .NET 호스트는 종료할 때 어떤 서비스의 `StopAsync`도 부르기 전에 모든 서비스의 `StoppingAsync`를 먼저 부르므로, 웹 서버(Kestrel)·게임 루프·DB 큐가 모두 살아 있는 채로 drain이 돈다. 위 관찰("종료 요청 직후 readiness가 응답 없음")은 고치기 전이다. **[직접 실행]** 고친 뒤 `AddServiceDrain`·`AddDrainCheck`·`AddServiceDrainHandler`를 붙인 임시 웹 서버(drain 3초)에 종료를 걸고 0.7초 간격으로 찔렀다: `0.1s live 200 / ready 503`, `0.9s live 200 / ready 503`, `1.7s ...`, `2.4s ...`가 drain이 끝날 때까지 이어졌다. 실제 Field 프로세스로는 Redis가 없어 다시 확인하지 못했다. 순서 자체는 단위 시험 `ServiceDrainOrderTests`가 고정한다(drain이 다른 호스트 서비스의 `StopAsync`보다 먼저 끝나는지). 같은 변경으로 마무리 실패·시한 초과 시 프로세스 종료 코드가 2가 된다(W8의 일부: 마무리가 실패해도 종료 코드 0이던 것은 고쳤고, `BackgroundService` 자체가 죽는 경우의 0은 그대로다).
 
 #### 새 손님은 어떻게 막히는가
 
@@ -1357,7 +1359,7 @@ Gateway의 `StopAsync`는 이 모든 것이 끝난 뒤에 불린다.
         return Task.CompletedTask;
     }
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:115-125`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:118-128`*
 
 **동기**로 순서대로 멈춘다. 타이머, 네트워크, Redis 스레드, 입장 워커(`Dispose` 안에서 최대 3초씩 `Join`, `FieldAdmissionProcessor.cs:916`), 패킷 스레드(`Join`에 시한이 없다, `PacketDispatcher.cs:126`) 순서다. 시한 토큰 `cancellationToken`을 받지만 쓰지 않는다. 패킷 처리기가 멈춰 있으면 `Stop()`이 끝나지 않고 호스트의 30초가 잘라 낸다(표 B6).
 
@@ -1373,7 +1375,7 @@ Gateway의 등록 순서는 이 흐름을 받쳐 준다.
     // 마지막에 등록해야 가장 먼저 멈춘다 — 네트워크와 작업 스레드가 아직 살아 있을 때 반납해야 하기 때문이다.
     builder.Services.AddServiceDrainHandler(host => host.GetRequiredService<GatewayDrainService>().DrainAsync);
 ```
-*`GatewayServer/Program.cs:160-167`*
+*`GatewayServer/Program.cs:163-170`*
 
 네트워크 → Field 링크 → 구독 3개 → 게임 로그 → drain 순이다. drain이 가장 먼저 멈추고, 그 시점에는 네트워크와 작업 스레드가 아직 살아 있다. 관리 리스너(`AddAdminEndpoints`)는 이보다 훨씬 앞(`GatewayServer/Program.cs:49`)에 등록되어 있다.
 
@@ -1648,6 +1650,8 @@ field exited=True dbworker exited=True after 12.4 s
 - 코드 주석은 `ServiceHeartbeat` 위에서 "Redis가 잠깐 흔들려 한 번을 놓쳐도 등록이 사라지지 않고"라고 쓴다. **한 번을 놓치는 것이 아니라 프로세스가 내려간다.** 시한이 5초를 넘는 순간 단일 Redis 장애가 서버 정지로 번진다. 이 실험과 개발 기본 구성처럼 등록소가 게임 Redis와 같은 Redis를 쓰면 게임 Redis 한 대에 의존하는 약점([10장](../part3-entry/ch10-gateway-field-entry.md) 10.5절)과 합쳐진다.
 
 고치는 방법은 단순하다. `catch (Exception exception) when (exception is RedisException or TimeoutException)`로 범위를 넓히거나, 루프의 한 회차 전체를 `try/catch`로 감싼다(`AdmissionCleanupService`와 같은 관용구). 수정은 이 장의 범위가 아니다. 약점으로 표 T9와 E1에 적고 25.7절의 "찾은 약점"에 올렸다.
+
+> **고침 (2026-10-23)**: `ServiceRegistry`의 `Announce`·`Withdraw`·조회 `catch`를 `RedisException or TimeoutException`으로 넓혀 시간 초과가 심장 박동 루프를 끝내지 않게 했다. 아울러 `ServiceDrain.AddServiceDrainHandler`가 `BackgroundFailureExitCodeService`를 함께 등록해, 백그라운드 서비스가 예외로 끝나 호스트가 멈추면 종료 코드를 3(`BackgroundServiceFailedExitCode`)으로 남긴다(drain 실패 코드 2가 이미 있으면 덮어쓰지 않는다). 종료 코드 규약은 0 정상, 1 처리되지 않은 예외, 2 drain 실패, 3 백그라운드 서비스 실패다. Redis를 실제로 멈춰 다시 확인하지는 못했다(Redis가 떠 있지 않았다). 위 서술과 실험 출력은 고치기 전의 것이다.
 
 같은 원인이 Gateway의 `PartyStore.Find`, `InstanceStore.Refresh`, `RedisTokenStore.MarkOnline`에도 있다(표 E2). 이 중 타이머 스레드에서 호출될 수 있는 경로(`RenewOnce`의 `MaintainDetached`)는 앞서 본 `catch` 없는 타이머 콜백과 만나, 프로세스를 죽일 수 있다. 이 연결은 두 실험(예외 계층, 타이머 크래시)과 코드에서 **도출한 것이고 재현하지 않았다.**
 
@@ -2027,7 +2031,7 @@ LockAwait.cs(8,13): error CS1996: lock 문의 본문에서 await를 사용할 �
 
 | 항목 | 현재 상태 | 상용이라면 |
 | --- | --- | --- |
-| 종료 중 상태 노출 | Field·DBWorker·NPCServer·CharacterInfo·Login은 웹 서버가 먼저 닫혀 drain 도중 health 점검에 응답하지 않는다 | 관리 포트를 별도 리스너로 분리(Gateway 방식)하거나 drain을 웹 서버가 닫히기 전 단계로 옮기고, liveness를 drain 중에도 살린다 |
+| 종료 중 상태 노출 | (고침, O2) 처음에는 Field·DBWorker·NPCServer·CharacterInfo·Login이 웹 서버가 먼저 닫혀 drain 도중 health 점검에 응답하지 않았다. 지금은 drain이 `StoppingAsync`에서 돌아 웹 서버가 열린 채 liveness 200·readiness 503이다 | 관리 포트를 별도 리스너로 분리(Gateway 방식)하는 것도 방법이다 |
 | drain의 시간 계획 | 접속자를 직렬로 저장한다. 캐릭터당 최악 9초(25.4.1절). 30초 시한 | 남은 시한에 비례해 병렬 저장하고, 못 한 캐릭터는 로컬 저널에 적어 다음 기동 때 복구한다 |
 | 시한 정렬 | 호스트 30초, 배포 스크립트 60초(`-DrainTimeoutSeconds`), 오케스트레이터의 유예는 이 저장소 밖 | 세 값을 한 표로 정하고 `배포 도구 > 호스트 > 서비스 합계` 순서를 지킨다 |
 | 취소 | 호출 단위 시한(`CancelAfter`)이 없고, 큐 항목에 호출자 토큰이 실리지 않는다 | `CancelAfter`와 연결 토큰을 쓰는 공통 도우미, 취소 뒤에도 일이 안전하도록 멱등 설계 |
@@ -2051,15 +2055,15 @@ LockAwait.cs(8,13): error CS1996: lock 문의 본문에서 await를 사용할 �
 
 | 번호 | 약점 | 근거 | 위치 |
 | --- | --- | --- | --- |
-| W1 | **Redis가 5초 넘게 멈추면 Field·DBWorker·NPCServer가 전부 내려간다.** 심장 박동의 `catch (RedisException)`이 `RedisTimeoutException`을 놓친다. 종료 코드는 0 | 재현(실험 5) | `SharedDiscovery/ServiceRegistry.cs:56`, `ServiceHeartbeat.cs:37` |
-| W2 | 웹 서버가 먼저 닫혀 5개 서버가 drain 도중 liveness·readiness에 응답하지 않는다. 문서는 "liveness는 건드리지 않는다"고 쓴다 | 실험 1, 재현(실제 Field의 readiness). 나머지 서버와 liveness는 도출 | `ServiceDrain.cs`, `docs/observability.md:245` |
+| W1 | **Redis가 5초 넘게 멈추면 Field·DBWorker·NPCServer가 전부 내려간다.** 심장 박동의 `catch (RedisException)`이 `RedisTimeoutException`을 놓친다. 종료 코드는 0 | 재현(실험 5). **고침**: `TimeoutException`도 잡고, 종료 코드 3 | `SharedDiscovery/ServiceRegistry.cs:56`, `ServiceHeartbeat.cs:37` |
+| W2 | (고침, O2) 웹 서버가 먼저 닫혀 5개 서버가 drain 도중 liveness·readiness에 응답하지 않던 것을 drain을 `StoppingAsync`로 옮겨 고쳤다. 문서는 "liveness는 건드리지 않는다"고 쓴다 | 실험 1, 재현(실제 Field의 readiness). 나머지 서버와 liveness는 도출 | `ServiceDrain.cs`, `docs/observability.md:245` |
 | W3 | DBWorker가 느려지면 직렬 drain이 시한에 잘린다. 6명 중 4명만 시도하고 30.0초에 끊겼다. `DrainAsync`에는 캐릭터별 예외 격리도 없다 | 재현(실험 7), 예외 격리는 도출 | `FieldRuntime.cs:1264-1277` |
 | W4 | 취소가 부분 완료를 남긴다. 취소한 `LeaveAsync`는 월드에서 빠졌는데 저장·반납이 안 된다. 호출자 토큰이 큐 항목에 실리지 않는다 | 실험(실험 3-1) | `FieldRuntime.cs:1244, 1418`, `DbOperationProcessor.cs:109, 117` |
 | W5 | 주기 저장 Task가 보관만 되어 예외가 보이지 않는다. 저장 응답이 JSON이 아니면 그 캐릭터의 주기 저장이 멈추고 퇴장이 예외를 던져 반납되지 않는다 | 실험(실험 3-3) | `FieldRuntime.cs:1354, 1396` |
 | W6 | Gateway `RenewOnce` 타이머가 `catch` 없이 `try/finally`뿐이다. `RedisException`만 잡는 저장소와 만나면 시간 초과가 프로세스를 죽일 수 있다 | 도출 | `FieldAdmissionProcessor.cs:123, 844`, `PartyStore.cs:68` 외 |
-| W7 | Gateway에 새 접속 거절 코드가 없다. drain 중 들어온 로그인이 `_active` 순회 뒤에 활성화될 수 있다 | 도출 | `GatewayDrainService.cs`, `grep IsDraining` |
-| W8 | `BackgroundService` 실패가 종료 코드 0이다 | 실행 확인(실험 4, 실제 Field) | 호스트 기본 동작 |
-| W9 | (고침) 배포 스크립트가 순위대로 종료 요청을 연달아 보내고 기다림은 한꺼번에 했다. 지금은 서비스 하나에 요청하고 그 서비스가 끝나기를 기다린 뒤 다음으로 간다. 남은 한계: 스크립트가 Field의 `Failed=`를 읽지 못하고, 호스트 시한(30초)이 스크립트 시한(60초)보다 짧은 점은 그대로다 | 코드 확인. 고치기 전 상태는 [18장](../part4-field/ch18-transition-leave-save.md)이 실행으로 `Failed=1` 확인 | `Stop-Deployment.ps1:61-87` |
+| W7 | (고침, O9) Gateway에 새 접속 거절 코드가 없던 것을, `LoginHandler`가 drain 중 로그인·재개 요청에 `ServerShuttingDown`으로 답하게 고쳤다(토큰을 쓰기 전과, 토큰 조회가 끝난 뒤 입장 전에 두 번 확인). `_active` 순회 뒤에 활성화될 수 있던 틈은 그만큼 좁아졌고, 남은 틈은 `DrainAsync` 끝의 연결 일괄 종료가 정리한다 | 도출 | `GatewayDrainService.cs`, `grep IsDraining` |
+| W8 | `BackgroundService` 실패가 종료 코드 0이다 (**고침**: `BackgroundFailureExitCodeService`가 3으로 남긴다. 처음 구현은 생성자에서 `IEnumerable<IHostedService>`를 받아 자기 자신을 포함한 순환 의존으로 **호스트가 기동하지 못했고**, 그 결함을 `ServiceDrainOrderTests`가 드러냈다. 지금은 `IServiceProvider`를 받아 종료 시점에 서비스를 꺼내며, `ServiceDrainFailureTests`가 종료 코드를 확인한다) | 실행 확인(실험 4, 실제 Field) | 호스트 기본 동작 |
+| W9 | (고침) 배포 스크립트가 순위대로 종료 요청을 연달아 보내고 기다림은 한꺼번에 했다. 지금은 서비스 하나에 요청하고 그 서비스가 끝나기를 기다린 뒤 다음으로 간다. 남은 한계: 호스트 시한(30초)이 스크립트 시한(60초)보다 짧은 점은 그대로다. 스크립트가 Field의 `Failed=`를 읽지 못하던 한계는 뒤에 고쳤다(O1): 마무리 실패·시한 초과 시 프로세스 종료 코드가 2가 되고 스크립트가 그 코드를 읽는다 | 코드 확인. 고치기 전 상태는 [18장](../part4-field/ch18-transition-leave-save.md)이 실행으로 `Failed=1` 확인 | `Stop-Deployment.ps1:61-87` |
 | W10 | 시한 없는 `Thread.Join`(패킷 스레드·Redis 스레드)이 정지를 막을 수 있다 | 도출 | `PacketDispatcher.cs:126`, `RedisProcessor.cs:76` |
 | W11 | LoginServer 전 계층에 토큰이 없고 포트 인터페이스의 `token = default`가 누락을 가린다 | 코드 확인 | `ICharacterInfoClient.cs`, `CharacterInfoClient.cs` |
 | W12 | 종료 경로·`Observe`·취소 분기의 단위 테스트가 없다 | `grep`으로 0건 확인 | `tests/` |
@@ -2069,13 +2073,13 @@ LockAwait.cs(8,13): error CS1996: lock 문의 본문에서 await를 사용할 �
 | 위치 | 서술 | 실제 |
 | --- | --- | --- |
 | `FieldServer/Program.cs:45`, `GatewayServer/Program.cs:87` 주석 | "기본 종료 시한(5초)으로는 모자란다" | .NET 10 기본값은 30초다(실험 1 실측). 코드가 명시한 30초는 기본값과 같다 |
-| `docs/observability.md:245`, `SharedObservability/ServiceDrain.cs:80` 주석 | 종료가 시작되면 readiness가 즉시 실패하고 liveness는 건드리지 않는다 | 웹 서버를 쓰는 5개 서버는 웹 서버가 먼저 닫혀 둘 다 응답이 없다. 문서대로 되는 것은 Gateway(별도 관리 리스너)뿐이다(도출) |
-| `SharedObservability/ServiceDrain.cs:29-30` | drain을 마지막에 등록하면 가장 먼저 멈춘다 | 사용자 서비스 사이에서만 참이다. 웹 서버가 그보다 먼저 멈춘다 |
+| `docs/observability.md:245`, `SharedObservability/ServiceDrain.cs` 주석 | 종료가 시작되면 readiness가 즉시 실패하고 liveness는 건드리지 않는다 | 처음 읽었을 때는 웹 서버를 쓰는 5개 서버가 웹 서버가 먼저 닫혀 둘 다 응답이 없었다. **고쳤다(O2)**: drain이 `StoppingAsync`에서 돌아 문서대로다 |
+| `SharedObservability/ServiceDrain.cs:29-30`(고치기 전 주석) | drain을 마지막에 등록하면 가장 먼저 멈춘다 | 사용자 서비스 사이에서만 참이었다. 지금은 등록 순서와 무관하게 `StoppingAsync`에서 돌고 주석도 그렇게 고쳤다 |
 | `SharedDiscovery/ServiceHeartbeat.cs:51` 주석과 `:61-67` 주석 | 한쪽은 "등록을 먼저 지운다", 다른 쪽은 "가장 나중에 멈춘다" | 같은 서비스에 대한 두 주석이 서로 다르게 읽힌다. 실제 순서는 맨 마지막(정지 8번) |
 | `SharedDiscovery/ServiceHeartbeat.cs:23-24` 주석 | Redis가 잠깐 흔들려 한 번을 놓쳐도 등록이 사라지지 않는다 | 시간 초과 예외로 프로세스가 내려간다(W1) |
 | `docs/operations-runbook.md:133`, `tools/deploy/Stop-Deployment.ps1:34` 주석 | Field의 저장과 NPC 반납이 DBWorker보다 먼저 끝나야 한다 | 고치기 전에는 요청만 순위대로 보내고 기다림은 한꺼번에 했다. 지금은 하나씩 기다려 주석과 맞는다(W9, 고침) |
-| `docs/operations-runbook.md:137` | 신규 입장·전이를 거절한다 | Field는 맞다. Gateway는 코드 거절이 없고 readiness에만 기댄다(W7) |
-| `docs/operations-runbook.md:135-136`의 "readiness를 먼저 false로 바꾼다" | readiness를 먼저 내린다 | `BeginDrain`은 맞게 먼저 일어나지만 웹 서버가 닫히면 그 값을 HTTP로 읽을 수 없다(W2) |
+| `docs/operations-runbook.md:137` | 신규 입장·전이를 거절한다 | Field는 맞다. Gateway는 처음에 코드 거절이 없고 readiness에만 기댔다(W7). 고쳤다(O9) |
+| `docs/operations-runbook.md:135-136`의 "readiness를 먼저 false로 바꾼다" | readiness를 먼저 내린다 | `BeginDrain`은 맞게 먼저 일어났지만 웹 서버가 닫히면 그 값을 HTTP로 읽을 수 없었다(W2). 고쳤다(O2) |
 
 ---
 

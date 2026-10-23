@@ -146,8 +146,8 @@ public sealed class AnomalyReviewRequest
     public long ReportId { get; set; }
     public string Decision { get; set; } = string.Empty;
 
-    /// <summary>제재할 때의 정지 기간(분). 0이면 무기한이다.</summary>
-    public int BanMinutes { get; set; }
+    /// <summary>제재할 때의 정지 기간(분). 0이면 무기한이다. 제재에서는 반드시 적어야 한다 - 빠뜨린 값이 무기한으로 읽히지 않게 null을 거절한다.</summary>
+    public int? BanMinutes { get; set; }
 
     public string Note { get; set; } = string.Empty;
 }

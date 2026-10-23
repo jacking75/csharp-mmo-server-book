@@ -70,7 +70,7 @@ try
 }
 catch (Exception exception)
 {
-    Log.Fatal(exception, "캐릭터 정보 서버가 예기치 않게 종료되었습니다");
+    Log.Fatal(exception, "CharacterInfo server terminated unexpectedly");
 }
 finally
 {

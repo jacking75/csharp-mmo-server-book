@@ -20,7 +20,7 @@
 | 시야 Enter 유실 | 특정 엔티티만 영영 안 보인다 | 입장 확정 전 패킷을 버렸는데 Field는 "이미 보냈다"고 기억한다 |
 | `catch { }` 19곳 | 가끔 저장이 안 된다 | 예외를 삼켜 실패가 성공처럼 보였다 |
 | `.gitignore`의 `[Ll]og/` | 새 DB에서 로그 마이그레이션이 없다 | 규칙이 `database/migrations/*/log/` 를 통째로 제외했다 |
-| 맵·채널 전이 중 lease 갱신 | 포털·채널 이동 중 가끔 연결이 끊긴다(경고 로그 없음) | Gateway 갱신 타이머가 떠나온 Field의 commit 뒤 목적지 activate 전에 갱신을 보내 "없음"을 받고 세션을 닫았다. 전이 중인 세션은 그 판정에서 뺀다 |
+| 맵·채널 전이 중 lease 갱신 | 포털·채널 이동 중 가끔 연결이 끊긴다(경고 로그 없음) | Gateway 갱신 타이머가 떠나온 Field의 commit 뒤 목적지 activate 전에 갱신을 보내 "없음"을 받고 세션을 닫았다. 전이 중인 세션과 이미 다른 Field로 옮겨 간 세션은 그 판정에서 뺀다 |
 
 **바꾼 것**: 조용히 버리는 자리마다 지표나 로그를 하나씩 남겼다(`ForwardDropped`, `QueueDropped`, `ReportRejected`).
 `catch { }`는 전부 없앴고, 분류할 수 없는 예외도 최소한 경고로는 남긴다.
@@ -90,7 +90,7 @@ X02에서 DBWorker가 기동 시 등록소에 자기를 올리게 되자 그 자
 `appsettings.Map2.json`은 아무도 읽지 않는 죽은 파일이었다.
 
 **다음에 알아채는 법.** 설정 항목을 더할 때 "이 값이 틀리면 기동이 실패하는가, 아니면 조용히 다르게 도는가"를 본다.
-후자면 시작할 때 검증을 붙인다. `FieldOptions.Validate()`·`GatewayOptions.Validate()`가 그래서 있다.
+후자면 시작할 때 검증을 붙인다. `FieldOptions.Validate()`·`GatewayOptions.Validate()`가 그래서 있다. 검증만 하고 읽는 곳이 없는 설정(`FieldOptions.ResumeGraceSeconds`, `GatewayOptions.FieldRenewConfirmationSeconds`)도 같은 종류의 결함이라 지웠다 — 검증만 통과하는 값은 바꿔도 아무 일도 일어나지 않아 운영자를 속인다.
 
 ---
 

@@ -10,6 +10,8 @@ public sealed class PostgreSqlDatabaseDialect : DatabaseDialect
     protected override string CurrentUnixMillisecondsSql =>
         "SELECT CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000 AS BIGINT);";
 
+    protected override string? IsolationLevelSql => "SHOW transaction_isolation;";
+
     public override DatabaseErrorKind Classify(Exception exception)
     {
         if (exception is not PostgresException postgresException)

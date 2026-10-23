@@ -444,7 +444,7 @@ DB가 검사하려면 Field가 `OwnerId`·`OwnerEpoch`·`StateVersion`을 **정�
 | **거래 정산** | **없음** | **없음** | **없음** | `EconomyRepository.cs:337-395` |
 | **캐릭터 삭제** | `OwnerId IS NOT NULL`만 | 없음 | 없음 | `CharacterRepository.cs:131` |
 
-마지막 두 줄이 **펜스가 없는 쓰기**다. 거래 정산(`TradeSettleAttemptAsync`)은 DB 트랜잭션 안에서 두 캐릭터의 아이템과 골드를 옮기지만 주인·epoch·시한을 어디에서도 확인하지 않는다(`DatabaseWriteGate`와 영수증만 있다). 정산 요청은 Field가 만든다. 낡은 Field가 요청을 보내도 DB는 받아들인다. 이미 오간 거래 상태를 Field가 아니라 DB의 현재 행이 기준으로 삼기 때문에 소유물이 복제되지는 않지만, "writer가 하나"라는 이 장의 규칙에서는 **벗어난 쓰기**다. 삭제는 주인이 **있는지**만 보고(`NOT EXISTS (... OwnerId IS NOT NULL)`), 시한이 지난 주인은 여전히 "있는 것"으로 센다. 시한이 지난 죽은 Field가 남긴 `OwnerId` 때문에 삭제가 거절될 수 있다. 둘 다 코드로 확인한 사실이고 장애로 재현하지는 않았다.
+마지막 두 줄이 **펜스가 없는 쓰기**다. **(고침: 거래 정산)** 거래 정산(`TradeSettleAttemptAsync`)은 DB 트랜잭션 안에서 두 캐릭터의 아이템과 골드를 옮기는데, 예전에는 주인·epoch·시한을 어디에서도 확인하지 않았다(`DatabaseWriteGate`와 영수증만 있었다). 지금은 요청에 두 캐릭터의 `OwnerId`·`OwnerEpoch`가 실리고 정산이 두 행을 오름차순 `FOR UPDATE`로 잠그며 lease를 확인한다(22.4.5). 낡은 epoch의 정산이 거절되는 것을 DB 계약 검사가 확인한다. 고치기 전에는 낡은 Field가 요청을 보내도 DB가 받아들였다. 이미 오간 거래 상태를 Field가 아니라 DB의 현재 행이 기준으로 삼기 때문에 소유물이 복제되지는 않았지만, "writer가 하나"라는 이 장의 규칙에서는 **벗어난 쓰기**였다. 아래 이어지는 삭제 이야기는 그대로다. 삭제는 주인이 **있는지**만 보고(`NOT EXISTS (... OwnerId IS NOT NULL)`), 시한이 지난 주인은 여전히 "있는 것"으로 센다. 시한이 지난 죽은 Field가 남긴 `OwnerId` 때문에 삭제가 거절될 수 있다. 둘 다 코드로 확인한 사실이고 장애로 재현하지는 않았다.
 
 ### 27.3.8 갱신 주기와 TTL: 숫자에는 이유가 있다
 
@@ -736,7 +736,7 @@ sequenceDiagram
   Note over F: 이후 모든 저장이 같은 이유로 거절된다
 ```
 
-Field는 저장할 때마다 새 `RequestId`를 만든다(18.4.3절에서 인용한 `DbWorkerClient.cs:15-16`의 `Guid.NewGuid()`). 영수증은 **같은 `RequestId`일 때만** 결과를 재생하므로 새 번호는 이 보호를 비켜 간다. Field의 `StateVersion`은 `Saved`에서만 갱신되는데(27.3.6절) 응답을 못 받았으니 갱신되지 않는다. 이후의 모든 저장은 `expect=v0`로 나가고 DB는 v1이라서 영원히 `VersionConflict`다.
+**고치기 전에** Field는 저장할 때마다 새 `RequestId`를 만들었다(18.4.3절에서 인용한 `DbWorkerClient.SaveAsync`의 `Guid.NewGuid()`). 영수증은 **같은 `RequestId`일 때만** 결과를 재생하므로 새 번호는 이 보호를 비켜 간다. Field의 `StateVersion`은 `Saved`에서만 갱신되는데(27.3.6절) 응답을 못 받았으니 갱신되지 않는다. 이후의 모든 저장은 `expect=v0`로 나가고 DB는 v1이라서 영원히 `VersionConflict`다.
 
 실험 E6이 이 장면을 DB에서 재현한다.
 
@@ -756,7 +756,7 @@ Field는 저장할 때마다 새 `RequestId`를 만든다(18.4.3절에서 인용
 
 > **실제 DBWorker에서 이 응답 유실이 얼마나 일어나는지는 재 보지 않았다.** 3초 시간 초과(`Program.cs:91`)와 DB 지연이 겹치면 가능하다고 코드에서 읽을 뿐이다. 이 절의 실험은 "일어났을 때"의 결과다.
 
-고치는 방법은 셋이다. 어느 것도 이 저장소에는 없다.
+**지금.** 첫째 방법을 넣었다. 저장 한 건(`PlayerSave`)이 `RequestId`를 들고 다니고, 결과를 모르는 저장은 `PlayerState.UnconfirmedSave`로 기억했다가 다음 저장 앞에 **같은 번호·같은 내용으로** 먼저 다시 보낸다(`FieldRuntime.SendSaveAsync`, 18.5.7). 영수증이 위 실험의 R1처럼 `version=1`을 재생하고 Field가 그 버전으로 새 저장을 보낸다. 단위 테스트 `FieldRuntimeSaveReplayTests`가 이 장면을 덮는다. 아래는 고치는 방법 셋의 비교다. 둘째와 셋째는 이 저장소에 없다.
 
 1. **같은 저장을 같은 `RequestId`로 다시 보낸다.** 실패 시 요청 번호를 유지하면 영수증이 재생한다(위 실험의 R1).
 2. **충돌을 받으면 DB에서 상태를 다시 읽는다.** 현재 `StateVersion`·`OwnerEpoch`·`OwnerId`를 읽어서 아직 내 것이면 버전을 맞추고, 아니면 낡았음을 안다.
@@ -846,13 +846,13 @@ DB 시각을 기준으로 삼으면 앱 서버 시계 오차는 사라지지만 
 
 | 번호 | 위치 | 내용 | 영향 | 확인 방법 |
 | ---: | --- | --- | --- | --- |
-| 1 | `DbWorkerClient.cs:15-16`, `PlayerState.cs:294-302` | 저장마다 새 `RequestId`. 응답이 유실되면 Field의 `StateVersion`이 DB보다 낡아 이후 저장이 영구 `VersionConflict` | 이동 차단(10초 뒤), 마지막 진행 소실 | **실행**(SQLite·PostgreSQL, E6) |
+| 1 | ~~`DbWorkerClient.cs:15-16`, `PlayerState.cs:294-302`~~ **고침** | ~~저장마다 새 `RequestId`. 응답이 유실되면 Field의 `StateVersion`이 DB보다 낡아 이후 저장이 영구 `VersionConflict`~~ 지금은 결과를 모르는 저장을 같은 `RequestId`로 먼저 다시 보낸다(`SendSaveAsync`) | (고치기 전) 이동 차단(10초 뒤), 마지막 진행 소실 | **실행**(SQLite·PostgreSQL, E6), 지금은 단위 테스트 |
 | 2 | `PlayerState.cs:49, 297` | `MovementBlocked`를 끄는 코드가 없다. 일시 장애 10초가 입장 끝까지 이동 차단이 될 수 있다 | 복구 불가 | **코드** (13·14장 지적과 동일) |
 | 3 | `CharacterRepository.cs:193`, `FieldRuntime.cs` | 시한이 지난(그러나 남이 안 가져간) 주인이 되찾을 길이 없다 | 회복 가능한 정지가 영구 실패 | **실행**(E4) + 코드 |
 | 4 | `CharacterRepository.cs:194` | 거절 이유 넷을 `VersionConflict` 하나로 답한다 | 낡은 writer가 낡음을 알 수 없음 | **코드** |
 | 5 | `AdmissionRegistry.cs:147-165` | Field의 갱신 응답에 writer lease 상태가 없다. Gateway는 소유권 상실을 알 수 없다 | 이동 막힌 채 세션 유지 | **코드** |
 | 6 | `FieldRuntime.cs:93` | acquire의 `Busy`와 실패를 모두 `InvalidRequest`로 답한다 | 사용자·운영자가 "다른 곳에서 사용 중"과 "잘못된 요청"을 구분할 수 없음 | **코드** |
-| 7 | `EconomyRepository.cs:337-395` | 거래 정산이 주인·epoch·시한을 확인하지 않는다 | 낡은 Field의 정산 요청도 DB가 받는다 | **코드** |
+| 7 | ~~`EconomyRepository.cs:337-395`~~ **고침** | ~~거래 정산이 주인·epoch·시한을 확인하지 않는다~~ 지금은 두 캐릭터의 lease를 오름차순 잠금 읽기로 확인한다 | (고치기 전) 낡은 Field의 정산 요청도 DB가 받는다 | **코드**, 계약 검사 |
 | 8 | `CharacterRepository.cs:131` | 캐릭터 삭제가 시한을 보지 않고 `OwnerId IS NOT NULL`만 본다 | 죽은 Field가 남긴 `OwnerId`로 삭제 거절 가능 | **코드** |
 | 9 | `CharacterRuntime` 표 | 불변식(`OwnerEpoch` 단조, `OwnerId`와 시한의 쌍)이 SQL 규율뿐이고 DB 제약이 없다 | 손으로 고치면 깨짐 | **코드**(스키마) |
 | 10 | `CharacterRepository.cs:166, 192` | `now`를 `UPDATE`와 별도 `SELECT`로 읽는다(같은 트랜잭션, 다른 문장) | 잠금 대기가 길면 낡은 `now`(이론상) | **코드** (재현 안 함) |

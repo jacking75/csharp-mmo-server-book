@@ -16,144 +16,206 @@
 <text x="54" y="181.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >보안</text>
 <rect x="260" y="160" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>S1 · 재현</title></rect>
 <text x="283.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S1</text>
+<g class="status"><circle cx="306" cy="160" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 160 L305 163 L310 157" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="312" y="160" width="46" height="26" rx="6" fill="#ffffff" stroke="#e11d48" stroke-width="1.8" stroke-dasharray="4 3"><title>S2 · 도출</title></rect>
 <text x="335.0" y="178" font-size="13" font-weight="700" fill="#e11d48" text-anchor="middle" >S2</text>
+<g class="status"><circle cx="358" cy="160" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M354 160 L357 163 L362 157" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="364" y="160" width="46" height="26" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.8" ><title>S3 · 코드</title></rect>
 <text x="387.0" y="178" font-size="13" font-weight="700" fill="#e11d48" text-anchor="middle" >S3</text>
+<g class="status"><circle cx="410" cy="160" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M410 152 A8 8 0 0 1 410 168 Z" fill="#16a34a"/></g>
 <rect x="580" y="160" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>S4 · 코드</title></rect>
 <text x="603.0" y="178" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >S4</text>
+<g class="status"><circle cx="626" cy="160" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M626 152 A8 8 0 0 1 626 168 Z" fill="#16a34a"/></g>
 <rect x="632" y="160" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>S5 · 재현</title></rect>
 <text x="655.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S5</text>
+<g class="status"><circle cx="678" cy="160" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M678 152 A8 8 0 0 1 678 168 Z" fill="#16a34a"/></g>
 <rect x="684" y="160" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>S6 · 재현</title></rect>
 <text x="707.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S6</text>
+<g class="status"><circle cx="730" cy="160" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M726 160 L729 163 L734 157" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="736" y="160" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>S7 · 재현</title></rect>
 <text x="759.0" y="178" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >S7</text>
+<g class="status"><circle cx="782" cy="160" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M782 152 A8 8 0 0 1 782 168 Z" fill="#16a34a"/></g>
 <rect x="788" y="160" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>S8 · 코드</title></rect>
 <text x="811.0" y="178" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >S8</text>
+<g class="status"><circle cx="834" cy="160" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M830 160 L833 163 L838 157" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="900" y="160" width="46" height="26" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.8" stroke-dasharray="4 3"><title>S9 · 도출</title></rect>
 <text x="923.0" y="178" font-size="13" font-weight="700" fill="#475569" text-anchor="middle" >S9</text>
+<g class="status"><circle cx="946" cy="160" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M942 160 L945 163 L950 157" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="40" y="206" width="1160" height="84" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
 <text x="54" y="253.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >일관성·복원력</text>
 <rect x="260" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>C1 · 재현</title></rect>
 <text x="283.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C1</text>
+<g class="status"><circle cx="306" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 216 L305 219 L310 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="312" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C2 · 재현</title></rect>
 <text x="335.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C2</text>
+<g class="status"><circle cx="358" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M354 216 L357 219 L362 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="364" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C3 · 재현</title></rect>
 <text x="387.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C3</text>
+<g class="status"><circle cx="410" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M406 216 L409 219 L414 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="416" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C4 · 재현</title></rect>
 <text x="439.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C4</text>
+<g class="status"><circle cx="462" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M458 216 L461 219 L466 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="468" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C5 · 재현</title></rect>
 <text x="491.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C5</text>
+<g class="status"><circle cx="514" cy="216" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M514 208 A8 8 0 0 1 514 224 Z" fill="#16a34a"/></g>
 <rect x="520" y="216" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C6 · 재현</title></rect>
 <text x="543.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C6</text>
+<g class="status"><circle cx="566" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M562 216 L565 219 L570 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="260" y="248" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>C7 · 재현</title></rect>
 <text x="283.0" y="266" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C7</text>
+<g class="status"><circle cx="306" cy="248" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 248 L305 251 L310 245" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="312" y="248" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>C8 · 재현</title></rect>
 <text x="335.0" y="266" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C8</text>
+<g class="status"><circle cx="358" cy="248" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M358 240 A8 8 0 0 1 358 256 Z" fill="#16a34a"/></g>
 <rect x="580" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C9 · 재현</title></rect>
 <text x="603.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C9</text>
+<g class="status"><circle cx="626" cy="216" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M626 208 A8 8 0 0 1 626 224 Z" fill="#16a34a"/></g>
 <rect x="632" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C10 · 재현</title></rect>
 <text x="655.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C10</text>
+<g class="status"><circle cx="678" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M674 216 L677 219 L682 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="684" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#ca8a04" stroke-width="3.5" ><title>C11 · 재현</title></rect>
 <text x="707.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C11</text>
+<g class="status"><circle cx="730" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M726 216 L729 219 L734 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="736" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C12 · 재현</title></rect>
 <text x="759.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C12</text>
+<g class="status"><circle cx="782" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M778 216 L781 219 L786 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="788" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C13 · 재현</title></rect>
 <text x="811.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C13</text>
+<g class="status"><circle cx="834" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M830 216 L833 219 L838 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="840" y="216" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>C14 · 재현</title></rect>
 <text x="863.0" y="234" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >C14</text>
+<g class="status"><circle cx="886" cy="216" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M882 216 L885 219 L890 213" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="580" y="248" width="46" height="26" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4 3"><title>C15 · 도출</title></rect>
 <text x="603.0" y="266" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >C15</text>
+<g class="status"><circle cx="626" cy="248" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M622 248 L625 251 L630 245" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="40" y="294" width="1160" height="84" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
 <text x="54" y="341.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >운영</text>
 <rect x="260" y="304" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>O1 · 재현</title></rect>
 <text x="283.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O1</text>
+<g class="status"><circle cx="306" cy="304" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 304 L305 307 L310 301" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="580" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O2 · 재현</title></rect>
 <text x="603.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O2</text>
+<g class="status"><circle cx="626" cy="304" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M622 304 L625 307 L630 301" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="632" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O3 · 재현</title></rect>
 <text x="655.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O3</text>
+<g class="status"><circle cx="678" cy="304" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M674 304 L677 307 L682 301" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="684" y="304" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>O4 · 코드</title></rect>
 <text x="707.0" y="322" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >O4</text>
+<g class="status"><circle cx="730" cy="304" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M726 304 L729 307 L734 301" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="736" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O5 · 재현</title></rect>
 <text x="759.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O5</text>
+<g class="status"><circle cx="782" cy="304" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M778 304 L781 307 L786 301" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="788" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O6 · 재현</title></rect>
 <text x="811.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O6</text>
+<g class="status"><circle cx="834" cy="304" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M834 296 A8 8 0 0 1 834 312 Z" fill="#16a34a"/></g>
 <rect x="840" y="304" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O7 · 재현</title></rect>
 <text x="863.0" y="322" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O7</text>
+<g class="status"><circle cx="886" cy="304" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M882 304 L885 307 L890 301" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="580" y="336" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>O8 · 재현</title></rect>
 <text x="603.0" y="354" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >O8</text>
+<g class="status"><circle cx="626" cy="336" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M626 328 A8 8 0 0 1 626 344 Z" fill="#16a34a"/></g>
 <rect x="632" y="336" width="46" height="26" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4 3"><title>O9 · 도출</title></rect>
 <text x="655.0" y="354" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >O9</text>
+<g class="status"><circle cx="678" cy="336" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M674 336 L677 339 L682 333" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="40" y="382" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
 <text x="54" y="413.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >관측</text>
 <rect x="260" y="392" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>M1 · 재현</title></rect>
 <text x="283.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M1</text>
+<g class="status"><circle cx="306" cy="392" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 392 L305 395 L310 389" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="580" y="392" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>M2 · 재현</title></rect>
 <text x="603.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M2</text>
+<g class="status"><circle cx="626" cy="392" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M622 392 L625 395 L630 389" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="632" y="392" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>M3 · 코드</title></rect>
 <text x="655.0" y="410" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >M3</text>
+<g class="status"><circle cx="678" cy="392" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M674 392 L677 395 L682 389" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="684" y="392" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>M4 · 재현</title></rect>
 <text x="707.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M4</text>
+<g class="status"><circle cx="730" cy="392" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M726 392 L729 395 L734 389" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="736" y="392" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>M5 · 코드</title></rect>
 <text x="759.0" y="410" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >M5</text>
+<g class="status"><circle cx="782" cy="392" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M782 384 A8 8 0 0 1 782 400 Z" fill="#16a34a"/></g>
 <rect x="788" y="392" width="46" height="26" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4 3"><title>M6 · 도출</title></rect>
 <text x="811.0" y="410" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >M6</text>
+<g class="status"><circle cx="834" cy="392" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M834 384 A8 8 0 0 1 834 400 Z" fill="#16a34a"/></g>
 <rect x="900" y="392" width="46" height="26" rx="6" fill="#475569" stroke="#475569" stroke-width="1.8" ><title>M7 · 재현</title></rect>
 <text x="923.0" y="410" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >M7</text>
+<g class="status"><circle cx="946" cy="392" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M942 392 L945 395 L950 389" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="40" y="438" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
 <text x="54" y="469.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >테스트</text>
 <rect x="260" y="448" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>T1 · 재현</title></rect>
 <text x="283.0" y="466" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >T1</text>
+<g class="status"><circle cx="306" cy="448" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 448 L305 451 L310 445" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="312" y="448" width="46" height="26" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="1.8" ><title>T2 · 코드</title></rect>
 <text x="335.0" y="466" font-size="13" font-weight="700" fill="#e11d48" text-anchor="middle" >T2</text>
+<g class="status"><circle cx="358" cy="448" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M358 440 A8 8 0 0 1 358 456 Z" fill="#16a34a"/></g>
 <rect x="364" y="448" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>T3 · 재현</title></rect>
 <text x="387.0" y="466" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >T3</text>
+<g class="status"><circle cx="410" cy="448" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M410 440 A8 8 0 0 1 410 456 Z" fill="#16a34a"/></g>
 <rect x="580" y="448" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>T4 · 코드</title></rect>
 <text x="603.0" y="466" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >T4</text>
+<g class="status"><circle cx="626" cy="448" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M622 448 L625 451 L630 445" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="632" y="448" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>T5 · 재현</title></rect>
 <text x="655.0" y="466" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >T5</text>
+<g class="status"><circle cx="678" cy="448" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M674 448 L677 451 L682 445" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="684" y="448" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>T6 · 코드</title></rect>
 <text x="707.0" y="466" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >T6</text>
+<g class="status"><circle cx="730" cy="448" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M726 448 L729 451 L734 445" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="736" y="448" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>T7 · 코드</title></rect>
 <text x="759.0" y="466" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >T7</text>
+<g class="status"><circle cx="782" cy="448" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M778 448 L781 451 L786 445" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="40" y="494" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
 <text x="54" y="525.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >데이터 검증</text>
 <rect x="260" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D1 · 재현</title></rect>
 <text x="283.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D1</text>
+<g class="status"><circle cx="306" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 504 L305 507 L310 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="312" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D2 · 재현</title></rect>
 <text x="335.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D2</text>
+<g class="status"><circle cx="358" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M354 504 L357 507 L362 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="364" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D3 · 재현</title></rect>
 <text x="387.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D3</text>
+<g class="status"><circle cx="410" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M406 504 L409 507 L414 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="416" y="504" width="46" height="26" rx="6" fill="#e11d48" stroke="#e11d48" stroke-width="1.8" ><title>D4 · 재현</title></rect>
 <text x="439.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D4</text>
+<g class="status"><circle cx="462" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M458 504 L461 507 L466 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="580" y="504" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>D5 · 코드</title></rect>
 <text x="603.0" y="522" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >D5</text>
+<g class="status"><circle cx="626" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M622 504 L625 507 L630 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="632" y="504" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>D6 · 재현</title></rect>
 <text x="655.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D6</text>
+<g class="status"><circle cx="678" cy="504" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M678 496 A8 8 0 0 1 678 512 Z" fill="#16a34a"/></g>
 <rect x="684" y="504" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>D7 · 코드</title></rect>
 <text x="707.0" y="522" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >D7</text>
+<g class="status"><circle cx="730" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M726 504 L729 507 L734 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="736" y="504" width="46" height="26" rx="6" fill="#b45309" stroke="#b45309" stroke-width="1.8" ><title>D8 · 재현</title></rect>
 <text x="759.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D8</text>
+<g class="status"><circle cx="782" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M778 504 L781 507 L786 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="900" y="504" width="46" height="26" rx="6" fill="#475569" stroke="#475569" stroke-width="1.8" ><title>D9 · 재현</title></rect>
 <text x="923.0" y="522" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >D9</text>
+<g class="status"><circle cx="946" cy="504" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M942 504 L945 507 L950 501" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="40" y="550" width="1160" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
 <text x="54" y="581.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start" >클라이언트-서버 일치</text>
 <rect x="260" y="560" width="46" height="26" rx="6" fill="#e11d48" stroke="#ca8a04" stroke-width="3.5" ><title>X1 · 재현</title></rect>
 <text x="283.0" y="578" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >X1</text>
+<g class="status"><circle cx="306" cy="560" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M302 560 L305 563 L310 557" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="580" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X2 · 코드</title></rect>
 <text x="603.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X2</text>
+<g class="status"><circle cx="626" cy="560" r="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.8"/><path d="M626 552 A8 8 0 0 1 626 568 Z" fill="#16a34a"/></g>
 <rect x="632" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X3 · 코드</title></rect>
 <text x="655.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X3</text>
+<g class="status"><circle cx="678" cy="560" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M674 560 L677 563 L682 557" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="684" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X4 · 코드</title></rect>
 <text x="707.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X4</text>
+<g class="status"><circle cx="730" cy="560" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M726 560 L729 563 L734 557" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="736" y="560" width="46" height="26" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1.8" ><title>X5 · 코드</title></rect>
 <text x="759.0" y="578" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle" >X5</text>
+<g class="status"><circle cx="782" cy="560" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M778 560 L781 563 L786 557" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="900" y="560" width="46" height="26" rx="6" fill="#475569" stroke="#475569" stroke-width="1.8" ><title>X6 · 재현</title></rect>
 <text x="923.0" y="578" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" >X6</text>
+<g class="status"><circle cx="946" cy="560" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><path d="M942 560 L945 563 L950 557" fill="none" stroke="#ffffff" stroke-width="2"/></g>
 <rect x="40" y="620" width="1160" height="116" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
 <text x="58" y="648" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start" >심각도: 높음 = 돈·진행 데이터 유실, 서버·연결 전체 정지, 권한 확대, 정상 사용자의 영구 차단. 중간 = 일부 기능 오동작이나 복구 가능한 손상. 낮음 = 표시·문서·드문 조건.</text>
 <text x="58" y="674" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start" >확인 수준: 재현 = 이 책의 장이 실행·실험으로 확인(모형·복사본 포함, 조건은 각 장에 있다). 코드 확인 = 코드와 문서를 읽어 확인한 정적 사실.</text>
-<text x="58" y="696" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start" >도출 = 읽고 추론했을 뿐 실행하지 않았다.</text>
+<text x="58" y="696" font-size="13" font-weight="400" fill="#0f172a" text-anchor="start" >도출 = 읽고 추론했을 뿐 실행하지 않았다. 칸 모서리의 초록 원은 처리 상태다: 체크 = 완전히 고쳐짐(47건), 반쪽 = 일부만 고쳐짐(15건), 표시 없음 = 열림(0건).</text>
 <text x="58" y="718" font-size="13" font-weight="400" fill="#475569" text-anchor="start" >이 지도는 고칠 순서가 아니라 "어디에 무엇이 남았는가"를 보이는 것이다. 학습 과제의 순서는 36.6절에서 따로 정한다.</text>
 
 </svg>

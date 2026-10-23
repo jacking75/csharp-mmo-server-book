@@ -1121,7 +1121,7 @@ DBWorker의 리포지터리마다 `RetryDatabaseFailureAsync`라는 같은 이�
         options.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, options.WorldId, "db-worker", options.DbWorkerUrl);
     }
 ```
-*`FieldServer/Program.cs:55-61`*
+*`FieldServer/Program.cs:58-64`*
 
 두 블록은 변수 이름 몇 개만 다르다. 그런데 `SharedDiscovery`에는 이 일의 첫 줄을 대신하는 `AddServiceRegistryConnections` 확장 메서드가 **이미 있다**(6.3.3절). 아무도 쓰지 않는다. 공통화를 시작했다가 서버들이 따라오지 않은 흔적이다. 이 중복의 위험은 "한 서버에서만 고치고 나머지를 잊는 것"이다. 예를 들어 등록소 연결 생성 방식을 바꾸면 여섯 곳을 모두 찾아 고쳐야 한다.
 

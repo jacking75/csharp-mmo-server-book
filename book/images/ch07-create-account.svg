@@ -43,7 +43,7 @@
 <circle cx="30" cy="354" r="12" fill="#2563eb"/>
 <text class="w" x="30" y="358" text-anchor="middle" style="fill:#fff">4</text>
 <rect x="852" y="390" width="248" height="30" rx="6" fill="#fef9c3" stroke="#a16207" stroke-width="1.5"/>
-<text class="l" x="864" y="410" text-anchor="start" style="stroke:none">솔트 64자 + PBKDF2 210,000회</text>
+<text class="l" x="864" y="410" text-anchor="start" style="stroke:none">솔트 64자 + PBKDF2 600,000회</text>
 <circle cx="30" cy="404" r="12" fill="#2563eb"/>
 <text class="w" x="30" y="408" text-anchor="middle" style="fill:#fff">5</text>
 <line x1="864" y1="458" x2="1106" y2="458" stroke="#2563eb" stroke-width="2" marker-end="url(#arr)"/>

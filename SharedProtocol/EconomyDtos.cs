@@ -24,6 +24,8 @@ public enum EconomyResult : short
     PartnerBusy = 10,
     NotConfirmed = 11,
     RequestConflict = 12,
+    /// <summary>더한 골드가 한계를 넘는다. 재시도해도 같으므로 클라이언트는 같은 요청을 다시 보내지 않는다.</summary>
+    GoldLimit = 13,
 }
 
 // ---- 상점 -----------------------------------------------------------------------------
@@ -124,9 +126,12 @@ public enum TradeCommand : byte
 /// <summary>
 /// 거래 성사. 두 캐릭터의 아이템·골드를 <b>한 트랜잭션</b>에서 맞바꾼다.
 ///
-/// 거래는 아이템 복사 버그의 온상이다. 막는 장치는 셋이다 —
-/// 양쪽이 각자 확정해야 성사되고(2단계 확인), 교환은 한 트랜잭션이며, CommandId 로 멱등하다.
+/// 거래는 아이템 복사 버그의 온상이다. 막는 장치는 넷이다 —
+/// 양쪽이 각자 확정해야 성사되고(2단계 확인), 교환은 한 트랜잭션이며, CommandId 로 멱등하고,
+/// 두 캐릭터 모두 요청한 Field 가 지금 writer lease 를 쥐고 있어야 한다(OwnerId·OwnerEpoch·시한).
 /// 제안이 바뀌면 확정은 둘 다 풀린다. 그러지 않으면 "확정 직후 몰래 바꾸기"가 통한다.
+///
+/// CommandId 는 거래 세션마다 하나다. 응답이 유실돼 Field 가 같은 정산을 다시 보내도 영수증이 첫 결과를 재생한다.
 /// </summary>
 public sealed class TradeSettleRequestData
 {
@@ -134,10 +139,14 @@ public sealed class TradeSettleRequestData
     public string CommandId { get; set; } = string.Empty;
 
     public long LeftCharacterId { get; set; }
+    public string LeftOwnerId { get; set; } = string.Empty;
+    public long LeftOwnerEpoch { get; set; }
     public long LeftCharacterItemId { get; set; }
     public long LeftGold { get; set; }
 
     public long RightCharacterId { get; set; }
+    public string RightOwnerId { get; set; } = string.Empty;
+    public long RightOwnerEpoch { get; set; }
     public long RightCharacterItemId { get; set; }
     public long RightGold { get; set; }
 }

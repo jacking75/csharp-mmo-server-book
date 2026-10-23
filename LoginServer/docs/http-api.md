@@ -77,8 +77,9 @@
 | `POST /DeleteCharacter` | ✓ | 캐릭터 삭제 |
 | `POST /EnterField` | ✓ | 필드 입장 토큰 발급 |
 | `POST /EnterFieldQueue` | ✓ | SSE 대기 순번 push와 입장 토큰 발급 |
+| `POST /Logout` | ✓ | 로그인 토큰 즉시 무효화 |
 
-운영자 API는 `/ops/*`이며 `X-Ops-Key`, `X-Ops-Actor` 헤더를 요구한다. 경로 14개의 메서드·필드는 [7절](#7-운영자-api-ops)에 있다. 아이템 복구 요청의 `requestId`는 호환성을 위해 받지만 지급 영수증 ID는 `worldId`와 손실 `eventId`에서 서버가 결정하므로 입력값을 무시한다.
+운영자 API는 `/ops/*`이며 `X-Ops-Key` 헤더(공용 키면 `X-Ops-Actor`도)를 요구한다. 경로 14개의 메서드·필드는 [7절](#7-운영자-api-ops)에 있다. 아이템 복구 요청의 `requestId`는 호환성을 위해 받지만 지급 영수증 ID는 `worldId`와 손실 `eventId`에서 서버가 결정하므로 입력값을 무시한다.
 
 > 같은 `authToken`으로 동시에 두 요청을 보내면 뒤 요청은 `result: 4`(AuthTokenFailSetNx)로 거절될 수 있다. 요청은 순차로 보낼 것.
 
@@ -140,7 +141,7 @@
 { "result": 0, "accountId": 1001, "authToken": "abf3kd9...x9", "clientUpdateUrl": "" }
 ```
 
-주요 오류: `7` 계정 없음 · `8` 비밀번호 불일치 · `31` 반복 실패로 잠긴 계정 · `32` 서버 점검 · `33` 제재 중 · `35` 클라이언트 업데이트 필요.
+주요 오류: `8` 비밀번호 불일치(없는 이메일도 같은 코드와 같은 계산 비용으로 답한다 - `7`은 더는 내려가지 않는다) · `31` 반복 실패로 잠긴 계정 · `32` 서버 점검 · `33` 제재 중 · `35` 클라이언트 업데이트 필요.
 
 ---
 
@@ -361,6 +362,19 @@
 
 ---
 
+### 4.10 `POST /Logout` - 로그아웃 *(인증 ✓)*
+
+로그인 토큰을 즉시 무효로 만든다(Redis의 `login:{계정}`과 `login-generation:{계정}`을 지운다). 이후 같은 토큰의 요청은 `2`(`AuthTokenMismatch`)다.
+이미 입장 티켓으로 접속한 세션은 끊지 않는다. 토큰 수명은 설정 `Login:TokenLifetimeMinutes`(기본 1440, 허용 5~10080)이다.
+
+**요청** - `{ "accountId": 1001, "authToken": "abf3kd9...x9" }`
+
+**응답** - `{ "result": 0 }`
+
+주요 오류: `38` 로그아웃 처리 실패(Redis). 토큰이 아직 살아 있으니 다시 시도한다.
+
+---
+
 ## 5. ErrorCode 표
 
 응답 `result` 값. `0`은 성공, 그 외는 오류. (정수 그대로 내려옴)
@@ -374,7 +388,7 @@
 | 4 | AuthTokenFailSetNx | 같은 토큰의 요청이 이미 처리 중(중복) |
 | 5 | DuplicatedLogin | 이미 필드 입장 상태(중복 로그인) |
 | 6 | CreateAccountFailException | 계정 생성 실패(서버 예외) |
-| 7 | LoginFailUserNotExist | 로그인: 계정 없음 |
+| 7 | LoginFailUserNotExist | 폐기된 코드. 계정 존재 여부가 드러나지 않도록 없는 이메일도 8을 돌려준다. 번호만 남기고 재사용하지 않는다 |
 | 8 | LoginFailPwNotMatch | 로그인: 비밀번호 불일치 |
 | 9 | LoginFailException | 로그인: 서버 예외 |
 | 10 | LoginFailSetAuthToken | 로그인: 토큰 저장 실패(Redis) |
@@ -405,6 +419,7 @@
 | 35 | ClientUpdateRequired | 클라이언트 버전이 최소 버전보다 낮음 |
 | 36 | LoginQueued | 월드 정원 초과로 대기 중. 오류가 아니라 대기 상태 |
 | 37 | QueueStreamBusy | 이 계정의 대기열 스트림이 이미 열려 있음 |
+| 38 | LogoutFailException | 로그아웃 처리(Redis 삭제) 실패 |
 
 > 값은 서버 `LoginServer.Domain.ErrorCode` enum의 값이다(0~29는 정의 순서, 이후는 명시한 번호, 35~37은 `SharedProtocol/LoginApiErrorCode.cs`와 공유). enum에 항목이 추가/재배치되면 정수값이 바뀔 수 있으니, 서버와 클라이언트가 **동일한 코드 정의를 공유**하도록 관리할 것.
 
@@ -424,8 +439,8 @@
 
 사내 도구용이다. 게임 클라이언트가 쓰는 위 API와 규칙이 다르다.
 
-- 모든 요청에 `X-Ops-Key`(운영 키)와 `X-Ops-Actor`(작업자 이름, 64자 이하) 헤더가 필요하다.
-- **인증 실패는 HTTP 200 + `result`가 아니라 401 빈 본문이다.** 키가 틀렸거나, `X-Ops-Actor`가 없거나 64자를 넘거나, 서버에 `Ops:ApiKey`가 설정되지 않은 경우가 모두 같다.
+- 모든 요청에 `X-Ops-Key`(운영 키)가 필요하다. 공용 키(`Ops:ApiKey`)로 부르면 `X-Ops-Actor`(작업자 이름, 64자 이하)도 필요하고 이름은 자기 신고다. 사람별 키(`Ops:ActorKeys:{이름}`)로 부르면 행위자는 키 주인으로 고정되고 `X-Ops-Actor`는 무시된다.
+- **인증 실패는 HTTP 200 + `result`가 아니라 401 빈 본문이다.** 키가 틀렸거나, 공용 키인데 `X-Ops-Actor`가 없거나 64자를 넘거나, 서버에 키가 하나도 설정되지 않은 경우가 모두 같다. 인증 실패와 조회, 검증 거절도 `OpsAuditLog`에 줄이 남는다(인증 실패의 행위자는 `(unauthenticated)`).
 - POST는 JSON 본문, GET은 쿼리 문자열로 받는다. 응답 `result`는 5절의 `ErrorCode`가 아니라 아래 `OpsResult`다.
 - 요청의 `reason`은 256자 이하이고 감사 기록에 남는다.
 
@@ -436,6 +451,8 @@
 | 2 | NotFound | 대상 없음 |
 | 3 | Unavailable | 대상 서비스 사용 불가 |
 | 4 | Busy | 지금은 할 수 없음(접속 중인 캐릭터의 계정 이관 등) |
+| 5 | Unauthorized | 감사 로그에만 쓰는 값(응답은 401) |
+| 6 | AuditFailed | 명령은 실행됐으나 감사 기록을 쓰지 못함. 같은 명령을 다시 보내지 말고 서버 로그로 확인한다 |
 
 | 메서드 · 경로 | 요청 | 응답 |
 | --- | --- | --- |
@@ -443,7 +460,7 @@
 | `POST /ops/maintenance` | `enabled`, `message`, `allowedAccountIds`(점검 중에도 들어갈 계정), `reason` | `result` |
 | `POST /ops/notice` | `worldId`(0이면 전 월드), `message` | `result` |
 | `POST /ops/kick` | `accountId`, `reason` | `result` |
-| `POST /ops/ban` | `accountId`, `minutes`(0이면 무기한), `reason` | `result` |
+| `POST /ops/ban` | `accountId`, `minutes`(**필수**. 0이면 무기한, 빠뜨리면 `InvalidRequest`), `reason` | `result` |
 | `POST /ops/unban` | `accountId`, `reason` | `result` |
 | `POST /ops/teleport` | `worldId`, `characterId`, `mapId`, `x`, `y`, `reason` | `result` |
 | `POST /ops/item` | `worldId`, `characterId`, `itemCode`, `quantity`(1~100), `requestId`(32자리 GUID N 형식, 중복 지급 방지), `reason` | `result` |
@@ -453,7 +470,7 @@
 | `POST /ops/item/restore` | `worldId`, `characterId`, `eventId`(복구 근거인 게임 로그 줄), `requestId`, `reason` | `result` |
 | `POST /ops/character/transfer` | `worldId`, `characterId`, `targetAccountId`, `requestId`, `reason`. 접속 중이면 `Busy` | `result` |
 | `GET /ops/anomaly?status=pending&limit=50` | 쿼리(기본값 `pending`, 50) | `result`, `reports[]`(`reportId`, `worldId`, `accountId`, `characterId`, `kind`, `occurrences`, `firstSeenAtUnixMs`, `lastSeenAtUnixMs`, `status`, `reviewedBy`, `reviewedAtUnixMs`, `reviewNote`) |
-| `POST /ops/anomaly/review` | `reportId`, `decision`(`dismiss` 또는 `sanction`), `banMinutes`(제재 시 정지 기간, 0이면 무기한), `note`(200자 이하) | `result` |
+| `POST /ops/anomaly/review` | `reportId`, `decision`(`dismiss` 또는 `sanction`), `banMinutes`(제재 시 **필수**인 정지 기간. 0이면 무기한, 빠뜨리면 `InvalidRequest`), `note`(200자 이하) | `result` |
 
 ## 8. 운영 경로
 

@@ -9,10 +9,41 @@ using Microsoft.Data.Sqlite;
 //
 //   dotnet DatabaseBackup.dll --backup --source game-world-1.db --target backup/game-world-1.db
 //   dotnet DatabaseBackup.dll --count  --source game-world-1.db --table Character
+//   dotnet DatabaseBackup.dll --fingerprint --source game-world-1.db     (표마다 행 수와 내용 해시)
+//   dotnet DatabaseBackup.dll --integrity --source game-world-1.db       (PRAGMA integrity_check)
+//   dotnet DatabaseBackup.dll --encrypt --source a.db --target a.db.enc --key-env MMORPG_BACKUP_KEY
+//   dotnet DatabaseBackup.dll --decrypt --source a.db.enc --target a.db --key-env MMORPG_BACKUP_KEY
+// 암호화는 SQLite 와 무관한 파일 단위 기능이다 — mysqldump·pg_dump 결과에도 같은 도구를 쓴다.
 try
 {
     var arguments = Parse(args);
     var source = Required(arguments, "source");
+
+    if (arguments.ContainsKey("encrypt") || arguments.ContainsKey("decrypt"))
+    {
+        var passphrase = Environment.GetEnvironmentVariable(Required(arguments, "key-env"));
+        if (string.IsNullOrEmpty(passphrase)) throw new InvalidOperationException("백업 키 환경변수가 비어 있다.");
+        if (arguments.ContainsKey("encrypt")) BackupCrypto.Encrypt(source, Required(arguments, "target"), passphrase);
+        else BackupCrypto.Decrypt(source, Required(arguments, "target"), passphrase);
+        return 0;
+    }
+
+    if (arguments.ContainsKey("integrity"))
+    {
+        using var connection = Open(source, readOnly: true);
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA integrity_check;";
+        var result = Convert.ToString(command.ExecuteScalar());
+        Console.WriteLine(result);
+        return result == "ok" ? 0 : 1;
+    }
+
+    if (arguments.ContainsKey("fingerprint"))
+    {
+        using var connection = Open(source, readOnly: true);
+        foreach (var line in DatabaseFingerprint.Compute(connection)) Console.WriteLine(line);
+        return 0;
+    }
 
     if (arguments.ContainsKey("backup"))
     {
@@ -42,7 +73,8 @@ try
         return 0;
     }
 
-    throw new InvalidOperationException("사용법: --backup --source <파일> --target <파일> | --count --source <파일> --table <표>");
+    throw new InvalidOperationException(
+        "사용법: --backup|--encrypt|--decrypt --source <파일> --target <파일> | --count --source <파일> --table <표> | --fingerprint|--integrity --source <파일>");
 }
 catch (Exception exception)
 {

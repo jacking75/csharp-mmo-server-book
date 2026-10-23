@@ -1146,32 +1146,32 @@ flowchart LR
 ```
 *`tools/DataPipeline/GameDataSet.cs:132-135`*
 
-134행의 `Unique("skill.csv", ...)`는 **`SkillId` 중복**을 본다. 이 장을 처음 쓸 때는 이것이 스킬 표 검증의 전부였다. 퀘스트·NPC 종류·드롭에는 있는 값 범위 검사가 스킬에는 없었고, 20.4.7절에서 그 구멍을 직접 실행으로 확인했다. 저장소는 이 구멍을 메웠다. 스킬 행마다 값 범위를 보는 반복문이 `Validate`에 들어왔다.
-
-```csharp
-        foreach (var skill in Skills)
-        {
-            var where = $"SkillId {skill.SkillId}";
-            if (skill.Kind is < 0 or > 2 || skill.Target is < 0 or > 1 || skill.BuffKind is < 0 or > 3 || skill.Enabled is < 0 or > 1)
-                report.Error("skill.csv", 0, $"{where}: Kind·Target·BuffKind·Enabled 가 정의된 값이 아니다.");
-            if (skill.Power < 0 || skill.RangePixels < 0 || skill.CooldownMs < 0 || skill.DurationMs < 0 || skill.RequiredLevel < 1)
-                report.Error("skill.csv", 0, $"{where}: 위력·사거리·쿨다운·지속·필요 레벨이 잘못되었다.");
-            if (skill.Kind == 0 && (skill.Target != 0 || skill.RangePixels <= 0))
-                report.Error("skill.csv", 0, $"{where}: 피해 스킬은 대상이 적이고 사거리가 있어야 한다.");
-            if (skill.Kind == 2 && (skill.BuffKind == 0 || skill.DurationMs <= 0))
-                report.Error("skill.csv", 0, $"{where}: 버프 스킬은 BuffKind 와 지속 시간이 있어야 한다.");
-            if (skill.BuffKind is >= 1 and <= 3 && (skill.BuffValue < 0 || skill.BuffValue > SkillBuffLimits.MaxPercent(skill.BuffKind)))
-                report.Error("skill.csv", 0, $"{where}: 버프 값이 0~{SkillBuffLimits.MaxPercent(skill.BuffKind)}% 를 벗어났다: {skill.BuffValue}");
-        }
-```
-*`tools/DataPipeline/GameDataSet.cs:156-169`*
-
-- **159~160행** `Kind`는 0~2, `Target`은 0~1, `BuffKind`는 0~3, `Enabled`는 0~1이어야 한다. 정의되지 않은 열거형 값이 DB에 들어가는 것을 막는다.
-- **161~162행** 위력·사거리·쿨다운·지속 시간은 음수가 될 수 없고 필요 레벨은 1 이상이다. 음수 쿨다운이 쿨다운을 없애던 구멍(20.4.1절)을 표 단계에서 막는다.
-- **163~164행** 피해 스킬(`Kind == 0`)은 대상이 적(`Target == 0`)이고 사거리가 양수여야 한다. 사거리 0짜리 `Damage` + `Self` 행이 388픽셀 밖의 NPC를 때리던 구멍(20.4.2절)의 표 쪽 방어다.
-- **165~166행** 버프 스킬(`Kind == 2`)은 `BuffKind`가 0이 아니고 지속 시간이 양수여야 한다.
-- **167~168행** `BuffKind`가 1~3이면 `BuffValue`가 0부터 `SkillBuffLimits.MaxPercent(BuffKind)`까지여야 한다. 20.4.6절의 상한과 같은 값을 쓴다.
-
+134행의 `Unique("skill.csv", ...)`는 **`SkillId` 중복**을 본다. 이 장을 처음 쓸 때는 이것이 스킬 표 검증의 전부였다. 퀘스트·NPC 종류·드롭에는 있는 값 범위 검사가 스킬에는 없었고, 20.4.7절에서 그 구멍을 직접 실행으로 확인했다. 저장소는 이 구멍을 메웠다. 스킬 행마다 값 범위를 보는 반복문이 `Validate`에 들어왔다.
+
+```csharp
+        foreach (var skill in Skills)
+        {
+            var where = $"SkillId {skill.SkillId}";
+            if (skill.Kind is < 0 or > 2 || skill.Target is < 0 or > 1 || skill.BuffKind is < 0 or > 3 || skill.Enabled is < 0 or > 1)
+                report.Error("skill.csv", 0, $"{where}: Kind·Target·BuffKind·Enabled 가 정의된 값이 아니다.");
+            if (skill.Power < 0 || skill.RangePixels < 0 || skill.CooldownMs < 0 || skill.DurationMs < 0 || skill.RequiredLevel < 1)
+                report.Error("skill.csv", 0, $"{where}: 위력·사거리·쿨다운·지속·필요 레벨이 잘못되었다.");
+            if (skill.Kind == 0 && (skill.Target != 0 || skill.RangePixels <= 0))
+                report.Error("skill.csv", 0, $"{where}: 피해 스킬은 대상이 적이고 사거리가 있어야 한다.");
+            if (skill.Kind == 2 && (skill.BuffKind == 0 || skill.DurationMs <= 0))
+                report.Error("skill.csv", 0, $"{where}: 버프 스킬은 BuffKind 와 지속 시간이 있어야 한다.");
+            if (skill.BuffKind is >= 1 and <= 3 && (skill.BuffValue < 0 || skill.BuffValue > SkillBuffLimits.MaxPercent(skill.BuffKind)))
+                report.Error("skill.csv", 0, $"{where}: 버프 값이 0~{SkillBuffLimits.MaxPercent(skill.BuffKind)}% 를 벗어났다: {skill.BuffValue}");
+        }
+```
+*`tools/DataPipeline/GameDataSet.cs:156-169`*
+
+- **159~160행** `Kind`는 0~2, `Target`은 0~1, `BuffKind`는 0~3, `Enabled`는 0~1이어야 한다. 정의되지 않은 열거형 값이 DB에 들어가는 것을 막는다.
+- **161~162행** 위력·사거리·쿨다운·지속 시간은 음수가 될 수 없고 필요 레벨은 1 이상이다. 음수 쿨다운이 쿨다운을 없애던 구멍(20.4.1절)을 표 단계에서 막는다.
+- **163~164행** 피해 스킬(`Kind == 0`)은 대상이 적(`Target == 0`)이고 사거리가 양수여야 한다. 사거리 0짜리 `Damage` + `Self` 행이 388픽셀 밖의 NPC를 때리던 구멍(20.4.2절)의 표 쪽 방어다.
+- **165~166행** 버프 스킬(`Kind == 2`)은 `BuffKind`가 0이 아니고 지속 시간이 양수여야 한다.
+- **167~168행** `BuffKind`가 1~3이면 `BuffValue`가 0부터 `SkillBuffLimits.MaxPercent(BuffKind)`까지여야 한다. 20.4.6절의 상한과 같은 값을 쓴다.
+
 오류의 위치가 `skill.csv:0`으로 찍히는 점은 아쉽다. 스킬 행은 CSV 줄 번호를 들고 다니지 않아 메시지 앞에 `SkillId`를 붙여 위치를 가리킨다. 이 검사는 CSV 단계에서만 돈다. DB의 `Skill` 표 자체에는 여전히 `CHECK`가 없다.
 
 ---
@@ -1333,7 +1333,7 @@ public static class SkillBuffLimits
 
 첫째 겹은 오프라인 검사다. `GameDataSet.Validate`가 `BuffValue`가 0부터 `MaxPercent(BuffKind)` 사이가 아니면 오류로 거절한다(20.3.13절, 20.4.7절, 23장). 둘째 겹은 런타임이다. `PlayerState.ApplyBuff`가 같은 상한으로 `Math.Clamp(skill.BuffValue, 0, SkillBuffLimits.MaxPercent(skill.BuffKind))`를 한 번 더 건다(20.3.11절). 표 검사를 거치지 않고 DB에 직접 들어온 행이 있어도 이동 속도 버프는 100%를 넘지 못한다. 그래서 가장 빠른 궁수(260px/s)가 최대 버프를 받아도 한 틱은 260 x 2 x 0.05 = **26px**이고, 64px 벽에는 2배 이상 여유가 있다. 방어 버프의 음수(받는 피해가 늘어나는 쪽)와 공격력 버프의 음수도 `Clamp`의 하한 0이 막는다. 위 표의 세 번째~다섯 번째 줄은 지금 같은 입력을 넣어도 일어나지 않는다. 방어 500은 100으로, -100은 0으로, 공격력 음수는 0으로 묶인다. 이 문장은 코드에서 도출한 것이며 고친 뒤 `BuffValue = 500`을 `FieldRuntime`으로 다시 돌려 보지는 않았다.
 
-남은 한계도 적어 둔다. 이 상한은 **버프 값**만 묶는다. 직업 기본 이동 속도(`class_stat.csv`의 `MoveSpeed`)에는 범위 검사가 없어서, 속도 표에 2,000을 쓰는 실수는 여전히 통과한다. 그리고 `FieldWorld.Tick`은 걸음을 조각내지 않고 도착점만 본다. 터널링 방어는 "버프를 100%로 묶는다"까지다(14.4.9절).
+남은 한계도 적어 둔다. 이 상한은 처음에는 **버프 값**만 묶었다. 직업 기본 이동 속도(`class_stat.csv`)와 NPC 배치의 `MoveSpeed`는 이제 `SharedWorld/MovementLimits.cs`의 640px/s(버프 없이 32px, 버프 최대 64px)로 `--validate`가 막고, `PlayerState.MoveSpeed`·`FieldNpc`·`NpcState`가 값이 어떻게 들어오든 `Math.Clamp`로 한 번 더 묶는다. `FieldWorld.Tick`이 걸음을 조각내지 않고 도착점만 본다는 점(서브스텝 없음)은 그대로다(14.4.9절).
 
 ### 20.4.7 표 한 줄 실수가 통과하던 것
 

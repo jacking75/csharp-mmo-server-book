@@ -60,7 +60,7 @@ HTTP를 직접 파싱하지 않고 진짜 `WebApplication`을 쓴 이유는, `Ma
 
 ### 공통 필드
 
-`LogFields`에 상수로 둔다. `ServiceName`·`WorldId`·`CorrelationId`는 자동으로 채워지고, 나머지는 의미 있는 지점에서만 채운다.
+`LogFields`에 상수로 둔다. `ServiceName`·`WorldId`·`CorrelationId`는 자동으로 붙는다. 다만 텍스트 출력 템플릿(콘솔·파일)에는 `ServiceName`과 `CorrelationId`만 찍히고, `WorldId`는 로그 이벤트의 속성으로만 붙는다(구조화 싱크를 붙일 때 쓴다). 나머지 필드는 의미 있는 지점에서만 채운다.
 
 | 필드 | 출처 |
 | --- | --- |
@@ -118,6 +118,18 @@ NPCServer/logs/npc-world-2-20260909.log
 
 고빈도 경로는 인자로 넘겨 `Debug`로 낮춘다 — DBWorker의 `/internal/npcs/owner`가 그렇다. Field의 `/internal/npcs/snapshot`은 전투 루프를 옮기며 NPC 권위가 Field로 옮겨지며 사라졌다. Gateway는 HTTP 서버가 아니므로 `FieldAdmissionProcessor`에 입장 결과 한 줄을 직접 남긴다.
 
+### 로그 폭주를 막는 규칙
+
+로그가 장애를 키우면 안 된다. 같은 원인이 초당 수백 번 반복되는 자리에는 다음 규칙을 둔다.
+
+- **DB 예외 로그는 (저장소, 작업, 종류)마다 10초에 한 번**만 스택과 함께 남긴다(`LogThrottle.Shared`). 가린 횟수는 다음 줄의 `Suppressed=`로 실린다. 전체 횟수는 `dbworker_database_errors_total`이 센다 — 이전에는 오류 한 건에 스택 13줄이 나가 요청이 초당 100건이면 초당 1,300줄이었다. `SkillRepository`도 이제 같은 카운터를 올린다.
+- **큐가 가득 차 거절하는 경고**(Field `Field queue is full`)도 큐마다 10초에 한 줄이다. 거절 수는 `field_queue_rejected_total`이 센다.
+- **헬스체크는 판정이 바뀐 순간만** 남긴다(5절).
+- **게임 로그 전송·적재 실패는 스택 없이** 한 줄(`Error=<예외 형식>`)로 남기고 재시도 한도를 넘겨 버릴 때만 `Error`로 한 번 남긴다.
+- **로그 싱크 버퍼**(10,000건)가 넘치면 버린다. 버린 수는 `log_events_dropped_total`이다.
+
+**로그 메시지는 영어로 쓴다.** 구조화 속성 이름도 영어다. 예전에는 Gateway·DBWorker 등에 한글 템플릿이 섞여 있었다(208개 중 36개). 검색과 알림 규칙이 한 언어로 맞아야 해서 모두 영어로 통일했다. 코드 주석과 문서는 한글이다.
+
 ---
 
 ## 3. 분산 추적과 상관 ID
@@ -145,7 +157,9 @@ M01은 처음에 자체 헤더 `X-Request-Id`와 전용 `DelegatingHandler`를 �
 | **장비 변경 · 스킬 사용** | ❌ **끊긴다.** Gateway→Field 구간이 HTTP가 아니라 TCP(`ForwardPublicAsync`)이고, 상관 ID를 실으려면 `SharedProtocol` 패킷 봉투를 바꿔야 한다. 수신 처리도 틱 루프 안이라 서버 span이 없다. 이 경로는 "Field가 DBWorker를 부르는 client span"이 루트인 별도 트레이스로 시작한다 |
 | **DB 구간** | ⚠️ MySQL/PostgreSQL은 드라이버 계측(`MySqlConnector`/`Npgsql`)이 span을 만든다. **로컬 SQLite는 드라이버에 계측이 없어** DBWorker의 서버 span이 마지막 단계가 된다 |
 
-TCP 봉투에 상관 ID를 싣는 것은 **프로토콜 버저닝·패킷 무결성 쪽의 몫**이다([패킷 규약](network-protocol.md)). 억지로 잇지 않았다.
+TCP 봉투에 상관 ID를 싣는 것은 **프로토콜 버저닝·패킷 무결성 쪽의 몫**이다([패킷 규약](network-protocol.md)). 억지로 잇지 않았다. 이 구간은 여전히 끊긴다.
+
+**요청이 없는 배경 루프는 이어 붙였다.** 게임 로그 전송(`GameLogClient`)·게임 로그 적재(`GameLogWriter`)·Field의 표 읽기 재시도는 일을 한 번 할 때마다 `BackgroundActivity.Start`로 새 루트 span을 연다(`ActivitySource` `MMORPG.Background`). 그 안의 로그와 나가는 HTTP 호출(`traceparent`)이 같은 ID를 공유하므로, 예를 들어 표 읽기 실패 때 Field의 `Catalog load failed` 로그와 DBWorker의 DB 오류 로그가 한 ID로 묶인다. 이전에는 이 로그들의 상관 ID가 비어 있었고 DBWorker는 매번 새 ID를 만들었다. 50ms 틱 루프 안에서는 쓰지 않는다.
 
 ### OTLP 내보내기
 
@@ -183,7 +197,9 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 | `field_tick_duration_seconds` | histogram | — |
 | `field_tick_commands` | histogram | — |
 | `field_characters` | gauge | — |
-| `field_queue_depth` | gauge | `queue` = command / public packet |
+| `field_queue_depth` | gauge | `queue` = command / public packet / transfer request. **읽는 순간의 값**이다(루프가 멈춰도 낡지 않는다) |
+| `field_tick_failed_total` | counter | 틱 본문이 예외로 끝난 횟수. 루프는 죽지 않고 다음 틱으로 계속 돈다. 0이 아니면 로그(`Field tick failed`)를 본다 |
+| `field_tick_age_seconds` | gauge | 마지막 틱이 시작된 뒤로 지난 시간. 루프가 멈추면 이 값만 계속 오른다 |
 | `field_snapshot_sent_bytes_total` | counter | — |
 | `field_queue_dropped_total` | counter | `queue` |
 | `field_queue_rejected_total` | counter | `queue` |
@@ -191,11 +207,16 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 **Gateway** — meter `MMORPG.Gateway`
 `gateway_sessions`(gauge) · `gateway_queue_depth`(gauge, `shard`) · `gateway_packets_total` · `gateway_auth_total`(`result`) · `gateway_field_link`(gauge, `map`, 1=연결)
+`gateway_work_queue_depth`(gauge, `queue` = redis lookup / field admission) · `gateway_work_rejected_total`(`queue`) · `gateway_field_link_send_waiting`(gauge, `map`·`channel`: 링크 송신 잠금을 기다리는 호출 수. 상한 없는 숨은 큐라 이 값이 유일한 계기다)
 
 **DBWorker** — meter `MMORPG.DBWorker`
-`dbworker_limiter_rejected_total` · `dbworker_transaction_retries_total`(`repository`) · `dbworker_database_errors_total`(`repository`, `kind`) · `gamelog_events_accepted_total` · `gamelog_events_dropped_total`
+`dbworker_limiter_rejected_total` · `dbworker_transaction_retries_total`(`repository`) · `dbworker_database_errors_total`(`repository`, `kind`) · `gamelog_events_accepted_total` · `gamelog_events_dropped_total` · `gamelog_insert_failed_total` · `gamelog_queue_depth`
 
-`gamelog_events_dropped_total`이 0이 아니면 게임 로그 적재가 밀리고 있다는 뜻이다. 이 파이프라인은 큐가 차면 **버리는** 것이 정책이라 오류 로그가 나지 않는다 — 이 계기가 유일한 신호다. 자세한 것은 [게임 로그](game-log.md) 3절.
+`gamelog_events_dropped_total`이 0이 아니면 게임 로그 적재가 밀리고 있다는 뜻이다. 이 파이프라인은 큐가 차면 **버리는** 것이 정책이라 오류 로그가 나지 않는다 — 이 계기가 유일한 신호다. 큐가 `DropWrite` 모드이던 때는 `TryWrite`가 가득 차도 true를 돌려줘서 이 카운터가 영영 오르지 않았다(20,000줄 중 9,592줄만 적재되고 `accepted`=20,003). 지금은 `FullMode.Wait`로 두어 `TryWrite`의 false를 센다(`GameLogQueueTests`). 자세한 것은 [게임 로그](game-log.md) 3절.
+
+**Gateway·Field** — meter `MMORPG.GameLogClient`: `gamelog_client_dropped_total`(큐가 차거나 전송이 끝내 실패해 버린 줄) · `gamelog_client_queue_depth`. 예전에는 `GameLogClient.Dropped`가 읽을 길이 없는 프로퍼티였다.
+
+**모든 서버** — meter `MMORPG.Logging`: `log_events_dropped_total`(로그 싱크 버퍼가 가득 차 버린 줄) · `log_buffer_depth`. 로그 싱크는 버퍼 10,000건에서 버리는 쪽(`blockWhenFull: false`)을 의식적으로 유지한다 — 로그를 지키자고 게임 스레드를 막지 않는다. 대신 버린 수를 센다.
 
 `kind`는 F03이 넣은 `dialect.Classify()`의 분류 결과다 — **데드락 수 = `dbworker_database_errors_total{kind="Deadlock"}`**. 엔드포인트별 요청율·지연은 직접 만들지 않았다. ASP.NET Core 기본 계측의 `http_server_request_duration_seconds{http_route=...}`가 그대로 준다.
 
@@ -218,7 +239,7 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 **왜 절대 예정 시각을 안 쓰는가**: `PeriodicTimer`는 놓친 틱을 쌓아 두지 않는다. `nextScheduled += 50ms`로 유지하면 한 번 크게 밀린 뒤 **영원히 어긋난 값**을 뱉는다. 인접 틱 간격 기준이면 스스로 재동기화된다.
 
-**측정이 측정을 방해하지 않게**: 50ms 루프 안에서는 `TagList`(구조체)와 미리 만든 상수 문자열만 쓴다. 게이지 값은 루프가 밀어 넣고 스크레이프 스레드가 `Volatile.Read`로 읽는다 — 다른 스레드가 월드 자료구조를 들여다보지 않게 하려는 목적도 겸한다. 히스토그램 버킷 경계는 `InstrumentAdvice<T>`로 계기 정의에 박았다(기본 버킷은 ms 기준 0~1000이라 50ms 루프에 전혀 맞지 않는다).
+**측정이 측정을 방해하지 않게**: 50ms 루프 안에서는 `TagList`(구조체)와 미리 만든 상수 문자열만 쓴다. 접속자 수 게이지는 루프가 밀어 넣고 스크레이프 스레드가 `Volatile.Read`로 읽는다 — 다른 스레드가 월드 자료구조(딕셔너리)를 들여다보지 않게 하려는 목적이다. 큐 깊이(`ConcurrentQueue.Count`)와 마지막 틱 나이는 스레드 안전하므로 **읽는 순간 계산**한다. 루프가 밀어 넣던 때는 루프가 멈추면 큐에 8,192건이 쌓여도 게이지가 0이었다. 히스토그램 버킷 경계는 `InstrumentAdvice<T>`로 계기 정의에 박았다(기본 버킷은 ms 기준 0~1000이라 50ms 루프에 전혀 맞지 않는다).
 
 시계는 Q02가 주입한 `TimeProvider`를 쓴다. 새 `Stopwatch`를 만들지 않는다.
 
@@ -233,18 +254,20 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 | 서버 | `/health/live` | `/health/ready` |
 | --- | --- | --- |
-| Field | `field-tick` — 마지막 틱이 5초 이내 | `field-tick` + `db-worker` |
+| Field | `field-tick` — 마지막 틱이 5초 이내 | `field-tick` + `db-worker`(DBWorker의 **`/health/ready`**를 부른다 — DBWorker의 DB가 죽으면 Field도 ready가 아니다) + `catalogs`(스킬·전투·NPC 배치 표를 모두 읽음) |
 | Gateway | 프로세스 응답 | `redis` + `field-links`(모든 맵 TCP 링크 연결) |
 | NPC | 프로세스 응답 | `npc-lease` — `NpcLoop.Status == Running` |
-| DBWorker | 프로세스 응답 | `database` — Game 커넥션 열기 |
-| Login | 프로세스 응답 | `redis` + `database`(Account) |
+| DBWorker | 프로세스 응답 | `database` — Game·Master에 접속해 핵심 표(`Character`, `CharacterRuntime`, `OperationReceipt` / `CharacterInfo`, `Skill`, `ClassStat`, `NpcType`)가 있는지 `SchemaProbe`로 확인. 마이그레이션 전의 빈 DB는 ready가 아니다 |
+| Login | 프로세스 응답 | `redis` + `database`(Account 접속과 `Account` 표 존재) |
 | CharacterInfo | 프로세스 응답 | `redis` |
 
 게임 루프 신호가 있는 서버는 Field뿐이라 나머지는 "프로세스가 응답하는가"가 그대로 liveness다.
 
-**여기에 정상 종료(drain) 기능이 `not-draining` 체크를 하나 더 얹었다.** 여섯 서버 전부 readiness에 붙는다. 종료가 시작되면 이 체크가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고, 이때 죽이면 저장이 끊긴다.
+**여기에 정상 종료(drain) 기능이 `not-draining` 체크를 하나 더 얹었다.** 여섯 서버 전부 readiness에 붙는다. 종료가 시작되면 이 체크가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고, 이때 죽이면 저장이 끊긴다. 이것이 실제로 성립하도록 drain은 `IHostedLifecycleService.StoppingAsync`에서 돈다: 웹 서버가 닫히기 전이라 drain 내내 liveness는 200, readiness는 503으로 응답한다(`ServiceDrainOrderTests`). 서비스 등록소(`ServiceHeartbeat`)의 등록도 readiness를 따른다 — 준비되기 전에는 올리지 않고, 준비가 풀리면(종료 시작 포함) 1초 안에 거둔다.
 
 **NPC의 readiness는 lease 획득 실패와 이어진다.** 예전에는 NPCServer가 lease 획득에 실패하면 `BackgroundService`가 조용히 끝나고 **프로세스는 정상으로 보였다** — 실전에서 가장 위험한 종류의 장애다. 지금은 `Standby`(다른 인스턴스가 lease 보유)나 `Faulted`가 readiness에 그대로 드러난다.
+
+**판정이 바뀐 순간만 로그에 남는다.** 오케스트레이터가 초마다 `/health/ready`를 부르므로 503마다 로그를 남기면 장애 중에 로그가 부하가 된다. `/health` 요청 로그는 Debug이고, 걸린 검사의 이름은 `Health check failed. Check=...`(`Warning`)와 `Health check recovered`(`Information`) 한 줄씩만 남는다(`HealthTransitionLog`). 헬스체크 서비스 자체의 Error 로그(probe당 두 줄)는 끈다.
 
 응답 본문은 상태만 싣는다. 설명과 예외 메시지는 넣지 않는다(접속 문자열 유출 방지).
 
@@ -309,7 +332,7 @@ jaeger-all-in-one --collector.otlp.enabled=true
 | Jaeger | http://localhost:16686 | 트레이스 |
 
 - `prometheus.yml`이 로컬 프로세스를 전부 scrape한다(`service`·`world`·`map` 라벨). **`scrape_interval: 5s`** — 50ms 틱을 보는데 기본 15초는 너무 성기다.
-- Grafana 대시보드는 하나다(`field-tick.json`): 틱 지연 p50/p95/p99, 틱 처리 시간 p50/p95/p99, 접속 캐릭터 수, 큐 깊이, 스냅샷 대역폭. `$service` 변수로 Field 인스턴스를 고른다.
+- Grafana 대시보드는 셋이다. `field-tick.json`: 틱 지연 p50/p95/p99, 틱 처리 시간 p50/p95/p99, 접속 캐릭터 수, 큐 깊이와 마지막 틱 나이, 스냅샷 대역폭. `gateway.json`: 세션, Field 링크, 샤드·작업 큐 깊이, 링크 송신 대기자, 거절·폐기, 로그인 결과. `dbworker-gamelog.json`: 요청 지연, 5xx 비율, DB 오류 분류, 재시도·리미터 거절, 게임 로그 적재·큐·폐기, 로그 싱크 폐기. 모두 `$service` 변수로 인스턴스를 고른다.
 - 추적을 보려면 서버 기동 전에 `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`을 설정해야 한다.
 
 > ⚠️ **이 구성은 실행 검증되지 않았다.** 구성 파일의 포트·엔드포인트·지표 이름이 코드와 일치하는지 **대조로만** 확인했다. 9절 참고.
@@ -320,14 +343,16 @@ jaeger-all-in-one --collector.otlp.enabled=true
 
 | 목표 | 경보 조건 | 넘으면 먼저 볼 것 |
 | --- | --- | --- |
-| 틱 지연 p99 < 10ms | 5분 p99가 10ms 이상 | 아래 7절의 루프 지연→큐 깊이 순서 |
+| 틱 지연 p99 < 10ms | 5분 p99가 10ms 이상 | 아래 7절의 루프 지연→큐 깊이 순서. 상용(Linux) 기준이다 — Windows 개발 머신은 타이머 해상도 15.6ms 때문에 부하가 없어도 p99가 10~20ms로 나와 이 알림이 울린다(`docs/performance-baseline.md`) |
 | DB 큐 거절 0 | `field.db.queue.rejected`가 1 이상 | lane별 깊이와 DBWorker 503 |
 | 저장 실패 0 | `field.save.failed`가 1 이상 | DB 연결, owner epoch, version 충돌 |
 | 퇴장 저장 실패 0 | `field.leave.save_failed`가 1 이상 | drain 시한과 urgent lane |
 | 유휴 전달 폐기 0 | `gateway.forward.dropped`가 1 이상 | 세션 폭주와 샤드 큐 |
 | readiness 정상 | 한 번이라도 실패 | 의존 Redis·DB와 drain 시작 여부 |
 
-이 값은 로컬 기준 운영 계약이다. Prometheus 경보 규칙 파일은 관측 스택을 실제 배포하지 않은 상태에서 거짓 완성도를 만들기 때문에 두지 않는다. 상용에서는 오류 예산과 트래픽 패턴에 맞춰 지속 시간과 paging 수준을 정한다.
+이 표를 집행하는 규칙이 `tools/observability/alerts.yml`이다(25개, `prometheus.yml`의 `rule_files`가 읽는다). SLO 표의 항목에 더해 **지표가 사라진 경우**(`up == 0`, `absent(up{...})` — DBWorker가 멈추면 `/metrics`도 멈춰서 임계값 알림은 가장 심각한 장애에서 조용해진다), 루프 정지(`field_tick_age_seconds > 5`), 표 미적재, 링크 단절·송신 대기, DB 오류·데드락, 게임 로그 폐기·적재 실패, 로그 싱크 폐기, NPC lease 오류를 담았다. severity는 `page`(사람을 깨운다)와 `ticket`(업무 시간)으로 나눴다.
+
+**검증 수준**: YAML 문법과 지표 이름이 코드와 일치하는지만 대조했다. `promtool`과 Prometheus를 띄워 규칙이 로드·평가되는지는 확인하지 못했다(9절). `for:`와 임계값은 로컬 기준이며 상용에서는 오류 예산과 트래픽 패턴에 맞춰 정한다. readiness 실패는 Prometheus 지표가 아니라 HTTP 상태라서 규칙에 없다 — 블랙박스 프로브(blackbox exporter 등)가 `/health/ready`를 부르는 구성이 필요하다.
 
 ## 7. 장애가 났을 때 확인하는 순서
 
@@ -448,7 +473,9 @@ app.MapGameServerHealthChecks();
 
 ### 확인하지 못한 것
 - **Prometheus·Grafana·Jaeger를 실제로 띄우지 못했다.** 이 저장소는 Docker를 쓰지 않고, 관측 도구를 따로 설치해 띄워 보지도 않았다. 따라서 **"부하 중 Grafana에서 틱 지연 그래프를 본다"와 "Jaeger에서 느린 요청을 단계별로 본다"는 미검증으로 남는다.** PromQL 식과 대시보드 렌더링도 실행 검증되지 않았다. 다만 지표 자체는 각 프로세스의 `/metrics` 응답으로 검증돼 있으므로, 화면이 필요해지면 그때 8절의 스택을 세우면 된다.
-- **드롭 지표를 실제로 올려 보지 않았다.** `gamelog_events_dropped_total`은 정상 경로에서 0만 확인했다. 큐가 넘치는 상황을 재현해 값이 오르는 것까지는 보지 않았다.
+- **드롭 지표를 실제 프로세스에서 올려 보지 않았다.** 큐 모드를 `DropWrite`에서 `Wait`로 고쳐 `TryWrite`가 가득 찬 큐에서 false를 돌려주는 것은 단위 테스트(`GameLogQueueTests`)로 확인했지만, 실제 DBWorker에 20,000줄을 보내 `gamelog_events_dropped_total`이 오르는 것까지는 다시 돌려 보지 않았다(Redis·DB를 띄우지 않았다).
+- **알림 규칙·새 대시보드를 로드해 보지 않았다.** `alerts.yml`은 YAML 문법과 지표 이름만 대조했고, `gateway.json`·`dbworker-gamelog.json`은 JSON 문법만 확인했다.
+- **TCP 게임 링크 구간의 상관 ID는 여전히 끊긴다.** 패킷 봉투를 바꿔야 해서 손대지 않았다. 클라이언트에게 요청 ID를 돌려주지도 않는다.
 - 드라이버 DB span(MySQL/PostgreSQL 인스턴스를 띄우지 않았다).
 - 일부 카운터의 실제 값(`field_queue_dropped_total` 등) — 부하 중 해당 상황이 발생하지 않아 시계열이 나타나지 않았다. 카운터는 첫 증가 전까지 노출되지 않는다.
 
@@ -456,7 +483,7 @@ app.MapGameServerHealthChecks();
 - **`/metrics`를 서비스 포트에 같이 싣지 않는다.** 지금은 LoginServer만 `0.0.0.0:25211`에 바인딩된 공개 서버라 `/metrics`가 외부에서도 읽힌다(요청 수·GC 수치 수준). 나머지 12개는 127.0.0.1 전용이라 무관하다. **접근 제어 쪽에서 닫을 자리**다.
 - **로그를 파일이 아니라 수집기로 보낸다**(Loki·Elasticsearch 등). 15프로세스의 파일을 사람이 grep하는 것은 학습용 규모에서만 성립한다.
 - **샘플링을 건다.** 지금은 계측한 경로를 100% 추적한다. 요청량이 커지면 비용이 문제가 된다.
-- **대시보드를 역할별로 나눈다.** 지금은 Field 틱 하나뿐이다.
+- **대시보드를 역할별로 더 나눈다.** 지금은 Field 틱, Gateway, DBWorker·게임 로그 셋이고 Login·CharacterInfo·NPC는 없다(게임 지표가 거의 없다).
 
 ---
 

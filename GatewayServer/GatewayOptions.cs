@@ -35,6 +35,13 @@ public sealed class GatewayOptions
     public string Name { get; set; }
     public int Port { get; set; }
     public int MaxConnectionNumber { get; set; }
+
+    // 한 주소(IP)가 동시에 열 수 있는 연결 수. 총수만 제한하면 한 주소가 슬롯을 전부 채울 수 있다.
+    // 프록시·NAT 뒤의 클라이언트는 한 주소로 보이므로 공용 망을 받는 배치에서는 올린다.
+    public int MaxConnectionsPerAddress { get; set; } = 20;
+
+    // 한 주소가 1분에 시킬 수 있는 손교환 수. 손교환 한 번이 키쌍 생성과 RSA 서명을 일으킨다.
+    public int MaxHandshakesPerAddressPerMinute { get; set; } = 60;
     public int MaxRequestLength { get; set; }
     public int ReceiveBufferSize { get; set; }
     public int SendBufferSize { get; set; }
@@ -71,7 +78,6 @@ public sealed class GatewayOptions
     public int FieldAdmissionWorkerCount { get; set; }
     public int FieldAdmissionTimeoutSeconds { get; set; }
     public int FieldRenewIntervalSeconds { get; set; }
-    public int FieldRenewConfirmationSeconds { get; set; }
     public int AccountLeaseSeconds { get; set; } = 20;
 
     /// <summary>
@@ -84,7 +90,7 @@ public sealed class GatewayOptions
     public int HandoverWaitSeconds { get; set; } = 8;
 
     // 끊긴 세션을 이어 붙일 수 있는 시간(초). 이 시간 동안 캐릭터는 월드에 남아 있다.
-    // Field 쪽 ResumeGraceSeconds와 뜻이 같지만, 실제로 붙잡아 두는 주체는 Gateway다.
+    // 붙잡아 두는 주체는 Gateway다(Field는 이 값을 모르고, Gateway가 lease를 계속 밀어 주는 동안만 월드에 남긴다).
     public int ResumeGraceSeconds { get; set; } = 60;
 
     // 세션 하나가 초당 보낼 수 있는 패킷 수. 종류별로 나눈다.
@@ -128,10 +134,12 @@ public sealed class GatewayOptions
             throw new InvalidOperationException("Gateway:TicketSigningKey, Gateway:OpsBusKey and Gateway:GatewayBusKey are required.");
         if (FieldAdmissionQueueCapacity <= 0 || FieldAdmissionWorkerCount <= 0 || FieldAdmissionTimeoutSeconds <= 0)
             throw new InvalidOperationException("Gateway Field admission settings are invalid.");
-        if (FieldRenewIntervalSeconds <= 0 || FieldRenewConfirmationSeconds <= 0 || FieldRenewConfirmationSeconds >= AccountLeaseSeconds)
+        if (FieldRenewIntervalSeconds <= 0 || FieldRenewIntervalSeconds >= AccountLeaseSeconds)
             throw new InvalidOperationException("Gateway Field renewal settings are invalid.");
         if (ResumeGraceSeconds is < 0 or > 600) throw new InvalidOperationException("Gateway:ResumeGraceSeconds is invalid.");
         if (HandoverWaitSeconds is < 0 or > 30) throw new InvalidOperationException("Gateway:HandoverWaitSeconds is invalid.");
+        if (MaxConnectionsPerAddress < 1 || MaxHandshakesPerAddressPerMinute < 1)
+            throw new InvalidOperationException("Gateway per-address limits are invalid.");
         if (MoveInputRatePerSecond < 1 || ActionRatePerSecond < 1 || QueryRatePerSecond < 1 || ChatRatePerSecond < 1
             || RateLimitViolationsBeforeClose < 1 || RateLimitViolationWindowSeconds < 1)
             throw new InvalidOperationException("Gateway rate limit settings are invalid.");

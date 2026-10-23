@@ -28,10 +28,18 @@ public sealed class NpcTypeCatalog
 
     public NpcTypeData For(int npcTypeId) => _types.TryGetValue(npcTypeId, out var type) ? type : Fallback;
 
-    /// <summary>드롭 표의 각 줄을 독립적으로 굴린다. 한 번의 처치에서 여러 종류가 같이 나올 수 있다.</summary>
+    /// <summary>
+    /// 드롭 표의 각 줄을 독립적으로 굴린다. 한 번의 처치에서 여러 종류가 같이 나올 수 있다.
+    /// 보상 요청이 담을 수 있는 수(<see cref="CombatRewardRequest.MaxItemCodes"/>)를 넘게 나오면 무작위로 그 수만 남긴다.
+    /// 넘는 채로 보내면 DBWorker가 요청 전체를 거절해 경험치·골드까지 잃기 때문이다. 표 순서대로 자르면 아이템 코드가 앞선 것만
+    /// 남으므로 섞어서 고른다.
+    /// </summary>
     public int[] RollDrops(int npcTypeId, Random random)
     {
         if (!_drops.TryGetValue(npcTypeId, out var entries)) return [];
-        return entries.Where(entry => random.Next(1000) < entry.Permille).Select(entry => entry.ItemCode).ToArray();
+        var rolled = entries.Where(entry => random.Next(1000) < entry.Permille).Select(entry => entry.ItemCode).ToArray();
+        if (rolled.Length <= CombatRewardRequest.MaxItemCodes) return rolled;
+        random.Shuffle(rolled);
+        return rolled[..CombatRewardRequest.MaxItemCodes];
     }
 }

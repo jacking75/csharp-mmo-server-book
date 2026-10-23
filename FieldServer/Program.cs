@@ -40,13 +40,16 @@ try
             GameServerHealthChecks.LiveTag, GameServerHealthChecks.ReadyTag)
         .AddServiceCheck<DbWorkerClient>("db-worker", (client, token) => client.IsReachableAsync(token),
             GameServerHealthChecks.ReadyTag)
+        // 표(스킬·전투·NPC 배치)를 못 읽은 Field는 잘못된 게임을 제공하므로 서비스에 들이지 않는다.
+        .AddServiceCheck<FieldRuntime>("catalogs", runtime => runtime.CatalogsReady, GameServerHealthChecks.ReadyTag)
         // 종료가 시작되면 readiness가 먼저 내려간다.
         .AddDrainCheck();
     // 접속자를 하나씩 저장하고 lease를 반납하는 데 기본 종료 시한(5초)으로는 모자란다.
     builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
-    // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다.
+    // 서버 간 링크의 TLS. 설정하지 않으면 기동을 거부한다(Security:AllowPlaintext=true로 평문을 명시한 경우만 예외).
     var tls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     tls.Validate();
+    TransportSecurity.Require("InternalTls (Gateway-Field link)", tls.Enabled, builder.Configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
     builder.Services.AddSingleton(tls);
     // 등록소. Field 는 자기 주소를 알리고, DBWorker 주소를 여기서 찾는다.
     // 설정에 적힌 DbWorkerUrl 은 등록소가 아직 아무것도 모를 때 쓰는 첫 씨앗이다.
@@ -206,7 +209,7 @@ try
 }
 catch (Exception exception)
 {
-    Log.Fatal(exception, "필드 서버가 예기치 않게 종료되었습니다");
+    Log.Fatal(exception, "Field server terminated unexpectedly");
 }
 finally
 {

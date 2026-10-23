@@ -1,3 +1,4 @@
+using SharedProtocol;
 using SharedWorld;
 
 namespace DataPipeline;
@@ -32,7 +33,7 @@ public sealed class GameDataSet
 
         Read(Path.Combine(master, "world.csv"), report, ["WorldId", "WorldName", "GatewayIp", "GatewayPort"],
             (table, row, line) => data.Worlds.Add(new WorldRow((int)table.Integer(row, "WorldId", line, report),
-                table.Text(row, "WorldName"), table.Text(row, "GatewayIp"), table.Text(row, "GatewayPort"))));
+                table.Text(row, "WorldName"), table.Text(row, "GatewayIp"), table.Text(row, "GatewayPort"), line)));
 
         Read(Path.Combine(master, "character_info.csv"), report, ["Code", "Exp", "Level", "Hp", "Mp", "LocationX", "LocationY", "Gold"],
             (table, row, line) => data.CharacterInfos.Add(new CharacterInfoRow(
@@ -50,11 +51,11 @@ public sealed class GameDataSet
 
         Read(Path.Combine(master, "basic_look.csv"), report, ["Code", "Type", "Name"],
             (table, row, line) => data.BasicLooks.Add(new BasicLookRow(
-                (int)table.Integer(row, "Code", line, report), (int)table.Integer(row, "Type", line, report), table.Text(row, "Name"))));
+                (int)table.Integer(row, "Code", line, report), (int)table.Integer(row, "Type", line, report), table.Text(row, "Name"), line)));
 
         Read(Path.Combine(master, "item_type.csv"), report, ["Code", "Type", "Name"],
             (table, row, line) => data.ItemTypes.Add(new ItemTypeRow(
-                (int)table.Integer(row, "Code", line, report), (int)table.Integer(row, "Type", line, report), table.Text(row, "Name"))));
+                (int)table.Integer(row, "Code", line, report), (int)table.Integer(row, "Type", line, report), table.Text(row, "Name"), line)));
 
         Read(Path.Combine(master, "item.csv"), report,
             ["Code", "Type", "Name", "Hp", "Mp", "LimitLevel", "Attack", "Defence", "ImageNumber", "Rarity", "MaxStack", "Tradable", "Price"],
@@ -72,11 +73,11 @@ public sealed class GameDataSet
                 (int)table.Integer(row, "ClassCode", line, report), (int)table.Integer(row, "Level", line, report),
                 (int)table.Integer(row, "MaxHp", line, report), (int)table.Integer(row, "Attack", line, report),
                 (int)table.Integer(row, "Defence", line, report), table.Number(row, "MoveSpeed", line, report),
-                table.Number(row, "AttackRange", line, report), (int)table.Integer(row, "AttackCooldownMs", line, report))));
+                table.Number(row, "AttackRange", line, report), (int)table.Integer(row, "AttackCooldownMs", line, report), line)));
 
         Read(Path.Combine(master, "level_exp.csv"), report, ["Level", "NeedExp"],
             (table, row, line) => data.LevelExps.Add(new LevelExpRow(
-                (int)table.Integer(row, "Level", line, report), table.Integer(row, "NeedExp", line, report))));
+                (int)table.Integer(row, "Level", line, report), table.Integer(row, "NeedExp", line, report), line)));
 
         Read(Path.Combine(master, "npc_type.csv"), report,
             ["NpcTypeId", "Name", "MaxHp", "Attack", "Defence", "ExpReward", "GoldReward", "RespawnMs", "AttackCooldownMs"],
@@ -85,7 +86,7 @@ public sealed class GameDataSet
                 (int)table.Integer(row, "MaxHp", line, report), (int)table.Integer(row, "Attack", line, report),
                 (int)table.Integer(row, "Defence", line, report), (int)table.Integer(row, "ExpReward", line, report),
                 (int)table.Integer(row, "GoldReward", line, report), (int)table.Integer(row, "RespawnMs", line, report),
-                (int)table.Integer(row, "AttackCooldownMs", line, report))));
+                (int)table.Integer(row, "AttackCooldownMs", line, report), line)));
 
         Read(Path.Combine(master, "npc_drop.csv"), report, ["NpcTypeId", "ItemCode", "Permille"],
             (table, row, line) => data.NpcDrops.Add(new NpcDropRow(
@@ -102,7 +103,7 @@ public sealed class GameDataSet
                 table.Number(row, "RangePixels", line, report), (int)table.Integer(row, "CooldownMs", line, report),
                 (int)table.Integer(row, "DurationMs", line, report), (int)table.Integer(row, "BuffKind", line, report),
                 (int)table.Integer(row, "BuffValue", line, report), (int)table.Integer(row, "RequiredLevel", line, report),
-                (int)table.Integer(row, "Enabled", line, report))));
+                (int)table.Integer(row, "Enabled", line, report), line)));
 
         Read(Path.Combine(master, "quest.csv"), report,
             ["QuestId", "Name", "Kind", "TargetId", "TargetCount", "RequiredLevel", "RewardExp", "RewardGold", "RewardItemCode", "Enabled"],
@@ -128,13 +129,29 @@ public sealed class GameDataSet
     /// <summary>표 사이의 참조와 값 범위를 확인한다. 여기서 걸리는 것이 곧 "게임 안에서만 드러났을 버그"다.</summary>
     public void Validate(ValidationReport report)
     {
-        Unique("world.csv", Worlds.Select(row => (long)row.WorldId), report);
-        Unique("item.csv", Items.Select(row => (long)row.Code), report);
-        Unique("npc_type.csv", NpcTypes.Select(row => (long)row.NpcTypeId), report);
-        Unique("skill.csv", Skills.Select(row => (long)row.SkillId), report);
-        Unique("quest.csv", Quests.Select(row => (long)row.QuestId), report);
-        Unique("level_exp.csv", LevelExps.Select(row => (long)row.Level), report);
-        Unique("npc_spawn.csv", NpcSpawns.Select(row => row.NpcId), report);
+        Unique("world.csv", Worlds.Select(row => ((long)row.WorldId, row.Line)), report);
+        Unique("item.csv", Items.Select(row => ((long)row.Code, row.Line)), report);
+        Unique("npc_type.csv", NpcTypes.Select(row => ((long)row.NpcTypeId, row.Line)), report);
+        Unique("skill.csv", Skills.Select(row => ((long)row.SkillId, row.Line)), report);
+        Unique("quest.csv", Quests.Select(row => ((long)row.QuestId, row.Line)), report);
+        Unique("level_exp.csv", LevelExps.Select(row => ((long)row.Level, row.Line)), report);
+        Unique("npc_spawn.csv", NpcSpawns.Select(row => (row.NpcId, row.Line)), report);
+        // 복합 키는 두 칸을 한 값으로 합쳐 검사한다. 중복을 놔두면 뒤 줄이 앞 줄을 조용히 덮는다.
+        Unique("class_stat.csv", ClassStats.Select(row => (((long)row.ClassCode << 32) | (uint)row.Level, row.Line)), report,
+            key => $"ClassCode {key >> 32}, Level {key & 0xFFFFFFFF}");
+        Unique("npc_drop.csv", NpcDrops.Select(row => (((long)row.NpcTypeId << 32) | (uint)row.ItemCode, row.Line)), report,
+            key => $"NpcTypeId {key >> 32}, ItemCode {key & 0xFFFFFFFF}");
+
+        // class_stat 의 ClassCode 는 서버에서 byte 로 읽는다. 범위 밖 한 줄이 같이 읽는 표 네 개를 통째로 못 읽게 하므로 여기서 막는다.
+        foreach (var stat in ClassStats)
+        {
+            if (stat.ClassCode is < 0 or > byte.MaxValue || !Enum.IsDefined((CharacterClassCode)stat.ClassCode))
+                report.Error("class_stat.csv", stat.Line, $"ClassCode 는 직업 번호(0~2)여야 한다: {stat.ClassCode}");
+            if (stat.Level < 1 || stat.MaxHp <= 0 || stat.Attack < 0 || stat.Defence < 0 || stat.AttackRange < 0 || stat.AttackCooldownMs <= 0)
+                report.Error("class_stat.csv", stat.Line, $"Level·능력치·사거리·공격 간격이 잘못되었다: ClassCode {stat.ClassCode}, Level {stat.Level}");
+            if (!(stat.MoveSpeed > 0 && stat.MoveSpeed <= MovementLimits.MaxSpeedPerSecond))
+                report.Error("class_stat.csv", stat.Line, $"MoveSpeed 는 0 초과 {MovementLimits.MaxSpeedPerSecond} 이하여야 한다: {stat.MoveSpeed}");
+        }
 
         var items = Items.Select(row => row.Code).ToHashSet();
         var npcTypes = NpcTypes.Select(row => row.NpcTypeId).ToHashSet();
@@ -143,7 +160,7 @@ public sealed class GameDataSet
         {
             var item = Items.FirstOrDefault(item => item.Code == look.Code);
             if (item is null || item.Type != "BasicLook" || item.ImageNumber is < 0 or > 4)
-                report.Error("basic_look.csv", 0, $"머리 외형 {look.Code}는 BasicLook 아이템과 0~4 그림 번호가 필요하다.");
+                report.Error("basic_look.csv", look.Line, $"머리 외형 {look.Code}는 BasicLook 아이템과 0~4 그림 번호가 필요하다.");
         }
 
         foreach (var item in Items.Where(item => item.MaxStack < 1))
@@ -156,16 +173,18 @@ public sealed class GameDataSet
         foreach (var skill in Skills)
         {
             var where = $"SkillId {skill.SkillId}";
+            if (skill.ClassCode is < 0 or > byte.MaxValue || (skill.ClassCode != SkillData.AllClasses && !Enum.IsDefined((CharacterClassCode)skill.ClassCode)))
+                report.Error("skill.csv", skill.Line, $"{where}: ClassCode 는 직업 번호(0~2) 또는 전체({SkillData.AllClasses})여야 한다: {skill.ClassCode}");
             if (skill.Kind is < 0 or > 2 || skill.Target is < 0 or > 1 || skill.BuffKind is < 0 or > 3 || skill.Enabled is < 0 or > 1)
-                report.Error("skill.csv", 0, $"{where}: Kind·Target·BuffKind·Enabled 가 정의된 값이 아니다.");
+                report.Error("skill.csv", skill.Line, $"{where}: Kind·Target·BuffKind·Enabled 가 정의된 값이 아니다.");
             if (skill.Power < 0 || skill.RangePixels < 0 || skill.CooldownMs < 0 || skill.DurationMs < 0 || skill.RequiredLevel < 1)
-                report.Error("skill.csv", 0, $"{where}: 위력·사거리·쿨다운·지속·필요 레벨이 잘못되었다.");
+                report.Error("skill.csv", skill.Line, $"{where}: 위력·사거리·쿨다운·지속·필요 레벨이 잘못되었다.");
             if (skill.Kind == 0 && (skill.Target != 0 || skill.RangePixels <= 0))
-                report.Error("skill.csv", 0, $"{where}: 피해 스킬은 대상이 적이고 사거리가 있어야 한다.");
+                report.Error("skill.csv", skill.Line, $"{where}: 피해 스킬은 대상이 적이고 사거리가 있어야 한다.");
             if (skill.Kind == 2 && (skill.BuffKind == 0 || skill.DurationMs <= 0))
-                report.Error("skill.csv", 0, $"{where}: 버프 스킬은 BuffKind 와 지속 시간이 있어야 한다.");
+                report.Error("skill.csv", skill.Line, $"{where}: 버프 스킬은 BuffKind 와 지속 시간이 있어야 한다.");
             if (skill.BuffKind is >= 1 and <= 3 && (skill.BuffValue < 0 || skill.BuffValue > SkillBuffLimits.MaxPercent(skill.BuffKind)))
-                report.Error("skill.csv", 0, $"{where}: 버프 값이 0~{SkillBuffLimits.MaxPercent(skill.BuffKind)}% 를 벗어났다: {skill.BuffValue}");
+                report.Error("skill.csv", skill.Line, $"{where}: 버프 값이 0~{SkillBuffLimits.MaxPercent(skill.BuffKind)}% 를 벗어났다: {skill.BuffValue}");
         }
 
         foreach (var drop in NpcDrops)
@@ -177,7 +196,7 @@ public sealed class GameDataSet
 
         foreach (var npc in NpcTypes)
             if (npc.MaxHp <= 0 || npc.Attack < 0 || npc.Defence < 0 || npc.ExpReward < 0 || npc.GoldReward < 0 || npc.RespawnMs <= 0 || npc.AttackCooldownMs <= 0)
-                report.Error("npc_type.csv", 0, $"몬스터 능력치·보상·재생성 시간이 잘못되었다: {npc.NpcTypeId}");
+                report.Error("npc_type.csv", npc.Line, $"몬스터 능력치·보상·재생성 시간이 잘못되었다: {npc.NpcTypeId}");
 
         foreach (var quest in Quests)
         {
@@ -211,6 +230,8 @@ public sealed class GameDataSet
         foreach (var spawn in NpcSpawns)
         {
             if (!npcTypes.Contains(spawn.NpcTypeId)) report.Error("npc_spawn.csv", spawn.Line, $"없는 NpcTypeId 다: {spawn.NpcTypeId}");
+            if (!(spawn.MoveSpeed > 0 && spawn.MoveSpeed <= MovementLimits.MaxSpeedPerSecond))
+                report.Error("npc_spawn.csv", spawn.Line, $"MoveSpeed 는 0 초과 {MovementLimits.MaxSpeedPerSecond} 이하여야 한다: {spawn.MoveSpeed}");
             if (!MapCatalog.TryGet(spawn.MapId, out _)) { report.Error("npc_spawn.csv", spawn.Line, $"없는 MapId 다: {spawn.MapId}"); continue; }
             if (!MapCatalog.IsWalkable(spawn.MapId, spawn.SpawnX, spawn.SpawnY))
                 report.Error("npc_spawn.csv", spawn.Line, $"Spawn 좌표가 걸을 수 없는 칸이다: ({spawn.SpawnX}, {spawn.SpawnY})");
@@ -222,34 +243,37 @@ public sealed class GameDataSet
         if (Levels.Count != 1) report.Error("level.csv", 2, "정확히 한 줄이어야 한다.");
     }
 
-    private static void Unique(string file, IEnumerable<long> keys, ValidationReport report)
+    /// <summary>키가 겹치면 두 번째 줄부터 오류를 낸다. 줄 번호는 겹친 줄의 것이라 기획자가 바로 찾아 간다.</summary>
+    private static void Unique(string file, IEnumerable<(long Key, int Line)> keys, ValidationReport report, Func<long, string>? describe = null)
     {
-        foreach (var duplicate in keys.GroupBy(key => key).Where(group => group.Count() > 1))
-            report.Error(file, 0, $"기본 키가 겹친다: {duplicate.Key}");
+        var seen = new HashSet<long>();
+        foreach (var (key, line) in keys)
+            if (!seen.Add(key)) report.Error(file, line, $"기본 키가 겹친다: {describe?.Invoke(key) ?? key.ToString()}");
     }
 
     private static void Read(string path, ValidationReport report, string[] columns, Action<CsvTable, string[], int> read)
     {
         if (!File.Exists(path)) { report.Error(Path.GetFileName(path), 0, "파일이 없다."); return; }
         var table = CsvTable.Load(path, report);
-        table.RequireColumns(report, columns);
+        // 칸 이름이 틀렸으면 그 표의 줄마다 같은 오류가 반복될 뿐이므로 여기서 멈춘다. 헤더 오타 하나는 오류 한 건이어야 한다.
+        if (!table.RequireColumns(report, columns)) return;
         for (var index = 0; index < table.Rows.Count; index++) read(table, table.Rows[index], table.LineOf(index));
     }
 }
 
-public sealed record WorldRow(int WorldId, string WorldName, string GatewayIp, string GatewayPort);
+public sealed record WorldRow(int WorldId, string WorldName, string GatewayIp, string GatewayPort, int Line = 0);
 public sealed record CharacterInfoRow(int Code, int Exp, int Level, int Hp, int Mp, int LocationX, int LocationY, long Gold);
 public sealed record LevelRow(int Code, int Level, int Attack, int Defence, int Hp, int Mp, long NeedExp);
-public sealed record BasicLookRow(int Code, int Type, string Name);
-public sealed record ItemTypeRow(int Code, int Type, string Name);
+public sealed record BasicLookRow(int Code, int Type, string Name, int Line = 0);
+public sealed record ItemTypeRow(int Code, int Type, string Name, int Line = 0);
 public sealed record ItemRow(int Code, string Type, string Name, int Hp, int Mp, int LimitLevel, int Attack, int Defence,
     int ImageNumber, int Rarity, int MaxStack, int Tradable, int Line, int Price = 0);
-public sealed record ClassStatRow(int ClassCode, int Level, int MaxHp, int Attack, int Defence, double MoveSpeed, double AttackRange, int AttackCooldownMs);
-public sealed record LevelExpRow(int Level, long NeedExp);
-public sealed record NpcTypeRow(int NpcTypeId, string Name, int MaxHp, int Attack, int Defence, int ExpReward, int GoldReward, int RespawnMs, int AttackCooldownMs);
+public sealed record ClassStatRow(int ClassCode, int Level, int MaxHp, int Attack, int Defence, double MoveSpeed, double AttackRange, int AttackCooldownMs, int Line = 0);
+public sealed record LevelExpRow(int Level, long NeedExp, int Line = 0);
+public sealed record NpcTypeRow(int NpcTypeId, string Name, int MaxHp, int Attack, int Defence, int ExpReward, int GoldReward, int RespawnMs, int AttackCooldownMs, int Line = 0);
 public sealed record NpcDropRow(int NpcTypeId, int ItemCode, int Permille, int Line);
 public sealed record SkillRow(int SkillId, string Name, int ClassCode, int Kind, int Target, int Power, double RangePixels,
-    int CooldownMs, int DurationMs, int BuffKind, int BuffValue, int RequiredLevel, int Enabled);
+    int CooldownMs, int DurationMs, int BuffKind, int BuffValue, int RequiredLevel, int Enabled, int Line = 0);
 public sealed record QuestRow(int QuestId, string Name, int Kind, int TargetId, int TargetCount, int RequiredLevel,
     int RewardExp, int RewardGold, int RewardItemCode, int Enabled, int Line);
 public sealed record NpcSpawnRow(int WorldId, long NpcId, int MapId, int NpcTypeId, float SpawnX, float SpawnY,

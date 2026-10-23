@@ -6,7 +6,7 @@ Redis는 짧고 공유되어야 하는 인증 토큰, 계정 임대, 대기열, 
 
 | 파일 | 대표 스크립트 | 한 번에 보장하는 것 |
 | --- | --- | --- |
-| `LoginServer/Infrastructure/Redis/RedisStore.cs` | login/ticket/release/admit | 기존 owner 확인과 설정, 일회용 티켓, 주인 일치 반납, 대기열 선두 입장 |
+| `LoginServer/Infrastructure/Redis/RedisStore.cs` | login/ticket/release/admit | 로그인 세션과 세대 번호의 무조건 덮어쓰기(새 로그인이 이전 세션을 무효로 만든다), 계정 임대가 이미 있으면 티켓 발급 거절, 일회용 티켓, 주인 일치 반납, 대기열 선두 입장 |
 | `GatewayServer/Redis/RedisTokenStore.cs` | consume/renew/release | 토큰 소비와 계정 임대 갱신·반납 |
 | `GatewayServer/Redis/PartyStore.cs` | join/leave | 파티 명단과 `party-of` 역색인을 함께 변경하고 TTL 갱신 |
 | `GatewayServer/Redis/InstanceStore.cs` | release | 예약 owner가 맞을 때만 자리 반납 |

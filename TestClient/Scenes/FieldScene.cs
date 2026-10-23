@@ -42,6 +42,7 @@ public sealed partial class FieldScene : SceneBase
     private float _nextDustAt;
     // 서버가 아직 반영했다고 알려 주지 않은 내 입력. 보정할 때 이 목록을 다시 적용한다.
     private readonly List<(uint Sequence, sbyte X, sbyte Y)> _pendingInputs = [];
+    private float _moveSpeed = DefaultMoveSpeed; // 서버가 알려 준 내 현재 속도(직업·버프 반영)
     private uint _moveSequence;
     private TimeSpan _nextMoveSend;
     private TimeSpan _nextAttackAllowed;
@@ -76,7 +77,8 @@ public sealed partial class FieldScene : SceneBase
     private readonly List<(float FeetY, Action Draw)> _actors = [];
 
     private const int MaxSkillSlots = 9;  // 1~9 키에 하나씩 붙인다
-    private const float MoveSpeed = 240f; // 픽셀/초
+    private const float DefaultMoveSpeed = 240f; // 픽셀/초. 서버가 EntityDelta 로 실제 속도를 알려 주기 전의 값이다.
+    private const int MaxPendingInputs = 40;     // 20Hz 로 2초치. 이만큼 쌓이도록 서버가 반영하지 않으면 입력이 거절되고 있는 것이다.
     private const float ServerTickMs = 50f;          // 서버 게임 루프 주기. 예측이 서버와 같은 눈금으로 움직여야 한다.
     private const float ReconcileToleranceSquared = 4f; // 2픽셀. 이보다 작은 차이는 보정하지 않는다.
     private const int ResumeGraceSeconds = 60;       // 서버가 캐릭터를 붙잡아 두는 시간.
@@ -221,7 +223,7 @@ public sealed partial class FieldScene : SceneBase
         // 축을 분리해 이동하면 벽에 닿아도 다른 축으로는 미끄러진다.
         if (!_isOnline)
         {
-            float step = MoveSpeed * dt;
+            float step = _moveSpeed * dt;
             float nx = _worldPos.X + dx * step;
             if (CanStand(nx, _worldPos.Y)) _worldPos.X = nx;
             float ny = _worldPos.Y + dy * step;
@@ -582,7 +584,7 @@ public sealed partial class FieldScene : SceneBase
     {
         if (x == 0 && y == 0) return;
         var scale = x != 0 && y != 0 ? 0.70710678f : 1f;
-        var distance = MoveSpeed * (ServerTickMs / 1000f) * scale;
+        var distance = _moveSpeed * (ServerTickMs / 1000f) * scale;
         var nextX = _worldPos.X + x * distance;
         if (CanStand(nextX, _worldPos.Y)) _worldPos.X = nextX;
         var nextY = _worldPos.Y + y * distance;
@@ -597,6 +599,9 @@ public sealed partial class FieldScene : SceneBase
     {
         if (!_vision.HasServerState) return;
         _pendingInputs.RemoveAll(input => input.Sequence <= _vision.LastProcessedInputSequence);
+        // 서버는 거절한 입력을 알려 주지 않고 ack 만 멈춘다. 대기 입력이 계속 쌓이면 서버 위치에 그것을 다시 얹어 화면이 앞서 가므로,
+        // 상한을 넘으면 입력이 거절되고 있다고 보고 서버 위치로 되돌린다.
+        if (_pendingInputs.Count > MaxPendingInputs) { _pendingInputs.Clear(); _worldPos = _vision.SelfPosition; return; }
         if (Vector2.DistanceSquared(_worldPos, _vision.SelfPosition) <= ReconcileToleranceSquared) return;
 
         _worldPos = _vision.SelfPosition;
@@ -977,7 +982,14 @@ public sealed partial class FieldScene : SceneBase
             if (HandleServiceEvent(networkEvent)) continue;
             if (networkEvent.Type == GatewayEventType.EntityEnter && networkEvent.Enter is not null)
             {
-                if (networkEvent.Enter.MapId != _mapId || networkEvent.Enter.MapDataVersion != MapCatalog.MapDataVersion) continue;
+                if (networkEvent.Enter.MapId != _mapId) continue;
+                if (networkEvent.Enter.MapDataVersion != MapCatalog.MapDataVersion)
+                {
+                    // 서버와 지형 자료가 다르면 같은 맵으로 볼 수 없다. 조용히 비워 두지 않고 이유를 화면에 알린다.
+                    _channelMessage = "서버와 맵 자료 버전이 달라 다른 캐릭터를 표시할 수 없습니다.";
+                    _channelMessageUntil = _elapsed + TimeSpan.FromSeconds(10);
+                    continue;
+                }
                 if (_vision.IsStale(networkEvent.Enter.RouteEpoch, networkEvent.Enter.ServerTick)) continue;
                 foreach (var npc in networkEvent.Enter.Npcs)
                     if (!_vision.Npcs.ContainsKey(npc.NpcId))
@@ -997,6 +1009,7 @@ public sealed partial class FieldScene : SceneBase
                 if (_vision.IsStale(networkEvent.Delta.RouteEpoch, networkEvent.Delta.ServerTick)) continue;
                 ObserveHealth(networkEvent.Delta, (float)gameTime.TotalGameTime.TotalSeconds);
                 _vision.Apply(networkEvent.Delta);
+                if (networkEvent.Delta.SelfMoveSpeed > 0f) _moveSpeed = networkEvent.Delta.SelfMoveSpeed;
                 Reconcile();
             }
             else if (networkEvent.Type == GatewayEventType.Disconnected)

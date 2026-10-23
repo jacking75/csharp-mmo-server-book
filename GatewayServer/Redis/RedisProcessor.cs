@@ -31,6 +31,7 @@ public sealed class RedisProcessor
     private readonly PacketDispatcher _dispatcher;
     private readonly GatewayOptions _options;
     private readonly ILogger<RedisProcessor> _logger;
+    private readonly GatewayMetrics _metrics;
 
     private Thread[] _threads;
 
@@ -38,15 +39,24 @@ public sealed class RedisProcessor
         RedisTokenStore tokenStore,
         PacketDispatcher dispatcher,
         IOptions<GatewayOptions> options,
-        ILogger<RedisProcessor> logger)
+        ILogger<RedisProcessor> logger,
+        GatewayMetrics metrics)
     {
         _tokenStore = tokenStore;
         _dispatcher = dispatcher;
         _options = options.Value;
         _logger = logger;
+        _metrics = metrics;
+        // 상한이 없는 큐라 거절은 일어나지 않는다. 깊이만 본다 — 로그인 폭주가 여기에 쌓이는지 확인하는 유일한 계기다.
+        metrics.ObserveWorkQueue("redis lookup", () => _queue.Count);
     }
 
-    public bool Enqueue(TokenLookupRequest request) => _queue.TryAdd(request);
+    public bool Enqueue(TokenLookupRequest request)
+    {
+        if (_queue.TryAdd(request)) return true;
+        _metrics.WorkRejected("redis lookup");
+        return false;
+    }
 
     public void Start()
     {
@@ -91,7 +101,7 @@ public sealed class RedisProcessor
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Redis 처리 중 예외 Account={AccountId}", request.AccountId);
+                _logger.LogError(ex, "Redis lookup failed. Account={AccountId}", request.AccountId);
                 result = new TokenLookupResult(request.SessionId, request.AccountId,
                     new TicketConsumeResult(null, string.Empty, true, false));
             }

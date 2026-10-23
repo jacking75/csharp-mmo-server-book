@@ -23,14 +23,14 @@ LoginServer가 사용하는 데이터베이스 스키마 문서.
 | **GameDB** (월드별) | 캐릭터/아이템/외형 데이터. 월드마다 별도 DB | DBWorker는 자기 월드의 `RelationalDatabase:Connections:Game`, 마이그레이션·수입 도구는 `GameWorld{WorldId}` 논리 이름 |
 | **MasterDB** | 정적 기준 데이터. 서버 시작 시 1회 적재 | `RelationalDatabase:Connections:Master` |
 
-LoginServer는 AccountDB와 MasterDB만 직접 연다. GameDB는 CharacterInfoServer → 월드별 DBWorker를 거쳐서만 접근한다. Provider는 `RelationalDatabase:Provider`에서 프로세스 전체에 하나만 선택한다.
+LoginServer는 AccountDB, MasterDB, LogDB만 직접 연다(LogDB는 운영 API가 이상 신고·게임 로그를 조회하고 `OpsAuditLog`를 쓰는 데 쓴다). GameDB는 CharacterInfoServer → 월드별 DBWorker를 거쳐서만 접근한다. Provider는 `RelationalDatabase:Provider`에서 프로세스 전체에 하나만 선택한다.
 
 ---
 
 ## AccountDB
 
 ### Account
-계정 자격 증명. 비밀번호는 솔트와 함께 PBKDF2-SHA256(210,000회)으로 해시해 저장한다. 해시 방식은 행마다 기록하므로 정책을 올려도 기존 계정이 로그인할 수 있고, 옛 방식(`sha256`)으로 저장된 계정은 로그인에 성공할 때 새 방식으로 다시 저장된다.
+계정 자격 증명. 비밀번호는 솔트와 함께 PBKDF2-SHA256(600,000회, OWASP Password Storage Cheat Sheet 권고)으로 해시해 저장한다. 해시 방식은 행마다 기록하므로 정책을 올려도 기존 계정이 로그인할 수 있고, 옛 방식(`sha256`)이거나 반복 횟수가 현재 정책보다 적은 계정(버전 2, 210,000회)은 로그인에 성공할 때 현재 정책으로 다시 저장된다. 확인은 행의 `HashParams`에 적힌 반복 횟수로 한다.
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ LoginServer는 AccountDB와 MasterDB만 직접 연다. GameDB는 CharacterInfoSe
 | `SaltValue` | CHAR(64) | | 비밀번호 솔트 (64자 랜덤 문자열) |
 | `HashedPassword` | CHAR(64) | | 해시의 16진 문자열 (64자) |
 | `HashAlgorithm` | VARCHAR(32) | | `pbkdf2-sha256` 또는 옛 방식 `sha256` |
-| `HashParams` | VARCHAR(64) | | 예: `iterations=210000` |
+| `HashParams` | VARCHAR(64) | | 예: `iterations=600000`. 이 행을 확인할 때 쓰는 반복 횟수 |
 | `HashVersion` | INT | | 해시 정책의 세대 |
 
 - 제재(정지) 정보는 `AccountSanction`(계정당 1행)에 있다.
@@ -136,7 +136,7 @@ LoginServer는 서버 시작 시 `MasterDataProvider`로 필요한 테이블(월
 | `GateWayPort` | VARCHAR | | 필드 입장용 게이트웨이 포트 |
 
 ### CharacterInfo
-캐릭터 생성 모드별 초기 스탯 (`BasicMode` 등).
+캐릭터 생성 모드별 초기 스탯 (`BasicMode` 등). 지금 생성 경로는 `Code=0` 행의 Exp·Level·Hp·Mp·Gold만 읽는다. 시작 위치는 이 표의 `LocationX/Y`가 아니라 DBWorker가 `CharacterRuntime`에 고정값(맵 1, 1312, 896)으로 넣는다.
 
 | 컬럼 | 타입 | 키 | 설명 |
 | --- | --- | --- | --- |
@@ -221,6 +221,6 @@ MasterDB.Item (Code, Type, ImageNumber) ──▶ CharacterItem.Code / 장비 �
 
 ## 참고 사항
 
-- **소프트 삭제**: `Character.IsDelete`, `CharacterLook.IsDelete`, `CharacterItem.Status`(=`ItemDelete`)로 처리. 캐릭터 *삭제*는 행을 지우지 않고 플래그/상태를 갱신한다(생성 실패 롤백만 하드 DELETE).
+- **소프트 삭제**: `Character.IsDelete`, `CharacterLook.IsDelete`, `CharacterItem.Status`(=`ItemDelete`)로 처리. 캐릭터 *삭제*는 행을 지우지 않고 플래그/상태를 갱신한다. 캐릭터 생성은 DBWorker의 트랜잭션 하나이므로 실패하면 DELETE가 아니라 트랜잭션 롤백으로 행이 남지 않는다.
 - **Cross-DB 참조**: `AccountId`는 AccountDB와 GameDB에 걸쳐 있어 DB 레벨 FK가 아닌 애플리케이션 레벨 무결성으로 관리된다.
 - **인덱스·제약**: 이 문서는 생략했다. `database/migrations/*/game/0008_indexes.sql`과 각 baseline 마이그레이션을 본다.

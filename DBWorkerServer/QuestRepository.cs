@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
+using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
 
@@ -179,7 +180,8 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
             }
 
             exp += definition.RewardExp;
-            gold += definition.RewardGold;
+            if (!GoldMath.TryAdd(gold, definition.RewardGold, out gold))
+            { await transaction.RollbackAsync(token); return Fail<QuestCommandResultData>(QuestResult.InvalidRequest, request.CommandId); }
             while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need) { exp -= need; level++; }
             await ExecuteAsync(connection, transaction, "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
                 ("@exp", exp), ("@level", level), ("@gold", gold), ("@id", request.CharacterId));
@@ -301,7 +303,7 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
         {
-            _logger.LogWarning(exception, "[QuestRepository.ReserveReceipt] 같은 CommandId가 이미 진행 중이다.");
+            _logger.LogWarning(exception, "[QuestRepository.ReserveReceipt] Same CommandId is already in progress.");
             return false;
         }
     }
@@ -367,7 +369,8 @@ public sealed class QuestRepository(IRelationalConnectionFactory connections, ID
     {
         var kind = dialect.Classify(exception);
         _metrics.DatabaseError(RepositoryName, kind);
-        _logger.LogError(exception, "[QuestRepository.{Operation}] DB 예외 Kind: {Kind} CommandId: {CommandId}", operation, kind, id);
+        if (LogThrottle.Shared.TryPass($"db:QuestRepository:{operation}:{kind}", out var suppressed))
+            _logger.LogError(exception, "[QuestRepository.{Operation}] Database exception. Kind: {Kind} CommandId: {CommandId} Suppressed: {Suppressed}", operation, kind, id, suppressed);
         return Fail<T>(QuestResult.Unavailable, id);
     }
 

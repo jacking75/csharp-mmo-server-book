@@ -360,7 +360,7 @@ Field가 시작하면 `ExecuteAsync`가 카탈로그 적재를 **배경 작업�
 이 흐름에서 코드로 확인되는 약점이 둘 있다.
 
 > **코드에서 찾은 약점 (기동 실패가 조용하다)**
-> 1. **종류 표 적재가 3번 실패하면 NPC는 전부 `Fallback`으로 만들어진다.** 오우거 군주(HP 1800)가 HP 30, 공격 5의 약한 몬스터가 되고 드롭 표도 비어 있다. 이 조합이 뜬 서버는 경고 세 줄 말고는 아무 신호도 없다. `NpcTypeCatalog.Loaded`라는 속성이 있지만 **어디서도 읽지 않는다**(`_skills.Loaded`는 스킬 응답에 쓰이지만 NPC 쪽은 읽는 코드가 없다). 만든 뒤에도 `FieldNpc`는 종류를 생성자에서 한 번 붙잡으므로, 나중에 표를 읽어도 이미 만든 NPC는 바뀌지 않는다.
+> 1. ~~**종류 표 적재가 3번 실패하면 NPC는 전부 `Fallback`으로 만들어진다.**~~ **고침.** 지금 Field는 표를 읽을 때까지 NPC를 만들지 않는다. NPC 배치는 전투 표를 읽은 **뒤에** 읽고(`LoadUntilSucceedsAsync`), 전투 표 적재가 실패하면 성공할 때까지 재시도하며 readiness 503과 입장 거절로 드러낸다(23장 23.5.4절). 서버가 준비되지 않은 동안은 NPC도 없다. 다만 `FieldNpc`가 종류를 생성자에서 한 번 붙잡는다는 점은 그대로다. 배치가 가리키는 `NpcTypeId`가 표에 없으면 `Fallback`으로 만들어지며, 이는 `--validate`가 막는다.
 > 2. **Field의 readiness는 NPC와 무관하다.** `AddServiceCheck`는 틱과 DBWorker 도달 가능성만 본다. NPC가 하나도 없는 Field도 `ready 200`을 낸다. Field는 NPC 수를 지표로 내지도 않는다(`NPCServer`의 `npc.count`와 대조된다). 배포 도구가 "NPC가 떴는가"를 확인할 방법은 기동 로그의 `NPC spawns loaded. Count=7`뿐이다.
 
 **[실행 확인]** 집필 중 DBWorker와 Field를 띄워 보니 이 로그가 그대로 나왔다(맵 1만 맡은 Field 한 대).
@@ -1120,7 +1120,7 @@ flowchart TD
   A["Field 시작<br/>틱 루프는 이미 돈다"] --> B["스킬 표 읽기 (최대 3번)"]
   B --> C["전투 표 NpcType·NpcDrop 읽기 (최대 3번)"]
   C -->|성공| D["NpcTypeCatalog 적재"]
-  C -->|3번 실패| E["경고 한 줄<br/>종류 표는 Fallback으로 남는다"]
+  C -->|실패| E["Error 로그·지표<br/>성공할 때까지 재시도, readiness 503"]
   D --> F["NPC 배치 읽기 (최대 3번)"]
   E --> F
   F -->|성공| G["LoadNpcs<br/>NPC가 월드에 선다"]
@@ -1128,7 +1128,7 @@ flowchart TD
   H --> I["NPC 없이 계속 돈다<br/>readiness는 200"]
 ```
 
-- **Field**: 단계마다 최대 3번(대기 1초, 2초) 시도하고 포기한다. 포기해도 서버는 뜨고 틱은 돈다. 17.4.1절에서 본 대로 NPC가 없거나 `Fallback` 능력치의 NPC가 있는 Field가 **정상으로 보고된다.** 다시 시도하는 코드가 없으므로 DBWorker가 나중에 살아나도 이 Field는 재시작할 때까지 그대로다.
+- **Field**: 단계마다 성공할 때까지 다시 읽는다(1초, 2초, 4초... 최대 30초). 실패마다 Error 로그와 `field.catalog.load.failed` 지표를 남기고, 다 읽기 전에는 readiness가 503이며 입장·전이를 `Full`로 거절한다. DBWorker가 나중에 살아나면 Field가 스스로 준비된다.
 - **NPCServer**: `Post`가 모든 실패를 `Result = 7`로 삼키므로 `RunCycleAsync`가 `Faulted`로 두고 `false`를 돌려주어 대기가 1초, 2초, 4초, … 최대 30초로 늘어난다(`Backoff`). 한 번 성공하면 대기가 1초로 돌아온다. **다시 시도한다는 점**에서 Field보다 낫다. 그리고 DBWorker가 죽으면 `Renew`도 실패해 실행 중이던 맵이 `Faulted`로 떨어지고(17.6.2절) 그 사이 순찰이 멈춘다. 이때 같은 프로세스가 lease를 쥔 채로 `Release`도 실패하면(DBWorker가 죽었으므로) 자기 lease가 만료될 때까지 최대 20초 자기 자신에게 `Busy`를 받는다.
 
 ### 17.7.5 중복 소유와 중복 스폰
@@ -1209,7 +1209,7 @@ flowchart TD
 
 1. **"한 맵 한 주인"을 두 설정 목록의 일치에만 맡긴다**(17.7.5절). Field는 맵 lease를 잡지 않으므로 어긋나면 코드가 막지 못하고 로그도 없다. 시작할 때 Field가 자기 `ServedMapIds`를 DB의 NpcMapLease와 대조하거나, NPCServer가 Redis 등록소에서 Field가 올린 `MapIds`를 읽어 `ActiveMapIds`를 **계산**하면 사라지는 문제다(등록소에는 이미 Field의 맡은 맵이 올라 있다. `Program.cs`의 `MapIds = [.. options.ServedMapIds]`).
 2. **목록 설정을 환경변수로 줄일 수 없다**(17.6.5절 (1)). 병합 규칙 때문에 `ActiveMapIds__0=1`이 `[1,2,3,4]`를 `[1,2,3,4]`로 남긴다. 목록을 쉼표 문자열 하나로 받는 설정 형태가 더 안전하다.
-3. **NPC 표 적재 실패가 조용하다**(17.4.1절). 3번 실패하면 `Fallback`으로 NPC가 만들어지고 `NpcTypeCatalog.Loaded`는 아무도 읽지 않으며 readiness는 200이다.
+3. ~~**NPC 표 적재 실패가 조용하다**(17.4.1절).~~ **고침.** 재시도·지표·readiness로 드러난다.
 4. **처치 보상 실패에 재시도가 없고, 구경꾼의 사망 연출이 경합에 진다**(17.5.5절). 둘 다 보상 경로가 틱 밖에서 비동기로 돈다는 한 가지 사실에서 나온다.
 5. **반격에 사거리가 없다**(17.5.3절). 원거리 스킬로 쏴도 NPC가 되받는다.
 6. **NPCServer가 저장한 `NpcState`의 독자는 NPCServer 자신뿐이다**(17.2.3절의 표). 개발 구성에서는 맡을 맵이 0개여서 한 번도 저장하지 않는다. 가장 먼저 의심해 볼 질문은 "이 서버가 지금 가치를 만드는가"다.

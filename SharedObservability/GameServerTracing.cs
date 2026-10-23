@@ -35,6 +35,8 @@ public static class GameServerTracing
             {
                 tracing
                     .AddSource(activitySourceNames)
+                    // 요청이 없는 배경 일감(게임 로그 전송·표 읽기)의 상관 ID. BackgroundActivity 참고.
+                    .AddSource(BackgroundActivity.SourceName)
                     .AddAspNetCoreInstrumentation(options =>
                         options.Filter = context => !IsExcluded(excludedPaths, context.Request.Path.Value))
                     .AddHttpClientInstrumentation(options =>

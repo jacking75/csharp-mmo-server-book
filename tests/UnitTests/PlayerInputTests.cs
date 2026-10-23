@@ -26,6 +26,23 @@ public class PlayerInputTests
     }
 
     [Fact]
+    public void SetInput이_받은_입력은_이상_탐지로_기록된다()
+    {
+        var time = new FakeTimeProvider();
+        var player = FieldFixtures.Player(time);
+
+        // 매크로처럼 정확히 50ms마다 보낸다(초당 20번이라 빈도 한도에는 걸리지 않는다).
+        for (uint sequence = 1; sequence <= 128; sequence++)
+        {
+            Assert.True(player.SetInput(Input(sequence), time.GetTimestamp()));
+            time.Advance(TimeSpan.FromMilliseconds(50));
+        }
+
+        Assert.True(player.Anomalies.TryTakeRaised(out var kind));
+        Assert.Equal("input-cadence", kind);
+    }
+
+    [Fact]
     public void SetInput_1초에_30번까지만_받는다()
     {
         var time = new FakeTimeProvider();

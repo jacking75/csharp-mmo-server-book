@@ -191,7 +191,7 @@ Gateway는 ASP.NET Core가 아니라 SuperSocketLite2(NuGet 0.22.0)의 `AppServe
         SessionClosed += OnClosed;
         NewRequestReceived += OnPacketReceived;
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:81-83`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:84-86`*
 
 이 세 메서드가 어느 스레드에서 불리는지가 첫 질문이다. `GatewayServer/ARCHITECTURE.md`는 "SuperSocketLite IO 스레드"라고 적었다. 패키지가 `SuperSocketLite.xml`에 남긴 설명을 읽으면 조금 다르다(패키지 소스는 없고 이 XML 문서와 동작 관찰로 확인했다).
 
@@ -224,7 +224,7 @@ SessionClosed       session=93f8 id= 15 pool=Y name=.NET TP Worker reason=Client
         packet.SessionId = session.SessionID;
         _dispatcher.Enqueue(packet);
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:205-206`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:228-229`*
 
 세션 ID를 붙여 디스패처 큐에 넣고 바로 돌아온다. 봉인 해제(`TryOpen`)와 손교환 검사는 그 앞에 있지만 무겁지 않다. **풀 스레드에서는 오래 걸리는 일을 하지 않는다**는 것이 이 층의 규칙이다. 이 규칙을 어기면 어떤 일이 생기는지는 24.5에서 본다.
 
@@ -247,7 +247,7 @@ SessionClosed       session=93f8 id= 15 pool=Y name=.NET TP Worker reason=Client
         }
     }
 ```
-*`GatewayServer/Networking/ClientSession.cs:23-37`*
+*`GatewayServer/Networking/ClientSession.cs:26-40`*
 
 - **25~26행** `Cipher`를 읽고 쓸 때 `Volatile`을 쓴다. 주석(16~22행)이 이유를 말한다. 쓰는 쪽은 수신 문맥 하나, 읽는 쪽은 여러 패킷 스레드라서, 손교환 직후의 첫 응답이 다른 스레드에 안 보이면 **그 한 통만 평문으로 나가** 클라이언트가 읽지 못한다.
 - **32~35행** 암호문 순번을 매기는 일과 송신 큐에 넣는 일을 **같은 `lock` 안에서** 한다. 주석(29행)대로 `Seal` 안의 잠금만으로는 두 호출 사이의 추월을 막지 못한다. 이 불변식은 `GatewayLifecycleTests.ConcurrentResponsesKeepCipherAndQueueOrderIdentical`이 256개 병렬 송신으로 지킨다(`tests/UnitTests/GatewayLifecycleTests.cs:16`). 이 저장소에서 **동시성 자체를 겨냥한 몇 안 되는 단위 테스트**다.
@@ -489,7 +489,7 @@ SessionClosed       session=93f8 id= 15 pool=Y name=.NET TP Worker reason=Client
     // 마지막에 등록해야 가장 먼저 멈춘다 — 네트워크와 작업 스레드가 아직 살아 있을 때 반납해야 하기 때문이다.
     builder.Services.AddServiceDrainHandler(host => host.GetRequiredService<GatewayDrainService>().DrainAsync);
 ```
-*`GatewayServer/Program.cs:160-167`*
+*`GatewayServer/Program.cs:163-170`*
 
 `GatewayNetworkServer`는 시작할 때 샤드 스레드, Redis 스레드, 인증 타이머를 켜고 네트워크를 **마지막에** 연다(소비자가 준비된 뒤에 생산자를 연다). 종료는 거꾸로다. 가장 늦게 등록한 종료 핸들러(167행)가 **가장 먼저** 멈추고, 그때 아직 살아 있는 스레드들로 접속자의 저장·반납을 마친다. 종료 순서는 25장과 33장에서 자세히 다룬다.
 
@@ -546,7 +546,7 @@ Field는 Gateway와 반대로 전용 스레드를 하나도 만들지 않는다.
         // Gateway가 renew 응답으로 이 Field의 이탈을 알아차릴 틈을 준다(FieldRenewIntervalSeconds보다 짧게).
         readinessGrace: TimeSpan.FromMilliseconds(500));
 ```
-*`FieldServer/Program.cs:105-116`*
+*`FieldServer/Program.cs:108-119`*
 
 등록한 서비스는 모두 `BackgroundService`라서 `ExecuteAsync`가 풀 위의 긴 `Task` 하나가 된다. 하나씩 무엇을 하는지 정리하면 이 프로세스의 실행 문맥 지도가 거의 끝난다.
 
@@ -571,7 +571,7 @@ Field는 Gateway와 반대로 전용 스레드를 하나도 만들지 않는다.
         return Results.Ok(await runtime.JoinAsync(join, token));
     });
 ```
-*`FieldServer/Program.cs:127-132`*
+*`FieldServer/Program.cs:130-135`*
 
 엔드포인트 람다는 `async`이고 `runtime.JoinAsync`를 `await`한다. 요청 처리에는 루프가 낄 자리가 없다. 요청 스레드가 월드를 건드리면 안 되므로, 월드로 가는 일은 모두 `JoinAsync` 안에서 `OnLoopAsync`로 루프에 위임된다(24.3.8). 반대로 **루프를 거치지 않는** 요청도 있다.
 
@@ -585,7 +585,7 @@ Field는 Gateway와 반대로 전용 스레드를 하나도 만들지 않는다.
         return Results.Ok(registry.Renew(renew.GatewayInstanceId, renew.AdmissionIds));
     });
 ```
-*`FieldServer/Program.cs:168-175`*
+*`FieldServer/Program.cs:171-178`*
 
 `renew`는 동기 엔드포인트다. 요청 스레드가 `AdmissionRegistry.Renew`를 **직접** 부른다(147~165행에서 `lock (_gate)`로 감싼다). 갱신은 5초마다 모든 접속자에 대해 오는데, 이것을 루프에 위임하면 접속자가 많을 때 갱신이 틱 예산을 먹는다. 월드는 건드리지 않고 장부만 갱신하므로 루프에 위임하지 않아도 된다는 판단이다. 이 장부가 **루프와 HTTP 스레드가 나눠 쓰는 유일한 가변 상태**이고, 그래서 `lock`이 필요하다(13.5.4.1이 이미 짚었다).
 
@@ -621,8 +621,7 @@ Field는 Gateway와 반대로 전용 스레드를 하나도 만들지 않는다.
         _previousTickStart = tickStart;
         // 헬스체크가 루프 밖에서 읽는다. 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
         Interlocked.Exchange(ref _lastTickAt, tickStart);
-        // 큐 깊이는 비우기 전에 읽어야 실제로 밀려 있던 양이 된다.
-        _metrics.RecordWorldState(_world.Players.Count, _commands.Count, _publicPackets.Count);
+        _metrics.RecordCharacters(_world.Players.Count);
 
         var processedCommands = 0;
         while (_commands.TryDequeue(out var command)) { RunCommand(command); processedCommands++; }
@@ -630,7 +629,7 @@ Field는 Gateway와 반대로 전용 스레드를 하나도 만들지 않는다.
 ```
 *`FieldServer/World/FieldRuntime.cs:1313-1326`*
 
-- **1320행** 마지막 틱 시작 시각을 `Interlocked.Exchange`로 쓴다. 읽는 쪽은 `SinceLastTick`(75~82행)의 `Interlocked.Read`다. 헬스체크가 부르는 스레드는 루프가 아니기 때문에, **루프가 쓰고 루프 밖이 읽는 단일 숫자**는 `Interlocked`/`Volatile`로 건넨다. 같은 패턴이 1335행의 `_tick` 증가, 그리고 지표 값 `RecordWorldState`(1322행; `FieldMetrics.cs:95~100`의 `Volatile.Write`)에 있다.
+- **1320행** 마지막 틱 시작 시각을 `Interlocked.Exchange`로 쓴다. 읽는 쪽은 `SinceLastTick`(75~82행)의 `Interlocked.Read`다. 헬스체크가 부르는 스레드는 루프가 아니기 때문에, **루프가 쓰고 루프 밖이 읽는 단일 숫자**는 `Interlocked`/`Volatile`로 건넨다. 같은 패턴이 1335행의 `_tick` 증가, 그리고 지표 값(접속자 수) `RecordCharacters`(1322행; `FieldMetrics.cs`의 `Volatile.Write`)에 있다. 큐 깊이는 이 방식을 버리고 지표를 읽는 순간 `ConcurrentQueue.Count`를 센다(26장).
 - **1325행** `while (_commands.TryDequeue(...))`. 명령 실행은 이 한 줄이다.
 - **1326행** 명령을 다 비운 뒤 월드를 갱신한다. 명령 안에서 `await`를 하면 안 되는 이유가 이것이다. `await`는 틱을 빠져나가기 때문이다.
 
@@ -1275,6 +1274,8 @@ grep -rnE "SemaphoreSlim|ConcurrentDictionary<|ConcurrentQueue<|BlockingCollecti
 
 13장은 이것이 **이론상** 위험하다고 했다. 이 장은 그 위험이 얼마나 쉽게 현실이 되는지 재현했다(실습 4, 실행 확인). 실제 `AnomalyWatch` 인스턴스에 스레드 8개가 `RecordKill`을 2만 번씩 부르는 시도를 20번 했다.
 
+> **고침 (2026-10-23)**: `RecordKill` 호출을 보상을 적용하는 `OnLoopAsync` 블록 안으로 옮겼다(13.5.4.2). 위 재현은 고치기 전 코드의 것이다.
+
 ```text
 20회 시도에서 예외 63개
    43회  ArgumentException: Source array was not long enough. ...
@@ -1331,6 +1332,15 @@ grep -rnE "SemaphoreSlim|ConcurrentDictionary<|ConcurrentQueue<|BlockingCollecti
     {
         try
         {
+            // 로그인 전이라 이 연결이 누구인지 모른다. 주소 단위 상한을 넘으면 등록하기 전에 끊는다.
+            var address = AddressOf(session);
+            if (!_addressGuard.TryAcquire(address))
+            {
+                _logger.LogWarning("세션 {SessionId} 주소 {Address} 동시 연결 상한 초과 — 종료", session.SessionID, address);
+                session.Close();
+                return;
+            }
+            session.CountedAddress = address;
             _connections.Register(session);
             _logger.LogInformation("세션 {SessionId} 접속", session.SessionID);
         }
@@ -1345,6 +1355,8 @@ grep -rnE "SemaphoreSlim|ConcurrentDictionary<|ConcurrentQueue<|BlockingCollecti
     {
         try
         {
+            // 상한 초과로 거절된 연결은 센 적이 없으므로 돌려주지 않는다.
+            if (session.CountedAddress is { } address) _addressGuard.Release(address);
             _connections.Unregister(session.SessionID);
             _dispatcher.Enqueue(NetworkPacket.ClientDisconnected(session.SessionID));
             _logger.LogInformation("세션 {SessionId} 접속 해제: {Reason}", session.SessionID, reason);
@@ -1355,7 +1367,7 @@ grep -rnE "SemaphoreSlim|ConcurrentDictionary<|ConcurrentQueue<|BlockingCollecti
         }
     }
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:141-167`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:147-184`*
 
 접속에서 `Register`, 해제에서 `Unregister`다. 해제 이벤트가 접속 이벤트보다 **먼저** 실행되면 `Unregister`는 없는 항목을 지우려다 아무 일도 하지 않고, 곧이어 `Register`가 닫힌 세션을 등록한다.
 
@@ -1410,6 +1422,8 @@ sequenceDiagram
 2. **(코드 도출, 실행으로 확인하지 못함) 로그인이 겹친 경우가 더 나쁘다.** 유령이 있으면 `ClientConnectionRegistry.IsConnected`가 `true`를 돌려준다. 접속 직후 보낸 `LoginRequest`의 Redis 조회 결과가 돌아올 때 `HandleTokenLookupResult`가 "아직 접속 중"으로 판단해(`LoginHandler.cs:106`) 이미 끊긴 세션에 사용자를 등록하고 Field 입장까지 진행한다. 해제 통지는 이미 지나갔으므로 `Disconnected`를 불러 줄 곳이 없고, 갱신 타이머는 `_active`에 든 입장을 계속 갱신한다. 결과는 **주인 없는 캐릭터가 월드에 남는 것**이다. 이 연쇄는 표를 만든 실험에서 `LoginHandler`까지 올리지 못했다. Redis와 Field까지 띄운 종단 실험이 필요하다(도전 과제).
 
 가장 작은 수정은 `SyncSessionConnectedEvent = true`를 `BuildNetworkConfig`에 더하는 것이다(위 실험이 효과를 보였다. **저장소 코드는 고치지 않았다**). 순서에 기대지 않는 수정은 `Register`가 이미 해제된 세션을 알아보는 것이다. 단위 테스트로는 만들기 어려운 종류의 결함이어서(풀에서 이벤트가 겹쳐야 한다) 이 저장소에는 이 순서를 검사하는 테스트가 없다.
+
+> **고침 (2026-10-23)**: `BuildNetworkConfig`에 `SyncSessionConnectedEvent = true`를 넣었다. 접속 이벤트가 수락 경로에서 끝나므로 해제 이벤트가 먼저 돌지 않고, 주소별 연결 수 `CountedAddress`가 늦게 채워져 돌려받지 못하던 틈도 함께 닫힌다. `OnConnected`는 등록만 하는 짧은 핸들러라 수락 경로가 막히는 비용은 작다. 위 실험 표는 고치기 전의 것이다.
 
 ### 24.5.2 입장 워커가 둘이면 세션의 순서는? (코드 도출)
 
@@ -1546,6 +1560,8 @@ TakeOutboundAsync 가 던진 예외: InvalidOperationException: Field command qu
 
 `RunTick`에는 `try`/`catch`가 없다. 틱 안에서 예외가 나면 `while`을 벗어나 `ExecuteAsync`가 끝난다. 그 뒤 일어나는 일(저장과 lease 반납이 일어나지 않고 종료 시한에 걸림)과 상용이라면 고를 정책은 12장 12.5.2~12.5.3이 정리했다. 이 장의 지도에서 보면 이 결함의 크기는 **루프가 풀 위의 한 `Task`뿐이라는 사실**에서 나온다. 전용 스레드 모델이라면 스레드가 죽고, 풀 모델에서는 `Task`가 실패 상태로 끝난다. 어느 쪽이든 누가 이 죽음을 알아차리느냐가 핵심이고, 이 저장소는 `SinceLastTick` 헬스체크(5초)가 그 역할이다.
 
+> **고침 (2026-10-23)**: `ExecuteAsync`가 틱마다 `RunTick`을 `try/catch`로 감싸 로그와 `field.tick.failed` 지표를 남기고 계속 돌도록 고쳤다(12.5.2~12.5.3). 위 서술은 고치기 전 상태다.
+
 ---
 
 ## 24.6 이 저장소가 단순화한 것, 못 한 것, 문서와 코드의 불일치
@@ -1556,7 +1572,7 @@ TakeOutboundAsync 가 던진 예외: InvalidOperationException: Field command qu
 | --- | --- | --- | --- |
 | Gateway 입장 워커 | 전용 스레드 2개가 동기 HTTP로 Field를 부름 | `async` 호출 + Field별 동시성 상한 + 회로 차단기 | 단순하고 동시 입장 수가 자연히 제한된다 |
 | 입장 명령의 세션 순서 | 보장 없음 (24.5.2) | 세션 해시로 워커 지정 | 워커 수가 1일 때만 성립한다 |
-| 접속·해제 이벤트 순서 | 기본 설정에 맡김 (24.5.1) | `SyncSessionConnectedEvent`나 순서에 안 기대는 등록 | 순서가 뒤바뀌는 확률이 낮아 놓쳤다 |
+| 접속·해제 이벤트 순서 | 기본 설정에 맡김 (24.5.1) | `SyncSessionConnectedEvent`나 순서에 안 기대는 등록 | 순서가 뒤바뀌는 확률이 낮아 놓쳤다. **고침**: `SyncSessionConnectedEvent = true` |
 | 게임 루프 | 풀 위의 `Task`, 틱 지연은 지표로만 본다 | 전용 스레드·코어 고정·우선순위, 스레드 풀 최소 스레드 조정 | 지표(`field.tick.delay`)와 성능 기준선에서 풀 기아가 없었다. `ThreadPool.*`를 부르는 코드는 한 줄도 없다 |
 | 한 프로세스의 월드 병렬화 | 루프 하나가 월드 하나 | 맵 분할, 여러 루프, 잡 시스템 (12장의 "맵 하나가 한 코어") | 구조가 단순하고 동시성 버그가 적다 |
 | 링크 송신 루프의 예외 | 본문 `try`/`catch`로 잡고 링크를 닫아 재연결 (24.5.3, 고침) | 같은 링크에서 다음 주기에 재시도 | 재시도는 포화가 이어지는 동안 소용없고 상태가 어긋날 수 있어, 링크를 새로 맺는 쪽이 단순하다 |
@@ -1594,7 +1610,7 @@ TakeOutboundAsync 가 던진 예외: InvalidOperationException: Field command qu
 | --- | --- | --- | --- |
 | 1 | (고침) 링크 송신 루프가 큐 포화 한 번에 영구히 죽고 링크는 열린 채 침묵. 지금은 `try`/`catch`로 잡아 링크를 닫는다 | 고치기 전 예외 재현, 이후 도출. 고친 뒤는 코드 읽기 | `FieldGameServer.cs:137~159` |
 | 2 | 접속·해제 이벤트 순서 비보증: 유령 세션, 더 나쁘면 주인 없는 캐릭터 | 유령 재현, 이후 도출 | `GatewayNetworkServer.cs:127~167`, `ClientConnectionRegistry.cs:27~30` |
-| 3 | `RecordKill`을 루프 밖에서 호출: `Queue`가 깨지고 보상 반영이 건너뛰어짐 | 스트레스로 예외 재현 | `FieldRuntime.cs:330`, `AnomalyWatch.cs:57~62` |
+| 3 | `RecordKill`을 루프 밖에서 호출: `Queue`가 깨지고 보상 반영이 건너뛰어짐 | 스트레스로 예외 재현 | `FieldRuntime.cs:330`, `AnomalyWatch.cs:57~62` (고침: `OnLoopAsync` 안으로 이동) |
 | 4 | 파티 명령이 샤드 스레드에서 동기 HTTP·Redis를 부름 (최악 12초 정지) | 도출 | `PartyHandler.cs:146~161` |
 | 5 | 입장 명령의 세션 순서 비보증: 약 15초 재입장 불가 | 도출 | `FieldAdmissionProcessor.cs:22,99~113` |
 | 6 | `CharacterInfoService._cacheGenerations`는 항목이 지워지지 않아 계정 수만큼 늘어난다 | 도출 | `CharacterInfoService.cs:10,15,22,35` |

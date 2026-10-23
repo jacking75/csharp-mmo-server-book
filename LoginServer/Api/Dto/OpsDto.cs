@@ -44,8 +44,8 @@ public class OpsBanRequest
 {
     public Int64 AccountId { get; set; }
 
-    /// <summary>0이면 무기한이다.</summary>
-    public Int32 Minutes { get; set; }
+    /// <summary>정지 기간(분). 0이면 무기한이다. 반드시 적어야 한다 - 빠뜨리면 거절한다(영구 정지가 실수로 걸리지 않게).</summary>
+    public Int32? Minutes { get; set; }
 
     [StringLength(256)] public String Reason { get; set; } = String.Empty;
 }

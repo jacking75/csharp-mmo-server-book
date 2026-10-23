@@ -19,7 +19,10 @@ public static class RedisKeyDefs
 
 public static class ExpiryTimes
 {
-    public const Int32 AuthTokenDay = 1;
+    /// <summary>로그인 토큰 수명의 기본값(분). 설정 <c>Login:TokenLifetimeMinutes</c>로 바꾼다.</summary>
+    public const Int32 DefaultAuthTokenMinutes = 24 * 60;
+    public const Int32 MinAuthTokenMinutes = 5;
+    public const Int32 MaxAuthTokenMinutes = 7 * 24 * 60;
     public const Int32 AuthTokenNxSec = 30;
     public const Int32 FieldTicketSeconds = 30;
     public const Int32 AccountLeaseSeconds = 20;

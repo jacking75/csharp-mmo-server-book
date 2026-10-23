@@ -99,10 +99,10 @@ flowchart LR
   CSV["data/master/*.csv<br/>기획자가 고치는 원본"] --> DP["기획 데이터 파이프라인<br/>검증 후 DB 반영"]
   DP --> M[("Master DB<br/>ClassStat LevelExp<br/>NpcType NpcDrop")]
   M --> W["DBWorker<br/>CombatRepository.CatalogAsync"]
-  W -->|"Field 시작 때 최대 3번 시도"| F["Field<br/>StatCatalog NpcTypeCatalog"]
+  W -->|"Field 시작 때 읽는다(실패하면 재시도)"| F["Field<br/>StatCatalog NpcTypeCatalog"]
   F --> P["PlayerState<br/>능력치 합산"]
   F --> N["FieldNpc<br/>HP 방어 보상 리스폰"]
-  F -.->|"읽기 실패 3번"| FB["내장 기본값 Fallback<br/>전투는 계속된다"]
+  F -.->|"읽기 실패"| FB["성공할 때까지 재시도<br/>readiness 503, 입장 거절"]
 ```
 
 수치를 바꾸려면 CSV를 고치고 파이프라인으로 반영한 뒤 Field를 다시 시작하면 된다. **재컴파일은 필요 없다.** 대가도 있다. Field는 시작할 때 표를 한 번만 읽으므로, 서비스 중에 표만 바꿔서는 이미 떠 있는 Field에 반영되지 않는다.
@@ -150,26 +150,20 @@ NpcTypeId,Name,MaxHp,Attack,Defence,ExpReward,GoldReward,RespawnMs,AttackCooldow
 Field는 시작할 때 이 표를 DBWorker에서 통째로 읽어 온다. DBWorker 쪽(`CombatRepository.CatalogAsync`)은 Master DB를 **읽기 연결**(`OpenReadAsync("Master")`)로 열어 4개 표를 차례로 `SELECT`할 뿐이다. Field 쪽 호출은 `LoadCatalogsAsync`가 맡는다.
 
 ```csharp
-            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            await LoadUntilSucceedsAsync("combat", () => _dbWorker.CombatCatalogAsync(_options.WorldId, token), loaded =>
             {
-                var loaded = await _dbWorker.CombatCatalogAsync(_options.WorldId, token);
-                if (loaded.Result == 0 && loaded.Data is not null)
-                {
-                    _stats.Load(loaded.Data.ClassStats, loaded.Data.LevelExps);
-                    _npcTypes.Load(loaded.Data.NpcTypes, loaded.Data.Drops);
-                    _logger.LogInformation("Combat catalog loaded. ClassStats={ClassStats} NpcTypes={NpcTypes} Drops={Drops}",
-                        loaded.Data.ClassStats.Count, loaded.Data.NpcTypes.Count, loaded.Data.Drops.Count);
-                    break;
-                }
-                if (attempt == 3) _logger.LogWarning("Combat catalog load failed. Field falls back to built-in stats.");
-                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
-            }
+                _stats.Load(loaded.ClassStats, loaded.LevelExps);
+                _npcTypes.Load(loaded.NpcTypes, loaded.Drops);
+                _logger.LogInformation("Combat catalog loaded. ClassStats={ClassStats} NpcTypes={NpcTypes} Drops={Drops}",
+                    loaded.ClassStats.Count, loaded.NpcTypes.Count, loaded.Drops.Count);
+                return Task.CompletedTask;
+            }, token);
 ```
-*`FieldServer/World/FieldRuntime.cs:974-987`*
+*`FieldServer/World/FieldRuntime.cs:973-980`*
 
-- 최대 3번 시도하고, 시도 사이에 1초, 2초를 쉰다. DBWorker가 아직 안 떴을 때 Field가 영영 못 읽는 일을 줄인다.
-- 이 작업은 틱 루프를 막지 않고 **배경**에서 돈다(`ExecuteAsync`의 `LoadCatalogsAsync(token).Observe(...)`). 못 읽어도 이동·전투는 그대로 돌아간다.
-- 3번 다 실패하면 경고 로그를 남기고 **내장 기본값**으로 버틴다. 그 기본값이 `StatCatalog.Fallback`이다.
+- 성공할 때까지 1초, 2초, 4초... 최대 30초 간격으로 다시 읽는다(`LoadUntilSucceedsAsync`, 994행). 처음에는 3번만 시도하고 포기했다. DBWorker가 늦게 떠도 Field가 스스로 준비된다.
+- 이 작업은 틱 루프를 막지 않고 **배경**에서 돈다(`ExecuteAsync`의 `LoadCatalogsAsync(token).Observe(...)`). 다만 다 읽기 전에는 readiness가 내려가 있고 새 입장을 받지 않는다.
+- 읽기 전의 값이 `StatCatalog.Fallback`이다. 이제는 서비스에 나서기 전의 짧은 구간에만 보이는 값이다. 실패 횟수는 `field.catalog.load.failed{catalog="combat"}`, 적재 여부는 `field.catalog.loaded`로 본다.
 
 ```csharp
     public static readonly ClassStatData Fallback = new()
@@ -198,7 +192,7 @@ Field는 시작할 때 이 표를 DBWorker에서 통째로 읽어 온다. DBWork
 - `For`는 표에 그 레벨이 없으면 **가장 가까운 낮은 레벨**의 행을 쓴다. 기획이 `ClassStat`에 11레벨을 아직 안 넣었는데 `LevelExp`가 먼저 늘어도 서버가 죽지 않는다.
 - `NeedExp`는 표에 없으면 0을 돌려주며 0은 "최고 레벨"을 뜻한다. 이 한 가지 약속(`NeedExp = 0` → 더 못 오른다)이 19.3.9의 레벨업 반복문을 멈추게 하는 조건이다.
 
-**여기서 찾은 약점.** `StatCatalog`와 `NpcTypeCatalog`에는 `Loaded` 속성이 있고 `Fallback` 위의 주석은 "대신 로그와 readiness로 드러낸다"고 적었다. 그러나 이 저장소 코드에서 `StatCatalog.Loaded`와 `NpcTypeCatalog.Loaded`를 **읽는 곳은 없다**(`SkillCatalog.Loaded`만 스킬 목록 응답에서 읽는다). 즉 readiness는 표 로딩 실패를 반영하지 않고, 실패는 경고 로그 한 줄로만 드러난다. 기본값으로 동작하는 Field는 `Fallback`의 방어력이 0이고 NPC 보상이 0(`NpcTypeCatalog.Fallback`의 `ExpReward = 0`)이라, 운영자가 로그를 못 보면 "전투는 되는데 아무도 성장하지 않는" 서버가 조용히 서 있을 수 있다. 또 하나, `PlayerState`는 능력치를 처음 읽는 순간 표를 보고 캐시하므로, 표를 읽기 **전에** 입장한 캐릭터는 다음 레벨업·장비 변경 전까지 기본값을 쥐고 있을 수 있다(구조상 가능하다는 뜻이며 직접 재현하지는 않았다).
+**여기서 찾은 약점(고침).** 처음 이 장을 쓸 때 `StatCatalog.Loaded`와 `NpcTypeCatalog.Loaded`는 아무도 읽지 않았고, `Fallback` 위의 주석("대신 로그와 readiness로 드러낸다")과 달리 readiness는 표 로딩 실패를 반영하지 않았다. 기본값으로 동작하는 Field는 방어력 0, NPC 보상 0이라 "전투는 되는데 아무도 성장하지 않는" 서버가 조용히 서 있을 수 있었고, 표를 읽기 **전에** 입장한 캐릭터는 `PlayerState`가 능력치를 캐시하므로 다음 레벨업·장비 변경 전까지 기본값을 쥐었다. 지금은 `FieldRuntime.CatalogsReady`가 `SkillCatalog`·`StatCatalog`·`NpcTypeCatalog`의 `Loaded`와 NPC 배치 적재를 모두 읽어, 준비 전에는 readiness가 503이고 입장·전이를 `Full`로 거절한다. 그래서 위의 캐시 문제도 준비 전 입장을 막아 피한다. 자세한 설명은 [23장 23.5.4절](ch23-data-pipeline.md)에 있다.
 
 ### 19.3.2 능력치 합산: 표 + 장비, 그리고 버프 배수
 
@@ -678,7 +672,7 @@ NPC가 쓰러지면(`Kill`이 돌아오면) 보상 요청을 만든다. Field가
 
 ```csharp
         if (!ValidRequestId(request.RequestId) || request.CharacterId <= 0 || !ValidOwner(request.OwnerId) || request.OwnerEpoch <= 0
-            || request.Exp < 0 || request.Gold < 0 || request.ItemCodes.Count > 8
+            || request.Exp < 0 || request.Gold < 0 || request.ItemCodes.Count > CombatRewardRequest.MaxItemCodes
             || request.PartyMemberIds.Count > 8 || request.PartyMemberIds.Contains(request.CharacterId)
             || request.PartyMemberIds.Distinct().Count() != request.PartyMemberIds.Count)
             return Fail<CombatRewardData>(CharacterServiceResult.InvalidRequest, request.RequestId);
@@ -1126,19 +1120,37 @@ DBWorker 쪽 분배는 이렇다.
 
 | 결과 | 언제 | 보상은 | Field가 하는 일 |
 | --- | --- | --- | --- |
-| `Overloaded` | Content 레인 큐(128칸)가 가득 차서 넣지 못함 | 없음 | 경고 로그 한 줄 |
-| `DatabaseFailure` | HTTP 3초 시한 초과, DBWorker 연결 불가·5xx, DB 오류가 3번 재시도 뒤에도 남음 | **불확실**(커밋 후 응답 유실일 수 있다) | 경고 로그 한 줄 |
-| `OwnershipMismatch` | lease가 만료됐거나 다른 Field가 쥠 | 없음 | 경고 로그 한 줄 |
-| `InvalidRequest` | 입력 검증 위반(아이템 9개 이상 등) | 없음 | 경고 로그 한 줄 |
-| `RequestConflict` | 같은 키에 다른 내용 | 첫 요청의 것만 | 경고 로그 한 줄 |
+| `Overloaded` | Content 레인 큐(128칸)가 가득 차서 넣지 못함 | 없음 | **같은 `RequestId`로 재시도**(보관) |
+| `DatabaseFailure` | HTTP 3초 시한 초과, DBWorker 연결 불가·5xx, DB 오류가 3번 재시도 뒤에도 남음 | **불확실**(커밋 후 응답 유실일 수 있다) | **같은 `RequestId`로 재시도**(보관) |
+| `OwnershipMismatch` | lease가 만료됐거나 다른 Field가 쥠 | 없음 | 오류 로그에 요청 내용 전체 + `field.reward.lost` |
+| `InvalidRequest` | 입력 검증 위반(아이템 `CombatRewardRequest.MaxItemCodes`(8)개 초과, 골드 가산이 `long`을 넘김 등. Field가 드롭을 8개로 잘라 보내므로 데이터 때문에 걸리지 않는다) | 없음 | 오류 로그 + `field.reward.lost` |
+| `RequestConflict` | 같은 키에 다른 내용 | 첫 요청의 것만 | 오류 로그 + `field.reward.lost` |
 
-표의 마지막 열이 모두 같다는 점이 이 시스템의 가장 큰 약점이다. 19.3.8에서 본 대로 `reward.Result != 0`이면 **로그를 남기고 그대로 돌아간다.** 이때 일어나는 일을 따라가 보면 이렇다.
+**고치기 전**에는 표의 마지막 열이 모두 같았다. 19.3.8에서 본 대로 `reward.Result != 0`이면 로그를 남기고 그대로 돌아갔고, 이 시스템의 가장 큰 약점이었다. 그때 일어나던 일을 따라가 보면 이렇다.
 
 - NPC는 이미 죽었고 시야에서 빠진다(`FieldNpc.Alive`가 false라 시야 목록에서 사라진다).
 - `NpcKilled`는 **보상이 성공한 뒤에만** 보내므로 이 처치에는 영영 가지 않는다. 처치자는 NPC가 사라지는 것을 보지만 "처치! EXP +…" 메시지도, 경험치도 받지 못한다.
-- 재시도하는 곳도, 실패한 보상을 보관하는 곳도 없다. 보상은 **사라진다.**
+- 재시도하는 곳도, 실패한 보상을 보관하는 곳도 없었다. 보상은 **사라졌다.**
 
-**그리고 실패하게 만드는 데이터가 실제로 있다.** DBWorker는 `request.ItemCodes.Count > 8`이면 **요청 전체**를 `InvalidRequest`로 거절한다(19.3.9 ①). 그런데 Field의 `RollDrops`는 드롭 표의 모든 줄을 독립적으로 굴리고 **개수를 자르지 않는다.** 현재 `npc_drop.csv`에서 동굴 수호 골렘(4번)과 오우거 군주(7번)는 **41줄**씩 가진다. 각 줄이 자기 확률로 독립적으로 나온다고 보고 9개 이상이 동시에 나올 확률을 계산하면 골렘이 약 `7.4×10⁻⁵`(약 13,500번에 한 번), 오우거가 약 `1.8×10⁻⁴`(약 5,500번에 한 번)다. 그 한 번에는 **경험치·골드까지 전부 사라진다.** 기획 데이터 검증(`GameDataSet`)은 줄별 범위(`Permille` 1~1000)만 보고 NPC당 드롭 수의 합이나 개수는 보지 않는다. 확률로 계산한 값이며 실제로 재현하지는 않았다. 고치는 방법은 단순하다. 굴린 결과를 8개로 자르거나, DBWorker의 상한을 데이터와 맞추거나, 검증이 NPC당 드롭 줄 수를 막으면 된다.
+**지금(고침).** 결과를 모르는 실패(`DatabaseFailure`·`Overloaded`)만 Field가 보관하고 같은 `RequestId`로 다시 보낸다.
+
+```csharp
+        var reward = await _dbWorker.RewardAsync(request, token);
+        if (reward.Result == 0 && reward.Data is not null) { await ApplyKillRewardAsync(admissionId, player, kill, reward.Data, token); return; }
+        if (!IsOutcomeUnknown(reward.Result)) { LogRewardLost(request, reward.Result.ToString()); return; }
+        KeepRetryingKillReward(admissionId, player, kill, request);
+```
+*`FieldServer/World/FieldRuntime.cs`의 `GrantKillRewardAsync`*
+
+- **요청은 한 번만 만든다.** 굴린 드롭과 파티 구성이 요청에 들어 있으므로, 재시도마다 다시 굴리면 같은 `RequestId`의 내용이 달라져 영수증이 `RequestConflict`로 거절한다.
+- **재시도 간격**은 1·2·4·8·15·30초(합 약 1분)다. DBWorker 안의 3회 재시도(수십 ms)가 못 버티는 경합·장애를 넘기기 위한 것이다. 영수증이 있으므로 첫 시도가 사실은 반영됐어도 두 번 들어가지 않는다. 재시도는 게임 루프도, 이 세션의 다른 명령도 기다리게 하지 않으려고 따로 돈다(`RetryKillRewardAsync`). 성공하면 원래 성공 경로(`ApplyKillRewardAsync`)가 메모리 갱신과 `NpcKilled` 통지를 한다.
+- **퇴장은 재시도를 기다린다.** lease를 반납하면 보상이 소유권 불일치로 영영 거절되므로, `SaveAndReleaseAsync`가 반납 전에 그 캐릭터의 재시도가 끝나길 최대 10초 기다린다(`WaitForRewardRetriesAsync`).
+- **끝내 못 넣으면** 조용히 사라지지 않는다. 요청 내용 전체(`RequestId`·캐릭터·경험치·골드·아이템·파티원)를 오류 로그(`Kill reward lost`)에 남기고 `field.reward.lost`를 올려 운영자가 우편으로 보상할 수 있게 한다. `field.reward.retried`는 재시도 횟수다.
+- **한계.** 보관은 Field 메모리에만 있다. 재시도 중에 Field가 죽으면 보상은 사라진다(로그는 남지 않는다). 상용이라면 로컬 디스크나 Redis에 적는 outbox가 필요하다. 이 환경에서는 Field 보상 재시도 경로를 단위 테스트로 덮지 못했다(`GrantKillRewardAsync`는 NPC 처치 전체를 세워야 부를 수 있다).
+
+**그리고 실패하게 만드는 데이터가 실제로 있었다(고침).** DBWorker는 `request.ItemCodes.Count > 8`이면 **요청 전체**를 `InvalidRequest`로 거절한다(19.3.9 ①). 그런데 Field의 `RollDrops`는 드롭 표의 모든 줄을 독립적으로 굴리고 **개수를 자르지 않았다.** `npc_drop.csv`에서 동굴 수호 골렘(4번)과 오우거 군주(7번)는 **41줄**씩 가진다. 각 줄이 독립이라고 보고 9개 이상이 동시에 나올 확률을 계산하면 골렘이 약 `7.4×10⁻⁵`(약 13,500번에 한 번), 오우거가 약 `1.8×10⁻⁴`(약 5,500번에 한 번)다(확률로 계산한 값이며 재현하지는 않았다). 그 한 번에는 **경험치·골드까지 전부 사라졌다.**
+
+고치는 길은 셋이었다. (a) 검증이 NPC당 드롭 줄 수를 막는다, (b) DBWorker가 초과분만 버리고 나머지는 받는다, (c) Field가 굴린 결과를 상한으로 자른다. 이 저장소는 **(c)를 골랐다.** (a)는 보스에게 드롭이 많은 것이 오류가 아니라 자료의 의도라서 맞지 않는다(줄 수가 많아도 확률이 낮아 한 번에 8개를 넘는 일은 드물다). (b)는 DBWorker가 입력을 믿고 일부만 처리하는 규칙을 만들어, 요청의 `ItemCodes`와 응답의 `GrantedItemCodes`가 조용히 어긋난다. (c)는 보내는 쪽이 상한을 지키게 하고 받는 쪽의 `Count > MaxItemCodes` 거절은 "클라이언트 입력을 믿지 않는" 검증으로 남긴다. 구현은 `NpcTypeCatalog.RollDrops`가 굴린 결과가 `CombatRewardRequest.MaxItemCodes`(8, `SharedProtocol/CombatDtos.cs`)를 넘으면 `Random.Shuffle`로 섞어 앞의 8개만 남기는 것이다. 표 순서(아이템 코드순)대로 자르면 코드가 앞선 흔한 아이템만 남기 때문에 섞어서 고른다. 단위 테스트 `드롭이_보상_요청_상한보다_많이_나오면_상한만큼만_남겨_보상이_거절되지_않게_한다`가 이를 지킨다.
 
 ### 19.5.2 보상 도중 서버가 죽는다
 
@@ -1214,7 +1226,7 @@ DB가 느려지면 무엇이 영향을 받는지 두 가지로 나눠 보자.
 | 보상 응답이 올 때 이미 캐릭터가 나갔다 | DB에는 반영됨. 메모리·통지는 건너뜀 | `current != player`면 `return 0`(19.3.11) |
 | 죽은 채로 보상을 받는다 | 경험치·레벨은 오르되 되살아나지 않음 | `ApplyReward`의 `if (!Dead)`, `ProgressionTests` |
 | lease를 잃었다 | `OwnershipMismatch`로 롤백, 보상 손실. 이후 저장 실패가 쌓이면 이동이 막힌다 | `ProgressAsync` WHERE, `SaveFailed` |
-| 표 로딩이 3번 다 실패했다 | 내장 기본값(방어 0, NPC 보상 0)으로 계속 동작 | `StatCatalog.Fallback`(19.3.1) |
+| 표 로딩이 실패한다 | 성공할 때까지 재시도, `field.catalog.load.failed` 지표, readiness 503, 입장 거절(고치기 전에는 3번 뒤 기본값으로 조용히 동작) | `LoadUntilSucceedsAsync`, `CatalogsReady`(19.3.1) |
 | 두 Field가 같은 캐릭터를 쥐려 한다 | 한쪽은 lease를 못 얻는다 | 10장 |
 | 서버를 정상 종료한다(drain) | 진행 중 저장을 마치고 lease를 반납한다. 진행 중인 보상 요청의 취소 처리는 이 장에서 확인하지 않았다 | 18·33장 |
 
@@ -1251,19 +1263,19 @@ DB가 느려지면 무엇이 영향을 받는지 두 가지로 나눠 보자.
 | [전투 문서](../../docs/combat-system.md) 6절 멱등 키 | `kill:{world}:{npc}:{seq}` 세 요소 | 처치자와 lease 세대까지 **다섯 요소**(`FieldRuntime.KillRequestId`) |
 | 전투 문서 2.1절 초기 밸런스 | NPC 3종, 드롭 몇 줄 | CSV는 NPC **7종**(보스 포함), 드롭 **139줄**. 문서가 낡았다 |
 | 전투 문서 5·9절, `OnPlayerDied`·`NpcKilled` 주석 | 사망·처치 알림은 "같은 맵 전체" | AOI 도입 뒤 `ViewersOf`·`ViewersOfNpc`로 **시야 안** |
-| `StatCatalog.Fallback` 주석 | 표를 못 읽으면 "로그와 readiness로 드러낸다" | `Loaded`를 읽는 곳이 없어 **readiness에 반영되지 않는다** |
+| `StatCatalog.Fallback` 주석 | 표를 못 읽으면 "로그와 readiness로 드러낸다" | ~~`Loaded`를 읽는 곳이 없어 readiness에 반영되지 않는다~~ **고침**: `catalogs` readiness 검사가 생겨 주석이 맞다 |
 | 전투 문서 6절 보상 시퀀스 | 경험치·레벨·골드·아이템·스킬 | 퀘스트 진행도와 파티 몫도 **같은 트랜잭션**에서 쓴다(그림에는 없다) |
 | [단일 writer와 일관성](../../docs/single-writer-and-consistency.md) 저장 정책 표 | "위치·경험치 5초 write-behind" | 경험치는 보상 트랜잭션이 **즉시** 쓴다. 주기 저장은 경험치를 쓰지 않는다(13장에서도 지적) |
 | `CombatStatTests`의 주석 "표에는 1~3레벨만 있다" | — | 단위 테스트 픽스처는 3레벨뿐이고 실제 CSV는 **10레벨**이다. 테스트가 보는 것은 규칙이지 CSV 값이 아니다 |
 
 ### 19.6.3 이 장에서 찾은 약점 (우선순위 순)
 
-1. **보상 손실 경로.** 요청이 실패하면 재시도·보관 없이 사라지고 `NpcKilled`도 가지 않는다(19.5.1). 영수증은 재전송 주체가 생겨야 완성된다(19.5.2).
-2. **보스 드롭 9개 이상이면 보상 전체가 거절된다.** 골렘 약 7.4×10⁻⁵, 오우거 약 1.8×10⁻⁴(계산값). 경험치·골드까지 같이 사라진다(19.5.1).
+1. ~~**보상 손실 경로.**~~ **고침(부분).** 결과를 모르는 실패는 같은 `RequestId`로 약 1분 동안 재시도하고, 끝내 못 넣으면 요청 내용을 오류 로그와 `field.reward.lost`로 남긴다(19.5.1). 남은 것은 보관이 Field 메모리뿐이라 재시도 중 Field가 죽으면 사라진다는 점이다(outbox 없음).
+2. ~~**보스 드롭 9개 이상이면 보상 전체가 거절된다.**~~ **고침.** Field가 굴린 드롭을 8개로 잘라 보낸다(19.5.1).
 3. **Content 레인은 소비자 하나, 큐 안 대기에 시한 없음.** 느린 DB가 모든 콘텐츠 요청에 번지고 최악 약 6분 대기가 가능하다(19.5.4).
 4. **파티원은 레벨이 올라도 새 스킬을 못 배운다.** DBWorker는 파티 목록과 lease를 검증하지 않는다(19.3.13).
 5. **클라이언트와 서버의 상수 불일치.** `TestClient`의 공격 간격 500ms가 전사 600ms, 마법사 700ms보다 짧아 정상 클릭이 거절 신호로 쌓인다. 죽은 채 재접속하면 `TestClient`가 사망 화면을 못 띄운다(19.3.3, 19.3.7).
-6. **조용한 열화.** 표 로딩에 실패하면 로그 한 줄만 남고 서버는 기본값으로 동작한다. `Loaded`는 아무도 읽지 않는다(19.3.1).
+6. ~~**조용한 열화.**~~ **고침.** 표 로딩은 성공할 때까지 재시도하고 지표·readiness·입장 거절로 드러낸다(19.3.1).
 7. **`AnomalyWatch.RecordKill`이 루프 밖에서 호출된다.** 루프 스레드 전용 클래스를 스레드 풀이 만진다(19.3.8, 13장).
 8. **거절 무응답.** 서버가 이유를 알리지 않아 클라이언트가 자기 요청이 버려진 것을 모른다(19.3.3).
 9. **`NpcKilled`의 보상 값이 시야 안 모두에게 간다.** 숨기는 쪽이 서버가 아니라 클라이언트다(19.3.11).
@@ -1344,7 +1356,7 @@ WHERE CharacterId = 1 ORDER BY OccurredAtUnixMs DESC LIMIT 10;
 - **사망은 저장되는 상태다.** `DeadAtUnixMs > 0`으로 표현하고 사건 직후 긴급 저장한다. 부활은 클라이언트가 요청하고 서버가 대기 시간을 판정한다.
 - **보상은 DB 한 트랜잭션, 영수증은 그 안에서.** 경험치·레벨·골드·아이템·퀘스트·스킬이 전부 반영되거나 하나도 반영되지 않는다. 영수증은 같은 요청의 재실행을 막지만, 보상을 **지키는** 재전송 주체는 아직 없다.
 - **처치자는 마지막 타격자다.** 기여도는 없고 경험치만 파티 균등 분배다. 같은 시체의 이중 처치를 막는 것은 키가 아니라 직렬 루프다.
-- **약점은 알고, 적어 두었다.** 보상 손실 경로, 보스 드롭 9개 초과, Content 레인의 단일 소비자, 파티원 스킬, 조용한 열화가 우선순위 높은 것들이다.
+- **약점은 알고, 적어 두었다.** 보상 손실 경로(재시도·로그는 들어갔고 outbox는 없다), 보스 드롭 9개 초과, Content 레인의 단일 소비자, 파티원 스킬, 조용한 열화가 우선순위 높은 것들이다.
 
 **다음 20장 스킬과 버프**는 이 장의 전투 위에 올라간다. 스킬 사용은 `UseSkillAsync`가 **같은 `Strike`와 `GrantKillRewardAsync`** 를 부르고(19.3.5, 19.3.8), 스킬 위력은 이 장의 피해 공식 위에 얹히며, 스킬의 쿨다운은 이 장의 기본 공격 쿨다운과 같은 방식으로 서버가 쥔다. 이 장에서 "공격력 버프는 읽을 때 곱한다"고 한 그 버프가 어떻게 걸리고 만료되는지, 스킬 정의가 어떻게 데이터가 되는지가 그 장의 주제다. 이어서 21장은 이 장의 보상이 지급한 **아이템**이 인벤토리와 장비로 이어지는 길을, 22장은 이 장이 곁눈질한 **퀘스트와 파티**를 다룬다.
 

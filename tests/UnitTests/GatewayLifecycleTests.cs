@@ -46,7 +46,7 @@ public sealed class GatewayLifecycleTests
             FieldAdmissionWorkerCount = 1, FieldAdmissionTimeoutSeconds = 1, FieldRenewIntervalSeconds = 60,
         });
         using var processor = new FieldAdmissionProcessor(null!, null!, options,
-            NullLogger<FieldAdmissionProcessor>.Instance, null!, null!, TimeProvider.System, null!, null!, null!, null!);
+            NullLogger<FieldAdmissionProcessor>.Instance, null!, null!, TimeProvider.System, new GatewayMetrics(), null!, null!, null!);
         processor.Dispose();
         processor.Dispose();
     }

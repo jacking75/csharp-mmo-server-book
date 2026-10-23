@@ -24,6 +24,8 @@ try
     var options = new RelationalDatabaseOptions
     {
         Provider = provider.ToString(),
+        // 서버의 기본 문장 시한(10초)은 호출자 3초에 맞춘 것이다. 큰 표를 바꾸는 ALTER 는 그보다 오래 걸릴 수 있다.
+        CommandTimeoutSeconds = 600,
         DataDirectory = arguments.GetValueOrDefault("data-directory"),
         Connections = { ["Target"] = Required(arguments, "connection") },
     };

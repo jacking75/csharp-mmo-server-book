@@ -53,7 +53,7 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
                 database.SetAdd(IndexKey(registration.WorldId, registration.Role), registration.ServiceId);
                 reached++;
             }
-            catch (RedisException exception)
+            catch (Exception exception) when (exception is RedisException or TimeoutException)
             {
                 logger.LogWarning(exception, "Service announce failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
             }
@@ -74,7 +74,7 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
                 database.KeyDelete(DetailKey(registration.WorldId, registration.Role, registration.ServiceId));
                 database.SetRemove(IndexKey(registration.WorldId, registration.Role), registration.ServiceId);
             }
-            catch (RedisException exception)
+            catch (Exception exception) when (exception is RedisException or TimeoutException)
             {
                 logger.LogWarning(exception, "Service withdraw failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
             }
@@ -112,7 +112,7 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
                 // 죽은 항목을 색인에서 걷어낸다. 그대로 두면 조회할 때마다 없는 키를 계속 묻게 된다.
                 if (stale.Count > 0) database.SetRemove(IndexKey(worldId, role), [.. stale]);
             }
-            catch (Exception exception) when (exception is RedisException or JsonException)
+            catch (Exception exception) when (exception is RedisException or TimeoutException or JsonException)
             {
                 logger.LogWarning(exception, "Service lookup failed on one registry endpoint. World={WorldId} Role={Role}", worldId, role);
             }

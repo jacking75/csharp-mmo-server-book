@@ -57,16 +57,16 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldOptions opt
     // ---- 6단계 콘텐츠 --------------------------------------------------------------
 
     public Task<CharacterServiceResponse<ShopResultData>> ShopAsync(ShopCommandRequestData request, CancellationToken token)
-        => EnqueueAsync(DbLane.Content, stop => _client.ShopAsync(request, stop), Overloaded<ShopResultData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.ShopAsync(request, stop), Overloaded<ShopResultData>(DbWorkerClient.EconomyUnavailable), token);
 
     public Task<CharacterServiceResponse<MailListData>> MailListAsync(MailListRequestData request, CancellationToken token)
-        => EnqueueAsync(DbLane.Content, stop => _client.MailListAsync(request, stop), Overloaded<MailListData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.MailListAsync(request, stop), Overloaded<MailListData>(DbWorkerClient.EconomyUnavailable), token);
 
     public Task<CharacterServiceResponse<ShopResultData>> MailClaimAsync(MailClaimRequestData request, CancellationToken token)
-        => EnqueueAsync(DbLane.Content, stop => _client.MailClaimAsync(request, stop), Overloaded<ShopResultData>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.MailClaimAsync(request, stop), Overloaded<ShopResultData>(DbWorkerClient.EconomyUnavailable), token);
 
     public Task<CharacterServiceResponse<object>> TradeSettleAsync(TradeSettleRequestData request, CancellationToken token)
-        => EnqueueAsync(DbLane.Content, stop => _client.TradeSettleAsync(request, stop), Overloaded<object>(), token);
+        => EnqueueAsync(DbLane.Content, stop => _client.TradeSettleAsync(request, stop), Overloaded<object>(DbWorkerClient.EconomyUnavailable), token);
 
     public Task<CharacterServiceResponse<QuestListData>> QuestListAsync(QuestListRequestData request, CancellationToken token)
         => EnqueueAsync(DbLane.Content, stop => _client.QuestListAsync(request, stop), Overloaded<QuestListData>(), token);
@@ -117,8 +117,8 @@ public sealed class DbOperationProcessor(DbWorkerClient client, FieldOptions opt
         return await completion.Task.WaitAsync(token);
     }
 
-    private static CharacterServiceResponse<T> Overloaded<T>()
-        => new() { Result = (int)CharacterServiceResult.Overloaded };
+    private static CharacterServiceResponse<T> Overloaded<T>(int result = (int)CharacterServiceResult.Overloaded)
+        => new() { Result = result };
 
     private IEnumerable<Measurement<int>> DbQueueDepths()
     {

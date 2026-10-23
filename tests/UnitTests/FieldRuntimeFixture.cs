@@ -12,14 +12,16 @@ namespace UnitTests;
 internal sealed class FieldRuntimeFixture : IAsyncDisposable
 {
     public FakeTimeProvider Time { get; } = new();
-    public FakeDbWorkerHandler Handler { get; } = new();
+    public FakeDbWorkerHandler Handler { get; }
     public FieldRuntime Runtime { get; }
     public DbOperationProcessor Processor { get; }
     public FieldWorld World { get; }
+    private bool _processorStarted;
     public FieldJoinRequest Admission { get; } = FieldFixtures.Admission();
 
     public FieldRuntimeFixture()
     {
+        Handler = new FakeDbWorkerHandler(Time);
         var options = new FieldOptions
         {
             WorldId = 1, ChannelId = 1, MapId = 1, ServedMapIds = [1], SpawnX = 1312, SpawnY = 896,
@@ -33,10 +35,13 @@ internal sealed class FieldRuntimeFixture : IAsyncDisposable
         Runtime = new FieldRuntime(registry, World, new AoiPublisher(World, options), new SkillCatalog(), FieldFixtures.Stats(), FieldFixtures.NpcTypes(), Processor, options, Time, NullLogger<FieldRuntime>.Instance);
     }
 
-    public async Task JoinAsync()
+    public Task JoinAsync() => JoinAsync(Admission);
+
+    /// <summary>다른 캐릭터를 더 입장시킨다. 가짜 DBWorker는 캐릭터마다 lease를 따로 가진다.</summary>
+    public async Task JoinAsync(FieldJoinRequest admission)
     {
-        await Processor.StartAsync(CancellationToken.None);
-        var joining = Runtime.JoinAsync(Admission, CancellationToken.None);
+        if (!_processorStarted) { _processorStarted = true; await Processor.StartAsync(CancellationToken.None); }
+        var joining = Runtime.JoinAsync(admission, CancellationToken.None);
         await PumpAsync(joining);
         Assert.Equal(0, (await joining).Result);
     }

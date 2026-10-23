@@ -39,6 +39,27 @@ public class AoiTests
     }
 
     [Fact]
+    public void 큐에_못_실린_Enter는_다음_주기에_다시_나간다()
+    {
+        var options = Options();
+        var time = new FakeTimeProvider();
+        var world = NewWorld(options, time);
+        var publisher = new AoiPublisher(world, options);
+        var sink = new RecordingSink();
+        var viewer = Add(world, characterId: 1, x: 1312, y: 896);
+        Add(world, characterId: 2, x: 1400, y: 900);
+
+        // 큐가 가득 차 Enter를 버렸다. "보냈다"는 기억이 남으면 이후 Delta만 가서 상대는 영영 안 보인다.
+        sink.Reject = true;
+        publisher.Publish(viewer, cycle: 1, tick: 1, time.GetTimestamp(), sink);
+        sink.Reject = false;
+        publisher.Publish(viewer, cycle: 2, tick: 2, time.GetTimestamp(), sink);
+
+        var enter = Assert.Single(sink.Enters);
+        Assert.Equal([1L, 2L], enter.Players.Select(player => player.CharacterId).Order());
+    }
+
+    [Fact]
     public void 시야는_같은_맵의_캐릭터만_담는다()
     {
         var options = Options();
@@ -188,8 +209,12 @@ public class AoiTests
         public List<EntityDelta> Deltas { get; } = [];
         public List<EntityLeave> Leaves { get; } = [];
 
-        public void QueueAoiPacket<T>(PlayerState viewer, T message, PacketId id) where T : PacketBase
+        /// <summary>true 이면 이후 패킷을 큐가 가득 찬 것처럼 버린다.</summary>
+        public bool Reject { get; set; }
+
+        public bool QueueAoiPacket<T>(PlayerState viewer, T message, PacketId id) where T : PacketBase
         {
+            if (Reject) return false;
             var packet = MemoryPackSerializer.Serialize(message);
             PacketHeader.Write(packet, id);
             Assert.True(packet.Length <= PacketHeader.MaxFrameSize, $"{id} 패킷이 프레임 상한을 넘었다: {packet.Length}B");
@@ -200,6 +225,8 @@ public class AoiTests
                 case PacketId.EntityDelta: Deltas.Add(Read<EntityDelta>(packet)); break;
                 case PacketId.EntityLeave: Leaves.Add(Read<EntityLeave>(packet)); break;
             }
+
+            return true;
         }
 
         private static TPacket Read<TPacket>(byte[] packet) where TPacket : PacketBase

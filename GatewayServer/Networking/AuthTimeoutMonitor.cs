@@ -54,7 +54,7 @@ public sealed class AuthTimeoutMonitor
             {
                 if (connectedAtUtc < deadline && _users.Find(sessionId) == null)
                 {
-                    _logger.LogInformation("미인증 세션 {SessionId} 타임아웃 종료", sessionId);
+                    _logger.LogInformation("Unauthenticated session {SessionId} closed on timeout", sessionId);
                     _connections.Close(sessionId);
                 }
             }
@@ -62,7 +62,7 @@ public sealed class AuthTimeoutMonitor
         catch (Exception ex)
         {
             // Timer 콜백의 미처리 예외는 프로세스를 죽인다. 반드시 여기서 삼킨다.
-            _logger.LogError(ex, "미인증 세션 정리 중 예외");
+            _logger.LogError(ex, "Unauthenticated session cleanup failed");
         }
     }
 }

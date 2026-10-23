@@ -25,7 +25,9 @@ try
 
     var report = new ValidationReport();
     var data = GameDataSet.Load(dataDirectory, report);
-    data.Validate(report);
+    // 읽기 오류(파일·칸 형식)가 있으면 표가 비어 있으므로 참조 검증을 돌리지 않는다. 돌리면 같은 원인이 연쇄 오류로 번진다.
+    // 읽기 오류를 고치면 다음 실행에서 참조·범위 검증이 돈다.
+    if (!report.HasErrors) data.Validate(report);
     if (report.HasErrors) { report.Print(); return 1; }
 
     Console.WriteLine($"검증 통과: 아이템 {data.Items.Count}, NPC 종류 {data.NpcTypes.Count}, 스킬 {data.Skills.Count}, "
@@ -43,9 +45,11 @@ try
 
     var dialect = CreateDialect(provider);
     var importer = new GameDataImporter(new RelationalConnectionFactory(Options.Create(options)), dialect);
-    Console.WriteLine($"Master 반영: {await importer.ImportMasterAsync(data)}행");
-    foreach (var worldId in worlds)
-        Console.WriteLine($"World {worldId} 반영: {await importer.ImportWorldAsync(data, $"GameWorld{worldId}", worldId)}행");
+    var summary = await importer.ImportAllAsync(data);
+    Console.WriteLine($"Master 반영: {summary.MasterRows}행");
+    foreach (var (worldId, rows) in summary.WorldRows)
+        Console.WriteLine($"World {worldId} 반영: {rows}행");
+    if (summary.RemovedRows > 0) Console.WriteLine($"CSV 에서 없어진 드롭·NPC 배치 정리: {summary.RemovedRows}행");
     return 0;
 }
 catch (Exception exception)

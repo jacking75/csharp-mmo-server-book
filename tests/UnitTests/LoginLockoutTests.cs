@@ -58,6 +58,7 @@ public sealed class LoginLockoutTests
         public Task<bool> RecordLoginFailureAsync(string email) { _locked = ++_failures >= 10; return Task.FromResult(_locked); }
         public Task ClearLoginFailuresAsync(string email) { _failures = 0; _locked = false; return Task.CompletedTask; }
         public Task<ErrorCode> SetAccountInfo(long accountId, string token) => Task.FromResult(ErrorCode.None);
+        public Task<ErrorCode> RevokeAccountInfo(long accountId) => throw new NotSupportedException();
         public Task<UserInfo> ValidAuthToken(long accountId, string tokenValue) => throw new NotSupportedException();
         public Task<bool> TryAcquireRequestLockAsync(long accountId, string ownerToken) => throw new NotSupportedException();
         public Task ReleaseRequestLockAsync(long accountId, string ownerToken) => throw new NotSupportedException();

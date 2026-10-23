@@ -76,11 +76,11 @@
 
 | | 이 저장소에서의 모습 | 막는 곳 | 남은 틈 |
 | --- | --- | --- | --- |
-| **S** 위장 | 남의 계정으로 로그인, 남의 티켓·재개 토큰 사용, 다른 서버인 척 내부 API 호출 | PBKDF2+잠금(34.3.3), 일회용 티켓(34.3.5), 재개 시 계정 대조(34.3.6), 쌍별 키(34.4.7), 서비스별 키 분리(34.4.8), 로그인 토큰 해시 저장(34.3.4) | 로그인 토큰은 베어러이고 하루 고정, 로그아웃 없음(34.3.4). 고치기 전에는 평문 저장이었고 배포가 모든 프로세스에 모든 키를 줬다 |
+| **S** 위장 | 남의 계정으로 로그인, 남의 티켓·재개 토큰 사용, 다른 서버인 척 내부 API 호출 | PBKDF2+잠금(34.3.3), 일회용 티켓(34.3.5), 재개 시 계정 대조(34.3.6), 쌍별 키(34.4.7), 서비스별 키 분리(34.4.8), 로그인 토큰 해시 저장(34.3.4) | 로그인 토큰은 베어러이고 만료는 고정(34.3.4). 로그아웃과 설정 수명은 생겼다. 고치기 전에는 평문 저장이었고 배포가 모든 프로세스에 모든 키를 줬다 |
 | **T** 변조 | 패킷 바이트 변경, 이동 입력의 값 부풀리기, 데이터 한 줄 수정, Redis 값 변조 | AEAD 태그(34.4.3), 값 범위 검사(34.5), 서버 권위(34.7), Redis 값 서명(34.4.9) | 암호화를 끈 배치는 평문. 스킬 버프는 상한이 있으나 기본 이동 속도 범위 검사는 없음(34.7.1). 서명하지 않는 Redis 값이 남음(34.4.9) |
 | **R** 부인 | "내가 안 했다" — 운영자나 플레이어가 행위를 부인 | 운영 감사 로그, 게임 로그(32장) | 운영자 이름이 자기 신고, 인증 실패와 일부 거절이 감사에 안 남음(34.9) |
-| **I** 정보 노출 | 도청, Redis 덤프 유출, 로그에 남은 이메일·토큰 | 구간 암호화(34.4), 티켓은 해시 키(34.3.5), 로그인 토큰도 해시 값(34.3.4) | 재개 토큰이 키와 로그에 평문, 이메일 로그(34.10) |
-| **D** 서비스 거부 | 패킷 폭주, 연결 점유, 비싼 해시를 노린 로그인 폭주 | 계층별 속도 제한(34.6) | 접속 수의 IP별 상한 없음, 큐 포화가 정상 세션을 끊을 수 있음(34.6.4) |
+| **I** 정보 노출 | 도청, Redis 덤프 유출, 로그에 남은 이메일·토큰 | 구간 암호화(34.4), 티켓은 해시 키(34.3.5), 로그인 토큰도 해시 값(34.3.4), 재개 토큰은 해시 키·지문 로그, 이메일은 지문 로그(34.10) | 서버 간 HTTP는 평문(34.4.1) |
+| **D** 서비스 거부 | 패킷 폭주, 연결 점유, 비싼 해시를 노린 로그인 폭주 | 계층별 속도 제한(34.6) | 주소별 상한은 프로세스 안(34.6.4), 큐 포화가 정상 세션을 끊을 수 있음(34.6.4) |
 | **E** 권한 상승 | 일반 사용자가 운영 기능을 쓴다, 침해된 서버가 더 큰 힘을 얻는다 | 운영 키 분리, DBWorker의 특권 경로 제한(34.4.7), 서비스별 키(34.4.8) | DBWorker는 `ops` 역할에 모든 경로를 여는 코드가 그대로다(그 키가 DBWorker 전용일 뿐, 34.4.8) |
 
 표에서 "남은 틈"이 이 장의 나머지 절반이다. 틈은 34.12에서 심각도별로 다시 모은다.
@@ -134,7 +134,7 @@ flowchart TD
   C -->|예| X2["점검 응답<br/>PBKDF2 안 돎"]
   C -->|아니오| D{"이 이메일이<br/>잠겨 있나"}
   D -->|예| X3["잠금 응답<br/>PBKDF2 안 돎"]
-  D -->|아니오| E{"비밀번호 확인<br/>PBKDF2 21만 회"}
+  D -->|아니오| E{"비밀번호 확인<br/>PBKDF2 60만 회"}
   E -->|불일치| F["실패 횟수 +1<br/>10회면 5분 잠금"]
   E -->|일치| G{"제재·점검 허용<br/>계정인가"}
   G -->|아니오| X4["정지 33 / 점검"]
@@ -149,12 +149,12 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | 만드는 곳 | 사용자 | Login `CreateAuthToken` | Login(같은 생성기) | Gateway `Guid.NewGuid()` |
 | 모양 | 8~64자 | 25자 `a-z0-9` (약 2¹²⁹) | 25자 `a-z0-9` | GUID 32자 16진 (난수 122비트) |
-| 수명 | 사용자가 바꿀 때까지 | **고정 1일**, 로그아웃 없음 | **30초, 1회** | 끊긴 뒤 **60초**(인계 중 12초) |
-| 저장 | DB에 PBKDF2 해시 | Redis `login:{계정}` JSON에 **SHA-256 해시**(고치기 전에는 평문) | Redis 키 이름에 **SHA-256 해시**, 값에 **HMAC 서명** | Gateway 메모리, 인계 시 Redis **키 이름에 평문** |
-| 훔치면 | 계정을 영구히 | 하루 동안 그 계정의 Login API 전체(Redis만 읽어서는 훔칠 수 없다) | 30초 안에 입장 1회(계정 ID도 알아야) | 끊긴 동안 그 입장을 이어받음(계정 ID도 알아야) |
+| 수명 | 사용자가 바꿀 때까지 | **고정**(기본 1일, 설정), `POST /Logout`으로 즉시 무효 | **30초, 1회** | 끊긴 뒤 **60초**(인계 중 12초) |
+| 저장 | DB에 PBKDF2 해시 | Redis `login:{계정}` JSON에 **SHA-256 해시**(고치기 전에는 평문) | Redis 키 이름에 **SHA-256 해시**, 값에 **HMAC 서명** | Gateway 메모리, 인계 시 Redis 키 이름에 **SHA-256 해시**(고치기 전에는 평문) |
+| 훔치면 | 계정을 영구히 | 수명(기본 하루) 동안 그 계정의 Login API 전체(Redis만 읽어서는 훔칠 수 없다) | 30초 안에 입장 1회(계정 ID도 알아야) | 끊긴 동안 그 입장을 이어받음(계정 ID도 알아야) |
 | 재사용 | 반복 | 요청마다 | 불가 | 이어 붙을 때(같은 값이 응답으로 다시 나감) |
 
-표를 읽는 법은 간단하다. **오른쪽으로 갈수록 수명이 짧고 쓸모가 좁다.** 로그인 토큰이 여전히 가장 약한 고리다. 하루 동안 요청마다 쓰이고, 로그아웃이 없다. Redis에 평문으로 있던 약점은 고쳤다(34.3.4). 남은 것은 의도한 선택이 아니라 7장에서 이미 짚은 학습용 단순화다.
+표를 읽는 법은 간단하다. **오른쪽으로 갈수록 수명이 짧고 쓸모가 좁다.** 로그인 토큰이 여전히 가장 약한 고리다. 수명 동안 요청마다 쓰인다. Redis에 평문으로 있던 약점과 로그아웃이 없던 약점은 고쳤다(34.3.4). 남은 것은 의도한 선택이 아니라 7장에서 이미 짚은 학습용 단순화다.
 
 ### 34.3.3 비밀번호에서 토큰으로
 
@@ -165,7 +165,7 @@ flowchart TD
         => CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(left ?? String.Empty), Encoding.UTF8.GetBytes(right ?? String.Empty));
 ```
-*`LoginServer/Domain/Security.cs:54-56`*
+*`LoginServer/Domain/Security.cs:71-73`*
 
 두 값을 `==`로 비교하면 다른 글자를 만나는 즉시 끝난다. 그 시간 차이를 재서 앞글자부터 맞춰 가는 공격이 **타이밍 공격**이다. `FixedTimeEquals`는 내용이 같든 다르든 같은 시간이 걸린다. 비교 대상이 이미 PBKDF2 해시라 실제 위험은 작지만, 해시 비교를 이렇게 하는 습관이 중요하다.
 
@@ -197,18 +197,18 @@ flowchart TD
         return new String(result);
     }
 ```
-*`LoginServer/Domain/Security.cs:60-83`*
+*`LoginServer/Domain/Security.cs:77-100`*
 
 토큰은 `RandomNumberGenerator`(운영체제의 암호학적 난수)로 만든다. `Random`을 쓰면 앞의 출력으로 다음 출력을 예측할 수 있어 토큰이 뚫린다. 문자 36개 중에서 고를 때 `바이트 % 36`을 쓰면 앞쪽 네 글자가 더 자주 나오는 **모듈로 편향**이 생기므로(256 = 36×7+4), 252 이상의 바이트는 버리고 다시 뽑는다(69행 `limit`). 25자 × log₂36 ≈ **129비트**이므로 추측으로 맞힐 수 없다.
 
 이제 로그인 서비스가 이 둘을 어떤 순서로 쓰는지 본다.
 
 ```csharp
-        // 잠긴 계정은 해시 계산조차 하지 않는다. PBKDF2 21만 회는 일부러 비싼 연산이라
+        // 잠긴 계정은 해시 계산조차 하지 않는다. PBKDF2 60만 회는 일부러 비싼 연산이라
         // 그것을 계속 돌리게 두면 잠금이 오히려 자원 소모 통로가 된다.
         if (await _redis.IsLoginLockedAsync(email))
         {
-            _logger.LogWarning("[Login] locked account attempted. Email: {Email}", email);
+            _logger.LogWarning("[Login] locked account attempted. Email: {Email}", LogMask.Fingerprint(email));
             return new LoginResult { Result = ErrorCode.LoginFailLocked };
         }
 
@@ -229,18 +229,18 @@ flowchart TD
             return new LoginResult { Result = gate };
         }
 ```
-*`LoginServer/Application/Services/LoginService.cs:41-64`*
+*`LoginServer/Application/Services/LoginService.cs:42-65`*
 
-41~47행이 잠금 검사다. 잠긴 이메일은 PBKDF2를 돌리지 않는다(`Verify` 앞에서 끝난다). 49~54행에서 비밀번호가 틀리면 실패를 센다. 56행에서 성공하면 실패 횟수를 지우고, 59~64행에서 점검·제재를 본다. 정지된 계정이 비밀번호를 맞혔다면 **토큰을 발급하지 않고** 33번(`AccountSanctioned`)을 돌려준다.
+44~48행이 잠금 검사다. 잠긴 이메일은 PBKDF2를 돌리지 않는다(`Verify` 앞에서 끝난다). 50~55행에서 비밀번호가 틀리면 실패를 센다. 57행에서 성공하면 실패 횟수를 지우고, 60~65행에서 점검·제재를 본다. 정지된 계정이 비밀번호를 맞혔다면 **토큰을 발급하지 않고** 33번(`AccountSanctioned`)을 돌려준다.
 
-**알려진 한계: 계정 존재 여부가 드러난다.** 없는 이메일은 7번, 틀린 비밀번호는 8번을 돌려준다. 게다가 없는 이메일은 PBKDF2를 돌리지 않아 응답이 빠르다. 직접 확인했다(Debug 빌드, 로컬 SQLite, 같은 PC에서 반복한 중앙값).
+**고쳐짐(일부): 계정 존재 여부.** 고치기 전에는 없는 이메일이 7번, 틀린 비밀번호가 8번을 돌려줬고, 없는 이메일은 PBKDF2를 돌리지 않아 응답도 빨랐다. 아래는 **고치기 전 코드**에서 직접 확인한 값이다(Debug 빌드, 로컬 SQLite, 같은 PC에서 반복한 중앙값).
 
 | 요청 | 응답 | 응답 시간(중앙값) |
 | --- | --- | --- |
 | 없는 이메일 + 틀린 비밀번호 (5회) | `result: 7` | 약 7ms |
 | 있는 이메일 + 틀린 비밀번호 (4회) | `result: 8` | 약 29ms |
 
-코드(7 대 8)만으로도 구분되고 시간으로도 구분된다. 둘을 같은 응답과 같은 계산 시간으로 맞추려면 **없는 이메일에도 가짜 해시를 한 번 돌려야** 하고, 계정 생성 API가 중복 이메일을 알려 주는 한 로그인만 막아서는 소용이 없다(보안 문서 알려진 한계 6번). 이 저장소는 열린 한계로 남겼다.
+코드(7 대 8)만으로도 구분되고 시간으로도 구분됐다. 저장소는 그 뒤 **없는 이메일에도 더미 솔트로 PBKDF2를 한 번 돌리고 8번을 돌려주게** 고쳤다(`AccountRepository.VerifyAccount`, 더미 솔트는 `Security.AbsentAccountSalt`). 이제 로그인 응답의 코드와 계산 비용으로는 가입 여부를 알 수 없다. 7번은 번호만 남기고 더는 내려가지 않는다. **남은 한계**: 계정 생성 API가 중복 이메일을 6번으로 알려 주므로 존재 여부는 그쪽에서 여전히 드러난다(보안 문서 알려진 한계 6번). 응답 시간이 정말 같아졌는지는 이 수정 뒤에 실행해 재지 않았다(코드에서 도출).
 
 ### 34.3.4 로그인 토큰: 저장과 검증
 
@@ -272,10 +272,24 @@ flowchart TD
             user.LoginGeneration = generation;
             await _connection.GetDatabase().ScriptEvaluateAsync(SetLoginScript,
                 [RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)],
-                [JsonSerializer.Serialize(user), generation, ExpiryTimes.AuthTokenDay * 86400]);
+                [JsonSerializer.Serialize(user), generation, (long)_tokenLifetime.TotalSeconds]);
             return ErrorCode.None;
         }
         catch (Exception e) { _logger.LogError(e, "Login session save failed. AccountId={AccountId}", accountId); return ErrorCode.LoginFailSetAuthToken; }
+    }
+
+    /// <summary>
+    /// 로그아웃. 세션과 세대 키를 함께 지운다. 세대 키가 사라지면 이미 발급된 티켓의 세대도 더는 맞지 않는다.
+    /// 지우지 못하면 토큰이 살아 있으므로 실패를 호출자에게 알린다.
+    /// </summary>
+    public async Task<ErrorCode> RevokeAccountInfo(long accountId)
+    {
+        try
+        {
+            await _connection.GetDatabase().KeyDeleteAsync([RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)]);
+            return ErrorCode.None;
+        }
+        catch (Exception e) { _logger.LogError(e, "Login session revoke failed. AccountId={AccountId}", accountId); return ErrorCode.LogoutFailException; }
     }
 
     public async Task<UserInfo> ValidAuthToken(long accountId, string token)
@@ -291,7 +305,7 @@ flowchart TD
         catch (Exception e) { _logger.LogError(e, "Login session lookup failed. AccountId={AccountId}", accountId); return null; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:38-65`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:46-87`*
 
 - 43행: Redis에 두는 값은 `TokenHash(token)`, 곧 SHA-256 해시의 16진 문자열이다. 원문 토큰은 로그인 응답으로 클라이언트에게만 간다. 토큰은 25자 `a-z0-9` 난수(약 2¹²⁹)라 추측할 수 없으므로 비밀번호와 달리 **솔트나 느린 해시가 필요 없고** SHA-256 한 번이면 충분하다. 해시에서 원문으로 거슬러 갈 수 없으니 Redis를 읽은 사람이 얻는 것은 쓸 수 없는 값이다.
 - 54~65행: `ValidAuthToken`은 이제 요청이 낸 토큰을 해시해 저장된 해시와 `HashMatches`로 비교한다. 이 함수는 `CryptographicOperations.FixedTimeEquals`를 쓴다(219행). 맞을 때만 `UserInfo`를 돌려주고 아니면 `null`이다. 61행의 주석이 미묘한 점을 알려 준다. 돌려주는 객체에는 **해시를 그대로 둔다.** 이후 `SetChangeUserInfo`가 이 객체를 다시 저장할 때 원문을 되쓰지 않게 하려는 것이다.
@@ -313,7 +327,7 @@ flowchart TD
 
 73행의 주석이 역할 분담을 말한다. 토큰 대조는 `ValidAuthToken`이 하고, 맞지 않으면 `null`이므로 미들웨어는 `null` 여부만 본다. 고치기 전의 "일반 문자열 비교" 틈(I8)은 같이 닫혔다.
 
-**남은 한계.** 해시로 둔다고 로그인 토큰이 강한 자격 증명이 되지는 않는다. 토큰은 여전히 **베어러**다. 가진 사람이 곧 주인이므로 HTTPS가 아닌 곳에서 한 번 캡처되면 하루 동안 재사용된다. **로그아웃이 없다.** 토큰은 만료되거나, 같은 계정이 다시 로그인해 덮어써질 때까지 산다. 만료는 하루 고정이고 요청마다 늘어나지 않는다(슬라이딩 갱신 없음). 그리고 Redis에 **쓸** 수 있는 쪽은 자기가 고른 토큰의 해시로 `login:{계정}`을 바꿔 넣을 수 있다. 이 값은 서명하지 않는다(34.4.9). 해시 저장이 막은 것은 "읽어서 훔치기"이지 "써서 위조하기"가 아니다.
+**고쳐짐(일부): 로그아웃과 만료.** 저장소는 그 뒤 `POST /Logout`을 더했다. 인증 미들웨어를 지난 요청만 도달하고, `RedisStore.RevokeAccountInfo`가 `login:{계정}`과 `login-generation:{계정}`을 함께 지운다. 세대 키가 사라지므로 이미 발급된 티켓의 세대도 더는 맞지 않는다. 만료는 설정 `Login:TokenLifetimeMinutes`(기본 1440, 허용 5~10080, 범위 밖이면 기동 거부)로 정한다. **남은 한계.** 해시로 둔다고 로그인 토큰이 강한 자격 증명이 되지는 않는다. 토큰은 여전히 **베어러**다. 가진 사람이 곧 주인이므로 HTTPS가 아닌 곳에서 한 번 캡처되면 수명 동안 재사용된다. 로그아웃해도 이미 입장 티켓으로 접속한 세션은 끊기지 않는다(그 길은 운영 API의 kick). 만료는 수명 고정이고 요청마다 늘어나지 않는다(슬라이딩 갱신 없음). 그리고 Redis에 **쓸** 수 있는 쪽은 자기가 고른 토큰의 해시로 `login:{계정}`을 바꿔 넣을 수 있다. 이 값은 서명하지 않는다(34.4.9). 해시 저장이 막은 것은 "읽어서 훔치기"이지 "써서 위조하기"가 아니다.
 
 토큰이 어떤 일을 막는지도 정리해 둔다. 직접 확인한 거절은 다음과 같다(서버에 보낸 것과 받은 것. 고치기 전 코드에서 얻은 결과이고, 고친 뒤에도 같은 응답이 나와야 한다).
 
@@ -343,7 +357,7 @@ flowchart TD
         catch (Exception e) { _logger.LogError(e, "Field ticket issuance failed. AccountId={AccountId}", user.AccountId); return ErrorCode.LoginFailSetAuthToken; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:67-79`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:89-101`*
 
 - 71~72행: 티켓 내용은 `계정|세대|캐릭터|월드|채널|맵|닉네임`이다. **이 입장이 어느 계정·캐릭터·맵을 위한 것인지가 티켓에 묶여 있다.** 클라이언트는 티켓을 가져다 다른 캐릭터로 입장할 수 없다.
 - 74행: 키는 `FieldTicket(TokenHash(ticket))`, 곧 **티켓 원문이 아니라 해시**다. Redis가 유출돼도 키만으로는 티켓을 만들 수 없다.
@@ -426,7 +440,7 @@ Gateway 쪽에서는 소비한 티켓의 계정과 클라이언트가 말한 계
 234행의 `TryRemove`가 토큰을 원자적으로 소비하고, 235~240행이 **남의 토큰을 맞혀 보는 요청 한 번으로 원래 주인의 자리를 날리지 못하도록** 계정이 다르면 되돌려 놓는다. 이 방어는 11장에서 자세히 읽었다. 두 가지는 정직하게 적어야 한다.
 
 - **재개 토큰은 입장 내내 같은 값이다.** 재개할 때마다 새 값으로 바꾸지 않는다(11장 약점 ③). 한 번 새면 앱이 살아 있는 동안 계속 쓸 수 있고, 유예가 끝나야 소멸한다.
-- **인계 중에는 토큰이 Redis 키 이름에 그대로 들어간다.** 또 인계 기록을 읽다 실패하면 **토큰이 경고 로그에 찍힌다.**
+- **고쳐짐: 인계 중 토큰이 Redis 키 이름과 경고 로그에 평문으로 남던 것.** 저장소는 그 뒤 키를 `gateway-handover:{월드}:{토큰의 SHA-256}`으로 바꾸고(`HandoverStore.Key`), 로그에는 `LogMask.Fingerprint`(짧은 지문)만 남기게 했다. 아래 코드는 고친 뒤의 모습이다.
 
 ```csharp
     public HandoverRecord Take(int worldId, string resumeToken)
@@ -438,18 +452,18 @@ Gateway 쪽에서는 소비한 티켓의 계정과 클라이언트가 말한 계
         }
         catch (Exception exception) when (exception is RedisException or JsonException)
         {
-            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", resumeToken);
+            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", LogMask.Fingerprint(resumeToken));
             return null;
         }
     }
 ```
-*`GatewayServer/Redis/HandoverStore.cs:49-61`*
+*`GatewayServer/Redis/HandoverStore.cs:55-67`*
 
-58행의 `Token={ResumeToken}`이 문제다. 로그를 볼 수 있는 사람이 이 값을 보고 12초 안에 해당 입장을 가로챌 수 있다는 뜻이다(계정 ID도 필요하다). 발생 조건이 "Redis 예외 또는 JSON 오류"라 드물지만, 비밀 값은 로그에 쓰지 않는 것이 규칙이다. 34.10에서 로그의 개인정보와 함께 다시 다룬다.
+고치기 전에는 `Token={ResumeToken}`에 원문이 그대로 찍혀, 로그를 볼 수 있는 사람이 이 값으로 12초 안에 해당 입장을 가로챌 수 있었다(계정 ID도 필요하다). 지금은 `LogMask.Fingerprint(resumeToken)`가 값을 4바이트 해시 지문(`#3fa91c2b` 모양)으로 바꾼다. 같은 토큰끼리만 맞춰 볼 수 있고 원문으로 돌아갈 수 없다. 이메일도 같은 함수로 마스킹했다(34.10.1).
 
 ### 34.3.7 정리: 어느 고리가 약한가
 
-네 자격 증명을 나란히 놓고 보면 **로그인 토큰이 가장 약하고, 티켓이 가장 잘 만들어졌다.** 티켓은 짧고, 일회용이고, 해시로 저장되고, 계정·캐릭터에 묶여 있다. 로그인 토큰도 같은 수준으로 만들려면 해시 저장, 로그아웃(키 삭제), 슬라이딩 갱신이 필요하다. 이 가운데 해시 저장(과 상수 시간 비교)은 저장소가 고쳤다. 남은 것은 로그아웃과 슬라이딩 갱신이고, 둘 다 구현 비용이 크지 않다. 34.12의 표에 "정보 노출·중간" 항목으로 남겼다.
+네 자격 증명을 나란히 놓고 보면 **로그인 토큰이 가장 약하고, 티켓이 가장 잘 만들어졌다.** 티켓은 짧고, 일회용이고, 해시로 저장되고, 계정·캐릭터에 묶여 있다. 로그인 토큰도 같은 수준으로 만들려면 해시 저장, 로그아웃(키 삭제), 슬라이딩 갱신이 필요하다. 이 가운데 해시 저장(과 상수 시간 비교), 로그아웃, 설정 수명은 저장소가 고쳤다. 남은 것은 슬라이딩 갱신(과 갱신 토큰)이다. 34.12의 표에 "정보 노출·중간" 항목으로 남겼다.
 
 
 ---
@@ -460,9 +474,9 @@ Gateway 쪽에서는 소비한 티켓의 계정과 클라이언트가 말한 계
 
 | 구간 | 방식 | 서버를 어떻게 알아보나 | 클라이언트(호출자)는 | 설정하지 않으면 |
 | --- | --- | --- | --- | --- |
-| 클라이언트 → Login | HTTPS | 인증서 지문 고정 | 로그인 토큰(응용 계층) | 기본 `appsettings.json`은 `http://`. 실행 스크립트·배포 매니페스트가 HTTPS를 켠다 |
-| 클라이언트 → Gateway | ECDHE(P-256)+AES-256-GCM (응용 계층) | 인증서 지문+손교환 서명 | 입장 티켓 | 인증서가 없으면 **평문**(앞단 프록시가 종단하는 배치용) |
-| Gateway → Field (TCP 링크) | TLS 1.2/1.3 | 인증서 지문 고정 | `GatewayHello`의 내부 키 | 인증서가 없으면 **평문** |
+| 클라이언트 → Login | HTTPS | 인증서 지문 고정 | 로그인 토큰(응용 계층) | 인증서도 평문 명시(`Security:AllowPlaintext=true`)도 없으면 **기동 거부**. 기본 `appsettings.json`의 `http://`는 평문을 명시한 개발 구성용이고 실행 스크립트·배포 매니페스트가 HTTPS를 켠다 |
+| 클라이언트 → Gateway | ECDHE(P-256)+AES-256-GCM (응용 계층) | 인증서 지문+손교환 서명 | 입장 티켓 | 인증서가 없으면 **기동 거부**. 앞단 프록시가 종단하는 배치는 `Security:AllowPlaintext=true`로 평문을 명시해야 한다 |
+| Gateway → Field (TCP 링크) | TLS 1.2/1.3 | 인증서 지문 고정 | `GatewayHello`의 내부 키 | 인증서가 없으면 **기동 거부**(`Security:AllowPlaintext=true`로 명시한 경우만 평문) |
 | 서버 → 서버 (HTTP) | **TLS 없음** | 주소(내부망) | `X-Internal-Caller`+`X-Internal-Key` | 키가 평문 HTTP로 흐른다 |
 | 서버 → Redis / DB | 개발은 평문·무인증 | — | 티켓·운영 명령·채팅·파티 방송은 HMAC 서명(34.4.9) | 상용은 접속 문자열에 인증 |
 
@@ -667,6 +681,12 @@ Expected=B94CBDA058D34F5FAF768D6DE87B53270761245F, Actual=2A81046E9BCE3383ACF751
 
         if (PacketHeader.ReadId(packet.Data) == (ushort)PacketId.SecureHandshakeRequest)
         {
+            if (!_addressGuard.AllowHandshake(session.CountedAddress ?? AddressOf(session)))
+            {
+                _logger.LogWarning("세션 {SessionId} 손교환 횟수 상한 초과 — 종료", session.SessionID);
+                session.Close();
+                return;
+            }
             if (!_clientLink.TryComplete(session, packet.Data)) session.Close();
             return;
         }
@@ -680,7 +700,7 @@ Expected=B94CBDA058D34F5FAF768D6DE87B53270761245F, Actual=2A81046E9BCE3383ACF751
             return;
         }
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:175-203`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:192-226`*
 
 - 175~188행: 손교환이 끝난 연결(`session.Cipher`가 있음)은 **봉인된 프레임만** 받는다. 평문 프레임이 오면 `IsSealed`가 거짓이라 연결을 닫는다.
 - 190~194행: 손교환 요청만 예외로 통과시킨다.
@@ -702,7 +722,7 @@ public static class CertificatePin
         && string.Equals(new X509Certificate2(certificate).Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase);
 }
 ```
-*`SharedProtocol/InternalSecurity.cs:105-112`*
+*`SharedProtocol/InternalSecurity.cs:122-129`*
 
 `X509Certificate2.Thumbprint`는 **SHA-1** 지문이다. 지문으로 인증서를 고정하는 목적에서는 SHA-1의 충돌 취약이 곧바로 문제가 되지는 않는다(공격자가 *주어진* 지문과 같은 다른 인증서를 만들어야 하므로 제2 원상 공격이 필요하다). 그래도 상용이라면 공개키 해시(SPKI SHA-256)를 고정하는 편이 낫다. 또 이 검증은 사슬도 이름도 **유효 기간도** 보지 않는다. 고정한 인증서는 만료돼도 통과한다. 만료와 유출 대응은 "지문을 새로 배포"하는 수작업이다.
 
@@ -722,7 +742,7 @@ public static class CertificatePin
         return ssl;
     }
 ```
-*`SharedProtocol/InternalSecurity.cs:91-102`*
+*`SharedProtocol/InternalSecurity.cs:108-119`*
 
 99행의 콜백이 지문만 본다. 그래서 개발 환경에서 **CA를 신뢰 저장소에 넣을 필요가 없다.** 대가는 인증서를 바꿀 때마다 양쪽 설정을 같이 바꿔야 하는 운영 부담이다.
 
@@ -990,41 +1010,78 @@ Redis는 신뢰의 뿌리다(34.11.1). 서버들은 Redis에 있는 티켓과 �
 public sealed class MessageSigner
 {
     private const int SignatureLength = 64;
-    private readonly byte[] _key;
 
-    public MessageSigner(string key)
+    /// <summary>발행 시각과 받은 시각의 허용 차이. 서버 시계 오차보다 크고 재생 기억을 오래 쥐지 않을 만큼 짧게 잡았다.</summary>
+    public static readonly TimeSpan FreshnessWindow = TimeSpan.FromSeconds(60);
+
+    private readonly byte[][] _keys;
+    private readonly TimeProvider _time;
+    private readonly ConcurrentDictionary<string, long> _seenNonces = new();
+
+    public MessageSigner(string key, TimeProvider? time = null)
     {
-        if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Signing key is required.", nameof(key));
-        _key = Encoding.UTF8.GetBytes(key);
+        _keys = (key ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(Encoding.UTF8.GetBytes).ToArray();
+        if (_keys.Length == 0) throw new ArgumentException("Signing key is required.", nameof(key));
+        _time = time ?? TimeProvider.System;
     }
 
-    /// <summary>서명(소문자 16진수 64자)만 돌려준다.</summary>
-    public string Sign(string payload)
-        => Convert.ToHexString(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+    /// <summary>서명(소문자 16진수 64자)만 돌려준다. 첫 키로 만든다.</summary>
+    public string Sign(string payload) => Sign(_keys[0], payload);
 
+    /// <summary>꾸러미의 어느 키로 만든 서명이든 맞으면 true다. 모든 키를 끝까지 비교해 몇 번째 키인지 시간으로 새지 않게 한다.</summary>
     public bool Verify(string payload, string? signature)
-        => signature is { Length: SignatureLength }
-            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Sign(payload)), Encoding.UTF8.GetBytes(signature));
+    {
+        if (signature is not { Length: SignatureLength }) return false;
+        var presented = Encoding.UTF8.GetBytes(signature);
+        var matched = false;
+        foreach (var key in _keys)
+            matched |= CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Sign(key, payload)), presented);
+        return matched;
+    }
 
-    /// <summary>"서명.본문" 모양으로 만든다. Pub/Sub 메시지에 쓴다.</summary>
-    public string Wrap(string payload) => Sign(payload) + "." + payload;
+    /// <summary>"서명.시각|번호|본문" 모양으로 만든다. Pub/Sub 메시지에 쓴다. 서명은 "시각|번호|본문" 전체에 건다.</summary>
+    public string Wrap(string payload)
+    {
+        var body = $"{_time.GetUtcNow().ToUnixTimeMilliseconds()}|{Guid.NewGuid():N}|{payload}";
+        return Sign(body) + "." + body;
+    }
 
-    /// <summary>서명이 맞으면 본문을 꺼낸다. 서명이 없거나 틀리면 false다.</summary>
+    /// <summary>서명이 맞고, 시각이 신선하고, 처음 보는 메시지일 때만 본문을 꺼낸다.</summary>
     public bool TryUnwrap(string message, out string payload)
     {
         payload = string.Empty;
         if (message.Length <= SignatureLength + 1 || message[SignatureLength] != '.') return false;
         var body = message[(SignatureLength + 1)..];
         if (!Verify(body, message[..SignatureLength])) return false;
-        payload = body;
+
+        var parts = body.Split('|', 3);
+        if (parts.Length != 3 || !long.TryParse(parts[0], out var issuedMs)) return false;
+        var nowMs = _time.GetUtcNow().ToUnixTimeMilliseconds();
+        if (Math.Abs(nowMs - issuedMs) > FreshnessWindow.TotalMilliseconds) return false;
+
+        ForgetExpiredNonces(nowMs);
+        if (!_seenNonces.TryAdd(parts[1], issuedMs)) return false;
+        payload = parts[2];
         return true;
     }
+
+    // 창을 벗어난 번호는 어차피 시각 검사에서 거절되므로 기억할 필요가 없다. 받을 때마다 오래된 것을 치운다.
+    private void ForgetExpiredNonces(long nowMs)
+    {
+        foreach (var (nonce, issuedMs) in _seenNonces)
+            if (nowMs - issuedMs > FreshnessWindow.TotalMilliseconds) _seenNonces.TryRemove(nonce, out _);
+    }
+
+    private static string Sign(byte[] key, string payload)
+        => Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+}
 ```
-*`SharedProtocol/MessageSigner.cs:13-44`*
+*`SharedProtocol/MessageSigner.cs:28-96`*
 
 - 서명은 본문의 HMAC-SHA256을 소문자 16진수 64자로 쓴 것이다(`Sign`). 확인은 `FixedTimeEquals`로 상수 시간에 한다(`Verify`).
-- Pub/Sub 메시지는 `서명.본문` 모양으로 감싼다(`Wrap`). 받는 쪽은 `TryUnwrap`으로 풀고, 서명이 없거나 틀리면 `false`다. 티켓은 감싸지 않고 본문 뒤에 `|서명`을 붙인다(34.3.5).
-- 키가 비어 있으면 생성자가 던진다. 키 없이 서명하는 일은 없다.
+- Pub/Sub 메시지는 `서명.시각|번호|본문` 모양으로 감싼다(`Wrap`). 서명은 `시각|번호|본문` 전체에 건다. 받는 쪽은 `TryUnwrap`으로 풀고, 서명이 없거나 틀리거나, 시각이 60초 허용 오차 밖이거나, 이미 본 번호면 `false`다. 티켓은 감싸지 않고 본문 뒤에 `|서명`을 붙인다(34.3.5).
+- 키가 비어 있으면 생성자가 던진다. 키 없이 서명하는 일은 없다. 키 설정은 쉼표로 이은 꾸러미다(`"서명 키,겹침 동안 더 받는 키"`). 서명은 첫 키로, 확인은 모든 키로 한다.
 
 무엇을 누가 서명하고 누가 확인하는지 표로 모은다.
 
@@ -1070,12 +1127,12 @@ public sealed class MessageSigner
 
 64~65행이 새로 들어온 확인이다. 서명이 없거나 틀린 명령은 실행하지 않고 경고만 남긴다. 구현 검사 `VerifyRedisValueSigning`이 이 계약을 지킨다. 서명한 메시지는 풀리고, 서명이 없는 메시지, 다른 키로 서명한 메시지, 끝 글자를 바꾼 메시지는 모두 거절된다. 이 검사는 `MessageSigner`만 시험한다. 각 구독자가 실제로 `TryUnwrap`을 부르는지는 시험하지 않는다.
 
-**남은 한계.** 서명은 위조를 막는 것이지 모든 Redis 값을 지키는 것이 아니다.
+**남은 한계.** 서명은 위조를 막는 것이지 모든 Redis 값을 지키는 것이 아니다. (아래 두 항목은 고쳐졌고, 대칭 키와 서명하지 않는 값만 남았다.)
 
-- **키 회전에 겹침 기간이 없다.** `MessageSigner`는 키를 하나만 받는다. 키를 바꾸려면 서명하는 쪽과 확인하는 쪽이 같은 순간에 바뀌어야 하고, 그 사이 Redis에 남은 옛 서명 값은 거절된다(33장 33.7). 서버 간 HTTP의 `InternalKeySet`처럼 "새키,옛키"를 동시에 받아들이는 구조가 아니다.
-- **재생(replay) 방지가 없다.** 서명에는 시각이나 일련번호가 없다. Pub/Sub 채널에서 서명된 메시지를 가로챈 쪽이 같은 메시지를 다시 발행하면 서명이 맞으므로 다시 실행된다. 티켓은 일회용 소비(Lua)가 막아 주지만 운영 명령과 방송은 그렇지 않다.
+- **고쳐짐: 키 회전 겹침.** `MessageSigner`가 서버 간 HTTP의 `InternalKeySet`과 같은 쉼표 꾸러미(`"새키,옛키"`)를 받는다. 서명은 첫 키로, 확인은 모든 키로 한다(키마다 끝까지 비교해 몇 번째 키인지 시간으로 새지 않게 한다). 티켓·운영 명령(Login이 서명하고 Gateway가 확인)은 Gateway에 새 키를 더하고 -> Login을 새 키로 바꾸고 -> Gateway에서 옛 키를 뺀다. 채팅·파티 방송(Gateway끼리 서명하고 확인)은 서명 키가 같은 설정이라 전 Gateway를 `"옛키,새키"` -> `"새키,옛키"` -> `"새키"` 세 걸음으로 바꾼다. 절차는 운영 런북 6절에 있고 `MessageSignerTests`가 겹침과 겹침 종료를 확인한다.
+- **고쳐짐: 방송의 재생 방지.** `Wrap`은 서명되는 본문 안에 발행 시각과 한 번만 쓰는 번호(nonce)를 담는다(`서명.시각|번호|본문`). `TryUnwrap`은 시각이 60초 허용 오차를 벗어난 메시지와 이미 본 번호의 메시지를 거절한다. 가로챈 메시지를 다시 발행해도 실행되지 않는다. **남은 한계**: 본 번호의 기억이 프로세스 메모리라 재시작 직후 60초 안에는 재생 한 번이 통할 수 있고, 서버 시계가 60초 넘게 어긋나면 정상 메시지도 거절되므로 시계 동기화가 전제다. 티켓은 서명 뒤에 일회용 소비(Lua)가 따로 막는다.
 - **대칭 키라 확인하는 쪽도 서명할 수 있다.** 티켓과 운영 명령의 확인 키를 Gateway가 갖는데, 같은 키로 서명도 만들 수 있다. 침해된 Gateway는 티켓과 운영 명령을 위조할 수 있다. Login만 서명하게 하려면 비대칭 서명(Login만 개인키)이 필요하다.
-- **서명하지 않는 값이 남아 있다.** 로그인 토큰 해시를 담은 `login:{계정}`, 계정 lease와 `login-generation`, 파티 상태 키, 점검 상태 키, 인계 기록은 서명 대상이 아니다. Redis에 **쓸** 수 있는 쪽은 여전히 이 값들을 바꿀 수 있다. 서명은 "티켓·운영 명령·방송"이라는 가장 위험한 세 길만 닫았다.
+- **서명하지 않는 값이 남아 있다(의도적으로 남김).** 로그인 토큰 해시를 담은 `login:{계정}`, 계정 lease와 `login-generation`, 파티 상태 키, 점검 상태 키, 인계 기록은 서명 대상이 아니다. Redis에 **쓸** 수 있는 쪽은 여전히 이 값들을 바꿀 수 있다. 서명은 "티켓·운영 명령·방송"이라는 가장 위험한 세 길만 닫았다. 이 값들은 소유자 토큰·TTL·Lua 비교로 서로 경합하는 상태 값이라, 서명(변하지 않는 값에 붙이는 도장)으로 지킬 수 없다. 지키려면 Redis ACL로 쓰기 권한을 서버 계정별로 나누고 네트워크를 격리해야 하고, 그것은 이 저장소의 코드 바깥(배포 환경)이다.
 
 ---
 
@@ -1295,7 +1352,7 @@ flowchart TD
 ### 34.5.5 검증의 한계
 
 - **형식과 범위 검증은 문 앞에서, 의미 검증은 안쪽에서.** Gateway는 "이 값이 가능한 모양인가"를 보고, "이 행동이 지금 가능한가"는 Field와 DBWorker가 본다. 그래서 Gateway를 지나 Field까지 가야 하는 검증이 많고, 위조한 요청이 Field 명령 큐를 차지하는 비용은 속도 제한이 감당한다(34.6).
-- **데이터는 입력이 아닌 척하는 입력이다.** 기획 CSV의 한 줄은 서버의 가정을 바꾼다. `MoveSpeed`나 `BuffValue`에 범위 검사가 없어 한 걸음이 64픽셀을 넘을 수 있다는 것은 14장과 20장이 이미 짚었다. 저장소는 이 가운데 **스킬 버프 값**에 상한을 두었다(34.7.1). 클래스 기본 이동 속도 등 나머지는 아직 범위 검사가 없다. 신뢰 경계 안쪽의 입력도 **범위를 가진다.**
+- **데이터는 입력이 아닌 척하는 입력이다.** 기획 CSV의 한 줄은 서버의 가정을 바꾼다. `MoveSpeed`나 `BuffValue`에 범위 검사가 없어 한 걸음이 64픽셀을 넘을 수 있다는 것은 14장과 20장이 이미 짚었다. 저장소는 스킬 버프 값(34.7.1)에 이어 클래스 기본 이동 속도와 NPC 속도에도 상한(`MovementLimits`, 640px/s)을 두었다. 신뢰 경계 안쪽의 입력도 **범위를 가진다.**
 - **로그인 전 세션은 처리기 대부분에 닿을 수 있다.** 인증 전 세션이 보낸 패킷은 처리기까지 가고(`_users.Find`가 비어 있어 대부분 조용히 return), 그동안 토큰 버킷과 10초 타임아웃이 비용을 한정한다.
 
 ---
@@ -1325,7 +1382,7 @@ flowchart TD
 
 ### 34.6.2 Login: 비싼 해시를 지킨다
 
-로그인 한 번에 PBKDF2 21만 회가 돈다. 제한 없이 두면 그 자체가 CPU를 태우는 통로가 된다. 그래서 인증 전 경로만 따로 좁게 제한한다.
+로그인 한 번에 PBKDF2 60만 회가 돈다. 제한 없이 두면 그 자체가 CPU를 태우는 통로가 된다. 그래서 인증 전 경로만 따로 좁게 제한한다.
 
 ```csharp
     var authPermitPerMinute = configuration.GetValue("RateLimit:AuthPermitPerMinute", 30);
@@ -1344,13 +1401,13 @@ flowchart TD
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = globalPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
     });
 ```
-*`LoginServer/Program.cs:146-160`*
+*`LoginServer/Program.cs:148-162`*
 
 ```csharp
 // 제한의 단위는 호출한 곳이다. 프록시 뒤에 두면 X-Forwarded-For를 신뢰하도록 바꿔야 한다.
 static string ClientKey(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 ```
-*`LoginServer/Program.cs:192-193`*
+*`LoginServer/Program.cs:194-195`*
 
 한도를 설정으로 뺀 이유는 코드 주석(136~143행)에 있다. 부하 클라이언트가 봇마다 계정을 만들면서 전부 같은 IP에서 들어오므로, 기본값을 부하 시험에 맞추면 상용에서 의미가 없어진다. 190행의 주석이 또 하나의 전제를 말한다. 제한의 단위가 접속한 **IP 주소 그대로**이므로 프록시 뒤에 두면 전 사용자가 한 IP로 보인다. 프록시를 둘 때는 `X-Forwarded-For` 신뢰 설정을 같이 바꿔야 한다.
 
@@ -1398,9 +1455,9 @@ static string ClientKey(HttpContext context) => context.Connection.RemoteIpAddre
 
 이 저장소의 속도 제한에서 코드를 읽다가, 일부는 직접 확인하며 찾은 틈이다.
 
-**① 연결 수에 IP별 상한이 없다.** `MaxConnectionNumber`(2,000)는 총수이고, 같은 주소에서 몇 개나 붙을 수 있는지를 제한하는 코드를 찾지 못했다. 로그인하지 못한 연결은 10초 뒤에 끊기지만, 초당 200개를 열어 두면 슬롯이 꽉 찬 채로 유지된다. 실제로 직접 확인해 보았다. 로그인하지 않고 가만히 있는 연결은 **11.9초 만에** 끊겼다(`미인증 세션 … 타임아웃 종료`). 확인은 한 연결뿐이고 슬롯 고갈 자체를 재현하지는 않았다(코드에서 도출).
+**① 연결 수에 IP별 상한이 없었다 - 고쳐짐.** 아래는 고치기 전 관찰이다. 저장소는 그 뒤 `ClientAddressGuard`(`Gateway:MaxConnectionsPerAddress`, 기본 20)를 더해 한 주소의 동시 연결을 접속 즉시 제한한다. 한계: 프로세스 안의 값이라 Gateway 대수만큼 실효 한도가 늘고, NAT·PC방 뒤의 클라이언트는 한 주소로 보인다. 고치기 전에는 `MaxConnectionNumber`(2,000)가 총수일 뿐, 같은 주소에서 몇 개나 붙을 수 있는지를 제한하는 코드가 없었다. 로그인하지 못한 연결은 10초 뒤에 끊기지만, 초당 200개를 열어 두면 슬롯이 꽉 찬 채로 유지된다. 실제로 직접 확인해 보았다. 로그인하지 않고 가만히 있는 연결은 **11.9초 만에** 끊겼다(`미인증 세션 … 타임아웃 종료`). 확인은 한 연결뿐이고 슬롯 고갈 자체를 재현하지는 않았다(코드에서 도출).
 
-**② 손교환이 싸지 않다.** 인증 전 연결이 요청 하나로 서버에 ECDH 키쌍 생성과 RSA 서명(34.4.2)을 시킨다. 한 스레드로 "접속 → 손교환 → 끊기"를 200번 이어서 돌리자 **2.6초**, 한 번에 평균 약 13ms였다(클라이언트의 계산과 왕복 시간을 포함한다. Gateway는 Debug 빌드이고 서버 CPU만 따로 재지는 않았다). 한 대의 클라이언트가 초당 약 77번의 손교환을 시키는 셈이다. 손교환 요청은 로그인 이전이라 세션 토큰 버킷이 닿지 않는 자리에서 처리된다(`OnPacketReceived`가 디스패처 이전이다). 상용이라면 IP별 신규 연결 속도 제한과 손교환 전용 제한이 필요하다.
+**② 손교환이 싸지 않다 - 제한은 고쳐짐.** 같은 `ClientAddressGuard`가 주소당 분당 손교환 수(`Gateway:MaxHandshakesPerAddressPerMinute`, 기본 60)를 제한하고, 넘으면 연결을 끊는다. 아래 측정은 고치기 전 값이다. 인증 전 연결이 요청 하나로 서버에 ECDH 키쌍 생성과 RSA 서명(34.4.2)을 시킨다. 한 스레드로 "접속 → 손교환 → 끊기"를 200번 이어서 돌리자 **2.6초**, 한 번에 평균 약 13ms였다(클라이언트의 계산과 왕복 시간을 포함한다. Gateway는 Debug 빌드이고 서버 CPU만 따로 재지는 않았다). 한 대의 클라이언트가 초당 약 77번의 손교환을 시키는 셈이다. 손교환 요청은 로그인 이전이라 세션 토큰 버킷이 닿지 않는 자리에서 처리된다(`OnPacketReceived`가 디스패처 이전이다). 고친 뒤에는 이 주소 단위 제한이 닿는다. 상용이라면 앞단 장비의 신규 연결 속도 제한도 함께 둔다.
 
 **③ 샤드 큐 포화는 정상 세션을 끊을 수 있다.**
 
@@ -1475,7 +1532,7 @@ public partial class MoveInput : PacketBase
 
 **고친 뒤.** 저장소는 `SharedWorld/SkillBuffLimits.cs`에 버프 값의 상한을 한 곳으로 모았다. 이동 속도 100%, 방어 100%, 공격력 300%다. 이 값을 두 곳이 쓴다. 하나는 기획 데이터 파이프라인의 `GameDataSet.Validate`로, 스킬 표를 import 전에 검사한다(`Kind` 0~2, `Target` 0~1, `BuffKind` 0~3, 음수 금지, 피해 스킬은 적 대상과 사거리, 버프 스킬은 `BuffKind`와 지속 시간, 버프 값은 상한 이내). 다른 하나는 Field의 `PlayerState.ApplyBuff`로, 표가 어떻게 들어오든 같은 상한으로 한 번 더 `Math.Clamp`한다. 표 검증이 막고 막지 못한 값이 와도 서버가 묶는 **겹침 방어**다. 기본 이동 속도 240px/s에서 한 틱 걸음은 12px이고 100% 버프여도 24px이다(`SkillBuffLimits` 주석). 벽 두께 64px의 한참 아래다.
 
-**남은 틈.** 상한이 걸린 것은 **스킬 버프**뿐이다. 클래스 기본 이동 속도(`class_stat.csv`의 `MoveSpeed`)와 NPC 순찰 속도(`npc_spawn.csv`의 `MoveSpeed`)는 `Validate`가 범위를 보지 않는다(코드 확인). 스킬 검증 오류는 줄 번호 0으로 보고되어 어느 행인지 `SkillId`로만 찾아야 한다.
+**남은 틈(고침).** 클래스 기본 이동 속도(`class_stat.csv`)와 NPC 순찰 속도(`npc_spawn.csv`)는 `MovementLimits.MaxSpeedPerSecond`(640)를 넘으면 `Validate`가 거절하고, Field와 NPCServer도 `Clamp`한다. 스킬·NPC 종류 검증 오류에도 줄 번호가 붙고, 줄을 특정할 수 없으면 `:0` 대신 파일 이름만 쓴다.
 
 그리고 **탐지가 없다.** 클라이언트가 속도를 부풀릴 수 있는 길이 없으니 "이동 속도 이상" 신호는 만들지 않았다. 서버 데이터가 틀린 경우에는 이것이 곧 맹점이다. 서버가 계산한 이동 거리가 틱당 상한(예: 한 칸)을 넘으면 로그를 남기는 한 줄 방어를 추가할 수 있다.
 
@@ -1527,7 +1584,7 @@ public partial class ShopCommandRequest : PacketBase
 - `Character.Gold`에 `CHECK (Gold >= 0)`이 없어 DB가 음수 골드를 그대로 받는다(SQLite, 실행 확인). 골드가 음수가 되지 않는 것은 **코드의 순서**(빼기 전에 비교)에 기댄 약속일 뿐이다. 가산에는 오버플로 검사도 없다.
 - 보상·거래·장비·버리기가 **Serializable 격리 하나에** 기댄다. 격리를 READ COMMITTED로 낮추면 처치 보상 16건이 모두 성공으로 응답하고도 경험치가 일부만 반영되는 식으로 조용히 깨진다(28장 실험). 이를 지키는 장치가 없다.
 - 영수증 보관(14일)이 지난 뒤 같은 키를 다시 보내면 본체가 다시 실행된다(이중 구매 재현). 새 `CommandId`로 재시도해도 두 번째 구매가 된다.
-- 거래 정산은 주인·epoch·시한을 확인하지 않고, 정산이 실패해도 Field의 골드가 바뀐다(22장 22.4.9).
+- (고침) 거래 정산은 주인·epoch·시한을 확인하지 않고, 정산이 실패해도 Field의 골드가 바뀌었다(22장 22.4.9). 지금은 정산이 두 캐릭터의 lease를 오름차순 잠금 읽기로 확인하고, 끝나면 골드를 DB에서 다시 읽는다.
 - DBWorker는 Field가 보낸 **보상량**(`Exp`, `Gold`, `ItemCodes`)을 `NpcType` 표와 대조하지 않는다. 음수가 아닌지, 아이템 8개 이하인지 정도만 본다(19장 19.4). Field가 침해되면 임의 보상을 쓸 수 있고, 런타임의 경제 상한이 없다.
 
 이 목록의 공통점은 **서버 쪽 신뢰 경계**다. 클라이언트에서 오는 위조는 구조로 막혔지만, 신뢰하는 서버(Field)가 틀리거나 침해되면 DBWorker는 그대로 쓴다. 34.4.8의 "키 범위" 문제와 이어진다.
@@ -1774,10 +1831,12 @@ sequenceDiagram
 ```csharp
     public async Task<OpsResult> AnomalyReviewAsync(String actor, AnomalyReviewRequest request)
     {
-        if (request.ReportId <= 0 || request.BanMinutes < 0 || (request.Note?.Length ?? 0) > 200) return OpsResult.InvalidRequest;
         var isSanction = String.Equals(request.Decision, AnomalyReviewDecision.Sanction, StringComparison.Ordinal);
-        if (!isSanction && !String.Equals(request.Decision, AnomalyReviewDecision.Dismiss, StringComparison.Ordinal))
-            return OpsResult.InvalidRequest;
+        // 제재는 정지 기간을 명시해야 한다. 기간을 빠뜨린 요청이 무기한 정지가 되지 않게 한다.
+        if (request.ReportId <= 0 || (request.Note?.Length ?? 0) > 200
+            || (isSanction && request.BanMinutes is null or < 0)
+            || (!isSanction && !String.Equals(request.Decision, AnomalyReviewDecision.Dismiss, StringComparison.Ordinal)))
+            return await RejectedAsync(actor, "anomaly-review");
 
         var report = await _anomalies.FindAsync(request.ReportId);
         if (report is null) return OpsResult.NotFound;
@@ -1790,7 +1849,7 @@ sequenceDiagram
         {
             // 제재의 사유에는 어떤 신호를 보고 내린 결정인지를 남긴다. 나중에 임계값을 다시 정할 때의 재료다.
             var reason = String.IsNullOrWhiteSpace(note) ? $"anomaly:{report.Kind}" : $"anomaly:{report.Kind} {note}";
-            await BanAsync(actor, report.AccountId, request.BanMinutes, reason);
+            await BanAsync(actor, report.AccountId, request.BanMinutes!.Value, reason);
         }
 
         return await AuditAsync(actor, "anomaly-review", note,
@@ -1798,7 +1857,7 @@ sequenceDiagram
             OpsResult.Ok, report.AccountId, report.CharacterId);
     }
 ```
-*`LoginServer/Application/Services/OpsService.cs:202-226`*
+*`LoginServer/Application/Services/OpsService.cs:202-228`*
 
 - 204~207행: 결정은 `dismiss`와 `sanction` 둘뿐이고, 메모는 200자 이내다.
 - 209~214행: 기록을 찾아 **먼저 검토 상태를 기록**한다.
@@ -1810,7 +1869,7 @@ sequenceDiagram
 ```csharp
     public async Task<OpsResult> BanAsync(String actor, Int64 accountId, Int32 minutes, String reason)
     {
-        if (accountId <= 0 || minutes < 0) return OpsResult.InvalidRequest;
+        if (accountId <= 0 || minutes < 0) return await RejectedAsync(actor, "ban", accountId);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         await _sanctions.UpsertAsync(new AccountSanction
         {
@@ -1830,7 +1889,7 @@ sequenceDiagram
 
 88행의 한 줄이 중요하다. `minutes == 0 ? 0 : now + minutes * 60_000L`, 즉 **0이면 끝나는 시각이 0(무기한)이다.** 91행에서는 정지와 함께 `Kick` 명령을 방송한다. 정지는 *다음* 로그인만 막기 때문에 이미 접속한 사람을 따로 끊어야 한다. `Kick`은 Redis Pub/Sub로 전달되고 **전달 보장이 없다**(그 순간 붙어 있지 않은 Gateway는 놓친다). 놓쳐도 DB에 남은 정지가 다음 로그인·입장에서 다시 판정된다(`ServiceGate.CheckAsync`).
 
-운영 도구가 `banMinutes`를 생략하면 어떻게 될까. 요청 DTO의 기본값이 0이다.
+운영 도구가 `banMinutes`를 생략하면 어떻게 될까. 고치기 전에는 요청 DTO의 기본값이 0이었다. 지금은 `int?`이고 비어 있으면 거절한다(아래 코드는 고친 뒤).
 
 ```csharp
 /// <summary>검토 한 건을 처리한다.</summary>
@@ -1839,15 +1898,15 @@ public sealed class AnomalyReviewRequest
     public long ReportId { get; set; }
     public string Decision { get; set; } = string.Empty;
 
-    /// <summary>제재할 때의 정지 기간(분). 0이면 무기한이다.</summary>
-    public int BanMinutes { get; set; }
+    /// <summary>제재할 때의 정지 기간(분). 0이면 무기한이다. 제재에서는 반드시 적어야 한다 - 빠뜨린 값이 무기한으로 읽히지 않게 null을 거절한다.</summary>
+    public int? BanMinutes { get; set; }
 
     public string Note { get; set; } = string.Empty;
 }
 ```
 *`SharedProtocol/OpsDtos.cs:143-153`*
 
-150행의 `BanMinutes`는 기본 0이고 주석이 "0이면 무기한이다"라고 말한다. **필드를 빠뜨린 제재 요청은 영구 정지가 된다.** 직접 확인했다(아래). 위험한 기본값이다. 정지 기간은 필수 입력으로 받거나 `sanction`에서 0을 거절하는 편이 안전하다.
+고치기 전의 `BanMinutes`는 `int` 기본 0이었고 주석이 "0이면 무기한이다"라고 말했다. **필드를 빠뜨린 제재 요청이 영구 정지가 됐다.** 직접 확인했다(아래 표 3번, 고치기 전). 위험한 기본값이었다. 저장소는 그 뒤 `BanMinutes`(검토 제재)와 `OpsBanRequest.Minutes`를 `int?`로 바꾸고, 제재에서 값이 없거나 음수면 `InvalidRequest`로 거절하게 했다(`OpsService.AnomalyReviewAsync`, `/ops/ban`은 `request.Minutes ?? -1`을 `BanAsync`가 거절). 무기한은 `0`을 명시했을 때만 된다. 거절된 요청도 감사 로그에 남는다.
 
 **직접 실행: 신고에서 제재까지.** 임시 Login(포트 6393)에 계정을 만들고, Log DB에 신고 한 줄을 넣은 뒤(DBWorker가 하는 일을 대신한 것) 운영 API로 처리했다. 운영 키는 `ch34-ops-key`이고 행위자 이름은 `alice`다.
 
@@ -1855,7 +1914,7 @@ public sealed class AnomalyReviewRequest
 | --- | --- | --- |
 | 1 | `GET /ops/anomaly` (신고가 없을 때) | `{"result":0,"reports":[]}` |
 | 2 | 신고 한 줄 삽입 후 `GET /ops/anomaly` | `status: pending`, `kind: input-cadence`, `occurrences: 1` |
-| 3 | `POST /ops/anomaly/review` `{decision: sanction, note}` (**`banMinutes` 생략**) | `{"result":0}`. `AccountSanction`에 `EndsAtUnixMs = 0`(무기한), 사유 `anomaly:input-cadence checked logs`, 발급자 `alice`. 신고는 `sanctioned` |
+| 3 | `POST /ops/anomaly/review` `{decision: sanction, note}` (**`banMinutes` 생략**) | (고치기 전) `{"result":0}`. `AccountSanction`에 `EndsAtUnixMs = 0`(무기한), 사유 `anomaly:input-cadence checked logs`, 발급자 `alice`. 신고는 `sanctioned`. **지금은 `{"result":1}`(`InvalidRequest`)이고 정지가 걸리지 않는다** |
 | 4 | 제재된 계정이 올바른 비밀번호로 로그인 | `result: 33` (`AccountSanctioned`) |
 | 5 | **같은 신고를 `dismiss`로 다시 검토** | `{"result":0}`. 신고는 `dismissed`로 바뀌었는데 **`AccountSanction` 행(무기한 정지)은 그대로 남았다** |
 | 6 | `POST /ops/unban` | `{"result":0}` |
@@ -1874,20 +1933,38 @@ public sealed class AnomalyReviewRequest
 
 ```csharp
     // 키 비교는 상수 시간으로 한다. 어디까지 맞았는지가 응답 시간으로 새어 나가지 않게(S02와 같은 이유).
+    // 사람별 키로 들어오면 행위자는 키 주인으로 고정된다. 공용 키로 들어오면 요청 헤더의 이름을 쓴다(자기 신고).
     private bool TryAuthorize(out String actor)
     {
-        actor = Request.Headers.TryGetValue(ActorHeader, out var value) ? value.ToString() : String.Empty;
-        if (_apiKeys.Count == 0 || String.IsNullOrWhiteSpace(actor) || actor.Length > 64) return false;
-        return Request.Headers.TryGetValue(KeyHeader, out var key) && _apiKeys.Matches(key.ToString());
+        actor = String.Empty;
+        if (!Request.Headers.TryGetValue(KeyHeader, out var key)) return false;
+        var identity = _keys.Authenticate(key.ToString());
+        if (identity is null) return false;
+        if (identity.Length > 0) { actor = identity; return true; }
+
+        var claimed = ClaimedActor();
+        if (String.IsNullOrWhiteSpace(claimed) || claimed.Length > OpsKeys.MaxActorLength) return false;
+        actor = claimed;
+        return true;
+    }
+
+    private String ClaimedActor() => Request.Headers.TryGetValue(ActorHeader, out var value) ? value.ToString() : String.Empty;
+
+    /// <summary>인증 실패를 감사 로그에 남기고 401을 돌려준다. 응답 본문에는 이유를 싣지 않는다.</summary>
+    private async Task<IActionResult> DenyAsync()
+    {
+        await _service.AuditDeniedAsync(ClaimedActor(), Request.Method, Request.Path.Value ?? String.Empty,
+            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        return Unauthorized();
     }
 ```
-*`LoginServer/Api/Controllers/OpsController.cs:237-243`*
+*`LoginServer/Api/Controllers/OpsController.cs:238-262`*
 
-- 241행: **키가 설정되지 않았으면(`_apiKeys.Count == 0`) 모든 요청을 거절한다.** 설정 실수가 "열림"이 아니라 "닫힘"으로 실패한다. `appsettings.json`의 `Ops:ApiKey`가 빈 문자열이라 환경변수를 주지 않으면 `/ops/*`는 전부 401이다.
-- 241행: 행위자(`X-Ops-Actor`)가 비었거나 64자를 넘어도 거절한다.
-- 242행: 키 비교는 `InternalKeySet.Matches`, 곧 34.4.7의 상수 시간 비교다. 쉼표로 여러 키를 둘 수 있어 운영 키도 같은 방법으로 회전한다(29~39행의 생성자).
+- 243~245행: **키 헤더가 없거나 맞는 키가 없으면(`OpsKeys.Authenticate`가 `null`) 거절한다.** 키가 하나도 설정되지 않았을 때도 같다. 설정 실수가 "열림"이 아니라 "닫힘"으로 실패한다. `appsettings.json`의 `Ops:ApiKey`가 빈 문자열이라 환경변수를 주지 않으면 `/ops/*`는 전부 401이다.
+- 246~251행: 사람별 키(`Ops:ActorKeys:{이름}`)면 행위자는 키 주인이다(246행). 공용 키(`Ops:ApiKey`)면 행위자(`X-Ops-Actor`)가 비었거나 64자를 넘을 때 거절하고, 아니면 헤더의 이름을 쓴다(자기 신고).
+- 키 비교는 `OpsKeys`가 `InternalKeySet.Matches`로 한다. 곧 34.4.7의 상수 시간 비교다. 사람별 키와 공용 키 모두 쉼표로 여러 키를 둘 수 있어 같은 방법으로 회전한다. `DenyAsync`(257~262행)는 인증 실패를 감사 로그에 남기고 401을 돌려준다.
 
-행위자를 요구하는 이유는 감사 로그의 첫 칸이 "누가"이기 때문이다. 그러나 **행위자 이름은 자기 신고다.** 키를 가진 사람이 어떤 이름이든 댈 수 있고, 이름과 키 사이에 연결이 없다. 직접 확인했다.
+행위자를 요구하는 이유는 감사 로그의 첫 칸이 "누가"이기 때문이다. 고치기 전에는 **행위자 이름이 자기 신고**였다. 키를 가진 사람이 어떤 이름이든 댈 수 있고, 이름과 키 사이에 연결이 없었다. 아래 표는 그때 직접 확인한 것이다. 저장소는 그 뒤 **사람별 키**(`Ops:ActorKeys:{이름}`, `OpsKeys`)를 더했다. 사람별 키로 들어오면 행위자는 키 주인으로 고정되고 헤더 값은 무시된다. 공용 키(`Ops:ApiKey`)는 호환용으로 남아 있고 그쪽은 여전히 자기 신고다. 아래 코드는 고친 뒤의 `TryAuthorize`와 `DenyAsync`다.
 
 | 호출 (임시 Login, 운영 키 `ch34-ops-key`) | 응답 | `OpsAuditLog` 행 수 |
 | --- | --- | --- |
@@ -1896,15 +1973,15 @@ public sealed class AnomalyReviewRequest
 | 맞는 키, 행위자 없음 | 401 | 0 |
 | 틀린 키로 `POST /ops/ban` | 401 | 0 |
 | 맞는 키+`alice`로 `GET /ops/anomaly` | 200 | 0 (조회는 기록하지 않는다) |
-| 맞는 키로 `POST /ops/ban` `{accountId: 0}` | 200 `{"result":1}` (`InvalidRequest`) | 0 |
+| 맞는 키로 `POST /ops/ban` `{accountId: 0}` | 200 `{"result":1}` (`InvalidRequest`) | 0 (고치기 전. 지금은 1, 행위 `ban`, 결과 `InvalidRequest`) |
 | 맞는 키+`alice`로 `POST /ops/kick` | 200 | 1 (`alice`, `kick`, `Ok`) |
 | 같은 키+행위자 **`ceo`**로 `POST /ops/kick` | 200 | 2 (`ceo`, `kick`, `Ok`) |
 
 세 가지가 보인다.
 
-1. **인증 실패는 감사 로그에 남지 않는다.** 키 없는 호출, 틀린 키 호출은 컨트롤러가 곧바로 401을 돌려주고 서비스에 닿지 않는다. 보안 문서 6절의 "모든 호출이 성공·실패 모두 `OpsAuditLog`에 남는다. 실패를 남기는 것이 특히 중요하다"는 말은 **서비스까지 간 호출**에만 맞다. "권한 없는 시도가 있었나"라는 질문에 이 표는 답하지 못한다.
-2. **검증 실패(`InvalidRequest`)와 조회도 남지 않는다.** `OpsService`에서 입력 검사에 걸리면 감사 호출 앞에서 반환한다. 공지·강제 종료·정지·이관 같은 상태를 바꾸는 호출만 감사 로그를 쓰고, `GET` 조회 가운데 `maintenance`, `account`, `anomaly`, `scaling`은 쓰지 않는다(캐릭터 조회 `character`는 쓴다).
-3. **행위자는 마음대로다.** `ceo`가 요청한 강제 종료가 `ceo`의 이름으로 남는다. 진짜 신원을 확인하려면 사내 SSO가 앞에 있어야 한다. 보안 문서는 이것을 알려진 한계 1번으로 직접 적었다.
+1. **(고치기 전) 인증 실패는 감사 로그에 남지 않았다.** 키 없는 호출, 틀린 키 호출은 컨트롤러가 곧바로 401을 돌려주고 서비스에 닿지 않았다. 지금은 `DenyAsync`가 `auth-denied` 줄(행위자 `(unauthenticated)`, 상세에 주장한 이름·경로·주소)을 남긴다. 보안 문서 6절의 "모든 호출이 성공·실패 모두 `OpsAuditLog`에 남는다. 실패를 남기는 것이 특히 중요하다"는 말은 **서비스까지 간 호출**에만 맞다. "권한 없는 시도가 있었나"라는 질문에 이 표는 답하지 못한다.
+2. **(고치기 전) 검증 실패(`InvalidRequest`)와 조회도 남지 않았다.** `OpsService`에서 입력 검사에 걸리면 감사 호출 앞에서 반환했고, `GET` 조회 가운데 `maintenance`, `account`, `anomaly`, `scaling`은 쓰지 않았다. 지금은 `RejectedAsync`가 거절한 요청을, `AuditReadAsync`가 조회(`maintenance-read`·`account-read`·`anomaly-read`·`scaling-read`)를 남긴다.
+3. **(공용 키에서는 지금도) 행위자는 마음대로다.** `ceo`가 요청한 강제 종료가 `ceo`의 이름으로 남는다. 사람별 키로 들어오면 이름이 키 주인으로 고정된다. 키 자체의 분실·공유를 막고 진짜 신원을 확인하려면 사내 SSO가 앞에 있어야 한다. 보안 문서는 이것을 알려진 한계 1번으로 직접 적었다.
 
 ### 34.9.2 감사 로그는 사후에 쓴다
 
@@ -1916,11 +1993,12 @@ public sealed class AnomalyReviewRequest
             // 감사 기록에 실패해도 운영 명령 자체는 이미 나갔다. 서버 로그에라도 반드시 남긴다.
             _logger.LogError(e, "[OpsAuditRepository.Write] Actor: {Actor} Action: {Action} Target: {AccountId}/{CharacterId}",
                 entry.Actor, entry.Action, entry.TargetAccountId, entry.TargetCharacterId);
+            return false;
         }
 ```
-*`LoginServer/Infrastructure/Ops/OpsAuditRepository.cs:51-56`*
+*`LoginServer/Infrastructure/Ops/OpsAuditRepository.cs:52-58`*
 
-감사 기록이 실패하면 예외를 삼키고 **서버 로그에만** 남긴다(주석: "운영 명령 자체는 이미 나갔다"). 즉 명령은 실행됐는데 감사 로그에는 없는 상태가 가능하다. 감사 기록이 *먼저* 성공해야 명령을 실행하는 방식(write-ahead)이나, 두 쓰기를 한 곳(아웃박스)에 묶는 방식이 상용의 정석이다. 게임 로그처럼 버려도 되는 기록이 아니므로(코드 주석: "남지 않은 GM 행위는 없었던 것과 같다") 동기로 쓰는 것은 맞지만, 순서가 반대다.
+감사 기록이 실패하면 예외를 삼키고 서버 로그에 Error로 남기며, 이제 `false`를 돌려준다(주석: "운영 명령 자체는 이미 나갔다"). `OpsService.AuditAsync`는 `false`를 받으면 성공 결과(`Ok`)를 `AuditFailed`(6)로 바꿔 응답한다. 명령은 실행됐는데 감사 로그에는 없는 상태는 여전히 가능하지만, 성공 응답으로 덮이지 않고 운영자가 알게 된다. 감사 기록이 *먼저* 성공해야 명령을 실행하는 방식(write-ahead)이나, 두 쓰기를 한 곳(아웃박스)에 묶는 방식이 상용의 정석이다. 게임 로그처럼 버려도 되는 기록이 아니므로(코드 주석: "남지 않은 GM 행위는 없었던 것과 같다") 동기로 쓰는 것은 맞지만, 순서가 반대다.
 
 ### 34.9.3 비밀 관리
 
@@ -1950,7 +2028,7 @@ function Resolve-Value {
     if (string.IsNullOrWhiteSpace(configuration["CharacterInfo:InternalKey"]))
         throw new InvalidOperationException("CharacterInfo:InternalKey must be supplied by an environment variable.");
 ```
-*`LoginServer/Program.cs:51-52`*
+*`LoginServer/Program.cs:52-53`*
 
    이유는 같은 문장이다. "빈 키로 뜬 서버가 뜨지 않은 서버보다 위험하다."
 3. **로그와 SQL과 백업 매니페스트에 비밀 값을 쓰지 않는다.** `*.env`와 `.local-data/`는 `.gitignore`에 있다. 저장소를 검색해 보니(`git grep`) 커밋된 PFX·PEM·개인키·키 문자열은 없고, 개발용 PFX 암호 `mmorpg-dev`만 스크립트에 있다.
@@ -1986,10 +2064,10 @@ function Get-PairKey {
 | 티켓·운영 명령 서명 키가 비어 있음 (Login) | 기동 거부(`Program.cs` 53~54행) | 닫힘 |
 | 티켓·운영 명령·방송 서명 키가 비어 있음 (Gateway) | 기동 거부(`GatewayOptions.Validate`) | 닫힘 |
 | `LoginTls` 설정과 `ServerAddress` 스킴이 어긋남 | 기동 거부(`Program.cs` 44~45행) | 닫힘 |
-| **`ClientLink` 인증서 경로가 비어 있음 (Gateway)** | **평문으로 기동.** 로그에 `ClientLinkEncryption=False` 한 줄 | **열림** |
-| **`InternalTls` 인증서 경로가 비어 있음** | **평문 링크로 기동.** 로그에 `Tls=False` | **열림** |
+| `ClientLink` 인증서 경로가 비어 있음 (Gateway) | **기동 거부.** `Security:AllowPlaintext=true`를 명시했을 때만 평문(고치기 전에는 조용히 평문) | 닫힘 |
+| `InternalTls` 인증서 경로가 비어 있음 (Gateway·Field) | **기동 거부.** 같은 명시가 있을 때만 평문(고치기 전에는 조용히 평문) | 닫힘 |
 
-마지막 두 줄이 대비된다. Login은 TLS 설정과 주소가 어긋나면 기동을 거부하는데, Gateway와 서버 간 링크는 **인증서를 빠뜨려도 조용히 평문으로 뜬다.** 설정하지 않은 환경이 그대로 돌아가야 한다는 개발 편의(앞단 프록시가 종단하는 배치도 허용한다)가 이유인데, 상용 배포 스크립트가 그 환경변수를 빠뜨리면 암호화가 꺼진 채 서비스가 시작된다. "상용 모드에서는 인증서가 없으면 기동을 거부한다"는 스위치(또는 프록시 배치를 명시적으로 선언하는 설정)가 필요하다.
+마지막 두 줄은 고치기 전에는 **열림**이었다. Login은 TLS 설정과 주소가 어긋나면 기동을 거부하는데, Gateway와 서버 간 링크는 인증서를 빠뜨려도 조용히 평문으로 떴다. 저장소는 그 뒤 `TransportSecurity.Require`를 더했다. `LoginTls`·`InternalTls`·`ClientLink` 셋 모두, 인증서가 없으면 `Security:AllowPlaintext=true`를 명시하지 않는 한 기동을 거부한다(프록시가 종단하는 배치와 개발 구성은 이 명시로 평문을 고른다). 설정을 빠뜨린 서버가 아무 말 없이 평문이 되는 길이 없어졌다. **남은 것**: 서버 간 HTTP(내부 키가 흐르는 구간)와 DB·Redis 연결의 TLS는 여전히 강제하지 않는다(사설망 신뢰가 설계 가정이다).
 
 ---
 
@@ -2001,13 +2079,13 @@ function Get-PairKey {
 
 | 로그 | 남는 것 | 레벨 | 위험 |
 | --- | --- | --- | --- |
-| `[Login] Email: …, AccountId: …` (`LoginService.cs:74`) | 이메일 | Information | 로그인 성공마다 이메일이 쌓인다 |
-| `VerifyAccount user not exist / pw not match` (`AccountRepository.cs:66, 79`) | 이메일 | **Error** | 틀린 비밀번호가 Error로 찍힌다. 공격 트래픽이 경보를 덮고, 이메일이 평문으로 남는다 |
-| `CreateAccount`, 잠금, 해시 갱신 | 이메일 | Information~Warning | 같은 이유 |
-| 인계 기록 읽기 실패 (`HandoverStore.cs:58, 67`) | **재개 토큰** | Warning | 비밀 값이 로그에 남는다(34.3.6) |
+| `[Login] Email: …, AccountId: …` (`LoginService.cs`) | 이메일(고치기 전). 지금은 `LogMask.Fingerprint` 지문 | Information | 고치기 전에는 로그인 성공마다 이메일이 평문으로 쌓였다 |
+| `VerifyAccount user not exist / pw not match` (`AccountRepository.cs`) | 이메일(고치기 전). 지금은 지문 | Error -> **Warning** | 고치기 전에는 틀린 비밀번호가 Error로 찍혀 공격 트래픽이 경보를 덮었다. 지금은 Warning이다 |
+| `CreateAccount`, 잠금, 해시 갱신 | 이메일(고치기 전). 지금은 지문 | Information~Warning | 같은 이유로 지문으로 바꿨다 |
+| 인계 기록 읽기 실패 (`HandoverStore.cs`) | **재개 토큰**(고치기 전). 지금은 지문 | Warning | 고치기 전에는 비밀 값이 로그에 남았다(34.3.6) |
 | `[Ops] Actor … Detail: …` | 운영 행위, 공지 원문 | Information | 운영 행위의 근거로 필요하지만 공지 메시지 원문이 그대로 들어간다 |
 
-로그인 토큰과 비밀번호는 로그에 찍히지 않는다(검색으로 확인). 그러나 이메일은 개인정보(개인 식별 정보)다. 상용이라면 `a***@example.com`처럼 **마스킹하거나 해시**하고, 로그 보존 기간을 정하고, 접근 권한을 제한한다. 이 저장소에는 마스킹·보존 정책이 없다.
+로그인 토큰과 비밀번호는 로그에 찍히지 않는다(검색으로 확인). 이메일은 개인정보(개인 식별 정보)다. 저장소는 그 뒤 `LogMask.Fingerprint`로 이메일과 재개 토큰을 **짧은 해시 지문**(`#3fa91c2b`)으로 바꿔 남기게 했다. 같은 값끼리만 맞춰 볼 수 있어 사고 추적은 되고, 원문은 로그 수집 시스템에 퍼지지 않는다. 틀린 비밀번호는 Warning으로 낮췄다. **남은 것**: 로그 보존 기간과 접근 권한 정책은 이 저장소에 없다. 운영 로그의 공지 원문(`[Ops] ... Detail`)도 그대로 들어간다.
 
 반대 방향의 빈틈도 있다. 사고를 조사하려면 "누가 어디서 접속했나"가 필요한데, Gateway의 접속 로그(`세션 … 접속`)에는 세션 GUID만 있고 **접속 IP를 남기는 코드를 찾지 못했다.** 개인정보 관점에서는 유리하지만, 침해 조사와 어뷰징 추적에서는 불리하다. 로그에 IP를 남길지, 남긴다면 얼마나 보관할지는 개인정보 보호 정책과 함께 정해야 하는 결정이다.
 
@@ -2083,16 +2161,16 @@ function Get-PairKey {
 | 비밀 | 새면 열리는 것 | 의도한 범위 | 지금 실제 범위 |
 | --- | --- | --- | --- |
 | 비밀번호 | 그 계정 영구 | 1계정 | 1계정 |
-| 로그인 토큰 | 그 계정의 Login API 하루 | 1계정, 1일 | 1계정, 1일. Redis 덤프에는 해시만 있다 |
+| 로그인 토큰 | 그 계정의 Login API 수명 동안 | 1계정, 설정 수명 | 1계정, 기본 1일(`Login:TokenLifetimeMinutes`). `POST /Logout`으로 즉시 무효. Redis 덤프에는 해시만 있다 |
 | 입장 티켓 | 입장 1회(계정 ID도 필요) | 30초 | 30초. 값에 서명이 붙는다 |
 | 재개 토큰 | 끊긴 입장 인수(계정 ID도 필요) | 60초 | 60초 |
 | `gateway→db-worker` 키 | DBWorker의 비특권 경로 호출 | Gateway 1 쌍 | Gateway와 DBWorker 프로세스만 |
 | `field→db-worker` 키 | 같은 종류 | Field 1 쌍 | Field와 DBWorker 프로세스만 |
 | `character-info→db-worker` 키 | **아이템 지급·캐릭터 이관·생성·삭제**(특권 경로) | CharacterInfo 1 쌍 | CharacterInfo와 DBWorker 프로세스만 |
 | 서비스별 종료 키(`MMORPG_SHUTDOWN_KEY_<서비스>`) | 그 서비스의 종료. **DBWorker의 것은 DBWorker 전 경로** | 운영 도구 | 그 서비스와 운영 머신 |
-| `Ops:ApiKey`(`MMORPG_OPS_KEY`) | 계정 정지, 아이템 지급, 캐릭터 이관 (행위자는 마음대로) | 운영 도구 | Login 프로세스와 운영 도구 |
+| `Ops:ApiKey`(`MMORPG_OPS_KEY`), `Ops:ActorKeys:{이름}` | 계정 정지, 아이템 지급, 캐릭터 이관. 공용 키는 행위자를 마음대로 대고, 사람별 키는 행위자가 키 주인으로 고정된다 | 운영 도구 | Login 프로세스와 운영 도구 |
 | Gateway 클라이언트 링크 인증서 개인키 | 이후 접속하는 클라이언트에게 서버 행세 | Gateway | Gateway |
-| Redis 값 서명 키 셋 | 티켓·운영 명령·채팅·파티 방송 위조 | 만드는 쪽·읽는 쪽 | Login과 Gateway. Gateway는 확인 키로 서명도 만들 수 있다 |
+| Redis 값 서명 키 꾸러미 | 티켓·운영 명령·채팅·파티 방송 위조 | 만드는 쪽·읽는 쪽 | Login과 Gateway. Gateway는 확인 키로 서명도 만들 수 있다. 쉼표 꾸러미로 겹침 회전, 방송은 재생 방지(60초 창) |
 | Redis에 대한 쓰기 | 서명하지 않는 값(로그인 토큰 해시, 계정 lease, 파티 상태, 점검 키, 인계 기록) 변경 | 서버만 | 서버 전부(개발은 무인증) |
 
 마지막 줄이 따로 설명할 가치가 있다. **Redis는 여전히 신뢰의 뿌리다.** 책이 처음 읽었을 때는 서버들이 Redis에 있는 티켓과 토큰을 "Login이 발급한 것"으로 믿고, 운영 명령 채널(`mmorpg:ops`)과 채팅 채널의 메시지를 **서명 없이** 믿었다. 저장소는 그 뒤 티켓과 세 채널에 서명을 붙였다(34.4.9). 운영 명령 채널의 수신 쪽 코드는 이제 이렇다.
@@ -2140,13 +2218,13 @@ function Get-PairKey {
 
 | # | 약점 | 심각도 | 근거 | 절 |
 | --- | --- | --- | --- | --- |
-| I1 | **고쳐짐(일부).** 로그인 토큰이 Redis에 평문이던 것을 SHA-256 해시 저장으로 바꿨다. 남은 것: 로그아웃이 없고 만료가 하루 고정이다 | ★★ (고치기 전 ★★★) | 직접 실행(`GET login:1`, 고치기 전) | 34.3.4 |
-| I2 | 재개 토큰이 인계 Redis 키 이름과 경고 로그에 평문으로 남는다 | ★★ | 코드 | 34.3.6 |
-| I3 | 서버 간 HTTP에 TLS가 없어 내부 키가 평문 헤더로 흐른다 | ★★ | 코드 | 34.4.1 |
-| I4 | 이메일이 평문으로 로그에 남고, 틀린 비밀번호가 Error 레벨이다 | ★★ | 코드 | 34.10.1 |
-| I5 | 계정 존재 여부가 응답 코드(7 대 8)와 응답 시간(약 7ms 대 29ms)으로 드러난다 | ★★ | 직접 실행 | 34.3.3 |
-| I6 | TLS·구간 암호화가 **기본값이 아니다.** 설정을 빠뜨리면 조용히 평문으로 뜬다 | ★★ | 코드 | 34.9.3 |
-| I7 | DB·Redis 연결이 개발 기본에서 무인증·평문이다(DB TLS 강제·검증 없음) | ★★ | 문서·30장 | 34.4.1 |
+| I1 | **고쳐짐(대부분).** 로그인 토큰이 Redis에 평문이던 것을 SHA-256 해시 저장으로 바꿨고, `POST /Logout`과 설정 수명(`Login:TokenLifetimeMinutes`)을 더했다. 남은 것: 만료가 수명 고정이고 슬라이딩 갱신이 없다 | ★★ (고치기 전 ★★★) | 직접 실행(`GET login:1`, 고치기 전) | 34.3.4 |
+| I2 | **고쳐짐.** 재개 토큰이 인계 Redis 키 이름과 경고 로그에 평문으로 남던 것을 키는 SHA-256 해시로, 로그는 지문(`LogMask`)으로 바꿨다 | ★ (고치기 전 ★★) | 코드 | 34.3.6 |
+| I3 | 서버 간 HTTP에 TLS가 없어 내부 키가 평문 헤더로 흐른다(열림. 사설망 신뢰가 설계 가정) | ★★ | 코드 | 34.4.1 |
+| I4 | **고쳐짐.** 이메일을 로그에 지문(`LogMask`)으로만 남기고, 틀린 비밀번호는 Warning으로 낮췄다. 남은 것: 보존·접근 정책 없음 | ★ (고치기 전 ★★) | 코드 | 34.10.1 |
+| I5 | **고쳐짐(일부).** 로그인은 없는 이메일에도 더미 PBKDF2와 코드 8로 답한다. 남은 것: 계정 생성이 중복 이메일을 알려 준다. 수정 뒤 응답 시간은 재지 않았다 | ★ (고치기 전 ★★) | 직접 실행(고치기 전) | 34.3.3 |
+| I6 | **고쳐짐.** TLS·구간 암호화가 기본값이 아니라 설정을 빠뜨리면 조용히 평문으로 뜨던 것을, 인증서가 없으면 `Security:AllowPlaintext=true` 명시 없이는 기동 거부로 바꿨다(`LoginTls`·`InternalTls`·`ClientLink`) | ★ (고치기 전 ★★) | 코드 | 34.9.3 |
+| I7 | DB·Redis 연결이 개발 기본에서 무인증·평문이다(DB TLS 강제·검증 없음). **열림**: DB 연결 설정은 운영 작업과 겹쳐 이번에 손대지 않았다 | ★★ | 문서·30장 | 34.4.1 |
 | I8 | **고쳐짐.** 로그인 토큰 비교가 상수 시간이 아니던 것을 해시의 `FixedTimeEquals` 비교로 고쳤다 | ★ | 코드 | 34.3.4 |
 | I9 | 지문 고정이 SHA-1이고 만료를 보지 않는다 | ★ | 코드 | 34.4.5 |
 
@@ -2155,9 +2233,9 @@ function Get-PairKey {
 | # | 약점 | 심각도 | 근거 | 절 |
 | --- | --- | --- | --- | --- |
 | P1 | **고쳐짐.** 배포 매니페스트가 모든 프로세스 환경에 모든 키(`ops`, 운영 API 포함)를 넣던 것을 서비스별 `Environment`로 나눴고 종료 키도 서비스마다 다르다. 남은 것: DBWorker의 `ops` 역할이 모든 경로를 여는 코드는 그대로다(그 키가 DBWorker 전용일 뿐) | ★ (고치기 전 ★★★) | 도출(매니페스트·스크립트) | 34.4.8 |
-| P2 | **고쳐짐(일부).** Redis에 쓸 수 있으면 티켓과 서명 없는 운영·채팅 명령을 위조하던 것을 HMAC 서명으로 막았다(티켓·운영 명령·채팅·파티 방송). 남은 것: 키 회전 겹침 없음, 재생 방지 없음, 서명 키가 대칭이라 Gateway도 서명 가능, 서명하지 않는 Redis 값(로그인 토큰 항목, lease, 파티 상태, 점검 키, 인계 기록) | ★★ (고치기 전 ★★★) | 코드 | 34.4.9 |
-| P3 | 운영 키가 하나이고 행위자 이름이 자기 신고라 책임 추적이 약하다 | ★★ | 직접 실행(`ceo`) | 34.9.1 |
-| P4 | 감사 로그에 인증 실패·검증 실패·조회가 남지 않고, 기록 실패는 서버 로그뿐이다 | ★★ | 직접 실행 | 34.9.1~2 |
+| P2 | **고쳐짐(대부분).** Redis에 쓸 수 있으면 티켓과 서명 없는 운영·채팅 명령을 위조하던 것을 HMAC 서명으로 막았고(티켓·운영 명령·채팅·파티 방송), 키 꾸러미로 겹침 회전을, 방송에는 시각·nonce 재생 방지를 더했다. 남은 것: 서명 키가 대칭이라 Gateway도 서명 가능, 서명하지 않는 Redis 값(로그인 토큰 항목, lease, 파티 상태, 점검 키, 인계 기록), 재시작 직후의 재생 창 | ★★ (고치기 전 ★★★) | 코드 | 34.4.9 |
+| P3 | **고쳐짐(일부).** 사람별 운영 키(`Ops:ActorKeys:{이름}`)로 행위자를 키 주인에 묶을 수 있다. 남은 것: 공용 키(`Ops:ApiKey`)가 열려 있으면 여전히 자기 신고이고, 키 공유·분실은 코드 밖이다 | ★ (고치기 전 ★★) | 직접 실행(`ceo`, 고치기 전) | 34.9.1 |
+| P4 | **고쳐짐(일부).** 인증 실패(`auth-denied`)·검증 실패·조회가 감사 로그에 남고, 기록 실패는 응답을 `AuditFailed`로 바꾼다. 남은 것: 명령 실행 뒤에 쓰는 구조(write-ahead 아님) | ★ (고치기 전 ★★) | 직접 실행(고치기 전) | 34.9.1~2 |
 | P5 | DBWorker가 Field의 보상량을 표와 대조하지 않는다(Field 침해 시 임의 보상) | ★★ | 코드(19장) | 34.7.2 |
 | P6 | `/internal` 인증이 POST만 대상이라, GET 내부 경로를 추가하면 인증 없이 열린다 | ★ | 코드 | 34.4.7 |
 
@@ -2165,8 +2243,8 @@ function Get-PairKey {
 
 | # | 약점 | 심각도 | 근거 | 절 |
 | --- | --- | --- | --- | --- |
-| A1 | 접속 수에 IP별 상한이 없다. 인증 전 연결이 10초 동안 슬롯을 차지한다 | ★★ | 도출(10초 타임아웃은 직접 실행) | 34.6.4 |
-| A2 | 손교환이 요청마다 키쌍 생성과 RSA 서명을 시키는데 제한이 없다(약 13ms/회, 클라이언트 포함) | ★★ | 직접 실행 | 34.6.4 |
+| A1 | **고쳐짐(일부).** 주소별 동시 연결 상한(`ClientAddressGuard`)을 더했다. 남은 것: 프로세스 안의 값이라 대수만큼 늘고 NAT 뒤는 한 주소다 | ★ (고치기 전 ★★) | 도출(10초 타임아웃은 직접 실행) | 34.6.4 |
+| A2 | **고쳐짐(일부).** 주소당 분당 손교환 수 상한을 더했다. 남은 것: 같은 한계(프로세스 안, NAT) | ★ (고치기 전 ★★) | 직접 실행(고치기 전, 약 13ms/회) | 34.6.4 |
 | A3 | 샤드 큐 포화가 폭주한 세션이 아니라 그때 패킷을 넣던 정상 세션을 끊을 수 있다 | ★★ | 도출 | 34.6.4 |
 | A4 | 계정 잠금(10회/5분)을 이용해 남의 계정을 잠글 수 있다 | ★★ | 코드·테스트 | 34.6.2 |
 | A5 | `MovementBlocked`는 복구도 통지도 없어 정상 사용자가 영구 차단될 수 있다 | ★★ | 직접 실행(33건째에 차단, 5초 뒤에도 풀리지 않음) | 14장 |
@@ -2181,10 +2259,10 @@ function Get-PairKey {
 | C1 | **고쳐짐(일부).** 이동 속도·버프 값에 상한이 없던 것에서 스킬 버프는 `SkillBuffLimits`가 표 검증과 `ApplyBuff` clamp로 막는다. 남은 것: 클래스 기본 이동 속도(`class_stat.csv`)와 NPC 속도는 범위를 검사하지 않는다 | ★★ (고치기 전 ★★★) | 코드·20장 실행 | 34.7.1 |
 | C2 | `Character.Gold`에 `CHECK (Gold >= 0)`이 없고 가산에 오버플로 검사가 없다 | ★★ | 21장 실행 | 34.7.2 |
 | C3 | 보상·거래·장비가 Serializable 격리 하나에 기대고, 낮추면 조용히 깨진다 | ★★ | 28장 실행 | 34.7.2 |
-| C4 | 거래 정산이 lease를 보지 않고, 실패해도 Field 골드가 바뀐다 | ★★ | 22장 실행 | 34.7.2 |
+| C4 | (고침) 거래 정산이 lease를 보지 않고, 실패해도 Field 골드가 바뀌던 것 | ★★ | 22장 실행 | 34.7.2 |
 | C5 | 봇·매크로: 가입이 무료이고, 클라이언트 무결성·다계정 분석이 없다 | ★★ | 문서·코드 | 34.7.4 |
 | C6 | `input-cadence`가 현실 입력에서 잡히지 않고, 임계값에 근거 자료가 없고, 스킬 거절을 세지 않고, `RecordKill`이 루프 밖에서 호출된다 | ★★ | 직접 실행·24장 | 34.8.1 |
-| C7 | 제재 요청에서 `banMinutes`를 빠뜨리면 **영구 정지**다 | ★★ | 직접 실행 | 34.8.3 |
+| C7 | **고쳐짐.** 제재 요청에서 `banMinutes`(`/ops/ban`은 `minutes`)를 빠뜨리면 영구 정지가 아니라 `InvalidRequest`로 거절한다. 무기한은 `0`을 명시할 때만이다 | - (고치기 전 ★★) | 직접 실행(고치기 전) | 34.8.3 |
 | C8 | 이미 제재된 신고를 `dismiss`로 다시 처리해도 정지가 풀리지 않고, 검토와 정지가 한 트랜잭션이 아니다 | ★★ | 직접 실행·도출 | 34.8.3 |
 | C9 | 채팅 어뷰징(도배·광고·욕설) 대응이 사실상 없다(금칙어 기본 꺼짐, 뮤트·신고·로그 없음) | ★ | 22장 | 34.7.5 |
 | C10 | 영수증 보관(14일) 이후 같은 키 재전송은 본체를 다시 실행한다 | ★ | 28장 실행 | 34.7.2 |
@@ -2193,14 +2271,14 @@ function Get-PairKey {
 
 | # | 문서의 말 | 코드(와 배포)의 사실 |
 | --- | --- | --- |
-| D1 | 보안 문서 6절: 운영 API의 "모든 호출이 성공·실패 모두 `OpsAuditLog`에 남는다" | 인증 실패(401)와 검증 실패, 조회는 남지 않는다(직접 실행, 34.9.1) |
+| D1 | 보안 문서 6절: 운영 API의 "모든 호출이 성공·실패 모두 `OpsAuditLog`에 남는다" | **고쳐짐.** 고치기 전에는 인증 실패(401)와 검증 실패, 조회가 남지 않았다(직접 실행, 34.9.1). 지금은 모두 줄이 되도록 코드와 문서를 맞췄다 |
 | D2 | 보안 문서 4.5절: "인터넷에 직접 노출된 Gateway 하나가 탈취되어도 그 키로 아이템을 찍어 낼 수 없게" | 고치기 전에는 `gateway→db-worker` 키만 그랬다(매니페스트가 모든 프로세스에 `ops` 키 등을 줬다). 지금은 서비스별 블록으로 나뉘어 문서와 맞는다(34.4.8) |
 | D3 | 보안 문서 3.1절의 구간 표: 서버 간 HTTP는 "상수 시간 비교" | TLS가 없다는 사실이 적혀 있지 않다(34.4.1) |
-| D4 | 보안 문서 3.3절: Login은 "평문 HTTP 리스너는 열지 않는다" | 기본 `appsettings.json`은 `http://0.0.0.0:25211`이다. 실행 스크립트와 배포 매니페스트가 HTTPS로 덮어쓴다 |
+| D4 | 보안 문서 3.3절: Login은 "평문 HTTP 리스너는 열지 않는다" | **고쳐짐.** 기본 `appsettings.json`은 여전히 `http://0.0.0.0:25211`이지만 인증서도 `Security:AllowPlaintext=true`도 없으면 기동을 거부하도록 코드를 맞췄고, 문서(3.3절)에 평문 명시를 적었다 |
 | D5 | 패킷 규약 7절: "누적 위반이 200을 넘긴 세션은 끊는다" | 60초 창 안의 위반 200회다(보안 문서 4.2절은 맞게 적었다). 규약 문서의 "누적"이 오해를 준다 |
 | D6 | `SessionRateLimiter` 주석: "종류를 셋으로만 나눈다" | 채팅이 더해져 넷이다 |
-| D7 | 보안 문서 7.1절: 검토에서 `sanction`은 "계정 정지로 이어진다" | 정지 기간을 생략하면 무기한이다. 문서에 없는 기본값이다 |
-| D8 | 보안 문서 2.2절·코드 주석: 반복 횟수 210,000이 "OWASP 2023 권고 하한" | SHA-256 기준 권고는 600,000회다([7장](../part3-entry/ch07-login-account.md) 7.5절이 이미 짚었다) |
+| D7 | 보안 문서 7.1절: 검토에서 `sanction`은 "계정 정지로 이어진다" | **고쳐짐.** 정지 기간을 생략하면 거절한다. 문서(6.1절)에 적었다 |
+| D8 | 보안 문서 2.2절·코드 주석: 반복 횟수 210,000이 "OWASP 2023 권고 하한" | **고쳐짐.** OWASP Password Storage Cheat Sheet를 대조해 SHA-256 권고인 600,000회로 올렸고 주석·문서를 맞췄다([7장](../part3-entry/ch07-login-account.md) 7.5절) |
 
 ---
 
@@ -2303,7 +2381,7 @@ curl.exe -s -X POST http://127.0.0.1:6393/WorldList -H "Content-Type: applicatio
 curl.exe -s -X POST http://127.0.0.1:6393/WorldList -H "Content-Type: application/json" -d '{"accountId":1,"authToken":"<받은 토큰>","AccountId":2}'
 ```
 
-기대 결과(직접 실행): 가입 `{"result":0}`, 로그인 25자 토큰, 틀린 토큰 `{"result":2}`, 중복 `AccountId` 키 `{"result":3}`. 없는 이메일은 `{"result":7}`, 틀린 비밀번호는 `{"result":8}`이고 응답 시간이 눈에 띄게 다르다(내 PC의 Debug 빌드에서 약 7ms 대 29ms). 같은 분 안에 `/Login`을 30번 넘게 부르면 **429**(본문 없음)가 온다. Redis를 직접 보면 **고치기 전에는 토큰이 평문이었다.** 고친 뒤에는 `AuthToken`이 64자 16진 SHA-256 해시로 보이고 응답으로 받은 25자 토큰은 어디에도 없어야 한다(코드에서 도출, 이 장은 고친 코드로 다시 돌리지 않았다).
+기대 결과(직접 실행): 가입 `{"result":0}`, 로그인 25자 토큰, 틀린 토큰 `{"result":2}`, 중복 `AccountId` 키 `{"result":3}`. (고치기 전 관측) 없는 이메일은 `{"result":7}`, 틀린 비밀번호는 `{"result":8}`이고 응답 시간이 눈에 띄게 달랐다(내 PC의 Debug 빌드에서 약 7ms 대 29ms). 지금은 둘 다 `{"result":8}`이고 둘 다 PBKDF2를 돌린다. 직접 비교해 보라. 같은 분 안에 `/Login`을 30번 넘게 부르면 **429**(본문 없음)가 온다. Redis를 직접 보면 **고치기 전에는 토큰이 평문이었다.** 고친 뒤에는 `AuthToken`이 64자 16진 SHA-256 해시로 보이고 응답으로 받은 25자 토큰은 어디에도 없어야 한다(코드에서 도출, 이 장은 고친 코드로 다시 돌리지 않았다).
 
 ```powershell
 wsl -d Ubuntu-24.04 -- bash -lc "redis-cli -p 6391 get login:1"
@@ -2352,7 +2430,7 @@ curl.exe -s -X POST http://127.0.0.1:6393/ops/anomaly/review -H "Content-Type: a
 sqlite3 ./scratch/sqlite/account.db "select AccountId,Reason,IssuedBy,EndsAtUnixMs from AccountSanction"
 ```
 
-기대 결과(직접 실행): 정지 행의 `EndsAtUnixMs`가 **0**(무기한)이다. 이어 같은 신고를 `dismiss`로 다시 처리해도 정지 행이 남는다. 마지막에 `POST /ops/unban`으로 정리한다.
+기대 결과(고치기 전의 직접 실행): 정지 행의 `EndsAtUnixMs`가 **0**(무기한)이다. 고친 뒤에는 `banMinutes`를 생략하면 `{"result":1}`이므로 `"banMinutes":1440`처럼 적어야 정지 행이 생긴다. 이어 같은 신고를 `dismiss`로 다시 처리해도 정지 행이 남는다. 마지막에 `POST /ops/unban`으로 정리한다.
 
 ### 실습 7. 키가 프로세스에 어떻게 들어가는지 읽기 [코드에서 도출]
 
@@ -2375,9 +2453,9 @@ dotnet list GatewayServer/GatewayServer.csproj package --vulnerable --include-tr
 
 - 저장소는 토큰을 해시로 저장하고 `FixedTimeEquals`로 비교하게 고쳤다(`RedisStore.HashMatches`). 어떤 단위 테스트를 추가하겠는가? (그 테스트는 "이걸 지우면 어떤 버그를 놓치나"를 통과하는가? 예를 들어 `SetAccountInfo` 뒤 Redis에 원문이 없다는 것, 틀린 토큰이 `null`을 돌려준다는 것.)
 - `SessionRateLimiter.Allow`에서 종료를 이미 요청한 세션에는 경고를 다시 남기지 않게 고쳐 보라. 23줄이 1줄이 되는지 실습 2의 폭주로 확인하라.
-- `AnomalyReviewRequest.BanMinutes`가 0일 때 `sanction`을 거절하도록 바꾸고, 기존 제재 도구가 깨지지 않는지 영향 범위를 적어 보라.
-- 로그아웃을 설계해 보라. `login:{계정}` 키를 지우면 충분한가, 이미 발급된 티켓·재개 토큰은 어떻게 하는가? 하루 고정 만료를 슬라이딩 갱신으로 바꾸면 어떤 위험이 생기는가?
-- Redis 서명 키를 무중단으로 회전하려면 `MessageSigner`를 어떻게 바꾸겠는가? (`InternalKeySet`처럼 확인 쪽은 여러 키를 받고 서명 쪽은 맨 앞 키만 쓰는 구조를 생각해 보라.) 재생을 막으려면 서명 본문에 무엇을 더하겠는가?
+- 저장소는 `BanMinutes`를 필수로 만들었다(생략 거절, 0은 명시한 무기한). 이 변경이 깨뜨리는 호출자(운영 도구, 문서의 예시)는 무엇이고, `0` 자체도 거절하는 안과 비교하면 어떤 트레이드오프가 있는가?
+- 저장소의 `POST /Logout`은 `login:{계정}`과 `login-generation:{계정}`을 지운다. 이미 발급된 티켓(30초)과 재개 토큰(60초), 이미 접속한 세션은 어떻게 되는가? 고정 만료를 슬라이딩 갱신으로 바꾸면 어떤 위험이 생기는가?
+- `MessageSigner`는 쉼표로 이은 키 꾸러미(서명은 첫 키, 확인은 모든 키)와 발행 시각·nonce로 회전과 재생 방지를 지원한다. 재시작 직후 60초 동안의 재생을 막으려면 nonce 기억을 어디에 두어야 하는가? 시계가 60초 넘게 어긋난 서버는 어떻게 되는가?
 - 입력 간격 규칙의 임계값을 정하려면 어떤 자료를 모아야 하는가? 정상 사용자 분포를 어떻게 얻겠는가?
 
 ---

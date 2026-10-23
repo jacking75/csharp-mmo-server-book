@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
 using SqlKata.Execution;
@@ -306,7 +307,7 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
         {
-            _logger.LogWarning(exception, "[CharacterRepository.ReserveReceipt] 같은 RequestId가 이미 진행 중이다. Operation: {Operation} RequestId: {RequestId}", operation, id);
+            _logger.LogWarning(exception, "[CharacterRepository.ReserveReceipt] Same RequestId is already in progress. Operation: {Operation} RequestId: {RequestId}", operation, id);
             return false;
         }
     }
@@ -567,7 +568,8 @@ public sealed class CharacterRepository(IRelationalConnectionFactory connections
     {
         var kind = dialect.Classify(exception);
         _metrics.DatabaseError(RepositoryName, kind);
-        _logger.LogError(exception, "[CharacterRepository.{Operation}] DB 예외 Kind: {Kind} RequestId: {RequestId}", operation, kind, id);
+        if (LogThrottle.Shared.TryPass($"db:CharacterRepository:{operation}:{kind}", out var suppressed))
+            _logger.LogError(exception, "[CharacterRepository.{Operation}] Database exception. Kind: {Kind} RequestId: {RequestId} Suppressed: {Suppressed}", operation, kind, id, suppressed);
         return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure, error, id);
     }
     private static CharacterServiceResponse<T> Ok<T>(T data,string requestId="")=>new(){Result=0,Data=data,RequestId=requestId}; private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result,int error=0,string id="")=>new(){Result=(int)result,CharacterErrorCode=error,RequestId=id}; private static bool ValidRequestId(string id)=>Guid.TryParseExact(id,"N",out _); private static bool ValidOwner(string id)=>!string.IsNullOrWhiteSpace(id)&&id.Length<=96; private static string Hash<T>(T value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant(); private static bool SameLook(CharacterDefaultsData d,CharacterCreateData c)=>d.Eye==c.Eye&&d.Armor==c.Armor&&d.Helmet==c.Helmet&&d.HairStyles.Any(hair => hair.Code == c.HairStyle)&&d.Cloak==c.Cloak&&d.Dress==c.Dress&&d.Pants==c.Pants&&d.Mustache==c.Mustache;

@@ -2,6 +2,7 @@ using System.Data.Common;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
+using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
 
@@ -285,7 +286,8 @@ public sealed class SocialRepository(IRelationalConnectionFactory connections, I
     {
         var kind = dialect.Classify(exception);
         _metrics.DatabaseError(RepositoryName, kind);
-        _logger.LogError(exception, "[SocialRepository.{Operation}] DB 예외 Kind: {Kind}", operation, kind);
+        if (LogThrottle.Shared.TryPass($"db:SocialRepository:{operation}:{kind}", out var suppressed))
+            _logger.LogError(exception, "[SocialRepository.{Operation}] Database exception. Kind: {Kind} Suppressed: {Suppressed}", operation, kind, suppressed);
         return Fail(SocialResult.Unavailable);
     }
 

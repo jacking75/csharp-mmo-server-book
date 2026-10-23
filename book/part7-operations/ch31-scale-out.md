@@ -193,6 +193,8 @@ JSON 키가 소문자로 시작하는 것은 `JsonSerializerDefaults.Web` 때문
 
 등록을 쓰는 코드는 9.3.8절이 `Announce`를 이미 보였다(`ServiceRegistry.cs:42-64`). 그 호출을 되풀이하는 쪽이 `ServiceHeartbeat`다.
 
+> **고친 뒤(O9).** 아래 코드는 책이 처음 읽은 `ServiceHeartbeat`(호스트가 뜨자마자 등록)다. 저장소는 그 뒤 등록을 **readiness를 따르게** 고쳤다. 절 끝의 "고친 뒤"를 본다.
+
 ```csharp
 public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistration registration,
     ILogger<ServiceHeartbeat> logger, IServiceLoadProbe? load = null) : BackgroundService
@@ -227,7 +229,7 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
     private static TimeSpan Lifetime => ServiceRegistry.Lifetime;
 }
 ```
-*`SharedDiscovery/ServiceHeartbeat.cs:26-57`*
+*`SharedDiscovery/ServiceHeartbeat.cs`(고치기 전 모양)*
 
 `ExecuteAsync`의 순서는 "먼저 한 번 등록, 그다음 `Lifetime / 3`(5초)마다 되풀이"다. 주기가 TTL의 3분의 1인 것이 요점이다. Redis가 잠깐 흔들려 한두 번을 놓쳐도 등록이 사라지지 않고, 프로세스가 정말 죽으면 TTL 안에 사라진다. `Current()`는 박동마다 점유율을 **다시 읽어** 등록 레코드에 얹는다. 주석대로 다시 읽지 않으면 등록소의 숫자가 기동 직후의 0으로 굳는다. `registration with { ... }`는 C#의 `record` 복사 문법이라 원본 등록은 그대로 두고 점유율만 바꾼 사본을 만든다.
 
@@ -248,7 +250,7 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
         TcpPort = options.GameTcpPort,
     });
 ```
-*`FieldServer/Program.cs:62-74`*
+*`FieldServer/Program.cs:65-77`*
 
 `AdvertiseHost`와 `ServiceAddress.Of`가 "어디로 오라"를 만든다. 서버는 보통 `0.0.0.0`으로 듣지만 상대에게 알려 줄 주소는 그것이 아니기 때문이다. 포트는 `Urls` 설정에서 뽑는다. 같은 값을 설정 두 곳에 적으면 언젠가 어긋나고, 그때 증상은 "왜인지 아무도 나에게 오지 않는다"라 찾기 어렵다(`ServiceAddress.cs:3-9` 주석). 반대로 로컬 기본값은 `AdvertiseHost`가 `127.0.0.1`이라서(`FieldServer/appsettings.json:38`), **Field를 다른 머신에 띄우면 이 값을 반드시 바꿔야 한다.** 바꾸지 않으면 Gateway가 자기 머신의 루프백으로 붙으려다 실패한다.
 
@@ -263,7 +265,7 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
 
 189행이 점유율의 분자다. `Count`는 입장 항목 수이고, 분모는 `_options.MaxCharacters`(192행)다. **분자가 Field 프로세스 전체의 인원이라는 점**은 31.6.5에서 문제가 된다. 한 Field가 맵 1·3·4를 함께 맡으면 세 맵이 같은 숫자를 본다.
 
-그리고 박동이 **준비(readiness)와 무관하다**는 점을 기록해 둔다. `ServiceHeartbeat`는 호스트가 뜨자마자 첫 줄에서 등록한다. [직접 실행] DBWorker 없이 Field를 띄운 실습에서 로그의 순서는 이랬다.
+그리고 박동이 **준비(readiness)와 무관했다**는 점을 기록해 둔다(고치기 전). `ServiceHeartbeat`는 호스트가 뜨자마자 첫 줄에서 등록했다. [직접 실행] DBWorker 없이 Field를 띄운 실습에서 로그의 순서는 이랬다.
 
 ```text
 16:40:14.434 [INF] Service announced. Role=field Service=ch31-field-a Channel=1
@@ -275,6 +277,8 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
 *실행 출력(`ch31-field-a.out.log` 발췌, 로그 한 줄의 앞쪽 시각·수준만 남겼다).*
 
 Field는 등록을 마친 지 0.3초 뒤에 게임 링크를 열었고, 그 뒤 약 27초 동안 DBWorker가 없어 표 세 개를 읽지 못했다. 그동안 등록소에는 이 Field가 **살아 있는 서버로** 올라가 있었다. Field의 `/health/ready`는 DBWorker 도달 여부까지 본다(`FieldServer/Program.cs:35-42`). 그러나 Gateway가 길을 만드는 근거는 readiness가 아니라 **등록**이다. 즉 이 저장소에서 등록은 "여기 있다(live)"이지 "받을 준비가 됐다(ready)"가 아니다. 준비 안 된 Field로 입장이 가면 DBWorker 호출이 실패해 입장이 거절되고 사용자는 캐릭터 선택 화면으로 돌아간다(10.4절). 상용이라면 준비가 되기 전에는 등록하지 않거나, 등록 레코드에 상태 칸을 두어 읽는 쪽이 거를 것이다. 이 저장소는 그러지 않는다(31.10 약점 표).
+
+**고친 뒤(O9).** `ServiceHeartbeat`는 이제 `HealthCheckService`로 `ready` 태그 검사 전체를 1초마다 돌려, 통과한 뒤에야 첫 등록을 하고(그 뒤 TTL/3 간격으로 갱신) 준비가 풀리면 `Withdraw`한다(`SharedDiscovery/ServiceHeartbeat.cs:41-78`). 그래서 위 실습처럼 DBWorker 없이 뜬 Field는 `db-worker`·`catalogs` 검사가 걸려 등록소에 오르지 않고, 정상 종료가 시작되면(readiness가 `not-draining`으로 내려간다) 1초 안에 등록이 거둬진다. 한계: 등록 레코드에 상태를 싣는 방식이 아니라 "준비되기 전에는 등록하지 않는" 방식이라, 읽는 쪽이 "있지만 준비 안 됨"과 "없음"을 구분하지 못한다. readiness 검사가 비싼 서버는 1초마다 그 검사를 한 번 더 돈다.
 
 등록하는 쪽의 마지막 일은 정상 종료 때 자기 등록을 지우는 것이다. `StopAsync`가 `Withdraw`를 부르고 TTL을 기다리지 않아 다른 프로세스가 곧바로 알아차린다. 다만 이 서비스는 **호스트에서 가장 먼저 등록돼서 가장 나중에 멈춘다.** `AddServiceDiscovery`의 주석이 그 의도를 적는다.
 
@@ -1134,9 +1138,10 @@ public sealed class ScalingPolicy
 
 ```csharp
     [HttpGet("scaling")]
-    public IActionResult GetScaling([FromServices] ScalingWatcher watcher)
+    public async Task<IActionResult> GetScaling([FromServices] ScalingWatcher watcher)
     {
-        if (!TryAuthorize(out _)) return Unauthorized();
+        if (!TryAuthorize(out var actor)) return await DenyAsync();
+        await _service.AuditReadAsync(actor, "scaling-read", String.Empty);
         return Ok(new
         {
             result = OpsResult.Ok,
@@ -1155,7 +1160,7 @@ public sealed class ScalingPolicy
         });
     }
 ```
-*`LoginServer/Api/Controllers/OpsController.cs:165-185`*
+*`LoginServer/Api/Controllers/OpsController.cs:164-185`*
 
 운영 키(`X-Ops-Key`)로 인증하고(`TryAuthorize`), `_latest`의 내용을 월드·결정(`action`, `mapId`, `channelId`, `serviceId`, `reason`) 목록으로 내보낸다. 이 API는 **판단만** 내놓는다. 이것을 읽어 실제로 Field를 띄우는 쪽이 `Invoke-AutoScale.ps1`이다. 스크립트의 `ScaleOut` 갈래에서 포트를 정하는 부분이다.
 
@@ -1517,7 +1522,7 @@ lookup threw RedisTimeoutException after 5025 ms; is RedisException=False
 
 | # | 항목 | 현재 상태 | 상용이라면 | 확인 |
 | --- | --- | --- | --- | --- |
-| ① | **등록은 live이지 ready가 아니다** | `ServiceHeartbeat`가 호스트 시작 즉시 등록한다. DBWorker가 없어 표를 못 읽는 Field도 등록소에 올라 있었다(31.3.3). Gateway는 등록만 보고 길을 낸다 | 준비된 뒤에 등록하거나, 등록 레코드에 상태 칸을 두어 읽는 쪽이 거른다 | 직접 실행 |
+| ① | **(고침, O9) 등록은 live이지 ready가 아니었다** | 처음에는 `ServiceHeartbeat`가 호스트 시작 즉시 등록했다. DBWorker가 없어 표를 못 읽는 Field도 등록소에 올라 있었고(31.3.3), Gateway는 등록만 보고 길을 냈다. **고쳤다**: 지금은 readiness 검사(`ready` 태그 전체)가 통과해야 등록하고, 1초 간격으로 다시 보며 준비가 풀리면(종료 시작 포함) 곧바로 거둔다. readiness 검사가 DI에 없으면 예전처럼 시작 즉시 올린다. Redis가 없어 실제 서버로는 확인하지 못했고 코드 변경과 빌드까지다 | 등록 레코드에 상태 칸을 두는 방법도 있다 | 직접 실행(고치기 전) |
 | ② | **월드 정원과 Field 정원이 이어지지 않는다** | `ClientAccess:WorldCapacity`는 월드에 하나, `MaxCharacters`는 Field마다 따로다. 합이 맞는지 확인하는 코드가 없다(31.5.3) | 기동 때 `Σ MaxCharacters`와 비교하거나 정원을 등록소의 합으로 계산 | 코드 확인 |
 | ③ | **채널 배정이 점유율을 보지 않는다** | 요청값, 저장된 `ChannelNum`, 첫 채널 순. `ChannelNum`은 쓰는 곳이 없어 사실상 늘 1. 합산 점유율만 보는 판단기와 합쳐 한 채널이 꽉 차도 증설이 없다(31.5.4, 31.9.5) | 가장 한산한 채널 추천·배정, 채널별 혼잡도 표시 | 직접 실행(판단기), 코드 확인 |
 | ④ | **같은 (맵, 채널)을 둘이 주장하면 정상 쪽도 사라진다** | `ServiceId`가 다르면 둘 다 버려 멀쩡한 채널이 최대 11초 사라진다. `ServiceId`가 같으면 표가 35초에 14번 바뀐다(31.9.4) | 기동 GUID로 같은 이름의 이중 기동을 감지하고, 이중 주장은 먼저 등록한 쪽을 유지 | 직접 실행, 접속자 끊김은 도출 |

@@ -71,16 +71,18 @@ try
             admin.MapGameServerHealthChecks();
             admin.MapServiceShutdown(operatorKeys);
         });
-    // 서버 간 링크의 TLS. 설정하지 않으면 예전처럼 평문으로 돈다.
+    // 서버 간 링크의 TLS. 설정하지 않으면 기동을 거부한다(Security:AllowPlaintext=true로 평문을 명시한 경우만 예외).
     var internalTls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     internalTls.Validate();
+    TransportSecurity.Require("InternalTls (Gateway-Field link)", internalTls.Enabled, builder.Configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
     if (internalTls.Enabled && string.IsNullOrWhiteSpace(internalTls.Thumbprint))
         throw new InvalidOperationException("InternalTls:Thumbprint is required when the Gateway connects over TLS.");
     builder.Services.AddSingleton(internalTls);
-    // 클라이언트 구간 암호화. 인증서를 주지 않으면 예전처럼 평문으로 돈다 —
+    // 클라이언트 구간 암호화. 인증서를 주지 않으면 기동을 거부한다. 평문은 Security:AllowPlaintext=true로 명시해야 하고 —
     // 앞단 프록시에서 종단하는 배치를 위한 것이고, 그 경우 이 Gateway 는 프록시 뒤에만 있어야 한다.
     var clientLink = builder.Configuration.GetSection(ClientLinkSecurityOptions.SectionName).Get<ClientLinkSecurityOptions>() ?? new ClientLinkSecurityOptions();
     clientLink.Validate();
+    TransportSecurity.Require("ClientLink (client-Gateway link)", clientLink.Enabled, builder.Configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
     builder.Services.AddSingleton(clientLink);
     builder.Services.AddSingleton<ClientLinkHandshake>();
     builder.Services.AddServiceDrain();
@@ -118,6 +120,7 @@ try
     builder.Services.AddSingleton(TimeProvider.System);
 
     builder.Services.AddSingleton<ClientConnectionRegistry>();
+    builder.Services.AddSingleton<ClientAddressGuard>();
     builder.Services.AddSingleton<UserManager>();
     builder.Services.AddSingleton<RedisTokenStore>();
     builder.Services.AddSingleton<RedisProcessor>();
@@ -170,7 +173,7 @@ try
 }
 catch (Exception ex)
 {
-    Log.Fatal(ex, "게이트웨이 서버가 예기치 않게 종료되었습니다");
+    Log.Fatal(ex, "Gateway server terminated unexpectedly");
 }
 finally
 {

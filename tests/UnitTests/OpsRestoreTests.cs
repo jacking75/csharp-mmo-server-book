@@ -64,7 +64,7 @@ public sealed class OpsRestoreTests
 
     private sealed class NullAudit : IOpsAuditLog
     {
-        public Task WriteAsync(OpsAuditEntry entry) => Task.CompletedTask;
+        public Task<bool> WriteAsync(OpsAuditEntry entry) => Task.FromResult(true);
     }
 
     private sealed class NullAnomalies : IAnomalyReview

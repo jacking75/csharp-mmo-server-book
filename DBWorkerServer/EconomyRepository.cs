@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
+using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
 using SharedWorld;
@@ -167,7 +168,7 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         if (rows != 1) return Fail<ShopResultData>(EconomyResult.NotFound, request.CommandId);
 
         var earned = (long)item.Value.Price * quantity * SellPermille / 1000;
-        var left = gold + earned;
+        if (!GoldMath.TryAdd(gold, earned, out var left)) return Fail<ShopResultData>(EconomyResult.GoldLimit, request.CommandId);
         await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
             ("@gold", left), ("@id", request.CharacterId));
         return Ok(new ShopResultData { Gold = left, ItemCode = code, Quantity = quantity }, request.CommandId);
@@ -314,7 +315,8 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
                 ("@now", now), ("@mail", request.MailId));
             if (claimed != 1) { await transaction.RollbackAsync(token); return Fail<ShopResultData>(EconomyResult.AlreadyClaimed, request.CommandId); }
 
-            var left = gold.Value + mailGold;
+            if (!GoldMath.TryAdd(gold.Value, mailGold, out var left))
+            { await transaction.RollbackAsync(token); return Fail<ShopResultData>(EconomyResult.GoldLimit, request.CommandId); }
             await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
                 ("@gold", left), ("@id", request.CharacterId));
 
@@ -340,7 +342,8 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
     private async Task<CharacterServiceResponse<object>> TradeSettleAttemptAsync(TradeSettleRequestData request, CancellationToken token)
     {
         if (!ValidId(request.CommandId) || request.LeftCharacterId <= 0 || request.RightCharacterId <= 0
-            || request.LeftCharacterId == request.RightCharacterId || request.LeftGold < 0 || request.RightGold < 0)
+            || request.LeftCharacterId == request.RightCharacterId || request.LeftGold < 0 || request.RightGold < 0
+            || !ValidOwner(request.LeftOwnerId) || request.LeftOwnerEpoch <= 0 || !ValidOwner(request.RightOwnerId) || request.RightOwnerEpoch <= 0)
             return Fail<object>(EconomyResult.InvalidRequest, request.CommandId);
 
         try
@@ -354,34 +357,43 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
             if (!await ReserveReceiptAsync(connection, transaction, request.CommandId, "trade", payloadHash, token))
             { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.Unavailable, request.CommandId); }
 
-            var left = await TradeSideAsync(connection, transaction, request.LeftCharacterId, request.LeftCharacterItemId, request.LeftGold, token);
-            var right = await TradeSideAsync(connection, transaction, request.RightCharacterId, request.RightCharacterItemId, request.RightGold, token);
-            if (left is null || right is null)
-            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.NotFound, request.CommandId); }
-
-            // 소유권을 서로 옮긴다. 아이템 행을 지우고 새로 만들지 않는 것이 중요하다 —
-            // 새로 만들면 그 순간 세상에 같은 아이템이 둘이 되고, 중간에 실패하면 둘 다 남는다.
-            // 교착을 피하려면 어느 요청에서든 같은 두 캐릭터를 같은 순서로 잠가야 한다.
-            if (request.LeftCharacterId < request.RightCharacterId)
+            // 두 캐릭터를 CharacterId 오름차순으로 먼저 잠그면서 writer lease(주인·epoch·시한)를 확인한다.
+            // 어느 쪽이 신청했든 같은 두 캐릭터는 같은 순서로 잠기므로 겹친 두 정산은 교착이 아니라 줄을 선다.
+            // 잠금 읽기(FOR UPDATE)라 격리 수준을 낮춰도 읽은 골드가 쓰기 전까지 바뀌지 않는다(Serializable 하나에 기대지 않는다).
+            var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
+            var leftFirst = request.LeftCharacterId < request.RightCharacterId;
+            long? leftGold, rightGold;
+            if (leftFirst)
             {
-                await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId,
-                    request.LeftCharacterItemId, left.Value - request.LeftGold + request.RightGold, token);
-                await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId,
-                    request.RightCharacterItemId, right.Value - request.RightGold + request.LeftGold, token);
+                leftGold = await OwnedGoldAsync(connection, transaction, request.LeftCharacterId, request.LeftOwnerId, request.LeftOwnerEpoch, now, token);
+                rightGold = await OwnedGoldAsync(connection, transaction, request.RightCharacterId, request.RightOwnerId, request.RightOwnerEpoch, now, token);
             }
             else
             {
-                await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId,
-                    request.RightCharacterItemId, right.Value - request.RightGold + request.LeftGold, token);
-                await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId,
-                    request.LeftCharacterItemId, left.Value - request.LeftGold + request.RightGold, token);
+                rightGold = await OwnedGoldAsync(connection, transaction, request.RightCharacterId, request.RightOwnerId, request.RightOwnerEpoch, now, token);
+                leftGold = await OwnedGoldAsync(connection, transaction, request.LeftCharacterId, request.LeftOwnerId, request.LeftOwnerEpoch, now, token);
             }
+            if (leftGold is null || rightGold is null)
+            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.Unavailable, request.CommandId); }
+
+            if (!await TradeSideOwnsAsync(connection, transaction, request.LeftCharacterId, request.LeftCharacterItemId, request.LeftGold, leftGold.Value, token)
+                || !await TradeSideOwnsAsync(connection, transaction, request.RightCharacterId, request.RightCharacterItemId, request.RightGold, rightGold.Value, token))
+            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.NotFound, request.CommandId); }
+
+            if (!GoldMath.TryAdd(leftGold.Value - request.LeftGold, request.RightGold, out var leftAfter)
+                || !GoldMath.TryAdd(rightGold.Value - request.RightGold, request.LeftGold, out var rightAfter))
+            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.GoldLimit, request.CommandId); }
+
+            // 소유권을 서로 옮긴다. 아이템 행을 지우고 새로 만들지 않는 것이 중요하다 —
+            // 새로 만들면 그 순간 세상에 같은 아이템이 둘이 되고, 중간에 실패하면 둘 다 남는다.
+            if (!await ApplyTradeSideAsync(connection, transaction, request.LeftCharacterId, request.RightCharacterId, request.LeftCharacterItemId, leftAfter, token)
+                || !await ApplyTradeSideAsync(connection, transaction, request.RightCharacterId, request.LeftCharacterId, request.RightCharacterItemId, rightAfter, token))
+            { await transaction.RollbackAsync(token); return Fail<object>(EconomyResult.NotFound, request.CommandId); }
 
             var response = Ok<object>(new(), request.CommandId);
             await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
             await transaction.CommitAsync(token);
 
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             gameLog?.Enqueue(
             [
                 new GameEventRecord { EventType = GameEventType.CurrencyChange, OccurredAtUnixMs = now, WorldId = options.WorldId, CharacterId = request.LeftCharacterId, IntA = request.RightGold - request.LeftGold, Detail = "trade" },
@@ -396,35 +408,42 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
     }
 
     /// <summary>
-    /// 거래 한쪽이 내놓은 것이 실제로 그의 것인지 확인하고 현재 골드를 돌려준다.
-    /// 아이템을 내놓지 않으면 소유 확인은 건너뛴다. 조건이 하나라도 어긋나면 null이다.
+    /// 거래 한쪽이 내놓겠다는 것이 실제로 그의 것인지 확인한다. 골드는 잠금 읽기로 얻은 현재 골드(<paramref name="ownedGold"/>)와 비교한다.
+    /// 아이템을 내놓지 않으면 아이템 확인은 건너뛴다. 조건이 하나라도 어긋나면 false다.
     /// </summary>
-    private async Task<long?> TradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId, long characterItemId, long gold, CancellationToken token)
+    private async Task<bool> TradeSideOwnsAsync(DbConnection connection, DbTransaction transaction, long characterId, long characterItemId, long offeredGold, long ownedGold, CancellationToken token)
     {
-        var value = await ScalarAsync(connection, transaction, "SELECT Gold FROM Character WHERE CharacterId=@id AND IsDelete=0", token, ("@id", characterId));
-        if (value is null) return null;
-        var owned = Convert.ToInt64(value);
-        if (owned < gold) return null;
-        if (characterItemId <= 0) return owned;
+        if (ownedGold < offeredGold) return false;
+        if (characterItemId <= 0) return true;
 
         // 내놓은 아이템이 본인 것이고, 정상 상태이며, 장착 중이 아니고, 귀속(Tradable=0)이 아니어야 한다.
         var code = await ScalarAsync(connection, transaction, "SELECT Code FROM CharacterItem WHERE CharacterItemId=@item AND CharacterId=@id AND Status=0", token,
             ("@item", characterItemId), ("@id", characterId));
-        if (code is null) return null;
+        if (code is null) return false;
         if (await ScalarAsync(connection, transaction, "SELECT Slot FROM CharacterEquipment WHERE CharacterId=@id AND CharacterItemId=@item", token,
-                ("@id", characterId), ("@item", characterItemId)) is not null) return null;
+                ("@id", characterId), ("@item", characterItemId)) is not null) return false;
         var item = await ItemAsync(Convert.ToInt32(code), token);
-        return item is { Tradable: true } ? owned : null;
+        return item is { Tradable: true };
     }
 
-    private async Task ApplyTradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId,
+    /// <summary>
+    /// 한쪽의 아이템을 상대에게 넘기고 이 쪽의 새 골드를 쓴다. 아이템 이전은 소유자·상태를 조건으로 건다 —
+    /// 앞의 확인과 이 쓰기 사이에 무슨 일이 있었어도 남의 아이템이나 이미 처분된 아이템은 옮기지 못한다.
+    /// </summary>
+    private async Task<bool> ApplyTradeSideAsync(DbConnection connection, DbTransaction transaction, long characterId,
         long receivingCharacterId, long characterItemId, long gold, CancellationToken token)
     {
         if (characterItemId > 0)
-            await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item", token,
-                ("@to", receivingCharacterId), ("@item", characterItemId));
+        {
+            var moved = await ExecuteAsync(connection, transaction,
+                "UPDATE CharacterItem SET CharacterId=@to WHERE CharacterItemId=@item AND CharacterId=@from AND Status=0", token,
+                ("@to", receivingCharacterId), ("@item", characterItemId), ("@from", characterId));
+            if (moved != 1) return false;
+        }
+
         await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
             ("@gold", gold), ("@id", characterId));
+        return true;
     }
 
     // ---- 공통 -------------------------------------------------------------------------------
@@ -472,7 +491,7 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
         {
-            _logger.LogWarning(exception, "[EconomyRepository.ReserveReceipt] 같은 CommandId가 이미 진행 중이다. Operation: {Operation}", operation);
+            _logger.LogWarning(exception, "[EconomyRepository.ReserveReceipt] Same CommandId is already in progress. Operation: {Operation}", operation);
             return false;
         }
     }
@@ -538,7 +557,8 @@ public sealed class EconomyRepository(IRelationalConnectionFactory connections, 
     {
         var kind = dialect.Classify(exception);
         _metrics.DatabaseError(RepositoryName, kind);
-        _logger.LogError(exception, "[EconomyRepository.{Operation}] DB 예외 Kind: {Kind} CommandId: {CommandId}", operation, kind, id);
+        if (LogThrottle.Shared.TryPass($"db:EconomyRepository:{operation}:{kind}", out var suppressed))
+            _logger.LogError(exception, "[EconomyRepository.{Operation}] Database exception. Kind: {Kind} CommandId: {CommandId} Suppressed: {Suppressed}", operation, kind, id, suppressed);
         return Fail<T>(EconomyResult.Unavailable, id);
     }
 

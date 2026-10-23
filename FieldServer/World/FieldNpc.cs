@@ -49,7 +49,7 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
         var distance = MathF.Sqrt(dx * dx + dy * dy);
         if (distance <= 0.01f) { _patrolTarget = (byte)(1 - _patrolTarget); return; }
 
-        var step = Math.Min(_spawn.MoveSpeed * (float)FieldWorld.TickPeriod.TotalSeconds, distance);
+        var step = Math.Min(Math.Clamp(_spawn.MoveSpeed, 0f, MovementLimits.MaxSpeedPerSecond) * (float)FieldWorld.TickPeriod.TotalSeconds, distance);
         var x = X + dx / distance * step;
         var y = Y + dy / distance * step;
         if (!MapCatalog.IsWalkable(MapId, x, y)) { _patrolTarget = (byte)(1 - _patrolTarget); return; }

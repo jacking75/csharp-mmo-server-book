@@ -78,6 +78,9 @@ public partial class EntityDelta : PacketBase
 
     [MemoryPackOrder(9)] public PlayerDeltaData[] Players { get; set; } = [];
     [MemoryPackOrder(10)] public NpcDeltaData[] Npcs { get; set; } = [];
+
+    /// <summary>내 현재 이동 속도(픽셀/초, 직업·버프 반영). 클라이언트 예측이 서버와 같은 걸음 크기로 움직이게 한다.</summary>
+    [MemoryPackOrder(11)] public float SelfMoveSpeed { get; set; }
 }
 
 /// <summary>

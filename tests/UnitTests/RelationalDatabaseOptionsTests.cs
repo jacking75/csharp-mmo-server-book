@@ -17,6 +17,8 @@ public class RelationalDatabaseOptionsTests
             Provider = "MySql",
             Connections = new Dictionary<string, string> { ["Master"] = primary },
             MaxPoolSize = maxPoolSize,
+            ConnectTimeoutSeconds = 0,
+            CommandTimeoutSeconds = 0,
         };
         if (replica is not null) options.ReadReplicas["Master"] = replica;
         return options;
@@ -52,6 +54,24 @@ public class RelationalDatabaseOptionsTests
     {
         var options = MySql("Server=primary;Database=master");
         Assert.Equal("Server=primary;Database=master", options.GetConnectionString("Master"));
+    }
+
+    [Fact]
+    public void 기본값은_연결_시한과_문장_시한과_풀_상한을_두_엔진의_열쇠_이름으로_정한다()
+    {
+        // 열쇠 이름이 틀리면 드라이버가 예외를 내거나(알 수 없는 열쇠) 조용히 무시한다.
+        // 드라이버의 연결 문자열 해석기로 읽어 실제로 값이 들어갔는지 본다.
+        var mySql = new RelationalDatabaseOptions { Provider = "MySql", Connections = { ["Game"] = "Server=db;Database=game" } };
+        var mySqlParsed = new MySqlConnector.MySqlConnectionStringBuilder(mySql.GetConnectionString("Game"));
+        Assert.Equal(3u, mySqlParsed.ConnectionTimeout);
+        Assert.Equal(10u, mySqlParsed.DefaultCommandTimeout);
+        Assert.Equal(64u, mySqlParsed.MaximumPoolSize);
+
+        var postgres = new RelationalDatabaseOptions { Provider = "PostgreSql", Connections = { ["Game"] = "Host=db;Database=game" } };
+        var postgresParsed = new Npgsql.NpgsqlConnectionStringBuilder(postgres.GetConnectionString("Game"));
+        Assert.Equal(3, postgresParsed.Timeout);
+        Assert.Equal(10, postgresParsed.CommandTimeout);
+        Assert.Equal(64, postgresParsed.MaxPoolSize);
     }
 
     [Fact]

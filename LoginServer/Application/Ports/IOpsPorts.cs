@@ -30,7 +30,8 @@ public interface IAccountSanctionRepository
 /// <summary>GM 행위 감사 로그. 게임 로그와 같은 Log DB에 있지만 표와 보존 정책은 다르다.</summary>
 public interface IOpsAuditLog
 {
-    Task WriteAsync(OpsAuditEntry entry);
+    /// <summary>감사 한 줄을 쓴다. 쓰지 못하면 false다 - 호출자가 운영자에게 알려야 한다.</summary>
+    Task<bool> WriteAsync(OpsAuditEntry entry);
 }
 
 /// <summary>

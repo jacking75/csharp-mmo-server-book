@@ -53,6 +53,9 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 if (!await session.Receive.ReadFrameAsync(stream, token)) return;
                 var hello = PacketHeader.ReadId(session.Receive.Frame.Span) != (ushort)InternalFieldPacketId.GatewayHello
                     ? null : MemoryPackSerializer.Deserialize<GatewayHello>(session.Receive.Frame.Span);
+                // 지형이 다른 두 서버가 같은 맵을 다루지 않게 링크를 닫는다. 원인을 알 수 있게 버전 불일치는 로그로 남긴다(키는 남기지 않는다).
+                if (hello is not null && hello.MapDataVersion != MapCatalog.MapDataVersion)
+                    _logger.LogError("Gateway link rejected: map data version mismatch. Gateway={GatewayVersion} Field={FieldVersion}", hello.MapDataVersion, MapCatalog.MapDataVersion);
                 if (hello is null || hello.ProtocolVersion != 1 || hello.WorldId != _options.WorldId || hello.MapDataVersion != MapCatalog.MapDataVersion
                     || !_acceptedKeys.Matches("gateway", hello.InternalKey) || !Guid.TryParseExact(hello.GatewayInstanceId, "N", out _)) return;
                 session.Attach(hello.GatewayInstanceId);

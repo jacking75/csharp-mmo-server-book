@@ -102,7 +102,7 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
             if (player.Dead || _time.GetElapsedTime(player.LastInputTimestamp, timestamp) > InputExpiry || (player.DirectionX == 0 && player.DirectionY == 0)) continue;
             var scale = player.DirectionX != 0 && player.DirectionY != 0 ? 0.70710678f : 1f;
             // 한 tick에 나아가는 거리는 능력치 표의 초당 이동 속도에서 온다. 이동 속도 버프가 백분율로 더해진다.
-            var distance = player.MoveSpeed * (float)TickPeriod.TotalSeconds * (1f + player.BuffValue(SkillBuffKind.MoveSpeed) / 100f) * scale;
+            var distance = player.EffectiveMoveSpeed * (float)TickPeriod.TotalSeconds * scale;
             var x = player.X + player.DirectionX * distance;
             var y = player.Y + player.DirectionY * distance;
             if (MapCatalog.IsWalkable(player.MapId, x, player.Y)) player.MoveTo(x, player.Y);

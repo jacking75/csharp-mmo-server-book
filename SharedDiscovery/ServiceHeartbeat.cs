@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
@@ -20,23 +21,60 @@ public interface IServiceLoadProbe
 /// <summary>
 /// 자기 등록을 주기적으로 밀어 넣고, 정상 종료 때 지운다.
 ///
-/// 주기가 TTL 의 3분의 1인 것이 요점이다. Redis 가 잠깐 흔들려 한 번을 놓쳐도 등록이 사라지지 않고,
+/// 갱신 주기가 TTL 의 3분의 1인 것이 요점이다. Redis 가 잠깐 흔들려 한 번을 놓쳐도 등록이 사라지지 않고,
 /// 프로세스가 정말 죽으면 TTL 안에 사라진다.
+///
+/// <b>등록은 live 가 아니라 ready 를 뜻한다.</b> 호스트가 시작됐다고 올리지 않고 readiness 검사가 통과한 뒤에 올린다.
+/// 의존(DBWorker·표)이 아직 준비되지 않은 서버나, 종료를 시작해 readiness 가 내려간 서버가 등록소에 남아
+/// Gateway·Login 이 그쪽으로 길을 내는 일을 막는다. 준비가 풀리면(종료 시작 포함) 등록을 곧바로 거둔다.
+/// readiness 검사가 DI 에 없으면(<see cref="HealthCheckService"/> 미등록) 예전처럼 시작 즉시 올린다.
 /// </summary>
 public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistration registration,
-    ILogger<ServiceHeartbeat> logger, IServiceLoadProbe? load = null) : BackgroundService
+    ILogger<ServiceHeartbeat> logger, IServiceLoadProbe? load = null, HealthCheckService? health = null) : BackgroundService
 {
+    // SharedObservability 의 GameServerHealthChecks.ReadyTag 와 같은 값이다(이 라이브러리는 그쪽을 참조하지 않는다).
+    private const string ReadyTag = "ready";
+
+    // 준비 여부를 보는 간격. 갱신(TTL/3)보다 촘촘해야 기동 직후 등록이 늦지 않고, 종료 시작을 빨리 알아챈다.
+    private static readonly TimeSpan ReadinessInterval = TimeSpan.FromSeconds(1);
+
     protected override async Task ExecuteAsync(CancellationToken token)
     {
-        registry.Announce(Current());
-        logger.LogInformation("Service announced. Role={Role} Service={ServiceId} Channel={ChannelId}",
-            registration.Role, registration.ServiceId, registration.ChannelId);
-        using var timer = new PeriodicTimer(Lifetime / 3);
+        var announced = false;
+        var lastAnnounceTick = 0L;
+        using var timer = new PeriodicTimer(ReadinessInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(token)) registry.Announce(Current());
+            do
+            {
+                var ready = await IsReadyAsync(token);
+                if (ready && (!announced || Environment.TickCount64 - lastAnnounceTick >= Lifetime.TotalMilliseconds / 3))
+                {
+                    registry.Announce(Current());
+                    lastAnnounceTick = Environment.TickCount64;
+                    if (!announced)
+                        logger.LogInformation("Service announced. Role={Role} Service={ServiceId} Channel={ChannelId}",
+                            registration.Role, registration.ServiceId, registration.ChannelId);
+                    announced = true;
+                }
+                else if (!ready && announced)
+                {
+                    registry.Withdraw(registration);
+                    announced = false;
+                    logger.LogWarning("Service withdrawn because it is not ready. Role={Role} Service={ServiceId}",
+                        registration.Role, registration.ServiceId);
+                }
+            }
+            while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) { }
+    }
+
+    private async Task<bool> IsReadyAsync(CancellationToken token)
+    {
+        if (health is null) return true;
+        var report = await health.CheckHealthAsync(check => check.Tags.Contains(ReadyTag), token);
+        return report.Status == HealthStatus.Healthy;
     }
 
     /// <summary>
@@ -48,7 +86,8 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
 
     public override async Task StopAsync(CancellationToken token)
     {
-        // 등록을 먼저 지운다. 그래야 종료를 시작한 프로세스로 새 요청이 흘러들지 않는다.
+        // 가장 먼저 등록했으므로 호스트가 가장 나중에 멈춘다(AddServiceDiscovery 참고). 다른 서비스의 종료 절차가
+        // 끝난 뒤에야 등록을 지우고, 박동을 멈추기 전에 지워서 마지막 박동이 다시 올리지 못하게 한다.
         registry.Withdraw(registration);
         await base.StopAsync(token);
     }

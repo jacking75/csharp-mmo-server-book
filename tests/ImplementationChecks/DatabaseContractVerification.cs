@@ -40,7 +40,8 @@ internal static partial class DatabaseContractVerification
             await InitializeSchemasAsync(options);
             await SeedAsync(options);
             await VerifyContractsAsync(options, includeRedis);
-            Console.WriteLine($"DB03 {(includeRedis ? "all" : "all except Redis")} contract checks passed for {provider}.");
+            if (_passedAssertions == 0) throw new InvalidOperationException("DB03 contract checks ran no assertions.");
+            Console.WriteLine($"DB03 {(includeRedis ? "all" : "all except Redis")} contract checks passed for {provider}. Assertions={_passedAssertions}");
         }
         finally
         {
@@ -428,16 +429,46 @@ internal static partial class DatabaseContractVerification
 
         using var contentLoggers = LoggerFactory.Create(builder => builder.AddConsole());
         var economy = new EconomyRepository(connections, dialect, options, contentLoggers.CreateLogger<EconomyRepository>());
-        var tradeA = economy.TradeSettleAsync(new TradeSettleRequestData
+        // 쓰기 트랜잭션이 실제로 Serializable로 도는지 DB에 묻는 시작 검사. 세 엔진 모두 통과해야 한다.
+        await using (var isolationConnection = await allConnections.OpenAsync("Game1"))
+            await dialect.VerifyWriteIsolationAsync(isolationConnection);
+
+        // 거래 정산은 두 캐릭터 모두의 writer lease(주인·epoch)를 확인한다. 정산 전에 둘 다 lease를 잡는다.
+        var owner = "field:v07";
+        var acquired = await characters.AcquireAsync(new RuntimeAcquireRequest
         {
-            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = leftId,
-            LeftCharacterItemId = leftItemId, RightCharacterId = rightId, RightCharacterItemId = rightItemId,
+            WorldId = 1, CharacterId = leftId, OwnerId = owner, RequestId = Guid.NewGuid().ToString("N"),
         }, CancellationToken.None);
-        var tradeB = economy.TradeSettleAsync(new TradeSettleRequestData
+        Require(acquired.Result == 0 && acquired.Data is not null, "content contract: runtime acquire failed.");
+        var ownerEpoch = acquired.Data!.OwnerEpoch;
+        var rightOwner = "field:v07-right";
+        var rightAcquired = await characters.AcquireAsync(new RuntimeAcquireRequest
         {
-            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = rightId,
-            LeftCharacterItemId = rightItemId, RightCharacterId = leftId, RightCharacterItemId = leftItemId,
+            WorldId = 1, CharacterId = rightId, OwnerId = rightOwner, RequestId = Guid.NewGuid().ToString("N"),
         }, CancellationToken.None);
+        Require(rightAcquired.Result == 0 && rightAcquired.Data is not null, "content contract: right runtime acquire failed.");
+        var rightEpoch = rightAcquired.Data!.OwnerEpoch;
+        TradeSettleRequestData Trade(long leftCharacter, long leftItem, long rightCharacter, long rightItem, long leftGold = 0, long rightGold = 0, string? commandId = null)
+        {
+            var leftIsLeft = leftCharacter == leftId;
+            return new TradeSettleRequestData
+            {
+                WorldId = 1, CommandId = commandId ?? Guid.NewGuid().ToString("N"),
+                LeftCharacterId = leftCharacter, LeftOwnerId = leftIsLeft ? owner : rightOwner, LeftOwnerEpoch = leftIsLeft ? ownerEpoch : rightEpoch,
+                LeftCharacterItemId = leftItem, LeftGold = leftGold,
+                RightCharacterId = rightCharacter, RightOwnerId = leftIsLeft ? rightOwner : owner, RightOwnerEpoch = leftIsLeft ? rightEpoch : ownerEpoch,
+                RightCharacterItemId = rightItem, RightGold = rightGold,
+            };
+        }
+
+        // lease를 잃은(epoch가 낡은) Field의 정산은 거절된다. 낡은 Field가 새 writer의 캐릭터를 바꾸면 안 된다.
+        var staleTrade = Trade(leftId, leftItemId, rightId, rightItemId);
+        staleTrade.LeftOwnerEpoch = ownerEpoch + 100;
+        var staleResult = await economy.TradeSettleAsync(staleTrade, CancellationToken.None);
+        Require(staleResult.Result == (int)EconomyResult.Unavailable, $"content contract: stale-epoch trade was settled. Result={staleResult.Result}");
+
+        var tradeA = economy.TradeSettleAsync(Trade(leftId, leftItemId, rightId, rightItemId), CancellationToken.None);
+        var tradeB = economy.TradeSettleAsync(Trade(rightId, rightItemId, leftId, leftItemId), CancellationToken.None);
         var trades = await Task.WhenAll(tradeA, tradeB);
         Require(trades.Count(result => result.Result == 0) == 1
             && trades.Count(result => result.Result == (int)EconomyResult.NotFound) == 1,
@@ -451,20 +482,35 @@ internal static partial class DatabaseContractVerification
             boundItemId = Convert.ToInt64(await ScalarAsync(game,
                 $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2103 ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
         }
-        var boundTrade = await economy.TradeSettleAsync(new TradeSettleRequestData
-        {
-            WorldId = 1, CommandId = Guid.NewGuid().ToString("N"), LeftCharacterId = leftId,
-            LeftCharacterItemId = boundItemId, RightCharacterId = rightId, RightCharacterItemId = leftItemId,
-        }, CancellationToken.None);
+        var boundTrade = await economy.TradeSettleAsync(Trade(leftId, boundItemId, rightId, leftItemId), CancellationToken.None);
         Require(boundTrade.Result == (int)EconomyResult.NotFound, $"content contract: bound item was tradable. Result={boundTrade.Result}");
 
-        var owner = "field:v07";
-        var acquired = await characters.AcquireAsync(new RuntimeAcquireRequest
+        // 같은 CommandId로 정산을 다시 보내면(응답 유실 뒤 재전송) 영수증이 첫 결과를 재생한다. 골드가 두 번 오가지 않는다.
+        var goldCommand = Guid.NewGuid().ToString("N");
+        var goldTrade = await economy.TradeSettleAsync(Trade(leftId, 0, rightId, 0, leftGold: 0, rightGold: 2, commandId: goldCommand), CancellationToken.None);
+        var goldReplay = await economy.TradeSettleAsync(Trade(leftId, 0, rightId, 0, leftGold: 0, rightGold: 2, commandId: goldCommand), CancellationToken.None);
+        Require(goldTrade.Result == 0 && goldReplay.Result == 0, $"content contract: gold trade or its replay failed. Results={goldTrade.Result},{goldReplay.Result}");
+        await using (var game = await allConnections.OpenAsync("Game1"))
         {
-            WorldId = 1, CharacterId = leftId, OwnerId = owner, RequestId = Guid.NewGuid().ToString("N"),
-        }, CancellationToken.None);
-        Require(acquired.Result == 0 && acquired.Data is not null, "content contract: runtime acquire failed.");
-        var ownerEpoch = acquired.Data!.OwnerEpoch;
+            // 두 캐릭터 모두 시작 골드 10. right가 left에게 2를 주면 left 12, right 8.
+            Require(Convert.ToInt64(await ScalarAsync(game, $"SELECT {q("Gold")} FROM {q("Character")} WHERE {q("CharacterId")}=@id", ("@id", leftId))) == 12
+                && Convert.ToInt64(await ScalarAsync(game, $"SELECT {q("Gold")} FROM {q("Character")} WHERE {q("CharacterId")}=@id", ("@id", rightId))) == 8,
+                "content contract: replayed gold trade moved gold more than once.");
+
+            // Character.Gold >= 0 제약. 세 엔진 모두 음수를 거절해야 한다.
+            var negativeRejected = false;
+            try { await ExecuteAsync(game, $"UPDATE {q("Character")} SET {q("Gold")}=-5 WHERE {q("CharacterId")}=@id", ("@id", leftId)); }
+            catch (Exception) { negativeRejected = true; }
+            Require(negativeRejected, "content contract: negative Character.Gold was accepted by the database.");
+
+            // 가산 오버플로: long 범위를 넘기는 거래는 조용히 음수로 돌지 않고 GoldLimit으로 거절되며 골드는 그대로다.
+            await ExecuteAsync(game, $"UPDATE {q("Character")} SET {q("Gold")}=9223372036854775800 WHERE {q("CharacterId")}=@id", ("@id", leftId));
+            var overflow = await economy.TradeSettleAsync(Trade(leftId, 0, rightId, 0, leftGold: 0, rightGold: 8), CancellationToken.None);
+            Require(overflow.Result == (int)EconomyResult.GoldLimit
+                && Convert.ToInt64(await ScalarAsync(game, $"SELECT {q("Gold")} FROM {q("Character")} WHERE {q("CharacterId")}=@id", ("@id", leftId))) == 9223372036854775800,
+                $"content contract: gold overflow was not rejected. Result={overflow.Result}");
+            await ExecuteAsync(game, $"UPDATE {q("Character")} SET {q("Gold")}=12 WHERE {q("CharacterId")}=@id", ("@id", leftId));
+        }
 
         var purchases = await Task.WhenAll(
             economy.ShopAsync(new ShopCommandRequestData { WorldId = 1, CharacterId = leftId, OwnerId = owner, OwnerEpoch = ownerEpoch, CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2104, Quantity = 1, ServiceId = 102 }, CancellationToken.None),
@@ -780,6 +826,34 @@ internal static partial class DatabaseContractVerification
         var ownerAfterStaleRelease = Convert.ToString(await ScalarAsync(connection,
             $"SELECT {q("OwnerId")} FROM {q("CharacterRuntime")} WHERE {q("CharacterId")}=@id", ("@id", characterId)));
         Require(ownerAfterStaleRelease == "db03:replacement", "writer lease: stale release changed the current owner.");
+
+        // 같은 OwnerId가 시한이 지난 뒤 다시 acquire하면 epoch만 낡은 저장이 남는다(재시작한 Field가 옛 인스턴스의 저장을 거절하는 경우).
+        // OwnerId가 달라지는 위 경우와 달리 이 경우는 OwnerEpoch 조건만이 막는다.
+        await ExecuteAsync(connection,
+            $"UPDATE {q("CharacterRuntime")} SET {q("LeaseExpiresAtUnixMs")}=0 WHERE {q("CharacterId")}=@id", ("@id", characterId));
+        var sameOwnerAgain = await repository.AcquireAsync(new RuntimeAcquireRequest
+        {
+            WorldId = 1,
+            CharacterId = characterId,
+            OwnerId = "db03:replacement",
+            RequestId = Guid.NewGuid().ToString("N")
+        }, CancellationToken.None);
+        Require(sameOwnerAgain.Result == 0 && sameOwnerAgain.Data!.OwnerEpoch > replacement.Data!.OwnerEpoch,
+            "writer lease: same owner re-acquire did not raise the epoch.");
+        var staleEpochSave = await repository.SaveAsync(new RuntimeSaveRequest
+        {
+            WorldId = save.WorldId,
+            CharacterId = save.CharacterId,
+            OwnerId = "db03:replacement",
+            OwnerEpoch = replacement.Data!.OwnerEpoch,
+            ExpectedVersion = sameOwnerAgain.Data!.StateVersion,
+            MapId = 1,
+            PositionX = 100,
+            PositionY = 100,
+            RequestId = Guid.NewGuid().ToString("N")
+        }, CancellationToken.None);
+        Require(staleEpochSave.Result == (int)CharacterServiceResult.VersionConflict,
+            "writer lease: save with a stale epoch from the same owner was accepted.");
     }
 
     private static async Task VerifyEquipmentContractAsync(CharacterRepository repository, IRelationalConnectionFactory factory,
@@ -1117,11 +1191,15 @@ internal static partial class DatabaseContractVerification
         }
     }
 
+    private static int _passedAssertions;
+
     private static void Require(bool condition, string message)
     {
         if (!condition)
         {
             throw new InvalidOperationException(message);
         }
+
+        _passedAssertions++;
     }
 }

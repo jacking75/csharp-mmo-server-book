@@ -11,9 +11,11 @@ public static class GameServerRequestLogging
     // 주기적으로 도는 내부 호출과 관측 경로는 그대로 두면 로그를 뒤덮으므로 그 경로만 Debug로 낮춘다.
     public static IApplicationBuilder UseGameServerRequestLogging(this IApplicationBuilder app, params string[] highFrequencyPaths)
         => app.UseSerilogRequestLogging(logging => logging.GetLevel = (context, _, failure) =>
-            failure is not null || context.Response.StatusCode >= 500 ? LogEventLevel.Error
-            : context.Request.Path.StartsWithSegments(GameServerHealthChecks.PathPrefix)
-                || context.Request.Path.StartsWithSegments(GameServerMetrics.ScrapePath)
+            // 준비 안 됨(503)은 오케스트레이터가 초마다 묻는 정상 응답이다. 매번 Error를 남기면 장애 때 로그가 부하가 된다.
+            // 어느 검사가 걸렸는지는 판정이 바뀐 순간 한 번 남는다(GameServerHealthChecks의 HealthTransitionLog).
+            context.Request.Path.StartsWithSegments(GameServerHealthChecks.PathPrefix) && failure is null ? LogEventLevel.Debug
+            : failure is not null || context.Response.StatusCode >= 500 ? LogEventLevel.Error
+            : context.Request.Path.StartsWithSegments(GameServerMetrics.ScrapePath)
                 || highFrequencyPaths.Any(path => context.Request.Path.StartsWithSegments(path)) ? LogEventLevel.Debug
             : LogEventLevel.Information);
 }

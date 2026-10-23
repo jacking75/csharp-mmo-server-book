@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
+using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
 
@@ -218,7 +219,7 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
         {
-            _logger.LogWarning(exception, "[GmRepository.ReserveReceipt] 같은 RequestId가 이미 진행 중이다. RequestId: {RequestId}", id);
+            _logger.LogWarning(exception, "[GmRepository.ReserveReceipt] Same RequestId is already in progress. RequestId: {RequestId}", id);
             return false;
         }
     }
@@ -278,7 +279,8 @@ public sealed class GmRepository(IRelationalConnectionFactory connections, IData
     {
         var kind = dialect.Classify(exception);
         _metrics.DatabaseError(RepositoryName, kind);
-        _logger.LogError(exception, "[GmRepository.{Operation}] DB 예외 Kind: {Kind} RequestId: {RequestId}", operation, kind, id);
+        if (LogThrottle.Shared.TryPass($"db:GmRepository:{operation}:{kind}", out var suppressed))
+            _logger.LogError(exception, "[GmRepository.{Operation}] Database exception. Kind: {Kind} RequestId: {RequestId} Suppressed: {Suppressed}", operation, kind, id, suppressed);
         return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure, id);
     }
 

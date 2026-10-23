@@ -26,6 +26,18 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// <summary>거래를 걸 수 있는 거리(픽셀). 가까이 있어야 한다는 제약이 거래 세션을 한 Field 안에 묶는다.</summary>
     private const float TradeRadius = 300f;
 
+    /// <summary>결과를 모르는 거래 정산을 같은 CommandId로 보내는 최대 횟수(처음 포함).</summary>
+    private const int TradeSettleAttempts = 3;
+
+    /// <summary>
+    /// 처치 보상이 실패했을 때 같은 RequestId로 다시 보내는 간격. 합이 약 1분이다 — DBWorker 안의 짧은 재시도(3회)를 넘는 경합·장애를 견딘다.
+    /// 그래도 안 되면 요청 내용을 오류 로그에 남기고 포기한다.
+    /// </summary>
+    private static readonly TimeSpan[] RewardRetryDelays = [.. new[] { 1, 2, 4, 8, 15, 30 }.Select(seconds => TimeSpan.FromSeconds(seconds))];
+
+    /// <summary>퇴장이 보상 재시도를 기다리는 최대 시간. lease를 반납하면 보상이 거절되므로 잠시 기다리지만 퇴장을 오래 붙잡지는 않는다.</summary>
+    private static readonly TimeSpan RewardRetryLeaveWait = TimeSpan.FromSeconds(10);
+
     private readonly AdmissionRegistry _registry = registry;
     private readonly FieldWorld _world = world;
     private readonly AoiPublisher _aoi = aoi;
@@ -46,6 +58,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
     // 진행 중인 거래. 캐릭터 번호 -> 세션. 두 사람이 같은 세션을 가리킨다.
     private readonly Dictionary<long, TradeSession> _trades = [];
+    // 첫 시도가 실패해 재시도 중인 처치 보상. RequestId -> (캐릭터, 끝났음을 알리는 Task). 재시도 Task와 퇴장 경로가 함께 보므로 동시 사전이다.
+    private readonly ConcurrentDictionary<string, (long CharacterId, Task Done)> _rewardRetries = new();
     // 세션마다 아직 Gateway가 가져가지 않은 패킷 수. 밀린 세션의 시야 갱신을 건너뛰는 근거다.
     private readonly Dictionary<string, int> _pendingBySession = [];
     private readonly List<(PlayerState Player, PlayerSave Save)> _dueSaves = [];
@@ -56,6 +70,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private long _lastTickAt;
     private long _droppedQueueItems;
     private long _rejectedQueueItems;
+    private volatile bool _catalogLoadStarted;
+    private volatile bool _npcSpawnsLoaded;
     private long _previousTickStart;
     private CancellationToken _runtimeCancellationToken;
 
@@ -83,8 +99,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     public async Task<FieldJoinResponse> JoinAsync(FieldJoinRequest request, CancellationToken token)
     {
-        // 종료 중인 Field는 새 손님을 받지 않는다. Gateway는 Full을 다른 Field로 옮길 근거로 쓴다.
-        if (_drain.IsDraining)
+        // 종료 중이거나 표를 아직 못 읽은 Field는 새 손님을 받지 않는다. 기본 능력치로 캐릭터를 만들면 읽은 뒤에도 그 값이 남는다.
+        // Gateway는 Full을 다른 Field로 옮길 근거로 쓴다.
+        if (_drain.IsDraining || !CatalogsReady)
             return new FieldJoinResponse { Result = (int)FieldAdmissionResult.Full, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId };
         var existing = await OnLoopAsync(() => _registry.TryGetJoin(request, out var response) ? response : null, token);
         if (existing is not null) return existing;
@@ -94,7 +111,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         var response = await OnLoopAsync(() => _registry.Join(request, acquired.Data), token);
         if (response.Result != 0)
         {
-            await _dbWorker.ReleaseAsync(new PlayerSave(request.WorldId, request.CharacterId, owner, acquired.Data.OwnerEpoch, acquired.Data.StateVersion, acquired.Data.MapId, acquired.Data.PositionX, acquired.Data.PositionY, acquired.Data.Hp, acquired.Data.DeadAtUnixMs), token);
+            await _dbWorker.ReleaseAsync(new PlayerSave(request.WorldId, request.CharacterId, owner, acquired.Data.OwnerEpoch, acquired.Data.StateVersion, acquired.Data.MapId, acquired.Data.PositionX, acquired.Data.PositionY, acquired.Data.Hp, acquired.Data.DeadAtUnixMs, string.Empty), token);
             return response;
         }
 
@@ -305,7 +322,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     {
         var drops = _npcTypes.RollDrops(kill.Type.NpcTypeId, Random.Shared);
         var partyMembers = await OnLoopAsync(() => ExpShareTargets(player), token);
-        var reward = await _dbWorker.RewardAsync(new CombatRewardRequest
+        var request = new CombatRewardRequest
         {
             WorldId = _options.WorldId,
             RequestId = KillRequestId(_options.WorldId, kill.NpcId, kill.DeathSequence,
@@ -319,27 +336,98 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             Gold = kill.Type.GoldReward,
             ItemCodes = [.. drops],
             PartyMemberIds = partyMembers,
-        }, token);
+        };
 
-        if (reward.Result != 0 || reward.Data is null)
+        // 요청은 한 번만 만든다. 굴린 드롭·파티 구성이 바뀌면 같은 RequestId의 내용이 달라져 영수증이 충돌로 거절한다.
+        var reward = await _dbWorker.RewardAsync(request, token);
+        if (reward.Result == 0 && reward.Data is not null) { await ApplyKillRewardAsync(admissionId, player, kill, reward.Data, token); return; }
+        if (!IsOutcomeUnknown(reward.Result)) { LogRewardLost(request, reward.Result.ToString()); return; }
+        KeepRetryingKillReward(admissionId, player, kill, request);
+    }
+
+    // DBWorker가 결과를 정해 주지 못한 실패다(DB 오류·경합 소진·큐 가득). 반영됐을 수도 아닐 수도 있으니 같은 RequestId로 다시 보내면 된다.
+    // 그 밖의 실패(소유권 상실·잘못된 요청·키 충돌)는 다시 보내도 같다.
+    private static bool IsOutcomeUnknown(int result)
+        => result is (int)CharacterServiceResult.DatabaseFailure or (int)CharacterServiceResult.Overloaded;
+
+    /// <summary>
+    /// 첫 시도가 실패한 처치 보상을 같은 RequestId로 계속 다시 보낸다(보관). 영수증이 있으므로 첫 시도가 사실은 반영됐어도 두 번 들어가지 않는다.
+    /// 게임 루프도, 이 세션의 다른 명령도 기다리게 하지 않으려고 따로 돈다. 퇴장은 이 재시도가 끝나길 잠시 기다린다(<see cref="WaitForRewardRetriesAsync"/>) —
+    /// lease를 반납하면 보상은 소유권 불일치로 영영 거절되기 때문이다.
+    /// </summary>
+    private void KeepRetryingKillReward(string admissionId, PlayerState player, Kill kill, CombatRewardRequest request)
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _rewardRetries[request.RequestId] = (request.CharacterId, finished.Task);
+        _ = RetryKillRewardAsync(admissionId, player, kill, request, finished);
+    }
+
+    private async Task RetryKillRewardAsync(string admissionId, PlayerState player, Kill kill, CombatRewardRequest request, TaskCompletionSource finished)
+    {
+        try
         {
-            _logger.LogWarning("Kill reward failed. Character={CharacterId} Npc={NpcId} Result={Result}", player.Admission.CharacterId, kill.NpcId, reward.Result);
-            return;
-        }
+            foreach (var delay in RewardRetryDelays)
+            {
+                await Task.Delay(delay, _time, _runtimeCancellationToken);
+                _metrics.RewardRetried();
+                var reward = await _dbWorker.RewardAsync(request, _runtimeCancellationToken);
+                if (reward.Result == 0 && reward.Data is not null) { await ApplyKillRewardAsync(admissionId, player, kill, reward.Data, _runtimeCancellationToken); return; }
+                if (!IsOutcomeUnknown(reward.Result)) { LogRewardLost(request, reward.Result.ToString()); return; }
+            }
 
-        player.Anomalies.RecordKill(_time.GetTimestamp());
+            LogRewardLost(request, "retries exhausted");
+        }
+        catch (OperationCanceledException) { LogRewardLost(request, "shutdown"); }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Kill reward retry failed. RequestId={RequestId}", request.RequestId);
+            LogRewardLost(request, "exception");
+        }
+        finally
+        {
+            _rewardRetries.TryRemove(request.RequestId, out _);
+            finished.SetResult();
+        }
+    }
+
+    /// <summary>
+    /// 보상을 끝내 못 넣었다. 운영자가 우편으로 보상할 수 있도록 요청 내용 전체를 오류 로그와 지표로 남긴다.
+    /// 조용히 사라지는 보상이 없게 하는 것이 목적이다.
+    /// </summary>
+    private void LogRewardLost(CombatRewardRequest request, string reason)
+    {
+        _metrics.RewardLost();
+        _logger.LogError(
+            "Kill reward lost. Reason={Reason} RequestId={RequestId} Character={CharacterId} Npc={NpcTypeId} Exp={Exp} Gold={Gold} Items={Items} PartyMembers={PartyMembers}",
+            reason, request.RequestId, request.CharacterId, request.NpcTypeId, request.Exp, request.Gold,
+            string.Join(',', request.ItemCodes), string.Join(',', request.PartyMemberIds));
+    }
+
+    /// <summary>이 캐릭터의 보상 재시도가 끝나길 잠시 기다린다. 퇴장이 lease를 반납하기 전에 부른다.</summary>
+    private async Task WaitForRewardRetriesAsync(long characterId)
+    {
+        var pending = _rewardRetries.Values.Where(retry => retry.CharacterId == characterId).Select(retry => retry.Done).ToArray();
+        if (pending.Length == 0) return;
+        try { await Task.WhenAll(pending).WaitAsync(RewardRetryLeaveWait, _time, _runtimeCancellationToken); }
+        catch (Exception exception) when (exception is TimeoutException or OperationCanceledException) { }
+    }
+
+    private async Task ApplyKillRewardAsync(string admissionId, PlayerState player, Kill kill, CombatRewardData rewardData, CancellationToken token)
+    {
         // NPC 종류는 Field만 안다. DBWorker는 자기가 확실히 아는 것(레벨업·아이템·재화)만 남긴다.
         gameLog?.Enqueue(GameEventType.NpcKill, player.Admission.AccountId, player.Admission.CharacterId,
             kill.Type.NpcTypeId, kill.Type.ExpReward, kill.Type.GoldReward);
-        var granted = reward.Data.GrantedItemCodes.Count > 0;
+        var granted = rewardData.GrantedItemCodes.Count > 0;
         // 아이템이 실제로 들어갔을 때만 인벤토리를 다시 읽는다. 경험치·골드만 얻은 처치는 DB 왕복이 한 번뿐이다.
         var equipment = granted ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
 
         await OnLoopAsync(() =>
         {
             if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-            var leveledUp = reward.Data.LeveledUp;
-            current.ApplyReward(reward.Data);
+            // AnomalyWatch는 게임 루프에서만 만진다. 이 보상 태스크는 DB 응답을 기다린 뒤라 루프 밖이므로 여기서 기록한다.
+            current.Anomalies.RecordKill(_time.GetTimestamp());
+            var leveledUp = rewardData.LeveledUp;
+            current.ApplyReward(rewardData);
             if (equipment is { Result: 0, Data: not null })
             {
                 current.ChangeEquipment(equipment.Data);
@@ -354,8 +442,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                     KillerCharacterId = current.Admission.CharacterId,
                     Exp = kill.Type.ExpReward,
                     Gold = kill.Type.GoldReward,
-                    ItemCodes = [.. reward.Data.GrantedItemCodes],
-                    InventoryFull = reward.Data.InventoryFull,
+                    ItemCodes = [.. rewardData.GrantedItemCodes],
+                    InventoryFull = rewardData.InventoryFull,
                     RespawnMs = kill.Type.RespawnMs,
                 }, PacketId.NpcKilled);
             }
@@ -363,7 +451,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
             // 레벨업으로 스킬을 배웠으면 새 목록을 그 자리에서 보낸다. 클라이언트가 다시 물어볼 필요가 없다.
             if (leveledUp) QueueSkillList(current);
-            ApplyPartyRewards(reward.Data.PartyRewards);
+            ApplyPartyRewards(rewardData.PartyRewards);
             return 0;
         }, token);
     }
@@ -702,26 +790,56 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private async Task TradeAsync(string admissionId, PlayerState player, TradeCommandRequest request, CancellationToken token)
     {
         if (!Enum.IsDefined((TradeCommand)request.Command)) return;
-        var settle = await OnLoopAsync(() => ApplyTradeCommand(admissionId, player, request), token);
+        var settle = await OnLoopAsync<(TradeSession Session, TradeSettleRequestData Request)?>(() =>
+        {
+            var session = ApplyTradeCommand(admissionId, player, request);
+            return session is null ? null : (session, BuildSettleRequest(session));
+        }, token);
         if (settle is null) return;
+        var (session, settleRequest) = settle.Value;
 
         // 성사는 루프 밖에서 한다. DB 왕복 동안 게임 루프를 붙잡아 둘 수 없다.
-        var commandId = Guid.NewGuid().ToString("N");
-        var result = await _dbWorker.TradeSettleAsync(settle.ToSettleRequest(_options.WorldId, commandId), token);
-        var left = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, settle.LeftCharacterId, token) : null;
-        var right = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, settle.RightCharacterId, token) : null;
+        var result = await SettleTradeAsync(settleRequest, token);
+        // 결과가 성공이든 실패든 불확실하든, 골드와 가방은 DB에서 다시 읽어 맞춘다. Field의 값은 캐시일 뿐이고
+        // 오간 만큼 더하고 빼는 계산은 정산이 실패했거나 응답이 유실됐을 때 DB와 어긋난다.
+        var left = await _dbWorker.LoadEquipmentAsync(_options.WorldId, session.LeftCharacterId, token);
+        var right = await _dbWorker.LoadEquipmentAsync(_options.WorldId, session.RightCharacterId, token);
 
         await OnLoopAsync(() =>
         {
-            _trades.Remove(settle.LeftCharacterId);
-            _trades.Remove(settle.RightCharacterId);
-            RefreshTraded(settle.LeftCharacterId, left, settle.RightGold - settle.LeftGold);
-            RefreshTraded(settle.RightCharacterId, right, settle.LeftGold - settle.RightGold);
-            NotifyTrade(settle, (EconomyResult)result.Result, closed: true);
+            _trades.Remove(session.LeftCharacterId);
+            _trades.Remove(session.RightCharacterId);
+            RefreshTraded(session.LeftCharacterId, left);
+            RefreshTraded(session.RightCharacterId, right);
+            NotifyTrade(session, (EconomyResult)result.Result, closed: true);
             return 0;
         }, token);
         _logger.LogInformation("Trade finished. Left={Left} Right={Right} Result={Result}",
-            settle.LeftCharacterId, settle.RightCharacterId, result.Result);
+            session.LeftCharacterId, session.RightCharacterId, result.Result);
+    }
+
+    /// <summary>정산 요청을 만든다. 두 사람의 writer lease(주인·epoch)가 실려야 DBWorker가 낡은 Field의 정산을 거절한다. Field 루프에서만 부른다.</summary>
+    private TradeSettleRequestData BuildSettleRequest(TradeSession session)
+    {
+        _world.TryGetByCharacter(session.LeftCharacterId, out var left);
+        _world.TryGetByCharacter(session.RightCharacterId, out var right);
+        return session.ToSettleRequest(_options.WorldId, left, right);
+    }
+
+    /// <summary>
+    /// 정산을 보낸다. 결과를 모를 때(<see cref="EconomyResult.Unavailable"/>: 응답 유실·시간 초과·DB 경합)는 <b>같은 CommandId로</b> 다시 보낸다 —
+    /// CommandId가 거래 세션마다 정해지므로 첫 시도가 사실은 반영됐어도 영수증이 같은 결과를 돌려줘 두 번 정산되지 않는다.
+    /// </summary>
+    private async Task<CharacterServiceResponse<object>> SettleTradeAsync(TradeSettleRequestData request, CancellationToken token)
+    {
+        var result = await _dbWorker.TradeSettleAsync(request, token);
+        for (var attempt = 1; attempt < TradeSettleAttempts && result.Result == (int)EconomyResult.Unavailable; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), _time, token);
+            result = await _dbWorker.TradeSettleAsync(request, token);
+        }
+
+        return result;
     }
 
     // Field 루프에서만 호출한다. 성사시켜야 하면 그 세션을 돌려준다.
@@ -807,11 +925,10 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private void QueueTradeError(PlayerState player, EconomyResult result)
         => QueuePublic(player, new TradeStateNotice { Result = (short)result, Closed = true }, PacketId.TradeStateNotice);
 
-    // 거래가 끝난 두 사람의 메모리 상태를 DB와 다시 맞춘다. 골드는 오간 만큼만 더한다.
-    private void RefreshTraded(long characterId, CharacterServiceResponse<EquipmentStateData>? equipment, long goldDelta)
+    // 거래가 끝난 두 사람의 메모리 상태를 DB에서 읽은 값으로 다시 맞춘다. 읽지 못했으면 그대로 둔다(추측해서 고치지 않는다).
+    private void RefreshTraded(long characterId, CharacterServiceResponse<EquipmentStateData> equipment)
     {
         if (!_world.TryGetByCharacter(characterId, out var member)) return;
-        member.SetGold(member.Gold + goldDelta);
         if (equipment is { Result: 0, Data: not null })
         {
             member.ChangeEquipment(equipment.Data);
@@ -951,57 +1068,72 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, PacketId.SkillUsed);
 
     /// <summary>
-    /// 스킬·전투 수치와 NPC 배치는 모두 DB가 원본이다. 시작할 때 한 번 읽는다.
-    /// 실패해도 루프는 그대로 돌고, 기본값으로 최소한의 전투는 가능하다.
+    /// 스킬·전투 수치와 NPC 배치는 모두 DB가 원본이다. 시작할 때 읽는다.
+    /// 읽기에 실패하면 성공할 때까지 간격을 늘리며 다시 시도한다. 기본값으로 체력 30·보상 0짜리 게임을 조용히 돌리지 않는다.
+    /// 다 읽을 때까지 이 Field는 readiness가 내려가 있고(<see cref="CatalogsReady"/>) 새 입장·전이를 받지 않는다.
     /// </summary>
     private async Task LoadCatalogsAsync(CancellationToken token)
     {
+        _catalogLoadStarted = true;
         try
         {
-            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            await LoadUntilSucceedsAsync("skill", () => _dbWorker.SkillsAsync(_options.WorldId, token), loaded =>
             {
-                var loaded = await _dbWorker.SkillsAsync(_options.WorldId, token);
-                if (loaded.Result == 0 && loaded.Data is not null)
-                {
-                    _skills.Load(loaded.Data.Skills);
-                    _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Data.Skills.Count);
-                    break;
-                }
-                if (attempt == 3) _logger.LogWarning("Skill catalog load failed. Skills are unavailable on this field.");
-                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
-            }
+                _skills.Load(loaded.Skills);
+                _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Skills.Count);
+                return Task.CompletedTask;
+            }, token);
 
-            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            await LoadUntilSucceedsAsync("combat", () => _dbWorker.CombatCatalogAsync(_options.WorldId, token), loaded =>
             {
-                var loaded = await _dbWorker.CombatCatalogAsync(_options.WorldId, token);
-                if (loaded.Result == 0 && loaded.Data is not null)
-                {
-                    _stats.Load(loaded.Data.ClassStats, loaded.Data.LevelExps);
-                    _npcTypes.Load(loaded.Data.NpcTypes, loaded.Data.Drops);
-                    _logger.LogInformation("Combat catalog loaded. ClassStats={ClassStats} NpcTypes={NpcTypes} Drops={Drops}",
-                        loaded.Data.ClassStats.Count, loaded.Data.NpcTypes.Count, loaded.Data.Drops.Count);
-                    break;
-                }
-                if (attempt == 3) _logger.LogWarning("Combat catalog load failed. Field falls back to built-in stats.");
-                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
-            }
+                _stats.Load(loaded.ClassStats, loaded.LevelExps);
+                _npcTypes.Load(loaded.NpcTypes, loaded.Drops);
+                _logger.LogInformation("Combat catalog loaded. ClassStats={ClassStats} NpcTypes={NpcTypes} Drops={Drops}",
+                    loaded.ClassStats.Count, loaded.NpcTypes.Count, loaded.Drops.Count);
+                return Task.CompletedTask;
+            }, token);
 
             // NPC 배치는 전투 수치보다 뒤에 읽어야 한다. NPC의 최대 HP가 NpcType 표에서 오기 때문이다.
-            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            await LoadUntilSucceedsAsync("npc spawn", () => _dbWorker.NpcSpawnsAsync(_options.WorldId, _options.ServedMapIds, token), async loaded =>
             {
-                var loaded = await _dbWorker.NpcSpawnsAsync(_options.WorldId, _options.ServedMapIds, token);
-                if (loaded.Result == 0 && loaded.Data is not null)
-                {
-                    await OnLoopAsync(() => { _world.LoadNpcs(loaded.Data.Npcs); return 0; }, token);
-                    _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}", _world.NpcCount, string.Join(",", _options.ServedMapIds));
-                    return;
-                }
-                if (attempt == 3) _logger.LogWarning("NPC spawn load failed. This field has no NPCs.");
-                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
-            }
+                await OnLoopAsync(() => { _world.LoadNpcs(loaded.Npcs); return 0; }, token);
+                _npcSpawnsLoaded = true;
+                _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}", _world.NpcCount, string.Join(",", _options.ServedMapIds));
+            }, token);
         }
         catch (OperationCanceledException) { }
     }
+
+    /// <summary>실패하면 1초, 2초, 4초... 최대 30초 간격으로 계속 다시 읽는다. 실패마다 지표를 올리고 오류 로그를 남긴다.</summary>
+    private async Task LoadUntilSucceedsAsync<TData>(string catalog, Func<Task<CharacterServiceResponse<TData>>> read, Func<TData, Task> apply, CancellationToken token)
+    {
+        var delay = TimeSpan.FromSeconds(1);
+        for (var attempt = 1; ; attempt++)
+        {
+            // 시도 한 번을 한 사건으로 묶는다. Field의 실패 로그와 DBWorker의 DB 오류 로그가 같은 상관 ID를 갖는다.
+            using var activity = BackgroundActivity.Start($"catalog load {catalog}");
+            var loaded = await read();
+            if (loaded.Result == 0 && loaded.Data is not null)
+            {
+                await apply(loaded.Data);
+                _metrics.CatalogLoaded(catalog);
+                return;
+            }
+
+            _metrics.CatalogLoadFailed(catalog);
+            _logger.LogError("Catalog load failed; retrying. Catalog={Catalog} Attempt={Attempt} Result={Result} RetryInSeconds={Seconds}",
+                catalog, attempt, loaded.Result, delay.TotalSeconds);
+            await Task.Delay(delay, token);
+            delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+        }
+    }
+
+    /// <summary>
+    /// 기동 때 읽는 표를 모두 읽었는가. 읽기가 시작되기 전(단위 테스트처럼 루프를 돌리지 않는 경우)에는 따지지 않는다.
+    /// 읽기 시작 뒤에는 실패한 표가 하나라도 있으면 false이고, readiness와 입장·전이 허용이 이 값을 따른다.
+    /// </summary>
+    public bool CatalogsReady => !_catalogLoadStarted
+        || (_skills.Loaded && _stats.Loaded && _npcTypes.Loaded && _npcSpawnsLoaded);
 
     /// <summary>
     /// 링크가 내보낼 것을 한 번의 게임 루프 왕복으로 모두 가져간다.
@@ -1022,7 +1154,12 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         {
             if (queued.Request.SessionId.Length > 0 && _world.TryGet(queued.Request.AdmissionId, out var player) && player.Admission.GatewayInstanceId == gatewayInstanceId) result.Add(queued.Request);
             else if (_time.GetElapsedTime(queued.EnqueuedAt, now) <= DeferredItemLifetime) deferred.Add(queued);
-            else dropped++;
+            else
+            {
+                dropped++;
+                // 요청을 버렸는데 전이 중 표시를 남기면 아무도 끄지 않아 캐릭터가 그 자리에서 얼어붙는다.
+                if (_world.TryGet(queued.Request.AdmissionId, out var waiting)) CancelPlayerTransfer(waiting);
+            }
         }
         foreach (var queued in deferred) _transferRequests.Enqueue(queued);
         ReportDropped("transfer request", dropped);
@@ -1058,14 +1195,18 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private void ReportRejected(string queue)
     {
         _metrics.QueueRejected(queue);
-        _logger.LogWarning("Field queue is full. Queue={Queue} Total={Total}", queue, Interlocked.Increment(ref _rejectedQueueItems));
+        var total = Interlocked.Increment(ref _rejectedQueueItems);
+        // 가득 찬 큐는 거절이 초당 수백 번 일어난다. 줄마다 경고를 남기면 로그가 부하가 되므로 큐마다 10초에 한 줄이다.
+        // 전체 수는 field_queue_rejected_total이 센다.
+        if (LogThrottle.Shared.TryPass($"field-queue-full:{queue}", out var suppressed))
+            _logger.LogWarning("Field queue is full. Queue={Queue} Total={Total} Suppressed={Suppressed}", queue, total, suppressed);
     }
 
     public Task<bool> PrepareTransferAsync(FieldTransferPrepareRequest request, CancellationToken token)
         => OnLoopAsync(() =>
         {
             // 종료 중이면 전이도 받지 않는다. 받아 두고 곧 저장·반납해 버리면 이동한 쪽이 튕긴다.
-            if (_drain.IsDraining) return false;
+            if (_drain.IsDraining || !CatalogsReady) return false;
             // 채널까지 본다. 인스턴스 맵은 Gateway 가 자리를 골라 주는데, 그 자리가 이 Field 가 아니면
             // 예약만 쌓이고 입장은 거절된다 — 예약 단계에서 막는 편이 원인을 훨씬 빨리 드러낸다.
             if (request.WorldId != _options.WorldId || !_options.ServedMapIds.Contains(request.TargetMapId)
@@ -1108,7 +1249,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }
         if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
         var save = await OnLoopAsync(() => player.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY), token);
-        var saved = await _dbWorker.SaveAsync(save, DbLane.Admission, token);
+        var saved = await SendSaveAsync(player, save, DbLane.Admission, token);
         if (saved.Result != 0 || saved.Data is null) { await OnLoopAsync(() => { player.CancelTransfer(); return 0; }, token); return false; }
         await _dbWorker.ReleaseAsync(save, token);
         await OnLoopAsync(() => { _registry.Leave(transfer.GatewayInstanceId, transfer.AdmissionId); return 0; }, token);
@@ -1126,9 +1267,19 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 return false;
             }
 
-            player.CancelTransfer();
+            CancelPlayerTransfer(player);
             return true;
         }, token);
+
+    // 도착 Field 가 없어 취소된 포털 전이가 매 틱 다시 시작되며 Gateway 를 두드리지 않게, 잠시 쉬고 다시 시도한다.
+    // 게임 루프에서만 부른다.
+    private void CancelPlayerTransfer(PlayerState player)
+    {
+        player.CancelTransfer();
+        player.PortalRetryNotBefore = _time.GetTimestamp() + PortalRetryDelayTicks;
+    }
+
+    private long PortalRetryDelayTicks => (long)(_time.TimestampFrequency * 3);
 
     /// <summary>
     /// 이 입장의 주인 Gateway 가 바뀌었다. 내려가는 Gateway 가 남긴 기록을 집은 쪽이 부른다.
@@ -1273,6 +1424,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             _logger.LogError("Drain failed to save a character. Character={CharacterId} Admission={AdmissionId}", characterId, admissionId);
         }
 
+        // 로그 문구가 아니라 종료 코드로 배포 도구에 알린다(ServiceDrainService 가 코드를 남긴다).
+        if (failed > 0) _drain.MarkFailed();
         _logger.LogInformation("Field drained. Characters={Count} Failed={Failed}", entries.Length, failed);
     }
 
@@ -1298,11 +1451,20 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     {
         // 카탈로그는 배경에서 읽는다. 아직 못 읽었어도 이동·전투 tick은 그대로 돈다.
         LoadCatalogsAsync(token).Observe(_logger, "catalog load");
+        // 큐 깊이와 틱 나이는 지표를 읽는 순간 계산한다. 루프가 멈춰도 값이 낡지 않는다.
+        _metrics.ObserveLoop(() => _commands.Count, () => _publicPackets.Count, () => _transferRequests.Count, () => SinceLastTick);
         using var timer = new PeriodicTimer(TickPeriod);
         _runtimeCancellationToken = token;
         while (await timer.WaitForNextTickAsync(token))
         {
-            RunTick(_time.GetTimestamp());
+            // 틱 본문의 예외 한 번이 루프를 죽이면 종료 경로(DrainAsync)가 기댈 루프가 없어 저장·lease 반납 없이 시한에 걸린다.
+            // 커맨드 예외(RunCommand)와 같은 정책으로, 로그와 지표를 남기고 다음 틱으로 계속 돈다.
+            try { RunTick(_time.GetTimestamp()); }
+            catch (Exception exception)
+            {
+                _metrics.TickFailed();
+                _logger.LogError(exception, "Field tick failed. The loop continues with the next tick.");
+            }
         }
     }
 
@@ -1318,15 +1480,14 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _previousTickStart = tickStart;
         // 헬스체크가 루프 밖에서 읽는다. 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
         Interlocked.Exchange(ref _lastTickAt, tickStart);
-        // 큐 깊이는 비우기 전에 읽어야 실제로 밀려 있던 양이 된다.
-        _metrics.RecordWorldState(_world.Players.Count, _commands.Count, _publicPackets.Count);
+        _metrics.RecordCharacters(_world.Players.Count);
 
         var processedCommands = 0;
         while (_commands.TryDequeue(out var command)) { RunCommand(command); processedCommands++; }
         _world.Tick(_time.GetTimestamp());
         foreach (var player in _world.Players)
         {
-            if (player.Transferring || player.Dead || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal)) continue;
+            if (player.Transferring || player.Dead || tickStart < player.PortalRetryNotBefore || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal)) continue;
             // 상한을 넘겼으면 전이를 시작하지 않는다. 시작해 두고 요청을 버리면 플레이어가 전이 상태에 갇힌다.
             if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); continue; }
             if (!player.BeginTransfer()) continue;
@@ -1356,7 +1517,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     private async Task<bool> PersistAsync(PlayerState player, PlayerSave save, CancellationToken token, bool tracksInFlight = false)
     {
-        var saved = await _dbWorker.SaveAsync(save, tracksInFlight ? DbLane.Save : DbLane.Admission, token);
+        var saved = await SendSaveAsync(player, save, tracksInFlight ? DbLane.Save : DbLane.Admission, token);
         if (saved.Result == 0 && saved.Data is not null)
         {
             _commands.Enqueue(() => CompleteSave(player, save, saved.Data, tracksInFlight, token));
@@ -1366,6 +1527,32 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _metrics.SaveFailed(saved.Result);
         _logger.LogWarning("Player runtime save failed. Character={CharacterId} Result={Result}", player.Admission.CharacterId, saved.Result);
         return false;
+    }
+
+    /// <summary>
+    /// 저장을 DBWorker에 보낸다. 앞선 저장의 결과를 모르는 채(응답 유실·시간 초과)라면 새 저장보다 <b>먼저 그 저장을 같은 RequestId로</b> 다시 보낸다.
+    /// DB가 이미 반영했다면 영수증이 첫 결과(새 버전)를 돌려주어 Field가 버전을 따라잡고, 아니면 이제 반영된다.
+    /// 이 확인 없이 새 RequestId로 새 저장을 보내면 DB 버전이 앞서 있어 영구 VersionConflict가 된다.
+    /// </summary>
+    private async Task<CharacterServiceResponse<RuntimeData>> SendSaveAsync(PlayerState player, PlayerSave save, DbLane lane, CancellationToken token)
+    {
+        // 쓰는 쪽은 게임 루프 커맨드뿐이고, 이 캐릭터의 다른 저장은 이 저장이 끝나기 전에는 시작하지 않는다.
+        var unconfirmed = player.UnconfirmedSave;
+        if (unconfirmed is not null)
+        {
+            var replayed = await _dbWorker.SaveAsync(unconfirmed, lane, token);
+            if (replayed.Result == 0 && replayed.Data is not null)
+            {
+                _commands.Enqueue(() => player.AdoptSavedVersion(replayed.Data));
+                save = save with { Version = replayed.Data.StateVersion };
+            }
+            else if (IsOutcomeUnknown(replayed.Result)) return replayed;
+            else _commands.Enqueue(player.DropUnconfirmedSave);
+        }
+
+        var saved = await _dbWorker.SaveAsync(save, lane, token);
+        if (IsOutcomeUnknown(saved.Result)) _commands.Enqueue(() => player.RememberUnconfirmedSave(save));
+        return saved;
     }
 
     private void CompleteSave(PlayerState player, PlayerSave save, RuntimeData? runtime, bool tracksInFlight, CancellationToken token)
@@ -1394,6 +1581,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private async Task<bool> SaveAndReleaseAsync(PlayerState player, Task<bool>? inFlight, Func<PlayerSave> createSave, CancellationToken token)
     {
         if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
+        // 재시도 중인 처치 보상이 있으면 lease를 반납하기 전에 끝나길 잠시 기다린다. 반납한 뒤에는 보상이 소유권 불일치로 거절된다.
+        await WaitForRewardRetriesAsync(player.Admission.CharacterId);
         var save = await OnLoopAsync(createSave, token);
         if (!await PersistAsync(player, save, token))
         {
@@ -1474,18 +1663,19 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 _logger.LogWarning("Anomaly report was not stored. Character={CharacterId} Kind={Kind}", characterId, kind);
         }).Observe(_logger, "anomaly report");
 
-    void IAoiPacketSink.QueueAoiPacket<T>(PlayerState viewer, T message, PacketId id) => QueuePublic(viewer, message, id);
+    bool IAoiPacketSink.QueueAoiPacket<T>(PlayerState viewer, T message, PacketId id) => QueuePublic(viewer, message, id);
 
-    private void QueuePublic<T>(PlayerState player, T message, PacketId packetId) where T : PacketBase
+    /// <summary>큐에 실었으면 true. 상한·프레임 크기로 버렸으면 false.</summary>
+    private bool QueuePublic<T>(PlayerState player, T message, PacketId packetId) where T : PacketBase
     {
-        if (_publicPackets.Count >= MaxPendingPublicPackets) { ReportRejected("public packet"); return; }
+        if (_publicPackets.Count >= MaxPendingPublicPackets) { ReportRejected("public packet"); return false; }
         // 프레임 상한을 넘는 패킷은 버린다. 예전에는 여기서 예외가 나 그 맵의 링크 전체가 끊겼다.
         // 나눠 보내는 것은 만드는 쪽(AoiPublisher)의 몫이고, 여기는 그것이 실패했을 때의 마지막 방어선이다.
         if (!_publicFrame.TryWrite(message, (ushort)packetId, out var frame))
         {
             _metrics.PacketOversized();
             _logger.LogError("Dropped an oversized packet. Id={PacketId}", packetId);
-            return;
+            return false;
         }
 
         // 직렬화 버퍼는 게임 루프 하나만 쓰므로 계속 되쓰고, 큐에 실을 사본만 풀에서 빌린다.
@@ -1496,6 +1686,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _pendingBySession[player.Admission.AdmissionId] = _pendingBySession.GetValueOrDefault(player.Admission.AdmissionId) + 1;
         _publicPackets.Enqueue(new RoutedPublicPacket(player.Admission.GatewayInstanceId, player.Admission.SessionId,
             player.Admission.AdmissionId, player.RouteEpoch, buffer, frame.Length, _time.GetTimestamp()));
+        return true;
     }
 
     private void ReleasePending(string admissionId)

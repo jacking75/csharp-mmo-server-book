@@ -75,7 +75,7 @@ try
 }
 catch (Exception exception)
 {
-    Log.Fatal(exception, "NPC 서버가 예기치 않게 종료되었습니다");
+    Log.Fatal(exception, "NPC server terminated unexpectedly");
 }
 finally
 {

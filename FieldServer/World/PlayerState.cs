@@ -100,7 +100,10 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     /// <summary>공격력 버프까지 반영한 최종 공격력.</summary>
     public int Attack { get { EnsureStats(); return _attack + _attack * BuffValue(SkillBuffKind.AttackPower) / 100; } }
     public int Defence { get { EnsureStats(); return _defence; } }
-    public float MoveSpeed { get { EnsureStats(); return _base.MoveSpeed; } }
+    /// <summary>표가 어떻게 들어오든 한 틱 걸음이 벽 두께를 넘지 않도록 묶는다(표 검증이 먼저 막는다).</summary>
+    public float MoveSpeed { get { EnsureStats(); return Math.Clamp(_base.MoveSpeed, 0f, MovementLimits.MaxSpeedPerSecond); } }
+    /// <summary>이동 속도 버프까지 반영한 초당 이동 거리. 서버의 이동 계산과 클라이언트 예측이 같은 값을 쓰도록 EntityDelta 로 알린다.</summary>
+    public float EffectiveMoveSpeed => MoveSpeed * (1f + BuffValue(SkillBuffKind.MoveSpeed) / 100f);
     public float AttackRange { get { EnsureStats(); return _base.AttackRange; } }
 
     public int Hp
@@ -291,8 +294,28 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
         return TimeSpan.FromMilliseconds(spread);
     }
 
+    /// <summary>
+    /// 보냈지만 DB에 반영됐는지 모르는 저장(응답 유실·시간 초과). 다음 저장 전에 <b>같은 RequestId·같은 내용으로</b> 먼저 다시 보낸다 —
+    /// 반영됐다면 영수증이 첫 결과(새 버전)를 돌려주어 <see cref="StateVersion"/>을 따라잡고, 반영되지 않았다면 이제 반영된다.
+    /// 새 RequestId로 새 저장을 보내면 이미 오른 DB 버전과 어긋나 영구 VersionConflict가 된다.
+    /// </summary>
+    public PlayerSave? UnconfirmedSave { get; private set; }
+
+    public void RememberUnconfirmedSave(PlayerSave save) => UnconfirmedSave = save;
+
+    /// <summary>다시 보낸 저장이 확정되어 DB의 버전을 받아들인다. 진행 중인 저장 표시(<see cref="Saving"/>)는 건드리지 않는다.</summary>
+    public void AdoptSavedVersion(RuntimeData runtimeData)
+    {
+        StateVersion = runtimeData.StateVersion;
+        UnconfirmedSave = null;
+    }
+
+    /// <summary>다시 보낸 저장이 확정적으로 거절됐다(예: 버전 충돌). 더 보낼 이유가 없다.</summary>
+    public void DropUnconfirmedSave() => UnconfirmedSave = null;
+
     public void Saved(RuntimeData runtimeData, PlayerSave saved)
     {
+        UnconfirmedSave = null;
         StateVersion = runtimeData.StateVersion;
         if (X == saved.X && Y == saved.Y && MapId == saved.MapId && Hp == saved.Hp && DeadAtUnixMs == saved.DeadAtUnixMs) Dirty = false;
         Saving = false;
@@ -312,6 +335,9 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public bool BeginTransfer() { if (Transferring) return false; Transferring = true; return true; }
     public void CancelTransfer() => Transferring = false;
 
+    /// <summary>전이가 취소된 직후 포털 위에서 곧바로 다시 시작하지 않도록, 이 시각(Stopwatch 틱) 전에는 포털 전이를 시작하지 않는다.</summary>
+    public long PortalRetryNotBefore { get; set; }
+
     /// <summary>
     /// DBWorker 의 쓰기 임대(writer lease)를 쥔 주인 이름.
     ///
@@ -323,7 +349,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     public static string OwnerIdOf(string admissionId) => $"field:{admissionId}";
 
     /// <summary>월드 상태를 한 묶음으로 읽으므로 게임 루프 스레드에서만 부른다.</summary>
-    public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, OwnerIdOf(Admission.AdmissionId), OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs);
+    public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, OwnerIdOf(Admission.AdmissionId), OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs, Guid.NewGuid().ToString("N"));
     public PlayerSave CreateSave() => CreateSave(MapId, X, Y);
 
     public EquipmentSaveRequest CreateEquipmentSave(ChangeEquipmentRequest request) => new()

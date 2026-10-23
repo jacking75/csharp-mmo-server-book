@@ -85,6 +85,9 @@ public sealed class CombatRewardRequest
 
     public int Exp { get; set; }
     public int Gold { get; set; }
+    /// <summary>한 번의 처치로 받을 수 있는 아이템 수의 상한. Field가 굴린 드롭을 이 수로 자르고, DBWorker는 넘는 요청을 입력 오류로 본다.</summary>
+    public const int MaxItemCodes = 8;
+
     public List<int> ItemCodes { get; set; } = [];
 
     /// <summary>

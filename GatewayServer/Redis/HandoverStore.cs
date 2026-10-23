@@ -1,7 +1,10 @@
 using System;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
+using SharedProtocol;
 using StackExchange.Redis;
 
 namespace GatewayServer.Redis;
@@ -24,7 +27,10 @@ public sealed class HandoverStore(IConnectionMultiplexer redis, ILogger<Handover
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
-    private static string Key(int worldId, string resumeToken) => $"gateway-handover:{worldId}:{resumeToken}";
+    // 키에는 재개 토큰 원문이 아니라 해시를 쓴다. 키 이름은 KEYS·MONITOR·슬로우로그에 그대로 보이므로,
+    // 원문을 넣으면 Redis를 볼 수 있는 쪽이 60초 동안 남의 입장을 이어받을 수 있다.
+    private static string Key(int worldId, string resumeToken)
+        => $"gateway-handover:{worldId}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(resumeToken))).ToLowerInvariant()}";
 
     /// <summary>
     /// 이어받을 수 있는 시간. Field 의 입장 lease(기본 15초)보다 짧아야 뜻이 있다 —
@@ -55,7 +61,7 @@ public sealed class HandoverStore(IConnectionMultiplexer redis, ILogger<Handover
         }
         catch (Exception exception) when (exception is RedisException or JsonException)
         {
-            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", resumeToken);
+            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", LogMask.Fingerprint(resumeToken));
             return null;
         }
     }
@@ -64,7 +70,7 @@ public sealed class HandoverStore(IConnectionMultiplexer redis, ILogger<Handover
     public void Discard(int worldId, string resumeToken)
     {
         try { redis.GetDatabase().KeyDelete(Key(worldId, resumeToken)); }
-        catch (RedisException exception) { logger.LogWarning(exception, "Handover discard failed. Token={ResumeToken}", resumeToken); }
+        catch (RedisException exception) { logger.LogWarning(exception, "Handover discard failed. Token={ResumeToken}", LogMask.Fingerprint(resumeToken)); }
     }
 }
 

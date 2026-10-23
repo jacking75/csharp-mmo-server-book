@@ -119,7 +119,7 @@ flowchart LR
     builder.Services.AddSingleton<ICharacterInfoClient, CharacterInfoClient>();
     builder.Services.AddSingleton<IGmClient, GmClient>();
 ```
-*`LoginServer/Program.cs:81-89`*
+*`LoginServer/Program.cs:82-90`*
 
 첫 줄(`AddTransient<IAccountRepository, AccountRepository>`)이 포트와 구현을 잇는 전형적인 모양이다. 수명(lifetime)이 셋으로 갈리는 점을 눈여겨보자.
 
@@ -139,7 +139,7 @@ flowchart LR
     builder.Services.AddScoped<CharacterCreationDefaultsService>();
     builder.Services.AddScoped<ServiceGate>();
 ```
-*`LoginServer/Program.cs:121-130`*
+*`LoginServer/Program.cs:123-132`*
 
 서비스는 요청마다 새로 만든다(Scoped). 반대로 Redis를 다루는 `RedisStore`를 Singleton으로 두는 것은 사실상 필수다. StackExchange.Redis의 `ConnectionMultiplexer`는 **프로세스에 하나만 만들어 공유하라**고 설계된 객체여서, 요청마다 만들면 연결이 폭증한다. 서비스가 그 연결을 직접 들지 않고 `IRedisStore` 포트 뒤에 둔 덕에 이 수명 차이를 서비스가 몰라도 된다.
 
@@ -157,7 +157,7 @@ flowchart LR
     app.MapGameServerHealthChecks();
     app.MapServiceShutdown(shutdownKeys);
 ```
-*`LoginServer/Program.cs:167-176`*
+*`LoginServer/Program.cs:169-178`*
 
 순서가 의미를 갖는다. `UseRouting` 다음에 인증 미들웨어, 그다음 `UseRateLimiter`다. 코드 주석이 이유를 말한다. 엔드포인트별 제한(컨트롤러에 붙은 `[EnableRateLimiting]`)은 라우팅이 끝난 뒤에야 알 수 있고, 인증을 먼저 끝내야 **잘못된 토큰이 정상 사용자의 대기열 스트림 슬롯을 차지하지 못한다**는 것이다. 이 선택의 대가는 7.5절에서 짚는다.
 
@@ -322,13 +322,13 @@ public class PkLoginRequest
 
 #### 유입 제한
 
-인증 전 경로(`/CreateAccount`, `/Login`)는 누구나 호출할 수 있고, 로그인 한 번에 PBKDF2가 21만 번 돈다(7.3.5). 제한이 없으면 그 호출이 곧 서버 CPU를 태우는 통로다. `Program.cs`가 두 겹의 제한을 둔다.
+인증 전 경로(`/CreateAccount`, `/Login`)는 누구나 호출할 수 있고, 로그인 한 번에 PBKDF2가 60만 번 돈다(7.3.5). 제한이 없으면 그 호출이 곧 서버 CPU를 태우는 통로다. `Program.cs`가 두 겹의 제한을 둔다.
 
 ```csharp
     var authPermitPerMinute = configuration.GetValue("RateLimit:AuthPermitPerMinute", 30);
     var globalPermitPerMinute = configuration.GetValue("RateLimit:GlobalPermitPerMinute", 600);
 ```
-*`LoginServer/Program.cs:146-147`*
+*`LoginServer/Program.cs:148-149`*
 
 - **Auth 정책**: 컨트롤러에 `[EnableRateLimiting("auth")]`가 붙은 경로(계정 생성, 로그인)는 **IP당 분당 30회**다.
 - **전역 한도**: 나머지 모든 경로는 IP당 분당 600회다.
@@ -389,12 +389,12 @@ public class PkLoginRequest
         }
         catch (Exception e)
         {
-            _logger.LogError(e, "[AccountRepository.CreateAccount] Email: {Email}", email);
+            _logger.LogError(e, "[AccountRepository.CreateAccount] Email: {Email}", LogMask.Fingerprint(email));
             return (ErrorCode.CreateAccountFailException, 0);
         }
     }
 ```
-*`LoginServer/Infrastructure/Database/AccountRepository.cs:24-51`*
+*`LoginServer/Infrastructure/Database/AccountRepository.cs:25-52`*
 
 위에서 아래로 읽는다.
 
@@ -405,7 +405,7 @@ public class PkLoginRequest
 
 4번이 중요한 설계 결정이다. 이 코드는 "이미 있는 이메일"을 따로 확인하지 않는다. 먼저 `SELECT`로 존재를 확인하고 `INSERT`하면 두 요청이 동시에 와서 둘 다 "없다"를 보고 둘 다 넣으려는 틈이 생긴다. 대신 DB의 `Email UNIQUE` 제약에 맡기고, 제약 위반 예외를 결과 코드로 바꾼다. **유일성은 DB가 보증하게 하고 코드는 그 결과를 해석한다**는 원칙이다(28장).
 
-이 선택의 약점은 정직하게 적어 둔다. 중복 이메일과 DB 장애가 **같은 6번**으로 간다. 클라이언트는 "이미 가입된 이메일입니다"와 "서버 오류"를 구분해 보여 줄 수 없다. 코드는 예외를 `LogError`로 남기므로 중복 가입 시도마다 스택 트레이스가 오류 로그에 쌓인다. 직접 실행에서 같은 이메일로 두 번 가입하니 두 번째가 `{"result":6}`이었다(7.6절). 한편 계정 존재 여부를 숨기려면 둘을 같은 코드로 묶는 편이 낫다는 반론도 있어 단순히 결함이라고 할 수는 없다. [security.md](../../docs/security.md)의 알려진 한계 6번이 이 맥락을 다룬다.
+이 선택의 약점은 정직하게 적어 둔다. 중복 이메일과 DB 장애가 **같은 6번**으로 간다. 클라이언트는 "이미 가입된 이메일입니다"와 "서버 오류"를 구분해 보여 줄 수 없다. 코드는 예외를 `LogError`로 남기므로 중복 가입 시도마다 스택 트레이스가 오류 로그에 쌓인다. 직접 실행에서 같은 이메일로 두 번 가입하니 두 번째가 `{"result":6}`이었다(7.6절). 한편 계정 존재 여부를 숨기려면 둘을 같은 코드로 묶는 편이 낫다는 반론도 있어 단순히 결함이라고 할 수는 없다. 로그인 쪽은 이제 없는 이메일도 같은 코드로 답하게 고쳤지만(7.3.7), 가입이 중복 이메일을 알려 주므로 존재 여부는 여기서 여전히 드러난다. [security.md](../../docs/security.md)의 알려진 한계 6번이 이 맥락을 다룬다.
 
 ### 7.3.5 비밀번호를 어떻게 저장하는가: `Security`
 
@@ -422,11 +422,14 @@ public class PkLoginRequest
     /// <summary>현재 쓰는 해시 방식. 저장된 값이 이것과 다르면 로그인 성공 시 조용히 다시 저장한다.</summary>
     public const String Algorithm = "pbkdf2-sha256";
 
-    /// <summary>OWASP 권고(2023) 하한이다. 여기를 올릴 때는 <see cref="HashVersion"/>도 함께 올린다.</summary>
-    public const Int32 Iterations = 210_000;
+    /// <summary>
+    /// OWASP Password Storage Cheat Sheet가 PBKDF2-HMAC-SHA256에 권고하는 반복 횟수다(600,000회).
+    /// 여기를 올릴 때는 <see cref="HashVersion"/>도 함께 올린다.
+    /// </summary>
+    public const Int32 Iterations = 600_000;
 
-    /// <summary>해시 정책의 세대. 알고리즘이나 반복 횟수를 바꿀 때마다 올린다.</summary>
-    public const Int32 HashVersion = 2;
+    /// <summary>해시 정책의 세대. 알고리즘이나 반복 횟수를 바꿀 때마다 올린다. 2는 210,000회였다.</summary>
+    public const Int32 HashVersion = 3;
 
     /// <summary>이 프로젝트가 처음에 쓰던 방식 — 솔트 + SHA-256 1회. 읽기만 하고 새로 쓰지는 않는다.</summary>
     public const String LegacyAlgorithm = "sha256";
@@ -435,28 +438,31 @@ public class PkLoginRequest
     // 출력 32바이트를 16진수로 적으면 64자다. 예전 SHA-256 해시와 자릿수가 같아 저장 열을 넓히지 않아도 된다.
     private const Int32 HashByteLength = 32;
 
+    /// <summary>없는 계정의 로그인에 쓰는 더미 솔트. 결과는 버리고 계산 비용만 맞춘다.</summary>
+    public const String AbsentAccountSalt = "absent-account-dummy-salt-for-constant-cost-verification";
+
     public static String HashParams => $"iterations={Iterations}";
 ```
-*`LoginServer/Domain/Security.cs:20-36`*
+*`LoginServer/Domain/Security.cs:20-42`*
 
 - `Algorithm = "pbkdf2-sha256"`: 알고리즘의 **이름**을 상수로 적는다. 행마다 저장되므로(7.3.4) 나중에 알고리즘을 바꿔도 옛 행이 무엇으로 만들어졌는지 알 수 있다.
-- `Iterations = 210_000`: **반복 횟수**, 곧 비용이다. PBKDF2는 같은 해시 계산을 이만큼 되풀이한다. 정직한 사용자는 로그인에 한 번 치르지만 공격자는 후보마다 치른다.
-- `HashVersion = 2`: 정책의 **세대**. 알고리즘이나 반복 횟수를 바꿀 때마다 올린다.
+- `Iterations = 600_000`: **반복 횟수**, 곧 비용이다(OWASP 권고값). PBKDF2는 같은 해시 계산을 이만큼 되풀이한다. 정직한 사용자는 로그인에 한 번 치르지만 공격자는 후보마다 치른다.
+- `HashVersion = 3`: 정책의 **세대**. 알고리즘이나 반복 횟수를 바꿀 때마다 올린다(2는 210,000회였다).
 - 출력은 32바이트이고 16진수로 적으면 64자다. 옛 SHA-256 해시와 자릿수가 같아 DB 열(`CHAR(64)`)을 넓힐 필요가 없었다.
 
-한 가지 정직하게 적을 것이 있다. 주석은 210,000회를 "OWASP 권고(2023) 하한"이라고 쓴다. 집필 중 OWASP Password Storage Cheat Sheet를 확인해 보니 **PBKDF2-HMAC-SHA256에는 600,000회**가 권고로 올라 있었고, 21만 회 안팎은 SHA-512 쪽 수치였다(웹 조회 결과이며 문서 판본에 따라 숫자는 바뀐다). 이 코드의 알고리즘은 SHA-256이므로 주석의 근거와 실제 값이 어긋난다. 해시 정책이 행마다 저장되어 있으니 값을 올리는 것은 어렵지 않다(7.3.7). 실제로 올릴 때는 로그인 지연과 서버 CPU를 함께 재야 한다.
+한 가지 정직하게 적을 것이 있다. 이 코드는 처음에 210,000회를 "OWASP 권고(2023) 하한"이라고 적었다. OWASP Password Storage Cheat Sheet를 직접 대조하니 **PBKDF2-HMAC-SHA256의 권고는 600,000회**이고(HMAC-SHA512는 220,000회, HMAC-SHA1은 1,400,000회이며 신규 시스템에는 권하지 않는다), 21만 회 안팎은 SHA-512 쪽 수치였다. 알고리즘이 SHA-256이므로 주석의 근거와 실제 값이 어긋나 있었다. 그래서 `Iterations`를 600,000으로, `HashVersion`을 3으로 올리고 주석을 원문 근거로 고쳤다. 이미 가입한 버전 2 계정이 깨지지 않도록 `VerifyAccount`는 행의 `HashParams`에서 반복 횟수를 읽어 그 횟수로 확인하고(`ParseIterations`), 맞으면 현재 정책으로 다시 저장한다(7.3.7). 로그인 한 번의 계산이 약 3배가 되므로 인증 전 유입 제한(7.3.3)과 잠금 선검사(7.3.6)의 몫이 더 커졌다. 실제 배포 전에는 목표 하드웨어에서 로그인 지연과 서버 CPU를 함께 재야 한다.
 
 실제 계산은 한 식이다.
 
 ```csharp
-    public static String MakeHashingPassWord(String saltValue, String pw)
+    public static String MakeHashingPassWord(String saltValue, String pw, Int32 iterations = Iterations)
         => Convert.ToHexString(Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(pw), Encoding.UTF8.GetBytes(saltValue), Iterations, HashAlgorithmName.SHA256, HashByteLength))
+            Encoding.UTF8.GetBytes(pw), Encoding.UTF8.GetBytes(saltValue), iterations, HashAlgorithmName.SHA256, HashByteLength))
             .ToLowerInvariant();
 ```
-*`LoginServer/Domain/Security.cs:38-41`*
+*`LoginServer/Domain/Security.cs:44-47`*
 
-`Rfc2898DeriveBytes.Pbkdf2`는 .NET의 표준 PBKDF2다. 비밀번호와 솔트를 **UTF-8**로 바이트로 바꿔(옛 ASCII의 결함을 고쳤다), SHA-256 기반 HMAC을 21만 번 되풀이한다. 테스트가 옛 결함의 재발을 막는다.
+`Rfc2898DeriveBytes.Pbkdf2`는 .NET의 표준 PBKDF2다. 비밀번호와 솔트를 **UTF-8**로 바이트로 바꿔(옛 ASCII의 결함을 고쳤다), SHA-256 기반 HMAC을 `iterations`번(기본 60만 번) 되풀이한다. 반복 횟수는 인자로 받아, 옛 행을 자기 횟수로 확인할 수 있다. 테스트가 옛 결함의 재발을 막는다.
 
 ```csharp
     [Fact]
@@ -499,7 +505,7 @@ public class PkLoginRequest
         return new String(result);
     }
 ```
-*`LoginServer/Domain/Security.cs:66-83`*
+*`LoginServer/Domain/Security.cs:83-100`*
 
 문자는 `a-z0-9` 36개다. 무작위 바이트(0~255)를 36으로 나눈 나머지로 문자를 고르면 안 된다. 256은 36으로 나누어떨어지지 않아서(256 = 36×7 + 4) 앞쪽 네 글자가 다른 글자보다 약 14% 더 자주 나온다. 그래서 `limit`(251) 이하의 바이트만 쓰고 나머지는 버려 다시 뽑는다. 이 편향은 이전 코드에 실제로 있던 결함이고, `PasswordHashTests`가 4,000개 토큰의 문자 분포를 검사해 회귀를 막는다(security.md 2.4).
 
@@ -512,15 +518,15 @@ public class PkLoginRequest
         => CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(left ?? String.Empty), Encoding.UTF8.GetBytes(right ?? String.Empty));
 ```
-*`LoginServer/Domain/Security.cs:54-56`*
+*`LoginServer/Domain/Security.cs:71-73`*
 
 문자열 `==`은 다른 글자가 처음 나오는 순간 끝난다. 그 시간 차이를 재서 해시를 한 글자씩 알아내는 공격이 이론상 가능하다. `FixedTimeEquals`는 내용과 무관하게 같은 시간이 걸린다. 해시 비교에 이것을 쓰는 것은 상용 기본이다. 다만 이 서버에도 상수 시간이 아닌 비교가 한 곳 있다. 7.3.10에서 인증 토큰을 `!=`로 비교하는 것을 본다.
 
-#### 비용: 21만 번은 얼마나 드는가
+#### 비용: 60만 번은 얼마나 드는가
 
 비용의 감각을 위해 직접 재 보았다(7.6절). 같은 PC의 Debug 빌드에서 **없는 이메일**(PBKDF2를 안 돌린다)과 **틀린 비밀번호**(돌린다)로 5번씩 로그인했더니 curl이 잰 전체 응답 시간이 0.209~0.225초와 0.233~0.240초였다. 차이는 20ms 안팎이다. 요청 고정 비용이 대부분이라 이것은 감각용이지 성능 기준이 아니다. 읽을 수 있는 것은 둘이다. 정직한 사용자에게 20ms는 안 보이지만, 공격자는 요청마다 서버 CPU를 그만큼 쓰게 만들 수 있으므로 7.3.3의 유입 제한이 필수다.
 
-이 차이에는 부작용도 있다. 이메일이 없는 쪽이 항상 조금 빠르므로 응답 시간으로 계정 존재 여부를 짐작할 수 있다. 이것은 security.md의 알려진 한계 6번이 이미 밝힌 약점이다(7.5절).
+이 차이에는 부작용이 있었다(아래는 위 측정 당시, 고치기 전 코드의 이야기다). 이메일이 없는 쪽이 항상 조금 빨라 응답 시간으로 계정 존재 여부를 짐작할 수 있었다. 지금은 없는 이메일도 더미 솔트로 같은 PBKDF2를 한 번 돌리고 틀린 비밀번호와 같은 코드(8)로 답하므로 코드와 시간 양쪽의 구분이 사라졌다(7.3.7). 남은 틈은 계정 생성 API가 중복 이메일을 알려 주는 것이다(security.md 알려진 한계 6번, 7.5절).
 
 ### 7.3.6 로그인: 순서가 곧 규칙인 사다리
 
@@ -558,15 +564,15 @@ flowchart TD
         var maintenance = await _gate.CheckBeforeIdentityAsync();
         if (maintenance != ErrorCode.None) return new LoginResult { Result = maintenance };
 
-        // 잠긴 계정은 해시 계산조차 하지 않는다. PBKDF2 21만 회는 일부러 비싼 연산이라
+        // 잠긴 계정은 해시 계산조차 하지 않는다. PBKDF2 60만 회는 일부러 비싼 연산이라
         // 그것을 계속 돌리게 두면 잠금이 오히려 자원 소모 통로가 된다.
         if (await _redis.IsLoginLockedAsync(email))
         {
-            _logger.LogWarning("[Login] locked account attempted. Email: {Email}", email);
+            _logger.LogWarning("[Login] locked account attempted. Email: {Email}", LogMask.Fingerprint(email));
             return new LoginResult { Result = ErrorCode.LoginFailLocked };
         }
 ```
-*`LoginServer/Application/Services/LoginService.cs:28-47`*
+*`LoginServer/Application/Services/LoginService.cs:29-48`*
 
 **1칸: 버전.** 낡은 클라이언트는 계정을 확인하기도 전에 돌려보낸다. 주석이 이유를 말한다. 자료(기획 데이터)가 바뀐 뒤에 옛 클라이언트를 들여보내면 화면이 틀린 채로 놀게 되고 그 사실을 아무도 모른다. 판정은 `ClientAccessOptions`가 한다.
 
@@ -585,7 +591,7 @@ flowchart TD
 
 **2칸: 점검.** 그다음 `ServiceGate`의 `CheckBeforeIdentityAsync`다. 점검 모드이고 화이트리스트가 비어 있으면 누구도 못 들어오므로 계정을 확인할 이유가 없다. 이 칸에서 막으면 PBKDF2도 돌지 않는다.
 
-**3칸: 잠금.** 이 이메일이 잠겨 있으면 해시 계산조차 하지 않는다. 주석이 핵심을 말한다. PBKDF2 21만 회는 일부러 비싼 연산이므로 잠긴 계정에 계속 돌리게 두면 **잠금이 오히려 자원 소모 통로가 된다.** 순서의 문제라는 말이 바로 이것이다. 비밀번호 확인을 먼저 하고 잠금을 따지면 잠금은 공격자의 CPU 소모를 줄여 주지 못한다. 이 순서를 지키는지는 7.3.8의 테스트가 확인한다.
+**3칸: 잠금.** 이 이메일이 잠겨 있으면 해시 계산조차 하지 않는다. 주석이 핵심을 말한다. PBKDF2 60만 회는 일부러 비싼 연산이므로 잠긴 계정에 계속 돌리게 두면 **잠금이 오히려 자원 소모 통로가 된다.** 순서의 문제라는 말이 바로 이것이다. 비밀번호 확인을 먼저 하고 잠금을 따지면 잠금은 공격자의 CPU 소모를 줄여 주지 못한다. 이 순서를 지키는지는 7.3.8의 테스트가 확인한다.
 
 둘째, 실제 인증이다.
 
@@ -599,7 +605,7 @@ flowchart TD
 
         await _redis.ClearLoginFailuresAsync(email);
 ```
-*`LoginServer/Application/Services/LoginService.cs:49-56`*
+*`LoginServer/Application/Services/LoginService.cs:50-57`*
 
 저장소가 `(오류 코드, 계정 번호)` 튜플을 돌려준다. 실패하면 **그 실패를 Redis에 센다**. 이 호출이 "이번 실패로 잠겼는가"를 알려 주면 응답 코드를 잠금(31)으로 바꾼다. 마지막 실패를 한 요청 안에서 곧바로 잠금 응답으로 만드는 처리다. 성공하면 쌓인 실패 기록을 지운다.
 
@@ -622,11 +628,11 @@ flowchart TD
             return new LoginResult { Result = errorCode };
         }
 
-        _logger.LogInformation("[Login] Email: {Email}, AccountId: {AccountId}", email, accountId);
+        _logger.LogInformation("[Login] Email: {Email}, AccountId: {AccountId}", LogMask.Fingerprint(email), accountId);
 
         return new LoginResult { Result = ErrorCode.None, AccountId = accountId, AuthToken = authToken };
 ```
-*`LoginServer/Application/Services/LoginService.cs:58-76`*
+*`LoginServer/Application/Services/LoginService.cs:59-77`*
 
 **점검 화이트리스트와 제재**는 계정 번호가 있어야 판정할 수 있어 비밀번호 뒤에 온다. `ServiceGate`가 두 가지를 한곳에서 판정하고 로그인과 입장(`EnterFieldService`)이 같은 규칙을 쓴다.
 
@@ -658,7 +664,7 @@ flowchart TD
 | 1 | 클라이언트 버전 | 35 | 계정을 보기 전에도 판정 가능. 가장 싸다 |
 | 2 | 점검(화이트리스트 없음) | 32 | 아무도 못 들어오면 계정을 볼 이유가 없다 |
 | 3 | 로그인 잠금 | 31 | 비싼 해시 계산 전에 막는다 |
-| 4 | 계정·비밀번호 | 7, 8, 9 (또는 31) | 가장 비싼 칸 |
+| 4 | 계정·비밀번호 | 8, 9 (또는 31). 7은 폐기 | 가장 비싼 칸 |
 | 5 | 화이트리스트·제재 | 32, 33 | 계정 번호가 있어야 판정된다 |
 | 6 | 토큰 저장 | 10 | 마지막. 실패하면 로그인 성공이라 말할 수 없다 |
 
@@ -682,41 +688,51 @@ flowchart TD
 
             if (account is null)
             {
-                _logger.LogError("[AccountRepository.VerifyAccount] user not exist. Email: {Email}", email);
-                return (ErrorCode.LoginFailUserNotExist, 0);
+                // 없는 계정도 있는 계정과 같은 PBKDF2 비용을 치르고 같은 코드(비밀번호 불일치)로 답한다.
+                // 코드나 응답 시간으로 가입 여부를 알아내지 못하게 하기 위해서다.
+                Security.MakeHashingPassWord(Security.AbsentAccountSalt, pw);
+                _logger.LogWarning("[AccountRepository.VerifyAccount] user not exist. Email: {Email}", LogMask.Fingerprint(email));
+                return (ErrorCode.LoginFailPwNotMatch, 0);
             }
 
             // 저장된 행이 말하는 방식으로 확인한다. 예전 계정은 예전 방식으로 맞춰 보고,
             // 맞으면 그 자리에서 새 방식으로 다시 저장한다 — 사용자에게 재가입을 요구하지 않는다.
             var legacy = account.HashVersion <= Security.LegacyHashVersion;
+            var storedIterations = Security.ParseIterations(account.HashParams);
+            if (!legacy && storedIterations == 0)
+            {
+                _logger.LogError("[AccountRepository.VerifyAccount] unreadable HashParams. AccountId: {AccountId}", account.AccountId);
+                return (ErrorCode.LoginFailPwNotMatch, 0);
+            }
             var candidate = legacy
                 ? Security.MakeLegacyHashingPassWord(account.SaltValue, pw)
-                : Security.MakeHashingPassWord(account.SaltValue, pw);
+                : Security.MakeHashingPassWord(account.SaltValue, pw, storedIterations);
 
             if (!Security.HashesEqual(account.HashedPassword, candidate))
             {
-                _logger.LogError("[AccountRepository.VerifyAccount] pw not match. Email: {Email}", email);
+                _logger.LogWarning("[AccountRepository.VerifyAccount] pw not match. Email: {Email}", LogMask.Fingerprint(email));
                 return (ErrorCode.LoginFailPwNotMatch, 0);
             }
 
-            if (legacy) await UpgradeHashAsync(email, pw);
+            // 예전 방식이거나 현재 정책보다 반복 횟수가 적은 해시는 이 로그인에서 새 정책으로 다시 저장한다.
+            if (legacy || storedIterations < Security.Iterations) await UpgradeHashAsync(email, pw);
             return (ErrorCode.None, account.AccountId);
         }
         catch (Exception e)
         {
-            _logger.LogError(e, "[AccountRepository.VerifyAccount] Email: {Email}", email);
+            _logger.LogError(e, "[AccountRepository.VerifyAccount] Email: {Email}", LogMask.Fingerprint(email));
             return (ErrorCode.LoginFailException, 0);
         }
     }
 ```
-*`LoginServer/Infrastructure/Database/AccountRepository.cs:53-91`*
+*`LoginServer/Infrastructure/Database/AccountRepository.cs:54-102`*
 
 흐름은 이렇다.
 
-1. 이메일로 행을 찾는다. 없으면 7번(`LoginFailUserNotExist`)이다. 이 경로는 PBKDF2를 **돌리지 않는다**.
-2. 행의 `HashVersion`이 1이면(`legacy`) **옛 방식으로**, 아니면 새 방식으로 후보 해시를 계산한다. 어느 방식으로 저장됐는지를 행이 직접 말해 준다.
+1. 이메일로 행을 찾는다. 없으면 더미 솔트로 PBKDF2를 한 번 돌리고(`Security.AbsentAccountSalt`, 결과는 버린다) 8번(`LoginFailPwNotMatch`)을 돌려준다. 있는 이메일의 틀린 비밀번호와 코드도 계산 비용도 같아서, 응답으로는 가입 여부를 알 수 없다. 7번(`LoginFailUserNotExist`)은 번호만 남기고 더는 내려가지 않는다.
+2. 행의 `HashVersion`이 1이면(`legacy`) **옛 방식으로**, 아니면 행의 `HashParams`(`iterations=...`)가 말하는 **그 행의 반복 횟수**로 후보 해시를 계산한다. 어느 방식으로 저장됐는지를 행이 직접 말해 준다. `HashParams`를 읽지 못하면 확인하지 않고 8번이다.
 3. `HashesEqual`(상수 시간 비교)로 맞춰 본다. 틀리면 8번(`LoginFailPwNotMatch`)이다.
-4. 옛 방식으로 맞았다면 `UpgradeHashAsync`로 새 방식으로 **다시 저장한다.**
+4. 옛 방식이거나 행의 반복 횟수가 현재 정책보다 적은 해시가 맞았다면 `UpgradeHashAsync`로 현재 정책(60만 회, 버전 3)으로 **다시 저장한다.**
 5. 전체가 `try/catch`에 싸여 있어 DB 예외는 9번(`LoginFailException`)이 된다.
 
 이전 방식이 흥미롭다. 이 저장소는 SHA-256 한 번에서 PBKDF2로 해시 정책을 바꿨다. 비밀번호 평문은 어디에도 없으므로 **서버가 DB의 해시를 새 방식으로 일괄 변환할 방법이 없다.** 평문을 알 수 있는 순간은 사용자가 로그인에 성공한 그 순간뿐이다.
@@ -742,15 +758,15 @@ flowchart TD
                 HashParams = Security.HashParams,
                 HashVersion = Security.HashVersion
             });
-            _logger.LogInformation("[AccountRepository.UpgradeHash] Email: {Email}", email);
+            _logger.LogInformation("[AccountRepository.UpgradeHash] Email: {Email}", LogMask.Fingerprint(email));
         }
         catch (Exception e)
         {
-            _logger.LogWarning(e, "[AccountRepository.UpgradeHash] Email: {Email}", email);
+            _logger.LogWarning(e, "[AccountRepository.UpgradeHash] Email: {Email}", LogMask.Fingerprint(email));
         }
     }
 ```
-*`LoginServer/Infrastructure/Database/AccountRepository.cs:93-119`*
+*`LoginServer/Infrastructure/Database/AccountRepository.cs:104-130`*
 
 그래서 로그인에 성공한 계정부터 한 명씩 새 방식으로 바꿔 놓는다. 사용자는 재가입이나 비밀번호 재설정을 겪지 않는다. 바꾸는 데 실패해도 로그인은 성공으로 둔다. 다음 로그인에서 다시 시도된다.
 
@@ -766,7 +782,7 @@ sequenceDiagram
   R->>D: 이메일로 행 조회
   D-->>R: HashVersion=1, 솔트, SHA-256 해시
   Note over R: 옛 방식으로 계산해 비교 (일치)
-  R->>D: 새 솔트 + PBKDF2 해시 + HashVersion=2 로 UPDATE
+  R->>D: 새 솔트 + PBKDF2 해시 + HashVersion=3 로 UPDATE
   R-->>S: 성공, 계정 번호
   S-->>U: result 0 + 토큰
   Note over D: 다음 로그인부터 새 방식
@@ -795,13 +811,13 @@ sequenceDiagram
             if (failures < LoginFailureLimit) return false;
             await database.StringSetAsync(RedisKeyDefs.LoginLock(email), failures, TimeSpan.FromSeconds(ExpiryTimes.LoginLockSeconds));
             await database.KeyDeleteAsync(RedisKeyDefs.LoginFailures(email));
-            _logger.LogWarning("Account login locked after repeated failures. Email={Email}", email);
+            _logger.LogWarning("Account login locked after repeated failures. Email={Email}", LogMask.Fingerprint(email));
             return true;
         }
         catch (Exception e) { _logger.LogWarning(e, "Login failure record failed."); return false; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:132-146`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:154-168`*
 
 규칙은 이렇다. **5분(300초) 창 안에 10번 틀리면 5분 동안 잠근다**(`RedisStore`의 `LoginFailureLimit = 10`, `RedisKeys.cs`의 `LoginFailureWindowSeconds = 300`·`LoginLockSeconds = 300`). 코드를 한 줄씩 보자.
 
@@ -880,13 +896,13 @@ Redis 장애 시에는 잠그지 않는 것은 약점이 아니라 선택이다(
             user.LoginGeneration = generation;
             await _connection.GetDatabase().ScriptEvaluateAsync(SetLoginScript,
                 [RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)],
-                [JsonSerializer.Serialize(user), generation, ExpiryTimes.AuthTokenDay * 86400]);
+                [JsonSerializer.Serialize(user), generation, (long)_tokenLifetime.TotalSeconds]);
             return ErrorCode.None;
         }
         catch (Exception e) { _logger.LogError(e, "Login session save failed. AccountId={AccountId}", accountId); return ErrorCode.LoginFailSetAuthToken; }
     }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:38-52`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:46-60`*
 
 세 가지가 들어 있다.
 
@@ -927,8 +943,8 @@ public class UserInfo
 
 토큰의 성질을 정직하게 정리한다.
 
-- **고정 1일 만료**다. 요청할 때마다 연장되지 않는다(슬라이딩이 아니다). 하루 뒤에는 활동 중이어도 다시 로그인해야 한다. 참고로 같은 키를 다시 쓰는 `SetChangeUserInfo`(TTL을 1일로 새로 건다)가 포트와 구현에 있지만, 집필 시점의 저장소에서 이것을 부르는 곳은 찾지 못했다(`grep`). 쓰이지 않는 코드다.
-- **로그아웃 API가 없다.** `LoginServer` 안에 로그아웃을 처리하는 코드가 없다(`grep`으로 확인했다). 토큰은 만료되거나 같은 계정이 다시 로그인해 덮어써질 때까지 유효하다.
+- **만료는 설정이고 고정이다.** 수명은 `Login:TokenLifetimeMinutes`(기본 1440분 = 하루, 허용 5~10080분, 범위를 벗어나면 기동 거부)이고, 요청할 때마다 연장되지 않는다(슬라이딩이 아니다). 수명이 지나면 활동 중이어도 다시 로그인해야 한다. (예전에는 `ExpiryTimes.AuthTokenDay`로 하루 고정이었다.) 참고로 같은 키를 다시 쓰는 `SetChangeUserInfo`(TTL을 같은 수명으로 새로 건다)가 포트와 구현에 있지만, 집필 시점의 저장소에서 이것을 부르는 곳은 찾지 못했다(`grep`). 쓰이지 않는 코드다.
+- **로그아웃 API가 있다.** (예전에는 없었다.) `POST /Logout`(`LogoutController`)이 인증 미들웨어를 지난 뒤 `RevokeAccountInfo`로 `login:{계정}`과 `login-generation:{계정}`을 함께 지운다. 이후 같은 토큰은 `AuthTokenMismatch`(2)다. 이미 입장 티켓으로 접속한 세션은 끊지 않는다. 토큰은 로그아웃하거나, 수명이 지나거나, 같은 계정이 다시 로그인해 덮어써질 때까지 유효하다.
 - **Redis에는 해시만 저장된다.** 예전에는 입장 티켓만 해시를 키로 쓰고(10장) 인증 토큰은 `login:{계정}`의 JSON 안에 원문이 그대로 들어 있었다. 그러면 Redis 덤프가 새거나 Redis를 읽을 수 있는 다른 프로세스가 있을 때 하루 동안 살아 있는 토큰을 그대로 쓸 수 있다. 직접 실행에서도 `GET login:{계정}`에 `AuthToken` 원문이 보였다. 그래서 `SetAccountInfo`가 `TokenHash(token)`만 저장하도록 고쳤다. 요청이 오면 `ValidAuthToken`이 보낸 토큰을 같은 방식으로 해시해 저장된 값과 `CryptographicOperations.FixedTimeEquals`로 비교한다(9.3.1에서 다시 본다). Redis를 읽는 쪽은 해시만 얻고, 해시로는 토큰 원문을 만들 수 없으므로 요청에 쓸 수 없다. 토큰이 25자 무작위(약 2¹²⁹)라 해시를 역으로 풀 수도 없다. 비밀번호와 달리 이 해시는 PBKDF2처럼 느릴 필요가 없다.
 - 토큰은 25자 `a-z0-9`로 약 2¹²⁹ 가지이고 암호학적 난수라 추측으로는 맞힐 수 없다.
 
@@ -1093,7 +1109,7 @@ public static class LoginApiErrorCode
 | 4 | AuthTokenFailSetNx | 미들웨어: 같은 계정의 요청이 처리 중 | 잠시 뒤 순차로 재시도 |
 | 5 | DuplicatedLogin | `IssueFieldTicketAsync`: 이미 접속 중 | 안내(중복 접속) |
 | 6 | CreateAccountFailException | 저장소: 계정 생성 예외·중복 | 안내 |
-| 7 | LoginFailUserNotExist | 저장소: 이메일 없음 | 안내 |
+| 7 | LoginFailUserNotExist | 폐기(번호만 남음). 없는 이메일도 8을 돌려준다 | - |
 | 8 | LoginFailPwNotMatch | 저장소: 비밀번호 불일치 | 안내 |
 | 9 | LoginFailException | 저장소: DB 예외 | 안내(서버 문제) |
 | 10 | LoginFailSetAuthToken | Redis 저장 실패 | 안내(서버 문제) |
@@ -1102,7 +1118,7 @@ public static class LoginApiErrorCode
 | 33 | AccountSanctioned | 제재 | 정지 안내 |
 | 35 | ClientUpdateRequired | 버전 | 업데이트 화면 + `clientUpdateUrl` |
 
-한 가지를 짚는다. **7과 8을 따로 주는 것은 정보 누출이다.** 클라이언트는 "이메일이 없다"와 "비밀번호가 틀렸다"를 구분해 알 수 있고, 이는 계정 존재 여부를 공격자에게 알려 준다. 사용자 편의(어느 쪽이 틀렸는지 안내)와 보안(존재 숨기기)의 균형에서 이 저장소는 편의 쪽에 있고, 그 사실을 [security.md의 알려진 한계 6번](../../docs/security.md)이 밝힌다.
+한 가지를 짚는다. **7과 8을 따로 주는 것은 정보 누출이었다.** 클라이언트가 "이메일이 없다"와 "비밀번호가 틀렸다"를 구분해 알 수 있어 계정 존재 여부가 공격자에게 드러났다. 지금은 없는 이메일도 8을 주므로(S6) 로그인 응답에서는 구분되지 않는다. 사용자에게 어느 쪽이 틀렸는지 안내하는 편의를 포기한 대신 존재 숨기기를 택했고, 계정 생성의 중복 이메일 응답이라는 틈은 [security.md의 알려진 한계 6번](../../docs/security.md)에 남아 있다.
 
 ### 7.3.12 중복 로그인은 어떻게 다루는가
 
@@ -1287,15 +1303,15 @@ HTTP 상태가 2xx가 아니면(400, 429, 502 …) `HTTP 400` 같은 문구로 �
 
 | 항목 | 현재 상태 | 상용이라면 |
 | --- | --- | --- |
-| PBKDF2 반복 횟수 | 210,000회. 주석은 "OWASP 권고(2023) 하한"이라 하지만 확인해 보니 SHA-256의 권고는 600,000회였다 | 값을 올리고 `HashVersion`으로 점진 이전. 올릴 때 로그인 지연과 CPU를 함께 측정 |
-| 계정 존재 노출 | 7(없음)과 8(불일치)이 다르고 없는 이메일은 PBKDF2를 안 돌려 응답이 조금 빠르다. 알려진 한계 6번 | 같은 응답과 같은 계산 시간. 계정 생성은 이메일 확인 메일 방식 |
+| PBKDF2 반복 횟수 | **고쳐짐.** 210,000회였고 주석이 "OWASP 권고 하한"이라 했으나 SHA-256의 권고는 600,000회였다. 600,000회(버전 3)로 올리고 행의 `HashParams`로 옛 행을 확인한다 | 목표 하드웨어에서 로그인 지연과 CPU를 함께 측정 |
+| 계정 존재 노출 | **로그인은 고쳐짐**: 없는 이메일도 같은 PBKDF2 비용과 코드 8. 남은 것: 계정 생성이 중복 이메일을 알려 준다. 알려진 한계 6번 | 계정 생성은 이메일 확인 메일 방식 |
 | 이메일 소유 확인 | 없다. 아무 이메일 주소로나 가입한다 | 확인 메일 링크 |
 | 이메일 정규화 | 없다. 대소문자가 다르면 다른 계정이고 실패 카운터도 따로다 | 소문자로 정규화해 저장·조회 |
 | 비밀번호 정책 | 길이 8~64만 본다. 복잡도·유출 목록 대조가 없다 | 유출 비밀번호 목록 대조 |
 | 중복 이메일 응답 | DB 예외를 6으로 바꾼다. 중복과 장애를 구분할 수 없고 로그에 스택이 쌓인다 | 중복을 따로 판정(제약 위반 코드만 골라 처리) |
 | DB 장애와 잠금 | DB 예외로 난 9번도 실패로 센다. 장애 중 정상 사용자가 잠긴다(코드에서 도출) | 서버 오류는 실패 횟수에서 제외 |
 | 잠금 카운터 | `INCR`과 `EXPIRE`가 따로. 없는 이메일에도 키가 생긴다 | Lua로 묶고 상한 |
-| 토큰 | 고정 1일 만료, 로그아웃 없음. (해시 저장과 상수 시간 비교는 고쳤다: 7.3.9) | 로그아웃 API, 슬라이딩 또는 갱신 토큰 |
+| 토큰 | **고쳐짐(일부).** 로그아웃 API(`POST /Logout`)와 설정 수명(`Login:TokenLifetimeMinutes`)을 두었다. 만료는 여전히 고정이다. (해시 저장과 상수 시간 비교도 고쳤다: 7.3.9) | 슬라이딩 또는 갱신 토큰 |
 | 인증 미들웨어와 유입 제한 순서 | 인증이 먼저라 가짜 토큰도 Redis 조회 1회. 한도는 프로세스 안이라 서버 수만큼 늘어난다 | 앞단 L7의 IP 제한 |
 | 전송 구간 | 개발 기본은 HTTP(`ServerAddress`). 비밀번호가 평문으로 간다. HTTPS 지문 고정은 설정(`LoginTls`)할 때만 | 상용은 HTTPS 필수 |
 | 건너뛰는 경로 목록 | 인증 미들웨어에 문자열로 하드코딩 | 엔드포인트 특성(attribute)으로 선언 |
@@ -1305,7 +1321,7 @@ HTTP 상태가 2xx가 아니면(400, 429, 502 …) `HTTP 400` 같은 문구로 �
 
 **문서와 코드가 어긋난 곳**도 적는다.
 
-1. **PBKDF2 주석.** 코드 주석("OWASP 권고(2023) 하한")과 [security.md 2.2](../../docs/security.md)의 "210,000 (OWASP 2023 권고 하한)"은 SHA-256 기준 권고(600,000)와 맞지 않는다. 같은 문장을 두 곳이 반복하고 있다.
+1. **PBKDF2 주석.** (고쳐짐) 코드 주석과 [security.md 2.2](../../docs/security.md)가 "210,000 (OWASP 2023 권고 하한)"이라 적었으나 SHA-256 기준 권고는 600,000이었다. 값과 두 문장을 원문 대조 결과에 맞게 고쳤다.
 2. **응답에는 늘 `result`가 있다는 문장.** [HTTP API 문서 1절](../../LoginServer/docs/http-api.md)은 "모든 응답에는 `result` 필드가 포함된다"고 쓰는데, 같은 문서의 2절 (C)가 400에는 `result`가 없다고 인정하고, **429(유입 제한)는 문서에 아예 없다.** 직접 실행해 429가 본문 없이 온다는 것을 확인했다(7.6절).
 3. **계정 생성이 중복을 "알려 준다"는 표현.** security.md 알려진 한계 6번은 "계정 생성 API가 중복 이메일을 알려 주는 한"이라고 쓰지만, 코드는 중복을 따로 판정하지 않고 일반 실패(6)로 돌려준다. 클라이언트가 중복을 정확히 알 수는 없다(여러 번 시도해 보면 추측은 가능하다).
 4. **인증 실패 예시.** HTTP API 문서 2절 (B)의 예시는 `{"result": 1}`이다. 1은 "본문이 비었다"이고 흔한 인증 실패(잘못된 토큰)는 2다. 예시가 가장 드문 경우를 보여 준다.
@@ -1357,7 +1373,7 @@ P Login '{"email":"book1@example.com","password":"wrongpass1","clientVersion":"1
 | 첫 `CreateAccount` | `{"result":0}` | 성공 |
 | 같은 이메일로 다시 | `{"result":6}` | UNIQUE 위반이 6번으로 (7.3.4) |
 | `clientVersion` 없이 `Login` | `{"result":35,"accountId":0,"authToken":null,"clientUpdateUrl":"https://example.invalid/download"}` | 버전 칸에서 걸림 (7.3.6) |
-| 없는 이메일 | `{"result":7,...}` | 7.3.7의 1단계 |
+| 없는 이메일 | `{"result":8,...}` (고치기 전에는 7) | 7.3.7의 1단계 |
 | 틀린 비밀번호 | `{"result":8,...}` | 7.3.7의 3단계 |
 | 올바른 로그인 | `{"result":0,"accountId":1536,"authToken":"…25자…","clientUpdateUrl":""}` | 성공 |
 
@@ -1410,7 +1426,7 @@ P CreateAccount '{"email":"lock@example.com","password":"pass1234"}'
 P Login '{"email":"lock@example.com","password":"pass1234","clientVersion":"1.3.1"}'
 ```
 
-**[직접 실행]** 아홉 번은 `result:7`, **열 번째가 `result:31`**이었다. `login-lock:lock@example.com`이 생겼고 `ttl`은 `299`였다. 그다음 같은 이메일로 **계정을 만든 뒤** 올바른 비밀번호로 로그인해도 `result:31`이었다. 잠금이 계정이 아니라 **이메일 철자**에 걸려 있다는 것(7.3.8)과, 잠금이 비밀번호 확인보다 먼저라는 것을 함께 보여 준다. 또 `R keys`에는 계정이 없는 이메일에 대한 `login-failures:...`·`login-lock:...` 키가 보였다(7.3.8의 약점 2).
+**[직접 실행]** (고치기 전 관측: 없는 이메일이 7을 돌려주던 때다. 지금은 8이다.) 아홉 번은 `result:7`, **열 번째가 `result:31`**이었다. `login-lock:lock@example.com`이 생겼고 `ttl`은 `299`였다. 그다음 같은 이메일로 **계정을 만든 뒤** 올바른 비밀번호로 로그인해도 `result:31`이었다. 잠금이 계정이 아니라 **이메일 철자**에 걸려 있다는 것(7.3.8)과, 잠금이 비밀번호 확인보다 먼저라는 것을 함께 보여 준다. 또 `R keys`에는 계정이 없는 이메일에 대한 `login-failures:...`·`login-lock:...` 키가 보였다(7.3.8의 약점 2).
 
 ### 실습 6. 요청 락이 동시 요청을 거절한다
 
@@ -1448,7 +1464,7 @@ c.commit()
 
 그다음 `P Login '{"email":"old@example.com","password":"legacypass1","clientVersion":"1.3.1"}'`을 두 번 보내고 같은 행을 다시 조회한다.
 
-**[직접 실행]** 두 번 모두 `result:0`이었고, 조회한 행은 솔트가 새 값(앞 8자 `977l91ho`)으로 바뀌고 `HashAlgorithm=pbkdf2-sha256`, `HashParams=iterations=210000`, `HashVersion=2`가 되어 있었다. 7.3.7의 점진 이전이 의도대로 동작한다.
+**[직접 실행]** 두 번 모두 `result:0`이었고, 조회한 행은 솔트가 새 값(앞 8자 `977l91ho`)으로 바뀌고 `HashAlgorithm=pbkdf2-sha256`, `HashParams=iterations=210000`, `HashVersion=2`가 되어 있었다(당시 정책. 지금은 `iterations=600000`, `HashVersion=3`이다). 7.3.7의 점진 이전이 의도대로 동작한다.
 
 ### 실습 9. 단위 테스트
 
@@ -1462,7 +1478,7 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~Passwo
 
 모두 **[코드에서 도출]**한 기대값이며 실행해 확인하지 않았다. 실행할 때는 반드시 되돌린다.
 
-1. `Security.Iterations`를 600,000으로 올리고 `HashVersion`을 3으로 올리면, 이미 가입한 버전 2 계정의 로그인은 어떻게 되는가. (힌트: `VerifyAccount`의 `legacy` 판정과 `MakeHashingPassWord`가 쓰는 `Iterations`를 같이 보라. 기대: 버전 2 행의 해시는 21만 번으로 만든 것인데 후보는 60만 번으로 계산하므로 **전원 비밀번호 불일치(8)**가 된다. 점진 이전에는 행의 `HashParams`를 읽어 그 횟수로 비교하는 코드가 더 필요하다. 코드의 약점을 직접 체험하는 과제다.)
+1. `Security.Iterations`를 600,000으로 올리고 `HashVersion`을 3으로 올리면, 이미 가입한 버전 2 계정의 로그인은 어떻게 되는가. (이 과제의 답을 코드에 반영했다. 행의 해시는 210,000회로 만든 것이므로 후보도 그 횟수로 계산해야 하며, `VerifyAccount`가 `HashParams`를 읽어 그렇게 한다. 읽는 코드를 빼면 **전원 비밀번호 불일치(8)**가 되는 것을 직접 확인해 보라.)
 2. LoginServer의 `AccountRepository.VerifyAccount`가 예외를 던지게 만들고(예: 임시로 `throw`를 넣는다) 열 번 로그인하면 어떻게 되는가. 기대: 열 번째에 `result:31`이 되고, 예외를 뺀 뒤에도 5분 동안 정상 비밀번호가 31로 거절된다(7.3.8의 약점 1).
 3. 이메일을 소문자로 정규화한다면 어디를 고쳐야 하는가. 후보: DTO(요청 단계), 서비스(업무 단계), 저장소(DB 단계). 이미 대소문자가 다른 두 계정이 존재하면 어떤 이전 절차가 필요한가.
 4. `CheckAuthenticatedUser`의 토큰 비교를 `Security.HashesEqual`로 바꾸면 `UserInfo`가 `null`일 때 어떻게 동작해야 하는가.
@@ -1478,7 +1494,7 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~Passwo
 - **같은 Redis 장애에 보안 호출은 닫고 방어 장치는 연다.** 그 판단이 서비스를 지킬 때도 있고, 실제로는 닫힌 것과 같을 때도 있다.
 - **로그인과 입장은 중복 정책이 다르다.** 로그인은 마지막이 이기고, 입장은 먼저 있던 쪽이 이긴다.
 
-코드를 읽다 찾은 약점(PBKDF2 횟수 근거, DB 장애가 만드는 잠금, 로그아웃 부재와 하루 고정 만료, 이메일 정규화 부재, 문서와 코드의 어긋남. 토큰 평문 저장은 고쳤고 경위를 7.3.9에 적었다)은 숨기지 않고 7.3과 7.5절에 적었다. 상용 품질은 약점이 없다는 뜻이 아니라 **약점을 알고, 안전망 위에 두고, 기록해 두는 것**이다.
+코드를 읽다 찾은 약점(PBKDF2 횟수 근거(600,000회로 고쳤다), DB 장애가 만드는 잠금, 로그아웃 부재와 하루 고정 만료(로그아웃과 설정 수명은 고쳤다), 이메일 정규화 부재, 문서와 코드의 어긋남. 토큰 평문 저장은 고쳤고 경위를 7.3.9에 적었다)은 숨기지 않고 7.3과 7.5절에 적었다. 상용 품질은 약점이 없다는 뜻이 아니라 **약점을 알고, 안전망 위에 두고, 기록해 두는 것**이다.
 
 다음 **8장**은 이 토큰으로 **월드와 캐릭터를 고르는** 과정이다. `CharacterList`와 `CreateCharacter`가 LoginServer에서 CharacterInfoServer를 거쳐 월드별 DBWorker까지 가는 길, 멱등 영수증으로 중복 생성을 막는 방법을 본다. 이 장의 `CheckAuthenticatedUser`가 넣어 준 `UserInfo`와 요청 락이 그 모든 요청 앞에 서 있다. **9장**은 이 장에서 요약만 한 Redis 쪽을 키 단위로 열어, 토큰·티켓·계정 lease가 어떤 수명을 갖는지 다룬다. 그리고 10장이 티켓을 쥔 클라이언트가 Gateway에 접속하는 이야기를 이어 간다.
 

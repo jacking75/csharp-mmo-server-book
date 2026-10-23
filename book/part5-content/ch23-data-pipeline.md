@@ -182,7 +182,9 @@ WorldId,NpcId,MapId,NpcTypeId,SpawnX,SpawnY,PatrolX,PatrolY,MoveSpeed
 ```csharp
     var report = new ValidationReport();
     var data = GameDataSet.Load(dataDirectory, report);
-    data.Validate(report);
+    // 읽기 오류(파일·칸 형식)가 있으면 표가 비어 있으므로 참조 검증을 돌리지 않는다. 돌리면 같은 원인이 연쇄 오류로 번진다.
+    // 읽기 오류를 고치면 다음 실행에서 참조·범위 검증이 돈다.
+    if (!report.HasErrors) data.Validate(report);
     if (report.HasErrors) { report.Print(); return 1; }
 
     Console.WriteLine($"검증 통과: 아이템 {data.Items.Count}, NPC 종류 {data.NpcTypes.Count}, 스킬 {data.Skills.Count}, "
@@ -200,17 +202,18 @@ WorldId,NpcId,MapId,NpcTypeId,SpawnX,SpawnY,PatrolX,PatrolY,MoveSpeed
 
     var dialect = CreateDialect(provider);
     var importer = new GameDataImporter(new RelationalConnectionFactory(Options.Create(options)), dialect);
-    Console.WriteLine($"Master 반영: {await importer.ImportMasterAsync(data)}행");
-    foreach (var worldId in worlds)
-        Console.WriteLine($"World {worldId} 반영: {await importer.ImportWorldAsync(data, $"GameWorld{worldId}", worldId)}행");
-    return 0;
+    var summary = await importer.ImportAllAsync(data);
+    Console.WriteLine($"Master 반영: {summary.MasterRows}행");
+    foreach (var (worldId, rows) in summary.WorldRows)
+        Console.WriteLine($"World {worldId} 반영: {rows}행");
+    if (summary.RemovedRows > 0) Console.WriteLine($"CSV 에서 없어진 드롭·NPC 배치 정리: {summary.RemovedRows}행");
 ```
-*`tools/DataPipeline/Program.cs:26-49`*
+*`tools/DataPipeline/Program.cs:27-53`*
 
-- **26~29행** 읽고(`Load`), 검증하고(`Validate`), 오류가 하나라도 있으면 출력하고 **종료 코드 1로 끝낸다.** `--import`를 함께 줬더라도 29행의 `return 1`이 이후를 막으므로 **DB에 한 줄도 쓰지 않는다.** 실습에서 확인한다.
+- **27~31행** 읽고(`Load`), 읽기 오류가 없을 때만 검증하고(`Validate`), 오류가 하나라도 있으면 출력하고 **종료 코드 1로 끝낸다.** `--import`를 함께 줬더라도 31행의 `return 1`이 이후를 막으므로 **DB에 한 줄도 쓰지 않는다.** 실습에서 확인한다.
 - **31~33행** 통과하면 표마다 몇 줄인지 보여 주고, `--import`가 없으면 여기서 끝낸다. 검증은 늘 먼저 돈다. `--validate`는 인자를 읽지도 않는다(`--import`가 있는지만 본다).
 - **35~42행** 반영 대상은 인자로 정한다. Provider(Sqlite·MySql·PostgreSql)와 접속 문자열이다. 월드 목록은 `world.csv`에서 온다. 월드가 셋이면 `--connection-world-3`도 요구한다.
-- **46~48행** Master 한 번, 그리고 월드마다 한 번 반영한다. **세 번의 호출은 세 개의 트랜잭션**이다. 이 구조의 결과는 23.5.2절에서 확인한다.
+- **48~52행** `ImportAllAsync` 한 번으로 Master와 모든 월드를 반영한다. 트랜잭션은 여전히 DB마다 따로지만 모두 연 채 쓰고 마지막에 커밋하므로 **한 곳이 실패하면 아무것도 반영되지 않는다.** 이 구조의 결과는 23.5.2절에서 확인한다.
 
 이 도구는 소스 코드를 빌드하는 곳이 아니어도 `dotnet DataPipeline.dll --validate`처럼 돌 수 있게 게시(publish)된다. `Publish-Servers.ps1`이 서버 여섯 종과 마이그레이터와 함께 이 도구를 게시하고, `database/`와 `data/`를 산출물 옆에 복사한다.
 
@@ -730,7 +733,7 @@ Master 반영은 하나의 트랜잭션이다.
 ```
 *`tools/DataPipeline/GameDataImporter.cs:96-118`*
 
-- **101~106행** 이 월드의 배치만 골라 `NpcSpawn`에 UPSERT한다. **`Enabled`는 항상 1**을 쓴다. `npc_spawn.csv`에는 `Enabled` 칸이 없기 때문이다. CSV에서 NPC를 지워도 DB의 `Enabled`는 1로 남고 NPC는 계속 나온다. 실습 4에서 확인한다.
+- **이 월드의 배치만 골라 `NpcSpawn`에 UPSERT한다.** **`Enabled`는 CSV에 있는 줄에 항상 1**을 쓴다(`npc_spawn.csv`에는 `Enabled` 칸이 없다). **[고침]** 이제 같은 월드의 DB에 있으면서 CSV에는 없는 배치는 `Enabled=0`으로 꺼진다(`WriteWorldAsync`). 고치기 전에는 CSV에서 NPC를 지워도 DB의 `Enabled`는 1로 남아 NPC가 계속 나왔다. 실습 4는 고치기 전의 결과를 기록한 것이다.
 - **108~113행** `NpcState`(NPC의 **현재** 위치·순찰 목표)는 **없을 때만** 만든다. 배치(`NpcSpawn`)는 기획 자료지만 현재 위치는 런타임 상태이기 때문이다. 반영할 때마다 NPC가 원위치로 순간이동하면 자료 반영이 아니라 사고다. 부작용도 있다. 스폰 좌표를 CSV에서 고쳐도 이미 `NpcState` 행이 있는 NPC는 **옛 위치**에 남는다(실습 4에서 확인했다).
 
 이 부작용이 서버 동작으로 이어지는 길은 코드에서 읽은 것이다(실행하지 않았다). NPCServer는 `NpcState`의 위치로 시작하고(`DBWorkerServer/NpcRepository.cs:90-94`의 `COALESCE(t.PositionX,s.SpawnX)`), Field는 `SpawnX`로 시작한다(`FieldWorld.LoadNpcs`가 `PositionX = SpawnX`로 둔다). 같은 NPC를 두 서버가 서로 다른 위치에서 시작할 수 있다는 뜻이다. 17장에서 본 대로 한 맵은 둘 중 한 서버만 맡으므로 평소에는 혼선이 없지만, 맵 담당이 바뀌면 드러날 수 있다.
@@ -750,51 +753,53 @@ Field의 `ExecuteAsync`가 게임 루프를 시작하기 직전에 카탈로그 
 ```
 *`FieldServer/World/FieldRuntime.cs:1297-1301`*
 
-`LoadCatalogsAsync(token).Observe(...)`는 기다리지 않는다. 주석 그대로 "아직 못 읽었어도 이동·전투 틱은 그대로 돈다." 적재 코드의 앞부분은 이렇다.
+`LoadCatalogsAsync(token).Observe(...)`는 기다리지 않는다. 주석 그대로 "아직 못 읽었어도 이동·전투 틱은 그대로 돈다." 다만 **읽을 때까지 이 Field는 서비스에 나서지 않는다**(아래). 적재 코드는 이렇다.
 
 ```csharp
-    private async Task LoadCatalogsAsync(CancellationToken token)
-    {
-        try
-        {
-            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            await LoadUntilSucceedsAsync("skill", () => _dbWorker.SkillsAsync(_options.WorldId, token), loaded =>
             {
-                var loaded = await _dbWorker.SkillsAsync(_options.WorldId, token);
-                if (loaded.Result == 0 && loaded.Data is not null)
-                {
-                    _skills.Load(loaded.Data.Skills);
-                    _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Data.Skills.Count);
-                    break;
-                }
-                if (attempt == 3) _logger.LogWarning("Skill catalog load failed. Skills are unavailable on this field.");
-                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
-            }
+                _skills.Load(loaded.Skills);
+                _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Skills.Count);
+                return Task.CompletedTask;
+            }, token);
 ```
-*`FieldServer/World/FieldRuntime.cs:957-972`*
+*`FieldServer/World/FieldRuntime.cs:966-971`*
 
-스킬 표를 읽는 반복문이다. DBWorker에 요청하고(963행), 성공하면 카탈로그에 올리고 로그를 남기고 끝낸다(966~968행). 실패하면 최대 3번까지 1초, 2초 쉬며 다시 해 보고(971행), 3번째에도 실패하면 **경고 한 줄**(970행)을 남기고 **그냥 지나간다.** 이어서 전투 표(`ClassStat`·`LevelExp`·`NpcType`·`NpcDrop`), 마지막으로 NPC 배치를 같은 모양으로 읽는다.
+```csharp
+        var delay = TimeSpan.FromSeconds(1);
+        for (var attempt = 1; ; attempt++)
+        {
+            var loaded = await read();
+            if (loaded.Result == 0 && loaded.Data is not null)
+            {
+                await apply(loaded.Data);
+                _metrics.CatalogLoaded(catalog);
+                return;
+            }
+
+            _metrics.CatalogLoadFailed(catalog);
+            _logger.LogError("Catalog load failed; retrying. Catalog={Catalog} Attempt={Attempt} Result={Result} RetryInSeconds={Seconds}",
+                catalog, attempt, loaded.Result, delay.TotalSeconds);
+            await Task.Delay(delay, token);
+            delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+        }
+```
+*`FieldServer/World/FieldRuntime.cs:996-1011`*
+
+스킬 표 → 전투 표(`ClassStat`·`LevelExp`·`NpcType`·`NpcDrop`) → NPC 배치 순으로 같은 모양으로 읽는다. 처음에는 3번만 시도하고 경고 한 줄을 남긴 채 기본값(Fallback)으로 지나갔다. **지금은 성공할 때까지 1초, 2초, 4초... 최대 30초 간격으로 계속 다시 읽는다.** 실패마다 `Error` 로그와 지표 `field.catalog.load.failed{catalog}`를 남기고, 읽은 표는 `field.catalog.loaded{catalog}`를 1로 올린다. 다 읽기 전의 상태는 `FieldRuntime.CatalogsReady`(1019행)가 false로 말하며, 그동안 `/health/ready`는 503이고(`FieldServer/Program.cs:44`) `JoinAsync`(90행)와 `PrepareTransferAsync`(1084행)는 새 손님을 받지 않는다(`Full`로 답하므로 Gateway가 다른 Field로 옮긴다). 기본 능력치로 캐릭터를 만들면 표를 읽은 뒤에도 그 값이 남기 때문이다.
 
 ```csharp
             // NPC 배치는 전투 수치보다 뒤에 읽어야 한다. NPC의 최대 HP가 NpcType 표에서 오기 때문이다.
-            for (var attempt = 1; attempt <= 3 && !token.IsCancellationRequested; attempt++)
+            await LoadUntilSucceedsAsync("npc spawn", () => _dbWorker.NpcSpawnsAsync(_options.WorldId, _options.ServedMapIds, token), async loaded =>
             {
-                var loaded = await _dbWorker.NpcSpawnsAsync(_options.WorldId, _options.ServedMapIds, token);
-                if (loaded.Result == 0 && loaded.Data is not null)
-                {
-                    await OnLoopAsync(() => { _world.LoadNpcs(loaded.Data.Npcs); return 0; }, token);
-                    _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}", _world.NpcCount, string.Join(",", _options.ServedMapIds));
-                    return;
-                }
-                if (attempt == 3) _logger.LogWarning("NPC spawn load failed. This field has no NPCs.");
-                else await Task.Delay(TimeSpan.FromSeconds(attempt), token);
-            }
-        }
-        catch (OperationCanceledException) { }
-    }
+                await OnLoopAsync(() => { _world.LoadNpcs(loaded.Npcs); return 0; }, token);
+                _npcSpawnsLoaded = true;
+                _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}", _world.NpcCount, string.Join(",", _options.ServedMapIds));
+            }, token);
 ```
-*`FieldServer/World/FieldRuntime.cs:989-1004`*
+*`FieldServer/World/FieldRuntime.cs:982-988`*
 
-NPC 배치는 **전투 표 다음에** 읽는다(989행 주석). `FieldNpc`가 만들어질 때 `NpcTypeData`를 받아서 최대 체력을 정하기 때문이다. 순서를 바꾸면 모든 NPC가 Fallback 체력으로 만들어진다. 읽은 배치를 월드에 올리는 작업은 **게임 루프 위에서** 한다(`OnLoopAsync`, 995행). 월드를 바꾸는 코드는 루프 스레드만 실행한다는 12·13장의 규칙이다.
+NPC 배치는 **전투 표 다음에** 읽는다(982행 주석). `FieldNpc`가 만들어질 때 `NpcTypeData`를 받아서 최대 체력을 정하기 때문이다. 읽은 배치를 월드에 올리는 작업은 **게임 루프 위에서** 한다(`OnLoopAsync`). 월드를 바꾸는 코드는 루프 스레드만 실행한다는 12·13장의 규칙이다.
 
 읽은 값을 담는 카탈로그는 모양이 같다. `NpcTypeCatalog`를 보자.
 
@@ -826,7 +831,7 @@ NPC 배치는 **전투 표 다음에** 읽는다(989행 주석). `FieldNpc`가 �
 - **22~27행** `Load`는 받은 표로 사전을 새로 만들고 `Loaded = true`로 둔다.
 - **29행** `For(id)`는 없는 번호에 **Fallback을 돌려준다.** 오류가 아니다.
 
-`StatCatalog`의 Fallback은 체력 100·공격 10·방어 0이다(`FieldServer/World/StatCatalog.cs:12-15`). 두 카탈로그 모두 `Loaded` 속성이 있지만 **읽는 곳이 없다**(`FieldRuntime.cs:938`의 스킬 목록 응답을 빼면). 그리고 `StatCatalog.Fallback`의 주석(11행)은 "로그와 readiness로 드러낸다"고 적었지만 readiness는 카탈로그를 보지 않는다. 로그만 있다. 19장에서 적은 문서-코드 불일치다.
+`StatCatalog`의 Fallback은 체력 100·공격 10·방어 0이다(`FieldServer/World/StatCatalog.cs:12-15`). 처음 이 장을 쓸 때는 `Loaded` 속성을 읽는 곳이 없어 이 값들이 조용히 쓰였다. 지금은 `FieldRuntime.CatalogsReady`가 네 가지 적재 상태를 읽어 readiness와 입장 허용을 정한다. 그래서 **Fallback 값은 표를 아직 못 읽은 짧은 구간의 값일 뿐, 손님이 있는 채로 쓰이지 않는다.** 아래 실행 결과는 고치기 전에 카탈로그 객체를 직접 불러 본 것이고, 객체의 Fallback 자체는 그대로다.
 
 이 Fallback이 실제로 무엇을 돌려주는지 **직접 실행해 확인했다.** 카탈로그를 읽지 않은 상태의 `NpcTypeCatalog`·`StatCatalog`를 만들어 불러 본 결과다.
 
@@ -902,11 +907,13 @@ NPCServer는 맵의 lease를 새로 잡을 때마다 `NpcSpawn`을 읽는다(`NP
             }
         }
 
+        VerifyRoutes(maps);
+
         // 최상위 비트를 떨어뜨려 항상 양수로 만든다. 이 값이 패킷에 int로 실린다.
         return new MapSet(maps, (int)(version & 0x7FFFFFFF));
     }
 ```
-*`SharedWorld/MapCatalog.cs:47-69`*
+*`SharedWorld/MapCatalog.cs:47-71`*
 
 - **52행** 파일 이름 순서로 읽는다. 디렉터리 열거 순서가 운영체제마다 다를 수 있기 때문이다.
 - **55행** `2166136261`은 **FNV-1a 32비트 해시**의 초기값이다. 암호용이 아니라 "내용이 바뀌었는가"를 가볍게 확인하는 용도다.
@@ -1004,18 +1011,18 @@ maps:0  NPC 101의 판매 품목 3003가 없거나 판매 불가능하다.
 
 | # | 나쁜 데이터 | `--validate` | 그다음에 일어나는 일 | 근거 |
 | ---: | --- | --- | --- | --- |
-| 1 | `npc_type.csv`를 CP949(한국어 엑셀의 "CSV")로 저장 | 통과 | 이름이 깨진 글자(`�`)로 DB에 들어간다. 사용자에게는 몬스터 이름이 `??`로 보인다 | [실행] |
+| 1 | ~~`npc_type.csv`를 CP949(한국어 엑셀의 "CSV")로 저장~~ **[고침]** | ~~통과~~ **이제 오류 1건, 종료 코드 1** | `CsvTable.Load`가 UTF-8이 아닌 바이트를 만나면 `UTF-8 이 아니다. 편집기에서 'CSV UTF-8' 로 다시 저장해야 한다.`를 낸다(`tools/DataPipeline/CsvTable.cs`). 고치기 전에는 이름이 깨진 글자(`�`)로 DB에 들어갔다 | 고치기 전 [실행], 현재 거절 [단위 테스트] |
 | 2 | ~~`skill.csv`에 `Kind=300` 한 줄(`-1`도 같다)~~ **[고침]** | ~~통과~~ **이제 오류 1건, 종료 코드 1** | 처음 쓸 때는 반영도 통과하고, DBWorker가 스킬 표를 읽는 순간 `OverflowException`이 나서 **스킬 10개 전부**를 못 읽었다. 퀘스트 완료도 같은 읽기를 쓰므로 `Unavailable`이 된다. 지금 검증기는 `--validate`에서 거절하므로 이 경로로는 DB까지 오지 않는다. 검증을 거치지 않고 DB에 직접 들어간 행에는 같은 일이 지금도 일어난다 | 고치기 전 [실행]·[코드], 현재 거절 [실행] |
-| 3 | `class_stat.csv`에 `ClassCode=300` 한 줄 | 통과 | 전투 표 읽기(`CombatRepository.CatalogAsync`)가 같은 이유로 실패. `ClassStat`·`LevelExp`·`NpcType`·`NpcDrop` **전부** 못 읽고 Field는 Fallback으로 돈다 | [실행] |
+| 3 | ~~`class_stat.csv`에 `ClassCode=300` 한 줄~~ **[고침]** | ~~통과~~ **이제 오류 1건, 종료 코드 1** | `Validate`가 `ClassCode`가 `CharacterClassCode`(0~2)에 정의된 값인지 보고, `Level`·`MaxHp`·`AttackCooldownMs` 같은 범위도 본다. 고치기 전에는 전투 표 읽기(`CombatRepository.CatalogAsync`)가 `Convert.ToByte`에서 실패해 `ClassStat`·`LevelExp`·`NpcType`·`NpcDrop` **전부** 못 읽었다. 검증을 거치지 않고 DB에 직접 들어간 행에는 같은 일이 지금도 일어난다(`CHECK` 제약은 아직 없다) | 고치기 전 [실행], 현재 거절 [단위 테스트] |
 | 4 | ~~스킬 한 줄이 쿨다운 -1000, `Kind=9`, `Target=7`, `BuffKind=8`~~ **[고침]** | ~~통과~~ **이제 오류 2건, 종료 코드 1** | 처음 쓸 때는 로드가 성공(스킬 11개)했다. 이 스킬이 게임 안에서 무엇을 하는지는 20장이 다룬다. 지금은 CSV 단계에서 거절된다 | 고치기 전 [실행]·20장, 현재 거절 [실행] |
-| 5 | `class_stat.csv`의 `MoveSpeed=9999`, `MaxHp=0` | 통과 | 걸음 크기 상한이 코드에 없어 한 걸음이 64픽셀을 넘으면 벽을 통과할 수 있다(12·14장). `MaxHp=0`은 `Math.Max(1, ...)`로 1이 된다 | validate [실행], 영향 [코드] |
-| 6 | NPC 배치의 `MoveSpeed=9999`, 순찰 목표를 아주 먼 곳으로 | 통과 | 순찰 직선이 벽을 가로지르는지는 아무도 보지 않는다(17장) | validate [실행] |
-| 7 | 골렘의 드롭 줄 9개를 확률 1000으로 | 통과 | 처치할 때마다 드롭이 9개 이상이라 보상 요청이 `ItemCodes.Count > 8`에 걸려 **경험치·골드까지 통째로 거절**된다 | validate [실행], 거절 [코드] |
+| 5 | `class_stat.csv`의 `MoveSpeed=9999`, `MaxHp=0` | ~~통과~~ **MoveSpeed 오류, MaxHp 오류(종료 코드 1)** **[고침]** | `MoveSpeed`는 0 초과 `MovementLimits.MaxSpeedPerSecond`(640) 이하여야 한다. 버프가 최대(+100%)여도 한 걸음이 64픽셀을 넘지 않는 값이다. `MaxHp`는 1 이상이어야 한다. 검증을 거치지 않은 값에는 `PlayerState.MoveSpeed`의 `Math.Clamp`가 한 번 더 막는다 | 고치기 전 [실행], 현재 거절 [단위 테스트] |
+| 6 | NPC 배치의 `MoveSpeed=9999` / 순찰 목표를 아주 먼 곳으로 | `MoveSpeed`는 ~~통과~~ **이제 거절(같은 상한)** **[고침]**. 순찰 목표는 여전히 통과 | `FieldNpc`·`NpcState`도 `Math.Clamp`로 같은 상한을 지킨다. 순찰 직선이 벽을 가로지르는지는 아무도 보지 않는다(17장) | 현재 거절 [단위 테스트] |
+| 7 | 골렘의 드롭 줄 9개를 확률 1000으로 | 통과(검증은 줄 수를 제한하지 않는다. 의도다) | ~~보상 요청이 `ItemCodes.Count > 8`에 걸려 경험치·골드까지 통째로 거절~~ **[고침]** `NpcTypeCatalog.RollDrops`가 굴린 결과가 `CombatRewardRequest.MaxItemCodes`(8)를 넘으면 무작위로 8개만 남긴다. 보상 전체는 거절되지 않는다 | 고치기 전 거절 [코드], 현재 [단위 테스트] |
 | 8 | `level_exp.csv`에서 5레벨 줄 삭제 | 통과 | DBWorker의 레벨업 루프가 5레벨에서 멈춘다. 5레벨이 사실상 상한이 된다 | validate [실행], 상한 [코드] |
-| 9 | `npc_drop.csv`나 `class_stat.csv`에 **같은 키를 두 줄** | 통과 | 뒤의 줄이 이긴다. 슬라임의 3001 드롭이 600에서 10으로 바뀌었다 | [실행] |
+| 9 | `npc_drop.csv`나 `class_stat.csv`에 **같은 키를 두 줄** | ~~통과~~ **이제 오류, 종료 코드 1** **[고침]** | `Validate`가 복합 키(`class_stat`은 ClassCode+Level, `npc_drop`은 NpcTypeId+ItemCode)의 중복을 겹친 줄 번호와 함께 거절한다. 고치기 전에는 뒤의 줄이 이겨서 슬라임의 3001 드롭이 600에서 10으로 바뀌었다 | 고치기 전 [실행], 현재 거절 [단위 테스트] |
 | 10 | `world.csv`의 `GatewayPort`에 글자 | 통과 | 텍스트 칸이라 아무도 안 본다. 무슨 일이 생기는지는 확인하지 않았다 | validate [실행] |
-| 11 | 맵 JSON의 `spawnX/Y`를 물 위로 | 통과 | 입장 위치가 막힌 칸이 된다. 단위 테스트와 통합 검사가 일부 맵에서 잡는다(아래) | validate [실행] |
-| 12 | 맵 JSON의 한 줄 길이를 하나 줄임 | 오류가 아니라 **예외 한 줄** | `맵 1: 줄마다 길이가 다르다. 첫 줄은 100칸이다.` 몇 번째 줄인지는 없다 | [실행] |
+| 11 | 맵 JSON의 `spawnX/Y`를 물 위로 | ~~통과~~ **이제 맵을 읽는 순간 예외** **[고침]** | `MapCatalog.VerifyRoutes`가 맵을 처음 읽을 때 기본 Spawn과 포털 출발·도착이 걸을 수 있는 칸인지, 도착이 다시 포털 안이 아닌지를 본다. `--validate`도 `MapCatalog`를 쓰므로 같은 예외로 멈춘다. 고치기 전에는 입장 위치가 막힌 칸이 되었다 | 현재 [코드] |
+| 12 | 맵 JSON의 한 줄 길이를 하나 줄임 | 오류가 아니라 **예외 한 줄** | `맵 1: 줄마다 길이가 다르다. 첫 줄은 100칸인데 N번째 줄은 99칸이다.` 몇 번째 줄인지가 이제 메시지에 들어간다 **[고침]** | [코드] |
 | 13 | 새 `NpcTypeId`를 서버 표에만 추가 | 통과(서버 입장에서는 정상) | 클라이언트에 그림 정보가 없으면 회색 대체 그림과 "알 수 없는 NPC N"으로 보인다 | [코드] |
 
 2번과 3번은 이 절에서 가장 중요한 두 줄이다. `Kind`는 서버 코드에서 `byte`로 읽는다.
@@ -1113,20 +1120,20 @@ CombatRepository.CatalogAsync Result=7 NpcTypes=null Drops=null
 
 | 장 | 공백 | 이 절의 확인 |
 | --- | --- | --- |
-| 12·14장 | `MoveSpeed` 범위 검사 없음 → 한 걸음 64픽셀 초과 가능. (`BuffValue`는 검증과 `ApplyBuff`가 100%로 묶어 **고침**) | 능력치·NPC 이동 속도 9999가 통과 [실행] |
-| 14장 | 맵 Spawn이 걸을 수 있는 칸인지, 포털 도착 칸이 포털이 아닌지 로드 시점 검사 없음 | Spawn이 물 위여도 통과 [실행] |
+| 12·14·17장 | ~~`MoveSpeed` 범위 검사 없음~~ **고침**: 직업·NPC 배치의 `MoveSpeed`를 `MovementLimits`(640)로 막고, Field의 `PlayerState`·`FieldNpc`·`NPCServer`도 한 번 더 `Clamp`한다. 서브스텝(걸음을 조각내는 것)은 여전히 없다 | 9999가 이제 거절된다 [단위 테스트] |
+| 14장 | ~~맵 Spawn이 걸을 수 있는 칸인지, 포털 도착 칸이 포털이 아닌지 로드 시점 검사 없음~~ **고침**: `MapCatalog.VerifyRoutes`가 맵을 읽을 때 본다 | Spawn이 물 위면 예외 [코드] |
 | 14장 | 글자 표 문서 10개 ↔ 코드 14개 | 코드가 맞다(23.3.6절) |
-| 17장 | 순찰 직선·`MoveSpeed` 범위 검사 없음 | 통과 [실행] |
-| 19장 | NPC당 드롭 수 검사 없음(9개 이상이면 보상 전체 거절) | 통과 [실행], 거절은 [코드] |
+| 17장 | 순찰 직선이 벽을 가로지르는지 검사 없음. (`MoveSpeed` 범위는 **고침**) | 직선은 통과 [실행] |
+| 19장 | ~~NPC당 드롭 수 검사 없음(9개 이상이면 보상 전체 거절)~~ **고침**: 검증은 줄 수를 제한하지 않고, Field가 굴린 결과를 8개로 자른다 | 단위 테스트 |
 | 20장 | ~~스킬 표 검증이 `SkillId` 중복뿐~~ **고침**: 열거형·범위·조합·버프 상한을 본다. DB `CHECK`는 아직 없다 | 처음엔 음수 쿨다운·`Kind=9`·`Kind=300`이 통과했고, 지금은 거절된다 [실행] |
-| 17·19장 | 표 로딩 3회 실패 시 Fallback으로 조용히 동작, 지표·readiness 없음 | 23.3.8절 |
-| (이 장) | `class_stat`·`npc_drop` 키 중복을 안 봄 | 뒤 줄이 이김 [실행] |
-| (이 장) | 한 줄의 범위 밖 값이 표 하나를 통째로 못 읽게 함 | `ClassCode=300` [실행]. 스킬의 `Kind=300`은 이제 검증이 거절한다 |
-| (이 장) | 인코딩 검사 없음 | CP949 이름 깨짐 [실행] |
-| (이 장) | 한 줄 표·키 중복을 못 보는 표가 있음 | `level_exp` 중간 줄 삭제가 통과 [실행] |
-| (이 장) | 헤더 오타 하나가 연쇄 오류로 번짐, 일부 오류는 줄 번호 0 | [실행] |
+| 17·19장 | ~~표 로딩 3회 실패 시 Fallback으로 조용히 동작, 지표·readiness 없음~~ **고침**: 성공할 때까지 재시도, `field.catalog.*` 지표, readiness·입장 거절 | 23.3.8절 |
+| (이 장) | ~~`class_stat`·`npc_drop` 키 중복을 안 봄~~ **고침** | 이제 거절 [단위 테스트] |
+| (이 장) | ~~한 줄의 범위 밖 값이 표 하나를 통째로 못 읽게 함~~ **고침(검증 단계)**: `ClassCode`·스킬의 `ClassCode`·`Kind`를 막는다. DB `CHECK`는 아직 없다 | `ClassCode=300`은 이제 거절된다 |
+| (이 장) | ~~인코딩 검사 없음~~ **고침**: UTF-8이 아니면 거절한다 | CP949는 이제 거절된다 [단위 테스트] |
+| (이 장) | 한 줄 표를 못 보는 표가 있음(키 중복은 **고침**) | `level_exp` 중간 줄 삭제가 통과 [실행]. 레벨 연속성 검사는 아직 없다 |
+| (이 장) | ~~헤더 오타 하나가 연쇄 오류로 번짐, 일부 오류는 줄 번호 0~~ **고침**: 칸이 모자란 표는 줄을 읽지 않고, 읽기 오류가 있으면 참조 검증을 돌리지 않는다. 스킬·NPC 종류·외형·직업 능력치 오류에는 줄 번호가 붙고, 줄을 특정할 수 없는 오류는 `:0` 대신 파일 이름만 쓴다 | 헤더 오타는 이제 오류 한 건 [단위 테스트] |
 
-이 공백을 메우는 방법은 어렵지 않다. 전부 `GameDataSet.Validate`에 `foreach` 몇 개를 더하는 일이다. 스킬 표가 그 증거다. 처음 쓸 때 빈틈이었던 스킬(`Kind`·`Target`·`BuffKind`가 정의된 값인지, 쿨다운이 0 이상인지, 버프 값 상한)은 실제로 `foreach` 하나로 메워졌다. 남은 것은 이렇다. `class_stat`은 키 중복과 `MaxHp > 0`과 `MoveSpeed`의 상한, 드롭은 NPC 종류별 줄 수, `class_stat`·`level_exp`는 레벨이 빠짐없이 이어지는지, `item.csv`의 `Name`에는 `U+FFFD`(깨진 글자 표시)가 없는지. 아직 넣지 않은 이유를 이 저장소는 적어 두지 않았다. 이 책은 "넣지 않았다"는 사실만 적는다. YAGNI 때문이라고 보기에는 이미 같은 종류의 사고가 앞 장에서 여럿 확인되었다.
+이 공백을 메우는 방법은 어렵지 않았다. 전부 `GameDataSet.Validate`에 `foreach` 몇 개를 더하는 일이었다. 스킬 표가 그 첫 증거였고, `class_stat`(키 중복·`ClassCode`·`MaxHp > 0`·`MoveSpeed` 상한)과 `npc_drop`(키 중복), 인코딩, 헤더 오타, 줄 번호도 같은 방식으로 메웠다. NPC당 드롭 수는 검증이 아니라 보상 요청 쪽에서 처리했다(보스에게 드롭이 많은 것은 오류가 아니라 자료의 의도이기 때문이다). 남은 것은 이렇다. `class_stat`·`level_exp`의 레벨이 빠짐없이 이어지는지, `item.csv`의 `Name`에 `U+FFFD`가 없는지(UTF-8 검사가 대부분 대신한다), 순찰 직선이 벽을 가로지르는지다.
 
 ---
 
@@ -1135,10 +1142,10 @@ CombatRepository.CatalogAsync Result=7 NpcTypes=null Drops=null
 | 상황 | 증상 | DB·서버에 남는 것 | 회복 |
 | --- | --- | --- | --- |
 | 검증 오류가 있다 | 오류 목록, 종료 코드 1 | 없음(한 줄도 안 씀) | CSV를 고치고 다시 실행 |
-| 반영 중 DB 제약 위반 | 예외 한 줄, 종료 코드 1 | **Master는 통째로 롤백.** 앞서 끝난 월드가 있으면 그것은 반영됨 | 원인을 고치고 같은 데이터로 다시 실행(멱등) |
-| 월드 N번째 반영 실패 | `SQLite Error 1: 'no such table: NpcSpawn'.` | Master와 앞 월드는 새 값, 실패한 월드부터는 옛 값 | 같은 데이터로 다시 실행 |
-| CSV에서 행을 삭제함 | 아무 일도 안 일어남 | DB에 그 행이 그대로 남음 | 해당 표에 `Enabled`가 있으면 0, 없으면 수동 SQL(23.5.3절) |
-| 서버가 표를 못 읽음 | 경고 로그 한 줄 | Field가 Fallback으로 계속 동작 | 원인을 고치고 **Field 재기동** |
+| 반영 중 DB 제약 위반 | 예외 한 줄, 종료 코드 1 | **아무것도 반영되지 않는다.** Master와 모든 월드의 트랜잭션을 연 채 쓰고 마지막에 차례로 커밋한다(`ImportAllAsync`) | 원인을 고치고 같은 데이터로 다시 실행(멱등) |
+| 월드 N번째 반영 실패 | `World 2 반영에 실패해 아무것도 반영하지 않았다: SQLite Error 1: 'no such table: NpcSpawn'.` | **없음**(Master도 월드 1도 옛 값). 커밋 단계 자체가 실패하면 어디까지 커밋됐는지를 메시지에 적는다 | 같은 데이터로 다시 실행 |
+| CSV에서 행을 삭제함 | `NpcDrop` 줄은 DB에서도 지운다. `NpcSpawn` 줄은 `Enabled=0`으로 끈다. 나머지 표는 아무 일도 안 일어남 | 나머지 표의 행은 DB에 그대로 남음 | `Enabled`가 있는 표는 0, 없으면 수동 SQL(23.5.3절) |
+| 서버가 표를 못 읽음 | Error 로그 + `field.catalog.load.failed` 지표 + `/health/ready` 503 | Field는 성공할 때까지 재시도하고 그동안 입장을 받지 않는다 | 원인(DBWorker·데이터)을 고치면 스스로 준비된다 |
 | 맵 JSON이 프로세스마다 다름 | Gateway↔Field 링크가 거절됨 / 클라이언트에 빈 화면 | (없음) | 모든 프로세스를 같은 맵으로 재기동 |
 
 ### 23.5.1 잘못된 행
@@ -1146,6 +1153,8 @@ CombatRepository.CatalogAsync Result=7 NpcTypes=null Drops=null
 23.4절에서 본 대로 세 갈래다. (1) 검증이 줄 번호와 함께 잡는다. 가장 좋은 경우다. (2) 검증이 통과시키고 서버도 돌아가지만 **동작이 이상해진다**(드롭이 사라짐, 레벨 상한, 이름이 깨짐). 가장 나쁜 경우다. 증상이 몇 시간 뒤에 나오고 원인과 멀리 있다. (3) 검증이 통과시키지만 서버가 표를 **못 읽는다**(`ClassCode=300`. 스킬의 `Kind=300`은 이 장을 쓴 뒤 검증이 막았다). 나쁘지만 (2)보다는 낫다. 운영자가 로그에서 예외를 볼 수 있기 때문이다. 다만 그 로그가 DBWorker의 `[SkillRepository.List] DB 예외`이고 Field의 경고(`Skill catalog load failed`)와 서로 다른 프로세스의 로그라, 둘을 이어 붙여 읽어야 원인이 보인다.
 
 ### 23.5.2 부분 반영
+
+> **[고침]** 아래는 고치기 전의 동작이다. 지금 `Program.cs`는 `GameDataImporter.ImportAllAsync`를 부른다. Master와 모든 월드의 연결과 트랜잭션을 **먼저 모두 열고**, 쓰기를 모두 끝낸 뒤에야 차례로 커밋한다. 어느 월드의 쓰기가 실패해도 아무것도 커밋되지 않으며 메시지는 `World 2 반영에 실패해 아무것도 반영하지 않았다: ...`처럼 어느 월드인지 말한다. 같은 실험을 SQLite에서 다시 했다. 월드 2의 `NpcSpawn` 표를 지우고 슬라임 체력을 바꿔 반영하자 Master의 슬라임 체력은 옛 값 그대로였다. 남는 틈은 **커밋 단계 자체의 실패**뿐이다. DB가 서로 다른 서버에 있으면 진짜 분산 트랜잭션이 아니기 때문이다. 그때는 `커밋에 실패했다. 이미 커밋된 곳: ...`로 어디까지 갔는지 적고, 같은 자료로 다시 실행하면 수렴한다. `tools/DatabaseSetup`(개발용 초기화)은 아직 `ImportMasterAsync`·`ImportWorldAsync`를 따로 부른다.
 
 Master와 월드 반영은 **각각 다른 트랜잭션**이다. 세 번째에서 실패하면 앞의 두 번은 이미 커밋되어 있다.
 
@@ -1181,6 +1190,8 @@ DB를 조회하니 Master의 슬라임 체력과 월드 1의 NPC 103 좌표는 *
 
 ### 23.5.3 참조가 끊기는 쪽: 삭제와 롤백
 
+> **[고침]** 아래 네 가지 중 앞의 둘은 고쳤다. (1) `npc_drop.csv`에서 지운 줄은 이제 `ImportMasterAsync`가 DB의 `NpcDrop`에서도 지운다(`RemoveAbsentAsync`). `NpcDrop`은 다른 표나 캐릭터 자료가 참조하지 않으므로 지워도 깨지는 것이 없다. (2) `npc_spawn.csv`에서 지운 배치는 그 월드의 `NpcSpawn`에서 `Enabled=0`이 된다(행은 `NpcState`가 참조하므로 지우지 않는다). 둘 다 SQLite에서 확인했다. 도구는 `CSV 에서 없어진 드롭·NPC 배치 정리: N행`으로 개수를 알려 준다. (3) 스폰 좌표를 바꿔도 `NpcState`의 위치는 그대로이고, (4) **행을 추가한 변경은 CSV를 되돌려도 롤백되지 않는다**는 것은 그대로다. (4)는 `Item`·`NpcType`처럼 캐릭터 자료가 참조하는 표라서 지우지 않는 정책이 옳기 때문이다. 그 표들에 `Enabled`를 두는 일은 아직 하지 않았다.
+
 검증은 **추가·변경**의 참조는 잘 막는다(23.4.1절의 아이템 삭제 예). 문제는 **CSV에서 행을 삭제했을 때 DB에서는 아무 일도 안 일어난다**는 것이다. 이것은 의도다("지우지 않는다"). 그런데 이 의도가 반영 정책의 다른 부분과 부딪힌다. 복사본에서 확인한 것들이다([실행]).
 
 - **드롭 줄 삭제**: `npc_drop.csv`에서 슬라임의 2101 드롭 줄을 지우고 반영해도 DB의 `NpcDrop`에는 `(1, 2101, 30)`이 그대로 있다. 슬라임은 계속 그 아이템을 떨어뜨린다. `Permille`의 최소가 1이라 CSV 쪽에서 "확률 0"으로 끌 수도 없다. **드롭을 없애는 방법이 현재 CSV 흐름 안에는 없다.**
@@ -1192,49 +1203,34 @@ DB를 조회하니 Master의 슬라임 체력과 월드 1의 NPC 103 좌표는 *
 
 이 한계 안에서 쓸 수 있는 실무 규칙은 이렇다. 상용에서 행을 지울 일이 생기면 한 가지 방법은 코드에 **삭제 목록을 명시**하는 것이다(`Enabled`가 없는 표를 위한 별도의 폐기 표를 두는 식이다). 이 저장소는 그렇게 하지 않았고, 그 선택의 근거(참조하는 캐릭터 자료가 깨진다)가 여전히 유효하므로 **지우지 않는 정책 자체는 옳다.** 다만 지우지 않을 거면 모든 표에 `Enabled`를 두어야 일관된다. 지금은 일부 표에만 있다.
 
-### 23.5.4 적재 실패와 Fallback의 조용한 열화
+### 23.5.4 적재 실패: 재시도하고 readiness로 드러낸다
 
-DB는 정상이고 데이터도 정상인데 **읽는 순간에** 실패할 수도 있다. DBWorker가 아직 안 떴거나, 네트워크가 끊겼거나, 23.4절의 `Kind=300`처럼 값이 읽기를 깨뜨릴 때다. Field의 동작을 상태로 그리면 이렇다.
+> 이 절은 고치기 전 구조를 먼저 설명하고, 지금 구조를 뒤에 적는다. 처음 이 장을 쓸 때 이 자리는 "Fallback의 조용한 열화"였다.
+
+DB는 정상이고 데이터도 정상인데 **읽는 순간에** 실패할 수도 있다. DBWorker가 아직 안 떴거나, 네트워크가 끊겼거나, 23.4절의 `Kind=300`처럼 값이 읽기를 깨뜨릴 때다. 고치기 전의 Field는 3번 실패하면 경고 한 줄을 남기고 **내장 기본값(Fallback)으로 재기동 전까지 다시 시도하지 않고** 돌았다. 캐릭터가 체력 100·공격 10·방어 0, 모든 NPC가 체력 30·보상 0·드롭 없음이 되는데도 틱은 20Hz로 돌고 접속도 되고 `/health/ready`는 200이었다. 서버가 멈추면 장애로 보이지만 표를 못 읽은 채 도는 서버는 **잘못된 게임**을 제공하면서 장애로 보이지 않는다. 경제에 영향을 주는 표(`NpcType`의 보상, `Item`의 가격)가 Fallback으로 도는 서버는 잘못된 보상이 나가면 롤백할 수 없으므로 내리는 편이 낫다. 이것이 고친 이유다.
+
+지금의 동작은 이렇다.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> 미적재: Field 기동
+  [*] --> 미적재: Field 기동 (readiness 503, 입장 거절)
   미적재 --> 적재중: 배경으로 LoadCatalogsAsync 시작
-  적재중 --> 적재됨: DBWorker 응답 성공
-  적재중 --> 대기: 실패 (1초 뒤, 2초 뒤)
-  대기 --> 적재중: 다음 시도
-  대기 --> Fallback: 3번째도 실패 (경고 한 줄)
-  적재됨 --> [*]: 재기동 전까지 유지
-  Fallback --> [*]: 재기동 전까지 유지 (다시 시도하지 않음)
+  적재중 --> 적재됨: 표 하나 성공 (field.catalog.loaded=1)
+  적재중 --> 대기: 실패 (Error 로그, field.catalog.load.failed +1)
+  대기 --> 적재중: 1초, 2초, 4초... 최대 30초 뒤 다시
+  적재됨 --> 준비됨: 스킬·전투·NPC 배치 세 표를 모두 읽음
+  준비됨 --> [*]: readiness 200, 입장 허용
 ```
 
-핵심은 마지막 줄이다. **Fallback에 들어가면 다시 시도하지 않는다.** `LoadCatalogsAsync`는 기동 때 한 번 도는 함수고, 세 번 실패하면 그냥 끝난다. DBWorker가 10초 뒤에 살아나도 이미 늦다. 이 Field는 재기동 전까지 Fallback으로 돈다. 서버 종류마다 어떻게 열화되는지 정리한다.
+| 못 읽은 표 | 로그 | 지표 | Field의 동작 |
+| --- | --- | --- | --- |
+| `Skill` | `Catalog load failed; retrying. Catalog=skill ...` | `field.catalog.load.failed{catalog="skill"}` | 계속 재시도. 그동안 readiness 503, 입장·전이 거절 |
+| `ClassStat`·`LevelExp`·`NpcType`·`NpcDrop` | `Catalog=combat` | `{catalog="combat"}` | 같음 |
+| `NpcSpawn` | `Catalog=npc spawn` | `{catalog="npc spawn"}` | 같음 |
 
-| 못 읽은 표 | 로그 | Field의 동작 |
-| --- | --- | --- |
-| `Skill` | `Skill catalog load failed. Skills are unavailable on this field.` | 스킬 목록 응답이 `DatabaseFailure`. 스킬을 쓸 수 없음 |
-| `ClassStat`·`LevelExp`·`NpcType`·`NpcDrop` | `Combat catalog load failed. Field falls back to built-in stats.` | 캐릭터가 체력 100·공격 10·방어 0, 모든 NPC가 체력 30·보상 0·드롭 없음 |
-| `NpcSpawn` | `NPC spawn load failed. This field has no NPCs.` | 그 Field에는 NPC가 없음 |
+핵심은 세 가지다. (1) **포기하지 않는다**: `LoadUntilSucceedsAsync`가 성공할 때까지 간격을 늘리며 다시 읽는다(`FieldRuntime.cs:994-1013`). DBWorker가 10초 뒤에 살아나도 Field가 스스로 준비된다. 원인이 데이터(`Kind=300` 같은 것)면 재시도는 계속 실패하고, 실패 횟수 지표와 오류 로그가 계속 쌓여 운영자가 알아챈다. (2) **readiness가 읽는다**: `FieldServer/Program.cs:44`의 `catalogs` 검사가 `FieldRuntime.CatalogsReady`를 본다. 로드밸런서나 배포 스크립트가 준비 안 된 Field를 걸러 낸다. (3) **손님을 받지 않는다**: `JoinAsync`(90행)와 `PrepareTransferAsync`(1084행)가 `CatalogsReady`가 아니면 `Full`로 거절한다. 기본 능력치로 만든 `PlayerState`는 표를 읽은 뒤에도 그 값을 들고 있기 때문에, 준비 전에는 들이지 않는 것이 안전하다. 읽기가 시작되기 전(루프를 돌리지 않는 단위 테스트)에는 이 검사를 하지 않는다.
 
-세 번째가 가장 눈에 띄고 첫 번째와 두 번째는 **서버가 멀쩡해 보인다.** 틱은 20Hz로 돌고 접속은 되고 이동도 된다. Field의 헬스 체크가 무엇을 보는지 읽어 보자.
-
-```csharp
-    // liveness는 게임 루프만, readiness는 거기에 DBWorker까지 본다.
-    // 첫 틱은 기동 후 50ms 안에 돌므로 "아직 틱이 없음"(SinceLastTick이 null)에 유예를 따로 두지 않는다.
-    builder.Services.AddServiceDrain();
-    builder.Services.AddHealthChecks()
-        .AddServiceCheck<FieldRuntime>("field-tick", runtime => runtime.SinceLastTick <= tickTolerance,
-            GameServerHealthChecks.LiveTag, GameServerHealthChecks.ReadyTag)
-        .AddServiceCheck<DbWorkerClient>("db-worker", (client, token) => client.IsReachableAsync(token),
-            GameServerHealthChecks.ReadyTag)
-        // 종료가 시작되면 readiness가 먼저 내려간다.
-        .AddDrainCheck();
-```
-*`FieldServer/Program.cs:35-44`*
-
-liveness는 게임 루프의 틱만, readiness는 거기에 DBWorker에 **닿는지**(`IsReachableAsync`)까지 본다. 카탈로그를 **읽었는지**는 어디에도 없다. 그래서 Fallback으로 도는 Field도 `/health/ready`는 200이다. 지표도 없다. 운영자가 알 수 있는 유일한 단서는 로그의 경고 한 줄이다. 이것이 **조용한 열화**다. 서버가 멈추면 장애로 보이지만 표를 못 읽은 채 도는 서버는 **잘못된 게임**을 제공하면서 장애로 보이지 않는다.
-
-이 선택은 의도다. 코드 주석(`FieldRuntime.cs:954-955`)은 "실패해도 루프는 그대로 돌고, 기본값으로 최소한의 전투는 가능하다"고 적었다. 가용성을 정합성보다 앞세운 결정이다. 상용 서비스에서는 이 결정이 반대일 때가 많다. 경제에 영향을 주는 표(`NpcType`의 보상, `Item`의 가격)가 Fallback으로 도는 서버는 **내리는 편이 낫다.** 잘못된 보상이 한 시간 동안 나가면 그 영향은 롤백할 수 없다. 이 저장소에서 이 문제를 풀려면 `Loaded`를 읽는 readiness 검사를 더해 Fallback 상태의 Field를 로드밸런서나 배포 스크립트가 걸러 내게 하면 된다. 아직 안 했다.
+남은 한계도 적는다. 이미 입장한 캐릭터가 있는 Field에서 표가 사라지는 일은 없다(표는 기동 때만 읽는다). 기동 후 표를 DB에서 바꾸면 여전히 **Field 재기동**이 필요하다(핫 리로드는 23.6절). `NpcTypeCatalog.For(id)`는 표에 없는 번호에 여전히 Fallback을 돌려준다. 이것은 "표를 못 읽었다"가 아니라 "표에 없는 번호를 가리키는 배치"이고, `--validate`가 `npc_spawn.csv`의 `NpcTypeId` 참조를 막는다.
 
 ### 23.5.5 맵이 서로 다를 때
 
@@ -1267,7 +1263,7 @@ liveness는 게임 루프의 틱만, readiness는 거기에 DBWorker에 **닿는
 | 삭제 전파, 모든 표의 `Enabled` | 행 삭제·롤백이 불완전(23.5.3절) |
 | 월드 사이의 원자적 반영 | 부분 반영(23.5.2절) |
 | 표별 값 범위 검증, 인코딩 검증 | 23.4절 |
-| 카탈로그 적재 상태 지표, readiness | 조용한 열화(23.5.4절) |
+| 카탈로그 적재 상태 지표, readiness | ~~조용한 열화(23.5.4절)~~ 이 저장소는 `field.catalog.loaded`·`field.catalog.load.failed` 지표와 `catalogs` readiness를 갖췄다. 자료 버전 기록은 아직 없다 |
 | 서버가 읽은 데이터의 버전을 노출하는 곳 | 어느 서버가 옛 값인지 알 수 없다 |
 | 서버 쪽 재적재, 클라이언트 쪽 `npc-visuals.json` 같은 **서버 밖 데이터와의 동기** 검증 | 23.4.2절 13번 |
 
@@ -1464,6 +1460,8 @@ DB를 조회하면 슬라임 체력은 `(1, 30)` 그대로고 `NpcDrop`은 139�
 
 ### 23.7.3 실습 3: 검증을 통과하는 나쁜 데이터
 
+> **[고침 뒤 참고]** 이 실습의 일부 항목(`ClassCode=300`, 같은 키 두 줄, CP949 이름, 물 위의 Spawn)은 이제 `--validate`가 거절하거나 맵을 읽는 순간 예외가 난다. 아래 표와 출력은 고치기 전에 기록한 결과다. 지금 실행하면 "검증 통과" 대신 줄 번호가 붙은 오류와 종료 코드 1이 나온다. 같은 확인을 `tests/UnitTests/DataPipelineValidationTests.cs`가 자동으로 한다.
+
 이번에는 **통과하는** 나쁜 데이터다. 먼저 새 DB로 시작한다(앞 실습의 흔적이 남지 않게).
 
 ```powershell
@@ -1529,6 +1527,8 @@ dotnet $pipeline --validate --source "$lab\data"
 [실행] `검증 통과`다. 이 상태로 반영하면 몬스터 이름이 깨진 글자로 들어간다(`NpcType`의 1번 이름이 `������`). 반영까지 직접 실행해 DB에서 확인했다(이 확인은 파이썬으로 CP949 파일을 만들어 같은 방식으로 했다). `-Encoding Default`가 CP949가 아닌 환경(영문 Windows 등)에서는 결과가 다를 수 있다.
 
 ### 23.7.4 실습 4: 삭제가 DB에 닿지 않는다
+
+> **[고침 뒤 참고]** 이 실습은 고치기 전의 결과다. 지금은 `npc_drop.csv`에서 지운 줄이 DB에서도 지워지고, `npc_spawn.csv`에서 지운 배치는 `Enabled=0`이 된다. `NpcType`·`Item`처럼 다른 자료가 참조하는 표의 삭제는 그대로 전파되지 않는다.
 
 새 DB에 원본을 반영한 뒤, CSV에서 줄을 지우고 값을 바꿔 다시 반영한다.
 
@@ -1685,7 +1685,7 @@ for (var y = 11; y <= 18; y++)
 - **원본은 파일이다.** `data/`의 CSV와 맵 JSON이 유일한 원본이고 DB는 사본이다. 스키마의 원본은 `database/migrations/`다.
 - **파이프라인은 네 칸이다.** 검증(참조·범위·맵 대조, 오류는 모아서 보고) → 반영(UPSERT, 지우지 않음, 검증 실패면 쓰지 않음) → 재기동(Field는 한 번 읽고 DBWorker는 요청마다 읽는다) → 확인.
 - **검증은 DB가 못 지키는 약속을 지킨다.** 다른 DB를 가리키는 `NpcSpawn.NpcTypeId`, 외래 키가 없는 퀘스트의 참조, 맵 사이의 포털. 그러나 **값의 의미**(능력치 범위, 순찰 경로. 스킬 종류와 버프 값은 이제 본다)와 **인코딩**과 **서버가 읽는 형식**(`byte`)까지는 보지 않는다.
-- **실패는 조용하다.** 표를 못 읽은 Field는 Fallback으로 계속 돌고 readiness도 200이다. 맵이 다른 클라이언트는 빈 화면을 본다. 이 두 실패는 로그 한 줄 또는 아무것도 남기지 않는다.
+- **실패는 드러나야 한다.** 표를 못 읽은 Field는 이제 재시도하며 readiness가 503이다(고치기 전에는 Fallback으로 조용히 돌았다). 맵이 다른 클라이언트는 빈 화면을 본다. 맵 불일치는 서버에 흔적이 없거나 로그 한 줄이다.
 - **롤백은 값을 되돌릴 뿐 행을 지우지 않는다.** 행 삭제가 DB에 닿지 않고, NPC 배치는 CSV에 줄이 남아 있는 한 `Enabled`가 항상 1로 되돌아온다.
 - **핫 리로드가 없는 이유**는 스냅샷이라는 개념이 먼저 필요하기 때문이다. 상용은 버전이 붙은 번들과 원자적 교체, 카나리, 번들 단위 롤백으로 푼다.
 
@@ -1699,19 +1699,19 @@ for (var y = 11; y <= 18; y++)
 | 같은 문서 4.1절 "쓰지 않을 자료는 `Enabled`를 0으로" | `Enabled` 칸이 있는 표는 `skill`·`quest`뿐이다. NPC 배치는 반영이 항상 1로 쓴다 |
 | 같은 문서 5절 "대부분 기동 시 한 번 읽는다" | Field에는 맞고 DBWorker는 요청마다 읽는다 |
 | 같은 문서 8절 "롤백은 이전 CSV로 되돌려 다시 반영" | 추가한 행은 되돌아가지 않는다 |
-| 같은 문서 3.2절 "절반만 반영된 자료가 검증 실패보다 나쁘다" | `--import`는 Master·월드마다 별도 트랜잭션이라 중간에 실패하면 절반만 반영된다 |
-| `StatCatalog.Fallback` 주석 | "readiness로 드러낸다"고 적었으나 readiness는 카탈로그를 안 본다(19장에서 이미 지적) |
+| 같은 문서 3.2절 "절반만 반영된 자료가 검증 실패보다 나쁘다" | ~~`--import`는 Master·월드마다 별도 트랜잭션이라 중간에 실패하면 절반만 반영된다~~ **고침**: `ImportAllAsync`가 모두 쓴 뒤 마지막에 커밋한다(커밋 단계 실패만 틈으로 남는다) |
+| `StatCatalog.Fallback` 주석 | ~~"readiness로 드러낸다"고 적었으나 readiness는 카탈로그를 안 본다~~ **고침**: `catalogs` readiness 검사가 생겨 주석이 맞다 |
 
 그리고 코드에서 찾은 약점을 우선순위 순으로 다시 적는다.
 
-1. **한 줄의 범위 밖 값이 표 하나를 통째로 못 읽게 한다.** `Kind`·`ClassCode`가 `byte`로 읽히기 때문이다. 검증에 값 범위를 더하는 것이 가장 싼 해법이다.
-2. **Fallback이 영구적이고 드러나지 않는다.** 재시도 없이 재기동 전까지 유지되고, readiness·지표가 없다. 경제에 관여하는 표는 Fallback이 아니라 **기동 거부**가 옳다.
-3. **삭제가 전파되지 않는다.** `Enabled`가 없는 표는 행을 끌 방법이 없고, NPC 배치는 CSV에 줄이 남아 있으면 수동으로 꺼도 다음 반영이 되살린다. 줄을 지우고 DB에서 수동으로 끄는 조합은 가능하지만 이력이 남지 않고 환경마다 따로 해야 한다.
-4. **월드 반영이 원자적이지 않고, 실패한 월드가 오류에 안 나온다.** 데이터 버전 기록도 없어 월드별로 무엇이 반영됐는지 볼 수 없다.
-5. **`class_stat`·`npc_drop`의 키 중복을 안 본다.** 뒤 줄이 조용히 이긴다.
-6. **인코딩을 안 본다.** CP949 CSV가 깨진 이름으로 들어간다.
+1. ~~**한 줄의 범위 밖 값이 표 하나를 통째로 못 읽게 한다.**~~ **검증 단계에서 고침.** `ClassCode`·`Kind`가 `byte`로 읽히는 표를 `Validate`가 먼저 막는다. 검증을 거치지 않고 DB에 직접 들어간 값에는 `CHECK` 제약이 아직 없다.
+2. ~~**Fallback이 영구적이고 드러나지 않는다.**~~ **고침.** 성공할 때까지 재시도하고, `field.catalog.*` 지표와 `catalogs` readiness, 입장 거절로 드러낸다. 기동 거부 대신 "준비 안 됨"으로 둔 이유는 DBWorker가 늦게 뜨는 정상 배포 순서를 깨지 않기 위해서다.
+3. ~~**삭제가 전파되지 않는다.**~~ **일부 고침.** 드롭은 지우고 NPC 배치는 끈다. `Enabled`가 없고 다른 자료가 참조하는 표(`Item`·`NpcType`·`ClassStat` 등)의 행은 여전히 끌 방법이 없다.
+4. ~~**월드 반영이 원자적이지 않고, 실패한 월드가 오류에 안 나온다.**~~ **고침**(23.5.2절). 데이터 버전 기록은 아직 없어 월드별로 무엇이 반영됐는지 볼 수는 없다.
+5. ~~**`class_stat`·`npc_drop`의 키 중복을 안 본다.**~~ **고침.**
+6. ~~**인코딩을 안 본다.**~~ **고침.** UTF-8이 아니면 거절한다.
 7. **`--source`가 맵을 따르지 않는다.** 검증이 틀린 맵으로 통과할 수 있다.
-8. **오류 메시지의 질.** 헤더 오타가 연쇄 오류로 번지고, 일부는 줄 번호 0이며, 맵의 줄 길이 오류는 몇 번째 줄인지 모른다. 맵 버전 불일치는 Field 쪽에 로그가 없다.
+8. ~~**오류 메시지의 질.**~~ **고침.** 헤더 오타는 한 건, 줄 번호가 없는 오류에는 가짜 `:0`을 찍지 않고, 맵의 줄 길이 오류는 몇 번째 줄인지 말한다. 맵 버전 불일치는 Field 쪽에 로그가 없다(그대로).
 9. **단위 테스트가 데이터 개수를 못 박아** 기획자의 아이템 추가가 테스트 수정을 부른다. 같은 규칙은 `--validate`로 옮기는 편이 맞다.
 10. **`NpcState` 때문에 스폰 좌표 변경이 두 서버에서 다르게 보일 수 있다**(코드에서 읽었고 실행하지 않았다).
 

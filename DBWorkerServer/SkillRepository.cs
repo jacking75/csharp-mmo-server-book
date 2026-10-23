@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using SharedObservability;
 using SharedPersistence;
 using SharedProtocol;
 
@@ -8,7 +9,7 @@ namespace DBWorkerServer;
 /// Master DB의 Skill 표를 그대로 읽어 온다. 스킬 규칙은 코드가 아니라 이 표의 값이므로
 /// 행을 추가하면 새 스킬이 생기고 값을 바꾸면 다른 스킬이 된다.
 /// </summary>
-public sealed class SkillRepository(IRelationalConnectionFactory connections, IDatabaseDialect dialect, ILogger<SkillRepository>? logger = null)
+public sealed class SkillRepository(IRelationalConnectionFactory connections, IDatabaseDialect dialect, ILogger<SkillRepository>? logger = null, DbWorkerMetrics? metrics = null)
 {
     private readonly ILogger _logger = logger ?? NullLogger<SkillRepository>.Instance;
 
@@ -54,7 +55,10 @@ public sealed class SkillRepository(IRelationalConnectionFactory connections, ID
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "[SkillRepository.List] DB 예외 Kind: {Kind}", dialect.Classify(exception));
+            var kind = dialect.Classify(exception);
+            metrics?.DatabaseError("skill", kind);
+            if (LogThrottle.Shared.TryPass($"db:SkillRepository:List:{kind}", out var suppressed))
+                _logger.LogError(exception, "[SkillRepository.List] Database exception. Kind: {Kind} Suppressed: {Suppressed}", kind, suppressed);
             return new() { Result = (int)CharacterServiceResult.DatabaseFailure };
         }
     }

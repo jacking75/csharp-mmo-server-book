@@ -12,8 +12,9 @@ namespace DataPipeline;
 /// 서버에 반영되지 않는다. 파이프라인이 생긴 지금은 CSV 가 유일한 원본이고, 손으로 고친 값은
 /// 다음 반영에서 사라지는 것이 맞다.
 ///
-/// 지우지는 않는다. CSV 에서 없어진 행을 DB 에서 지우면 그 행을 참조하는 캐릭터 자료가 함께 깨진다.
-/// 쓰지 않을 자료는 Enabled 를 0 으로 두는 것이 맞다.
+/// 지우는 것은 참조하는 곳이 없는 NpcDrop 뿐이다. NPC 배치(NpcSpawn)는 Enabled=0 으로 끈다.
+/// 나머지 표는 CSV 에서 없어진 행을 DB 에서 지우면 그 행을 참조하는 캐릭터 자료가 함께 깨지므로 지우지 않는다.
+/// 쓰지 않을 자료는 Enabled 를 0 으로 둔다(Enabled 칸이 있는 표).
 /// </summary>
 public sealed class GameDataImporter(IRelationalConnectionFactory connections, IDatabaseDialect dialect)
 {
@@ -22,6 +23,74 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
     {
         await using var connection = await connections.OpenAsync("Master", token);
         await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
+        var counts = await WriteMasterAsync(connection, transaction, data, token);
+        await transaction.CommitAsync(token);
+        return counts.Upserted;
+    }
+
+    /// <summary>
+    /// Master 와 모든 월드를 <b>한꺼번에</b> 반영한다. 모든 트랜잭션을 연 채로 쓰기를 끝내고 마지막에 차례로 커밋하므로,
+    /// 어느 월드의 쓰기가 실패해도 아무것도 커밋되지 않는다. DB 가 서로 다른 서버에 있어 진짜 분산 트랜잭션은 아니다.
+    /// 남는 틈은 커밋 단계 자체의 실패뿐이고, 그때는 어디까지 커밋됐는지를 예외 메시지에 적는다(같은 자료로 다시 실행하면 수렴한다).
+    /// </summary>
+    public async Task<ImportSummary> ImportAllAsync(GameDataSet data, CancellationToken token = default)
+    {
+        var worldIds = data.Worlds.Select(world => world.WorldId).ToArray();
+        var targets = new List<(string Name, DbConnection Connection, DbTransaction Transaction)>();
+        try
+        {
+            var masterConnection = await connections.OpenAsync("Master", token);
+            targets.Add(("Master", masterConnection, await dialect.BeginWriteTransactionAsync(masterConnection, token)));
+            foreach (var worldId in worldIds)
+            {
+                var worldConnection = await connections.OpenAsync($"GameWorld{worldId}", token);
+                targets.Add(($"World {worldId}", worldConnection, await dialect.BeginWriteTransactionAsync(worldConnection, token)));
+            }
+
+            var master = await WriteMasterAsync(targets[0].Connection, targets[0].Transaction, data, token);
+            var worldRows = new Dictionary<int, int>();
+            var removedRows = master.Removed;
+            for (var index = 0; index < worldIds.Length; index++)
+            {
+                var (name, connection, transaction) = targets[index + 1];
+                try
+                {
+                    var world = await WriteWorldAsync(connection, transaction, data, worldIds[index], token);
+                    worldRows[worldIds[index]] = world.Upserted;
+                    removedRows += world.Removed;
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    throw new InvalidOperationException($"{name} 반영에 실패해 아무것도 반영하지 않았다: {exception.Message}", exception);
+                }
+            }
+
+            var committed = new List<string>();
+            foreach (var (name, _, transaction) in targets)
+            {
+                try { await transaction.CommitAsync(token); committed.Add(name); }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    throw new InvalidOperationException(
+                        $"{name} 커밋에 실패했다. 이미 커밋된 곳: {(committed.Count == 0 ? "없음" : string.Join(", ", committed))}. 같은 자료로 다시 실행하면 수렴한다: {exception.Message}", exception);
+                }
+            }
+
+            return new ImportSummary(master.Upserted, worldRows, removedRows);
+        }
+        finally
+        {
+            // 커밋하지 못한 트랜잭션은 닫히며 롤백된다.
+            foreach (var (_, connection, transaction) in targets)
+            {
+                await transaction.DisposeAsync();
+                await connection.DisposeAsync();
+            }
+        }
+    }
+
+    private async Task<ImportCounts> WriteMasterAsync(DbConnection connection, DbTransaction transaction, GameDataSet data, CancellationToken token)
+    {
         var rows = 0;
 
         foreach (var world in data.Worlds)
@@ -85,8 +154,11 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
                  ("TargetCount", quest.TargetCount), ("RequiredLevel", quest.RequiredLevel), ("RewardExp", quest.RewardExp),
                  ("RewardGold", quest.RewardGold), ("RewardItemCode", quest.RewardItemCode), ("Enabled", quest.Enabled)], token);
 
-        await transaction.CommitAsync(token);
-        return rows;
+        // CSV 에서 지운 드롭 줄은 DB 에서도 지운다. NpcDrop 은 다른 표나 캐릭터 자료가 참조하지 않으므로 지워도 깨지는 것이 없다.
+        // 지우지 않으면 슬라임이 CSV 에 없는 아이템을 영원히 떨어뜨리고, Permille 최소가 1이라 끌 방법도 없다.
+        var removed = await RemoveAbsentAsync(connection, transaction, "NpcDrop", ["NpcTypeId", "ItemCode"],
+            data.NpcDrops.Select(drop => new long[] { drop.NpcTypeId, drop.ItemCode }), token);
+        return new ImportCounts(rows, removed);
     }
 
     /// <summary>
@@ -97,8 +169,16 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
     {
         await using var connection = await connections.OpenAsync(connectionName, token);
         await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
+        var counts = await WriteWorldAsync(connection, transaction, data, worldId, token);
+        await transaction.CommitAsync(token);
+        return counts.Upserted;
+    }
+
+    private async Task<ImportCounts> WriteWorldAsync(DbConnection connection, DbTransaction transaction, GameDataSet data, int worldId, CancellationToken token)
+    {
         var rows = 0;
-        foreach (var spawn in data.NpcSpawns.Where(spawn => spawn.WorldId == worldId))
+        var spawns = data.NpcSpawns.Where(spawn => spawn.WorldId == worldId).ToArray();
+        foreach (var spawn in spawns)
         {
             rows += await UpsertAsync(connection, transaction, "NpcSpawn", ["NpcId"],
                 [("NpcId", spawn.NpcId), ("MapId", spawn.MapId), ("NpcTypeId", spawn.NpcTypeId),
@@ -113,8 +193,45 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
                 ("@id", spawn.NpcId), ("@x", spawn.SpawnX), ("@y", spawn.SpawnY));
         }
 
-        await transaction.CommitAsync(token);
-        return rows;
+        // CSV 에서 지운 배치는 행을 지우지 않고 끈다(Enabled=0). NpcState 가 이 행을 참조하므로 지우지 않는다.
+        var inCsv = spawns.Select(spawn => spawn.NpcId).ToHashSet();
+        var removed = 0;
+        foreach (var key in await ReadKeysAsync(connection, transaction, "NpcSpawn", ["NpcId"], true, token))
+            if (!inCsv.Contains(key[0]))
+                removed += await ExecuteAsync(connection, transaction,
+                    $"UPDATE {Q("NpcSpawn")} SET {Q("Enabled")}=0 WHERE {Q("NpcId")}=@id", token, ("@id", key[0]));
+        return new ImportCounts(rows, removed);
+    }
+
+    private async Task<int> RemoveAbsentAsync(DbConnection connection, DbTransaction transaction, string table, string[] keyColumns,
+        IEnumerable<long[]> csvKeys, CancellationToken token)
+    {
+        var inCsv = csvKeys.Select(key => string.Join(',', key)).ToHashSet();
+        var removed = 0;
+        foreach (var key in await ReadKeysAsync(connection, transaction, table, keyColumns, false, token))
+        {
+            if (inCsv.Contains(string.Join(',', key))) continue;
+            var where = string.Join(" AND ", keyColumns.Select((column, index) => $"{Q(column)}=@k{index}"));
+            removed += await ExecuteAsync(connection, transaction, $"DELETE FROM {Q(table)} WHERE {where}", token,
+                [.. key.Select((value, index) => ($"@k{index}", (object)value))]);
+        }
+
+        return removed;
+    }
+
+    private async Task<List<long[]>> ReadKeysAsync(DbConnection connection, DbTransaction transaction, string table, string[] keyColumns,
+        bool onlyEnabled, CancellationToken token)
+    {
+        var columns = string.Join(",", keyColumns.Select(Q));
+        var filter = !onlyEnabled ? string.Empty : $" WHERE {Q("Enabled")}=1";
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"SELECT {columns} FROM {Q(table)}{filter}";
+        var keys = new List<long[]>();
+        await using var reader = await command.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token))
+            keys.Add([.. keyColumns.Select((_, index) => Convert.ToInt64(reader.GetValue(index)))]);
+        return keys;
     }
 
     private string Q(string identifier) => dialect.QuoteIdentifier(identifier);
@@ -160,3 +277,9 @@ public sealed class GameDataImporter(IRelationalConnectionFactory connections, I
         return await command.ExecuteNonQueryAsync(token);
     }
 }
+
+/// <summary>한 DB 에 쓴 결과. Upserted 는 덮어쓰거나 새로 넣은 행, Removed 는 CSV 에서 없어져 지우거나 끈 행이다.</summary>
+public readonly record struct ImportCounts(int Upserted, int Removed);
+
+/// <summary><see cref="GameDataImporter.ImportAllAsync"/> 의 결과.</summary>
+public sealed record ImportSummary(int MasterRows, IReadOnlyDictionary<int, int> WorldRows, int RemovedRows);

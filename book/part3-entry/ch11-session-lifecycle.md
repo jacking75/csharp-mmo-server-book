@@ -117,6 +117,8 @@ Gateway가 클라이언트가 사라진 것을 아는 방법은 하나, **소켓
     {
         try
         {
+            // 상한 초과로 거절된 연결은 센 적이 없으므로 돌려주지 않는다.
+            if (session.CountedAddress is { } address) _addressGuard.Release(address);
             _connections.Unregister(session.SessionID);
             _dispatcher.Enqueue(NetworkPacket.ClientDisconnected(session.SessionID));
             _logger.LogInformation("세션 {SessionId} 접속 해제: {Reason}", session.SessionID, reason);
@@ -127,7 +129,7 @@ Gateway가 클라이언트가 사라진 것을 아는 방법은 하나, **소켓
         }
     }
 ```
-*`GatewayServer/Networking/GatewayNetworkServer.cs:155-167`*
+*`GatewayServer/Networking/GatewayNetworkServer.cs:170-184`*
 
 세션 등록을 지우고(`Unregister`), 닫힘을 **내부 패킷**(`ClientDisconnected`)으로 만들어 패킷 디스패처에 넣는다. 닫힌 이유(`CloseReason`)는 로그에만 남고 처리에는 쓰이지 않는다. 클라이언트가 정말 나간 것인지, 신호가 끊긴 것인지는 이 단계에서도 구분하지 않는다.
 
@@ -528,7 +530,7 @@ sequenceDiagram
     // 마지막에 등록해야 가장 먼저 멈춘다 — 네트워크와 작업 스레드가 아직 살아 있을 때 반납해야 하기 때문이다.
     builder.Services.AddServiceDrainHandler(host => host.GetRequiredService<GatewayDrainService>().DrainAsync);
 ```
-*`GatewayServer/Program.cs:166-167`*
+*`GatewayServer/Program.cs:169-170`*
 
 .NET 호스트는 `IHostedService`를 등록 역순으로 멈춘다. 마지막에 등록한 drain이 가장 먼저 멈추고, 그 시점에는 네트워크와 입장 워커 스레드가 **아직 살아 있다.** 반납과 인계가 그 스레드와 소켓을 필요로 하기 때문이다. Gateway의 마무리는 두 단계다.
 
@@ -630,7 +632,7 @@ public sealed class GatewayDrainService(FieldAdmissionProcessor admissions, Clie
     /// </summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(12);
 ```
-*`GatewayServer/Redis/HandoverStore.cs:29-33`*
+*`GatewayServer/Redis/HandoverStore.cs:35-39`*
 
 `Lifetime`은 12초이고 `Save`가 Redis `SET`의 만료로 쓴다(`HandoverStore.cs:35-46`). 주석이 이 숫자의 제약을 적었다. Field의 입장 lease(15초)보다 짧아야 뜻이 있다. 그보다 길게 두면 Field가 먼저 캐릭터를 걷어가 기록만 남기 때문이다. 키는 `gateway-handover:{월드}:{재개 토큰}`이다(`HandoverStore.cs:27`). **재개 토큰이 키 안에 들어 있어서**, 토큰을 모르면 기록을 찾을 수 없다.
 
@@ -645,12 +647,12 @@ public sealed class GatewayDrainService(FieldAdmissionProcessor admissions, Clie
         }
         catch (Exception exception) when (exception is RedisException or JsonException)
         {
-            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", resumeToken);
+            logger.LogWarning(exception, "Handover take failed. Token={ResumeToken}", LogMask.Fingerprint(resumeToken));
             return null;
         }
     }
 ```
-*`GatewayServer/Redis/HandoverStore.cs:48-61`*
+*`GatewayServer/Redis/HandoverStore.cs:54-67`*
 
 `Take`가 `StringGetDelete`(`GETDEL`)를 쓰는 것이 요점이다. 읽기와 삭제가 **서버 안에서 한 명령**이라, 두 Gateway가 같은 토큰으로 동시에 오더라도 한쪽만 값을 받는다. 나머지는 `null`이고 평범한 재개 거절이 된다. `Discard`는 아무도 집어 가지 않은 기록을 치우는 데 쓴다.
 
@@ -904,7 +906,7 @@ local rank = redis.call('ZRANK', KEYS[2], account)
 if rank < capacity - online then return admit() end
 return {0, rank + 1}";
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:164-189`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:186-211`*
 
 스크립트가 쓰는 키는 셋이다.
 
@@ -946,7 +948,7 @@ C# 쪽 호출부는 짧다.
             return new QueueAdmission(true, 0);
         }
 ```
-*`LoginServer/Infrastructure/Redis/RedisStore.cs:197-212`*
+*`LoginServer/Infrastructure/Redis/RedisStore.cs:219-234`*
 
 197행의 `capacity <= 0` 단락이 "정원 0 = 대기열 없음"을 만든다. 판정이 아예 없으므로 Redis 왕복도 없다. 그리고 **207~212행의 `catch`가 허가를 돌려준다.** Redis 장애로 정원을 셀 수 없을 때 전원을 막으면 장애가 서비스 정지로 번지므로 **통과**시킨다(fail-open). 반대로 정원이 의미를 잃는다는 대가가 있고, 에러 로그가 그 사실을 남긴다.
 

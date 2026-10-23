@@ -57,17 +57,17 @@ rg -n "Channel\.CreateBounded|Channel\.CreateUnbounded|BlockingCollection<|Concu
 | ---: | --- | --- | --- | --- |
 | 1 | Gateway `SessionRateLimiter` | 세션마다 토큰 버킷 4개(초당 이동 30·행동 20·조회 5·채팅 2) | 패킷 **폐기**. 60초 창에서 200번 넘치면 연결 종료 | `gateway.rate.limited{kind}` |
 | 2 | Gateway `PacketDispatcher` | `BlockingCollection` 4개(샤드), 소프트 한도 10,000 | 외부 패킷이면 **세션 종료**(내부 패킷은 통과) | `gateway.queue.depth{shard}`, 경고 로그 |
-| 3 | Gateway `RedisProcessor` | `BlockingCollection` **상한 없음**, 스레드 2개 | 세션당 1건 규칙이 상한을 대신함 | 없음 |
-| 4 | Gateway `FieldAdmissionProcessor` | `BlockingCollection` 10,000, 워커 2개 | `TryAdd` 실패 시 입장 **거절** | 없음(로그) |
-| 5 | Gateway→Field 링크 송신 | `SemaphoreSlim(1,1)`의 대기자 줄, **상한 없음** | 해당 없음(끝없이 쌓임) | 없음 |
+| 3 | Gateway `RedisProcessor` | `BlockingCollection` **상한 없음**, 스레드 2개 | 세션당 1건 규칙이 상한을 대신함 | `gateway.work.queue.depth{queue="redis lookup"}` (고쳐짐: 이전에는 없음) |
+| 4 | Gateway `FieldAdmissionProcessor` | `BlockingCollection` 10,000, 워커 2개 | `TryAdd` 실패 시 입장 **거절** | `gateway.work.queue.depth{queue="field admission"}`, `gateway.work.rejected{queue}` (고쳐짐: 이전에는 로그뿐) |
+| 5 | Gateway→Field 링크 송신 | `SemaphoreSlim(1,1)`의 대기자 줄, **상한 없음** | 해당 없음(끝없이 쌓임) | `gateway.field.link.send.waiting{map,channel}` (고쳐짐: 이전에는 없음. 상한은 여전히 없다) |
 | 6 | Field `_commands` | `ConcurrentQueue`, 8,192 | **거절**(이동은 소리 없이, 질의는 예외) | `field.queue.depth`, `field.queue.rejected{queue=command}` |
 | 7 | Field `_publicPackets` | `ConcurrentQueue`, 전체 16,384·세션당 24 | 세션 한도는 시야 갱신 **건너뜀**, 전체 한도는 **거절** | `field.queue.depth`, `field.aoi.cycle.skipped`, `field.queue.rejected`, `field.queue.dropped` |
-| 8 | Field `_transferRequests` | `ConcurrentQueue`, 256 | 전이 시작 **거절** | `field.queue.rejected`, `field.queue.dropped` |
+| 8 | Field `_transferRequests` | `ConcurrentQueue`, 256 | 전이 시작 **거절** | `field.queue.depth{queue="transfer request"}`(고쳐짐), `field.queue.rejected`, `field.queue.dropped` |
 | 9 | Field `DbOperationProcessor` | `Channel` 3개: Admission 64·Save 256·Content 128 | `TryWrite` 실패 시 `Overloaded`로 **거절** | `field.db.queue.depth{lane}`, `field.db.queue.rejected{lane}` |
 | 10 | Field `PlayerState` 입력 창 | 1초 창 30건 | 입력 **폐기**, 3번 쌓이면 이동 차단 | 없음 |
 | 11 | DBWorker `DbRequestLimiter` | `SemaphoreSlim`, 동시 8(SQLite)·64 | HTTP 503으로 **거절** | `dbworker.limiter.rejected` |
-| 12 | DBWorker `GameLogWriter` | `Channel`, 8,192, `DropWrite` | 새 줄 **폐기**, **세지 못함** | `gamelog.events.accepted/dropped` |
-| 13 | Gateway·Field `GameLogClient` | `Channel`, 4,096, `DropWrite` | 새 줄 **폐기**, **세지 못함** | 없음(`Dropped` 속성이 지표로 나가지 않음) |
+| 12 | DBWorker `GameLogWriter` | `Channel`, 8,192, 처음에는 `DropWrite` → **`Wait` + `TryWrite`로 고침** | 새 줄 **폐기**, 이제 **센다** | `gamelog.events.accepted/dropped`, `gamelog.queue.depth` |
+| 13 | Gateway·Field `GameLogClient` | `Channel`, 4,096, 처음에는 `DropWrite` → **`Wait` + `TryWrite`로 고침** | 새 줄 **폐기**, 이제 **센다** | `gamelog.client.dropped`, `gamelog.client.queue.depth` (고쳐짐: 이전에는 `Dropped` 속성이 지표로 나가지 않음) |
 | 14 | NPCServer 루프 | 큐 없음. 맵마다 100ms 루프 | 밀리면 루프 지연으로 드러남 | `NpcMetrics.LoopDelay` |
 | 15 | LoginServer 유입 제한 | ASP.NET 제한기: 인증 분당 30·전체 분당 600·SSE 동시 3 | HTTP 429로 **거절** | ASP.NET 기본 계측 |
 
@@ -289,7 +289,7 @@ sequenceDiagram
     // 위반 횟수는 이 시간 안의 것만 센다. 수명 내내 누적하면 오래 접속한 정상 사용자도 언젠가 끊긴다.
     public int RateLimitViolationWindowSeconds { get; set; } = 60;
 ```
-*`GatewayServer/GatewayOptions.cs:90-108`*
+*`GatewayServer/GatewayOptions.cs:97-115`*
 
 
 | 종류 | 초당 한도 | 해당 패킷 | 이 값이 이렇게 나뉜 이유 |
@@ -633,8 +633,7 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~DbOper
 루프는 큐를 이렇게 비운다(틱 시작 부분).
 
 ```csharp
-        // 큐 깊이는 비우기 전에 읽어야 실제로 밀려 있던 양이 된다.
-        _metrics.RecordWorldState(_world.Players.Count, _commands.Count, _publicPackets.Count);
+        _metrics.RecordCharacters(_world.Players.Count);
 
         var processedCommands = 0;
         while (_commands.TryDequeue(out var command)) { RunCommand(command); processedCommands++; }
@@ -642,7 +641,7 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~DbOper
 *`FieldServer/World/FieldRuntime.cs:1321-1325`*
 
 
-- **1322행** 큐 깊이를 **비우기 전에** 지표 객체에 밀어 넣는다. "비우고 나서 읽으면 항상 0이다"라는 주석의 논리다.
+- **1322행** (고쳐짐) 접속자 수만 지표 객체에 밀어 넣는다. 처음에는 여기서 큐 깊이를 **비우기 전에** 함께 밀어 넣었다("비우고 나서 읽으면 항상 0이다"라는 주석의 논리). 이 방식은 루프가 멈추면 값이 낡아서(아래 26.3.13절) 지금은 읽는 순간 큐를 센다.
 - **1325행** 큐가 빌 때까지 꺼낸다. 틱 하나가 처리하는 명령 수에는 **상한도 시간 제한도 없다**(12.7절). 8,192라는 큐 상한이 간접적인 상한 노릇을 한다. 가득 찬 큐를 비우는 틱 하나는 8,192개의 `Action`을 모두 실행한다. 명령 하나가 가벼우면 괜찮지만 무거운 명령이 섞여 있으면 틱이 50ms 예산을 한참 넘긴다.
 
 **[실행 확인]** `FieldRuntime`을 루프 없이(`StartAsync` 없이) 조립하고 `QueueMove`를 8,300번 호출했다. 이어서 같은 상태에서 `TakeOutboundAsync`를 불렀고, `RunTick`을 직접 두 번 돌렸다.
@@ -959,7 +958,7 @@ DBWorker로 가는 HTTP 클라이언트의 시한은 3초다.
         client.Timeout = TimeSpan.FromSeconds(3);
     });
 ```
-*`FieldServer/Program.cs:86-92`*
+*`FieldServer/Program.cs:89-95`*
 
 
 **[실행 확인]** 저장소의 `DbOperationProcessor`를 임시 프로젝트에서 직접 만들고, DBWorker 응답을 **무한정 붙잡는** 가짜 HTTP 핸들러를 달았다(실험 B). 소비자를 띄우기 **전에** 세 레인을 가득 채운 뒤 넘치는 요청을 넣었고, 이어서 소비자를 띄웠다.
@@ -1127,6 +1126,8 @@ FullMode=DropOldest TryWrite가 true를 돌려준 횟수=10, 실제로 남은 �
 
 `GameLogClient`는 10,000건을 넣었는데 4,096건만 도착했고 **`Dropped`는 0이다.** 5,904건이 소리 없이 사라졌고 세어지지도 않았다. `GameLogWriter`는 20,000건을 넣어 8,192건만 남아야 하는데(소비자가 없으므로) `accepted`가 20,000이다. 문서([게임 로그](../../docs/game-log.md) 3절, [관측](../../docs/observability.md))가 "dropped가 0이 아니면 적재가 밀리는 것이고 이 계기가 유일한 신호"라고 한 약속은 **큐가 넘치는 경우에는 지켜지지 않는다.** `dropped`가 오르는 유일한 경우는 배치 INSERT가 실패했을 때(`GameLogWriter.cs:90`)뿐이다. 관측 문서 스스로 "드롭 지표를 실제로 올려 보지 않았다"(451행)고 적은 바로 그 부분이다. 이 장에서 처음으로 올려 보았고 오르지 않았다.
 
+**[고쳐짐]** 아래 (1)을 골랐다. `GameLogWriter`와 `GameLogClient` 모두 `FullMode.Wait`로 바꿔 가득 찬 큐에서 `TryWrite`가 `false`를 돌려주게 했고, 그 수를 `gamelog.events.dropped`·`gamelog.client.dropped`로 센다. 시험은 `GameLogQueueTests`다(8,192+10줄을 넣으면 8,192만 받아들여지고, 클라이언트는 4,096+10줄에서 `Dropped`=10). 이 절의 실행 결과(5,904건 소실·`Dropped`=0)는 고치기 전의 값이다.
+
 고치는 방법은 세 가지다. (1) `DbOperationProcessor`처럼 `FullMode.Wait`로 만들고 `TryWrite`가 `false`일 때 센다. 가득 차면 거절한다는 뜻이고, 로그에서는 새 줄을 버리는 것과 같다. (2) `DropWrite`를 유지하되 넣기 전에 `Reader.Count`(경계) 또는 `Writer`의 가득 참을 따로 확인한다. (3) `DropOldest`로 바꿔 오래된 로그를 버린다(최신이 더 가치 있는 로그라면). 어느 쪽이든 **`FullMode`와 `TryWrite`의 조합을 정책의 이름과 함께 시험하는 단위 테스트**가 있었다면 막았을 결함이다. 이 저장소에는 없다. 책은 코드를 고치지 않으므로 약점으로 기록한다(26.6.3절).
 
 ### 26.3.12 큐 없이 배압을 받는 곳, 그리고 불변식으로 상한이 지켜지는 작은 큐
@@ -1177,7 +1178,7 @@ FullMode=DropOldest TryWrite가 true를 돌려준 횟수=10, 실제로 남은 �
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = globalPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
     });
 ```
-*`LoginServer/Program.cs:150-160`*
+*`LoginServer/Program.cs:152-162`*
 
 
 - 인증 엔드포인트는 클라이언트(IP)별 **고정 창** 분당 30건, 전체는 분당 600건이다(둘 다 설정으로 바꿀 수 있고 부하 시험 때는 로컬 스크립트가 올린다).
@@ -1202,29 +1203,35 @@ FullMode=DropOldest TryWrite가 true를 돌려준 횟수=10, 실제로 남은 �
 | 속도 제한으로 버린 수 | `gateway.rate.limited{kind}` | 카운터 | 정상 클라이언트라면 0 |
 | 보낼 곳을 못 찾아 버린 수 | `gateway.forward.dropped` | 카운터 | 0 |
 | DBWorker 입구에서 거절한 수 | `dbworker.limiter.rejected` | 카운터 | 0 |
-| 게임 로그 적재 | `gamelog.events.accepted/dropped` | 카운터 | (26.3.11절의 결함 때문에 dropped는 믿을 수 없다) |
+| 게임 로그 적재 | `gamelog.events.accepted/dropped`, `gamelog.client.dropped` | 카운터 | 0 (26.3.11절의 결함은 고쳤다) |
 
 지표에는 알아 둘 함정이 넷 있다.
 
-**첫째, 게이지는 누가 갱신하는가.** `field.queue.depth`는 루프가 매 틱 밀어 넣는다.
+**첫째, 게이지는 누가 갱신하는가.** **[고쳐짐]** `field.queue.depth`는 처음에 루프가 매 틱 밀어 넣는 값이었다(`RecordWorldState(characters, commandQueueDepth, publicPacketQueueDepth)`가 세 값을 `Volatile.Write`로 기록). 지금은 지표를 읽는 순간 큐의 `Count`를 직접 읽는다.
 
 ```csharp
-    /// <summary>계기로 읽을 값은 권위 루프가 밀어 넣는다. 다른 스레드가 월드를 들여다보지 않게 하기 위해서다.</summary>
-    public void RecordWorldState(int characters, int commandQueueDepth, int publicPacketQueueDepth)
+    public void ObserveLoop(Func<int> commands, Func<int> publicPackets, Func<int> transferRequests, Func<TimeSpan?> sinceLastTick)
     {
-        Volatile.Write(ref _characters, characters);
-        Volatile.Write(ref _commandQueueDepth, commandQueueDepth);
-        Volatile.Write(ref _publicPacketQueueDepth, publicPacketQueueDepth);
+        _meter.CreateObservableGauge("field.queue.depth", () => new[]
+        {
+            new Measurement<int>(commands(), new TagList { { "queue", "command" } }),
+            new Measurement<int>(publicPackets(), new TagList { { "queue", "public packet" } }),
+            new Measurement<int>(transferRequests(), new TagList { { "queue", "transfer request" } }),
+        }, "{item}", "큐에 쌓여 있는 항목 수. 읽는 순간의 값이라 게임 루프가 멈춰도 낡지 않는다.");
+        _meter.CreateObservableGauge("field.tick.age", () => sinceLastTick()?.TotalSeconds ?? 0, "s",
+            "마지막 틱이 시작된 뒤로 지난 시간. 정상이면 틱 주기(0.05) 안팎이고, 루프가 멈추면 계속 오른다.");
     }
 ```
-*`FieldServer/Infrastructure/FieldMetrics.cs:94-100`*
+*`FieldServer/Infrastructure/FieldMetrics.cs`의 `ObserveLoop`*
+
+`ConcurrentQueue.Count`는 스레드 안전하므로 수집 스레드가 직접 세어도 월드(딕셔너리)를 들여다보는 일이 없다. 접속자 수(`field.characters`)만 루프가 `RecordCharacters`로 밀어 넣는다. `FieldRuntime.ExecuteAsync`가 루프를 시작하기 직전에 `ObserveLoop`를 등록한다. 마지막 틱의 나이를 `field.tick.age`로 직접 내보내므로, 루프가 멈추면 이 값이 계속 오르고 알림(`FieldLoopStalled`, `tools/observability/alerts.yml`)이 건다. 아래 문단은 고치기 전의 거동이다.
 
 
 계기(`ObservableGauge`)를 읽는 스레드가 월드를 들여다보지 않게 하려는 의도다(주석이 말한다). 그러나 26.3.6절의 실행이 보인 대로 **루프가 멈추면 이 값은 낡는다.** 큐가 가득 찬 채 루프가 죽었다면 마지막으로 읽은 값(0일 수도 있다)이 남는다. 그래서 큐 깊이는 `field.tick.delay`와 헬스체크의 마지막 틱 나이(`_lastTickAt`)와 짝으로 본다. `gateway.queue.depth`와 `field.db.queue.depth`는 반대로 읽는 순간 큐의 `Count`를 직접 읽는 방식이라 이 문제가 없다.
 
 **둘째, 카운터는 첫 증가 전에는 나타나지 않는다.** 12장에서 본 대로 한 번도 오르지 않은 카운터는 `/metrics`에 없다. 경보를 "값이 0"이 아니라 "`rate()`가 0보다 크다"로 걸어야 한다. 실험 B·C에서도 거절이 일어나기 전에는 카운터가 보이지 않았다.
 
-**셋째, 지표가 없는 큐가 많다.** 표의 15곳 중 깊이를 보여 주는 곳은 6·7·9번과 Gateway 샤드(2번)뿐이다. `_transferRequests`(8번)는 거절·폐기 카운터는 있으나 깊이 게이지가 없고, `RedisProcessor`(3번), `FieldAdmissionProcessor`(4번), 링크 송신 잠금(5번)은 깊이도 거절도 보이지 않는다. 가장 위험한 5번이 가장 보이지 않는다.
+**셋째, 지표가 없는 큐가 많다.** **[고쳐짐]** 아래는 고치기 전의 상태이고, 지금은 `RedisProcessor`·`FieldAdmissionProcessor`·`_transferRequests`에 깊이(와 거절)를, 링크 송신 잠금에 대기자 수를 단다(표 3·4·5·8번). 링크 송신 잠금의 상한이 없다는 점은 그대로다. 고치기 전: 표의 15곳 중 깊이를 보여 주는 곳은 6·7·9번과 Gateway 샤드(2번)뿐이다. `_transferRequests`(8번)는 거절·폐기 카운터는 있으나 깊이 게이지가 없고, `RedisProcessor`(3번), `FieldAdmissionProcessor`(4번), 링크 송신 잠금(5번)은 깊이도 거절도 보이지 않는다. 가장 위험한 5번이 가장 보이지 않는다.
 
 **넷째, 지표 문서가 코드보다 뒤처져 있다.** [관측](../../docs/observability.md)의 Field 표에는 `field_db_queue_rejected_total`의 라벨이 `—`로 적혀 있지만 코드는 `lane`을 단다. `field_db_queue_depth`, `field_aoi_cycle_skipped_total`, `field_save_failed_total`은 그 표에 없다(26.6.2절).
 
@@ -1457,18 +1464,18 @@ sequenceDiagram
 
 | # | 약점 | 확인 수준 |
 | ---: | --- | --- |
-| 1 | **게임 로그가 `DropWrite`로 버린 수를 세지 못한다**(`GameLogWriter`, `GameLogClient`). 10,000건 중 5,904건이 소리 없이 사라지고 `Dropped`=0 | 실행 확인 |
+| 1 | (고침: `FullMode.Wait` + `TryWrite`가 false일 때 센다, `GameLogQueueTests`) **게임 로그가 `DropWrite`로 버린 수를 세지 못한다**(`GameLogWriter`, `GameLogClient`). 10,000건 중 5,904건이 소리 없이 사라지고 `Dropped`=0 | 실행 확인 |
 | 2 | (일부 고침) `TakeOutboundAsync`가 `_commands`를 쓰고 송신 루프에 `catch`가 없어, 명령 큐 포화 한 번이 링크의 송신을 영구히 끊을 수 있었다. 지금은 송신 루프가 예외를 잡아 링크를 닫는다. 나가는 길이 `_commands`를 공유하는 구조는 그대로다 | 예외 발생 실행 확인(고치기 전), 루프 종료와 고친 뒤 동작은 코드 도출 |
-| 3 | **링크 송신 잠금(`SemaphoreSlim`)이 상한 없는 숨은 큐**이고, 핑 루프도 같은 잠금을 기다려 정체를 잡지 못한다 | 같은 패턴의 모형 실행, 핑은 코드 도출 |
+| 3 | (일부 고침: 대기자 수를 `gateway.field.link.send.waiting`로 내보낸다. 상한은 여전히 없다) **링크 송신 잠금(`SemaphoreSlim`)이 상한 없는 숨은 큐**이고, 핑 루프도 같은 잠금을 기다려 정체를 잡지 못한다 | 같은 패턴의 모형 실행, 핑은 코드 도출 |
 | 4 | (고침) Gateway 이동 한도(40, 토큰 버킷)와 Field 입력 창(30, 고정 창)이 어긋나 35·40건 일정 전송이 첫 1초에 영구 차단. 지금은 Gateway 기본값이 30이고 단위 테스트가 둘의 관계를 지킨다. 남은 한계: 방식(버킷 대 고정 창)이 달라 정확히 30건 일정 전송은 경계에서 흔들릴 수 있다 | 고치기 전 실행 확인, 고친 뒤는 단위 테스트 |
 | 5 | **취소된 호출자의 일감을 DB 레인이 그대로 실행**한다. 448건이 모두 실행됨 | 실행 확인 |
 | 6 | DB 레인 거절(`Overloaded`)을 `JoinAsync`가 `InvalidRequest`로 바꿔 원인이 사라진다 | 코드와 실행(26.4.2절) |
 | 7 | 레인 큐 대기에 시한이 없다(최악 192초·384초). 포기한 호출자의 일감도 헛수고로 실행된다 | 소비 속도 실측 + 산술 |
 | 8 | 퇴장이 Admission 레인(64)을 써서, 일제 퇴장에서 거절될 수 있다 | 코드 도출(수정 전 구조의 441건은 기준선 문서) |
-| 9 | 깊이 게이지가 루프가 갱신하는 값이라 루프가 멈추면 낡는다. 깊이·거절 지표가 없는 큐가 많다 | 실행 확인(게이지 0), 코드 |
-| 10 | 거절마다 경고 로그 한 줄. 폭주 시 로그가 부하 | 코드 |
+| 9 | (고침: 큐 깊이를 읽는 순간 계산하고 `field.tick.age`를 더했다. `RedisProcessor`·`FieldAdmissionProcessor`·`_transferRequests`에 깊이·거절 지표를 달았다) 깊이 게이지가 루프가 갱신하는 값이라 루프가 멈추면 낡는다. 깊이·거절 지표가 없는 큐가 많다 | 실행 확인(게이지 0), 코드 |
+| 10 | (고침: Field의 큐 가득 참 경고는 큐마다 10초에 한 줄, `LogThrottle`) 거절마다 경고 로그 한 줄. 폭주 시 로그가 부하 | 코드 |
 | 11 | `QueuePublic`의 전체 한도가 차면 응답 패킷을 포함해 조용히 버린다 | 코드 |
-| 12 | `RedisProcessor`의 무제한 큐가 불변식(`_pendingLogins`)에만 기대고, 깊이 지표가 없다 | 코드 |
+| 12 | (일부 고침: 깊이 지표 `gateway.work.queue.depth{queue="redis lookup"}`를 달았다. 상한은 여전히 불변식에 기댄다) `RedisProcessor`의 무제한 큐가 불변식(`_pendingLogins`)에만 기대고, 깊이 지표가 없다 | 코드 |
 | 13 | Save 레인(256)이 가득 차지 않는 근거가 `MaxCharacters`(200) < 256이라는 **우연한 관계**이고, 이를 확인하는 코드가 없다 | 코드 |
 | 14 | `_commands` 상한(8,192)의 근거가 없고 틱당 처리 명령 수에 상한이 없다(12장) | 코드 |
 | 15 | `PacketDispatcher` 소프트 한도, `_commands` 거절, 게임 로그 폐기, 링크 송신, `RedisProcessor`를 시험하는 코드가 없다. 시험이 있는 것은 DB 레인 오버플로(`ImplementationChecks`, `DbOperationProcessorTests`), 속도 제한(`SessionRateLimiterTests`), 큐 수명 폐기 정도다 | 코드(`tests/` 검색) |

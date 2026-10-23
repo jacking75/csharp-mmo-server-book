@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace DataPipeline;
 
@@ -16,16 +17,31 @@ public sealed class CsvTable
     public string Name { get; }
     public IReadOnlyList<string[]> Rows => _rows;
 
-    private CsvTable(string name, Dictionary<string, int> columns) { Name = name; _columns = columns; }
+    /// <summary>파일을 읽지 못해 이미 오류를 낸 표다. 칸 이름이 없다는 오류를 줄줄이 더 내지 않는다.</summary>
+    private bool _unreadable;
+
+    private CsvTable(string name, Dictionary<string, int> columns, bool unreadable = false) { Name = name; _columns = columns; _unreadable = unreadable; }
 
     public static CsvTable Load(string path, ValidationReport report)
     {
-        var lines = File.ReadAllLines(path);
         var name = Path.GetFileName(path);
+        string[] lines;
+        try
+        {
+            // UTF-8 이 아닌 바이트를 만나면 글자를 �(U+FFFD)로 바꾸는 대신 예외를 던지게 한다.
+            // 한국어 엑셀의 "CSV"(CP949)로 저장하면 이름이 깨진 채 DB 에 들어가는 것을 여기서 막는다.
+            lines = File.ReadAllLines(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true));
+        }
+        catch (DecoderFallbackException)
+        {
+            report.Error(name, 0, "UTF-8 이 아니다. 편집기에서 'CSV UTF-8' 로 다시 저장해야 한다.");
+            return new CsvTable(name, [], unreadable: true);
+        }
+
         if (lines.Length == 0)
         {
             report.Error(name, 0, "빈 파일이다. 최소한 헤더 줄이 있어야 한다.");
-            return new CsvTable(name, []);
+            return new CsvTable(name, [], unreadable: true);
         }
 
         var header = Split(lines[0]);
@@ -52,10 +68,13 @@ public sealed class CsvTable
         return table;
     }
 
-    public void RequireColumns(ValidationReport report, params string[] names)
+    /// <summary>필요한 칸이 모두 있으면 true. 없는 칸마다 오류를 한 건씩 낸다.</summary>
+    public bool RequireColumns(ValidationReport report, params string[] names)
     {
-        foreach (var column in names.Where(column => !_columns.ContainsKey(column)))
-            report.Error(Name, 1, $"필요한 칸이 없다: {column}");
+        if (_unreadable) return false;
+        var missing = names.Where(column => !_columns.ContainsKey(column)).ToArray();
+        foreach (var column in missing) report.Error(Name, 1, $"필요한 칸이 없다: {column}");
+        return missing.Length == 0;
     }
 
     public string Text(string[] row, string column) => _columns.TryGetValue(column, out var index) ? row[index] : string.Empty;
@@ -93,7 +112,8 @@ public sealed class ValidationReport
     public bool HasErrors => _errors.Count > 0;
     public IReadOnlyList<string> Errors => _errors;
 
-    public void Error(string file, int line, string message) => _errors.Add($"{file}:{line}  {message}");
+    /// <summary>줄 번호 0 은 "줄을 특정할 수 없음"(파일 전체나 맵 자료의 문제)이다. 가짜 번호를 찍지 않고 파일 이름만 쓴다.</summary>
+    public void Error(string file, int line, string message) => _errors.Add(line > 0 ? $"{file}:{line}  {message}" : $"{file}  {message}");
 
     public void Print()
     {

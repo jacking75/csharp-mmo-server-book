@@ -84,6 +84,9 @@ try {
         "Discovery__Redis" = $discoveryEndpoints
         "DbConfig__Redis" = $redisEndpoint
         "Gateway__Redis" = $redisEndpoint
+        # 부하 봇은 전부 한 주소에서 들어온다. 실제 클라이언트에는 없는 성질이라 주소별 상한을 로컬에서만 올린다.
+        "Gateway__MaxConnectionsPerAddress" = "5000"
+        "Gateway__MaxHandshakesPerAddressPerMinute" = "60000"
         "CharacterInfo__Redis" = $redisEndpoint
         # 등록소를 쓰는 서버가 늘었다. Field·NPC 도 같은 Redis 를 본다.
         # DBWorker 는 예전부터 Redis(랭킹)를 썼지만 이 목록에 빠져 있어 MMORPG_REDIS 를 따르지 않았다.

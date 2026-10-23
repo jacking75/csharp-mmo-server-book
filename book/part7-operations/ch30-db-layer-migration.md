@@ -72,7 +72,7 @@
     // 게임 로그는 DBWorker로 보낸다. Field는 Log DB에 직접 붙지 않는다 — DB 접속은 DBWorker 한 곳으로 모은다.
     builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = options.DbWorkerUrl, InternalKey = options.DbWorkerInternalKey, CallerRole = "field", WorldId = options.WorldId });
 ```
-*`FieldServer/Program.cs:93-94`*
+*`FieldServer/Program.cs:96-97`*
 
 이 규칙의 가치는 "문서에 적어 두었다"에 있지 않고 **어기려면 먼저 프로젝트 참조를 추가해야 한다**는 데 있다. 코드 리뷰가 그 한 줄을 놓칠 수는 있어도 조용히 지나가지는 못한다.
 
@@ -201,28 +201,39 @@ public sealed class RelationalDatabaseOptions
 
 ```csharp
     /// <summary>
-    /// 커넥션 풀 상한. 0 이하이면 provider 기본값을 그대로 쓴다.
+    /// 커넥션 풀 상한. 0 이하이면 provider 기본값(둘 다 100)을 그대로 쓴다.
     ///
     /// 상한이 필요한 이유는 DB가 아니라 서버 쪽에 있다. 풀이 무제한이면 DB가 느려진 순간
     /// 모든 요청이 새 연결을 열어 DB의 접속 상한을 먼저 밀어 버리고, 그때는 이미 회복 경로가 없다.
     /// 상한이 있으면 초과분은 풀에서 기다리다 타임아웃으로 떨어진다 — 그쪽이 다루기 쉬운 실패다.
+    /// 기본값 64는 DBWorker의 동시 DB 요청 제한기(DbRequestLimiter, 64)와 같다 —
+    /// 제한기를 통과한 요청이 풀에서 또 줄 서는 일이 없다. 둘 중 하나를 바꾸면 다른 하나도 맞춘다.
     /// SQLite에는 뜻이 없어 적용하지 않는다.
     /// </summary>
-    public int MaxPoolSize { get; set; }
+    public int MaxPoolSize { get; set; } = 64;
 ```
-*`SharedPersistence/RelationalDatabaseOptions.cs:22-30`*
+*`SharedPersistence/RelationalDatabaseOptions.cs:22-32`*
+
+(이 코드는 고친 뒤 모양이다. 처음 읽었을 때는 `public int MaxPoolSize { get; set; }`, 즉 기본값 0이었고 연결·문장 시한은 설정이 없었다. 지금은 `ConnectTimeoutSeconds`(기본 3초)와 `CommandTimeoutSeconds`(기본 10초)가 같은 자리에 있다.)
 
 ```csharp
+    private string AppendLimits(string connectionString)
+    {
+        var mySql = GetProvider() == DatabaseProvider.MySql;
+        var limits = new List<string>();
+        if (MaxPoolSize > 0) limits.Add($"Maximum Pool Size={MaxPoolSize}");
+        if (ConnectTimeoutSeconds > 0) limits.Add($"{(mySql ? "Connection Timeout" : "Timeout")}={ConnectTimeoutSeconds}");
+        if (CommandTimeoutSeconds > 0) limits.Add($"{(mySql ? "Default Command Timeout" : "Command Timeout")}={CommandTimeoutSeconds}");
+        return limits.Count == 0 ? connectionString : $"{connectionString.TrimEnd(';')};{string.Join(';', limits)}";
+    }
+
     private string Normalize(string logicalName, string connectionString)
     {
-        if (GetProvider() != DatabaseProvider.Sqlite)
-        {
-            return MaxPoolSize > 0
-                ? $"{connectionString.TrimEnd(';')};Maximum Pool Size={MaxPoolSize}"
-                : connectionString;
-        }
+        if (GetProvider() != DatabaseProvider.Sqlite) return AppendLimits(connectionString);
 ```
-*`SharedPersistence/RelationalDatabaseOptions.cs:78-85`*
+*`SharedPersistence/RelationalDatabaseOptions.cs:96-108`*
+
+(고친 뒤 모양이다. 열쇠 이름이 엔진마다 다르다 — MySqlConnector는 `Connection Timeout`·`Default Command Timeout`, Npgsql은 `Timeout`·`Command Timeout`. 두 엔진의 연결 문자열 해석기로 읽어 값이 들어갔는지 `RelationalDatabaseOptionsTests`가 확인한다.)
 
 주석이 핵심을 말한다. **상한이 필요한 이유는 DB가 아니라 서버 쪽에 있다.** 풀이 무제한이면 DB가 느려진 순간 모든 요청이 새 연결을 열어 DB의 접속 상한을 먼저 밀어 버린다. 상한이 있으면 초과분은 풀에서 기다리다 **시간 초과 예외**로 떨어진다. 이 저장소는 그쪽이 "다루기 쉬운 실패"라고 판단했다. 풀 상한을 실제로 걸고 세 번째 연결을 요청하면 어떻게 되는지는 30.4.4절에서 직접 본다. 단, `MaxPoolSize`의 기본값은 0이다. 설정하지 않으면 드라이버 기본값이 쓰이고(둘 다 100, 실행 확인) **이 저장소의 어느 설정 파일도 이 값을 지정하지 않는다.**
 
@@ -909,7 +920,7 @@ DBWorker에는 요청 경로 밖에서 도는 일이 셋 있다. 둘이 DB 계�
 ```
 *`DBWorkerServer/GameLogWriter.cs:21-32`*
 
-큐는 8,192칸이고 가득 차면 **버린다**(`DropWrite`). 로그 한 줄을 지키자고 전투를 멈추는 것이 더 나쁘다는 의식적인 선택이다. 대신 버린 수를 지표(`gamelog.events.dropped`)로 드러낸다. 정산처럼 한 줄도 잃으면 안 되는 값은 이 길로 보내지 않고 Game DB 트랜잭션 안에 남긴다. 이 파이프라인의 속은 32장([게임 로그](../../docs/game-log.md))이 다룬다. 이 장에서 볼 것은 두 가지다. Log DB가 Game DB와 **다른 연결**이라 로그 적재가 밀려도 게임 트랜잭션의 풀을 쓰지 않는다는 것, 그리고 이 서비스도 게이트를 쓰지 않는다는 것이다.
+큐는 8,192칸이고 가득 차면 **버린다**(이 절의 코드는 `DropWrite`이던 때의 것이다. **고쳐짐**: 지금은 `FullMode.Wait`이고 `TryWrite`가 false일 때 센다. 32장 32.4.3절). 로그 한 줄을 지키자고 전투를 멈추는 것이 더 나쁘다는 의식적인 선택이다. 대신 버린 수를 지표(`gamelog.events.dropped`)로 드러낸다. 정산처럼 한 줄도 잃으면 안 되는 값은 이 길로 보내지 않고 Game DB 트랜잭션 안에 남긴다. 이 파이프라인의 속은 32장([게임 로그](../../docs/game-log.md))이 다룬다. 이 장에서 볼 것은 두 가지다. Log DB가 Game DB와 **다른 연결**이라 로그 적재가 밀려도 게임 트랜잭션의 풀을 쓰지 않는다는 것, 그리고 이 서비스도 게이트를 쓰지 않는다는 것이다.
 
 ### 30.3.9 마이그레이션: 스키마를 바꾸는 유일한 길
 
@@ -1062,7 +1073,7 @@ flowchart TD
 
 ```csharp
     // 스크립트와 저널 기록을 한 트랜잭션에 묶는다. PostgreSQL·SQLite는 DDL도 트랜잭션 안이라 실패하면 통째로 되돌아간다.
-    // MySQL은 DDL이 암묵적으로 커밋되므로 중간에 실패하면 표는 남고 저널만 비게 된다 — 그때는 손으로 정리해야 한다.
+    // MySQL은 DDL이 암묵적으로 커밋되므로 이 방식으로는 중간 실패가 반쯤 바뀐 DB를 남긴다 — 그래서 올리기는 ApplyByStepsAsync 를 쓴다.
     private async Task ApplyAsync(DbConnection connection, Migration migration, string script, bool forward, CancellationToken token)
     {
         await using var transaction = await connection.BeginTransactionAsync(token);
@@ -1087,7 +1098,7 @@ flowchart TD
 ```
 *`tools/DatabaseMigrator/MigrationRunner.cs:98-120`*
 
-**스크립트 본문과 저널 `INSERT`를 한 트랜잭션에 묶는다.** 스크립트가 성공했는데 저널 기록 전에 프로세스가 죽는 일, 반대로 저널만 남고 스크립트는 반영 안 되는 일이 생기지 않게 하려는 것이다. 실패하면 롤백하고 예외로 감싸 던진다. 그런데 이 안전은 **엔진에 따라 다르다.** 주석이 정확히 적었다. PostgreSQL과 SQLite는 DDL도 트랜잭션 안이라 실패하면 통째로 되돌아가지만 **MySQL은 DDL이 암묵적으로 커밋**되므로 중간에 실패하면 표는 남고 저널만 비게 된다. 이것을 세 엔진에서 실제로 재현한 것이 30.4.1절이다.
+**스크립트 본문과 저널 `INSERT`를 한 트랜잭션에 묶는다.** 스크립트가 성공했는데 저널 기록 전에 프로세스가 죽는 일, 반대로 저널만 남고 스크립트는 반영 안 되는 일이 생기지 않게 하려는 것이다. 실패하면 롤백하고 예외로 감싸 던진다. 그런데 이 안전은 **엔진에 따라 다르다.** 주석이 정확히 적었다. PostgreSQL과 SQLite는 DDL도 트랜잭션 안이라 실패하면 통째로 되돌아가지만 **MySQL은 DDL이 암묵적으로 커밋**되므로 중간에 실패하면 표는 남고 저널만 비게 된다. 이것을 세 엔진에서 실제로 재현한 것이 30.4.1절이다. (고친 뒤에는 MySQL의 올리기가 이 메서드가 아니라 문장 단위 진행 기록을 남기는 `ApplyByStepsAsync`를 쓴다. 이 메서드는 PostgreSQL·SQLite의 올리기와 모든 엔진의 되돌리기에 쓰인다. 주석도 그렇게 고쳤다.)
 
 #### 되돌리기(down)와 그 한계
 
@@ -1343,6 +1354,8 @@ SQLite만 따로 작은 도구(`tools/DatabaseBackup`)가 있다. 이유는 Wind
 
 ### 30.4.1 마이그레이션이 중간에 실패한다: 엔진마다 남는 것이 다르다
 
+> **고친 뒤(O7).** 이 절의 표와 서술은 **고치기 전** 러너로 얻은 것이다. 저장소는 MySQL에서 이 상태를 이어 갈 수 있게 고쳤다. 절 끝의 "고친 뒤"를 본다.
+
 `game` 사다리의 `0004_combat_game.sql` 끝에 존재하지 않는 표를 읽는 문장(`SELECT * FROM NoSuchTableXyz;`)을 일부러 붙인 복사본으로, 새 DB에 `--up`을 돌렸다. 앞의 세 문장은 정상이고 마지막 문장만 실패한다. 원본 `database/`는 건드리지 않았다.
 
 | 엔진 | 오류 메시지(요약) | 저널(`SchemaMigration`) | `0004`의 앞부분 흔적 | 스크립트를 고친 뒤 다시 `--up` |
@@ -1352,6 +1365,8 @@ SQLite만 따로 작은 도구(`tools/DatabaseBackup`)가 있다. 이유는 Wind
 | **MySQL** | `… Table 'ch30mig.nosuchtablexyz' doesn't exist` | 0001~0003 | **남았다.** `CharacterItem.Quantity` 열과 `characterskill` 표가 이미 생겼다 | **`Duplicate column name 'Quantity'`로 또 실패** |
 
 PostgreSQL과 SQLite는 DDL이 트랜잭션 안이라 롤백이 `0004`를 통째로 취소했다. MySQL은 `ALTER TABLE`과 `CREATE TABLE`이 **암묵적으로 커밋**되므로 앞의 문장들이 이미 DB에 반영됐고 저널 `INSERT`만 롤백됐다. 그 결과 "저널에는 없는데 모양은 반쯤 바뀐" DB가 된다. 스크립트를 고쳐 다시 돌리면 첫 `ALTER TABLE`이 "열이 이미 있다"로 실패한다. **도구는 이 상태를 감지하지도 자동으로 고치지도 않는다.** 러너의 주석이 한 줄로 정직하게 적었다. "그때는 손으로 정리해야 한다." 손으로 정리한다는 것은 남은 열과 표를 직접 지우고 다시 돌린다는 뜻이다. `--down`으로는 못 푼다. `DownAsync`는 **저널에 있는** 마이그레이션만 되돌리기 때문이다(`if (!applied.ContainsKey(migration.Id)) continue;`).
+
+**고친 뒤.** `MigrationRunner`는 이제 MySQL(기본값. 생성자의 `recordSteps`로 다른 엔진에서도 켤 수 있다)에서 스크립트를 문장 단위로 쪼개(`SqlScriptSplitter`: 따옴표·백틱·주석 안의 `;`는 경계가 아니다) 한 문장씩 실행하고, 끝난 문장을 `SchemaMigrationStep(MigrationId, StepNo, StatementHash)`에 바로 기록한다. 실패하면 "마이그레이션 실패: up 0004_combat_game 문장 3/5 — ... 앞 2개 문장은 이미 적용되어 기록됐다. 원인을 고친 뒤 다시 실행하면 3번째 문장부터 이어서 진행한다."를 알려 주고, 고쳐서 다시 `--up`을 돌리면 끝난 문장은 건너뛰고 실패한 문장부터 이어 가므로 `Duplicate column name 'Quantity'`로 막히지 않는다. 마지막 문장까지 끝나면 `SchemaMigration`에 올리고 단계 기록을 지운다(둘은 DML이라 한 트랜잭션). 이미 끝난 문장의 내용이 바뀌었으면(문장 해시 비교) 거절한다. **검증:** MySQL 서버에는 접근하지 못해 실행하지 못했다. 대신 같은 코드 경로를 SQLite에서 `recordSteps: true`로 켜(`UnitTests/MigrationRunnerStepTests`) 두 가지를 확인했다. 둘째 문장이 틀린 스크립트를 돌려 실패시킨 뒤 고쳐서 다시 돌리면 첫 문장(`CREATE TABLE First`)을 다시 실행하지 않고 끝까지 올라가며(다시 실행했다면 "table First already exists"로 막힌다), 이미 반영된 첫 문장을 바꾸면 거절된다. 한계: 문장이 끝난 직후 프로세스가 죽어 단계 기록이 남지 않은 좁은 틈에서는 그 문장이 다시 실행된다. 저장 프로시저·트리거(`DELIMITER`)는 지원하지 않는다. PostgreSQL·SQLite는 DDL이 트랜잭션 안이라 이 기록이 필요 없어 기존 방식 그대로다.
 
 이 결과에서 두 가지 설계 지침이 나온다. **MySQL용 마이그레이션 한 파일에는 가능하면 한 문장(한 DDL)만 둔다.** 한 문장이 실패하면 아무것도 안 바뀌기 때문이다. 둘째, 프로덕션에서 MySQL 마이그레이션은 **먼저 복제본이나 스테이징에서 돌려 본다.** 이 저장소의 마이그레이션은 한 파일에 여러 문장이 든 경우가 많다(예: `0004`는 `ALTER`가 네 개와 `CREATE TABLE` 하나). 이것은 30.5절에 약점으로 적는다.
 
@@ -1394,14 +1409,14 @@ PostgreSQL과 SQLite는 DDL이 트랜잭션 안이라 롤백이 `0004`를 통째
 | 구간 | 값 | 근거 |
 | --- | --- | --- |
 | Field→DBWorker, CharacterInfo→DBWorker HTTP 시한 | 3초 | `FieldServer/Program.cs:91`, `CharacterInfoServer/Program.cs:45` |
-| DB 연결 열기 시한 | 15초(Npgsql·MySqlConnector 기본) | 실행 확인. **이 저장소는 설정하지 않았다** |
-| SQL 문장 실행 시한 | 30초(Npgsql·MySqlConnector 기본) | 실행 확인. 설정하지 않았다 |
+| DB 연결 열기 시한 | 처음에는 15초(Npgsql·MySqlConnector 기본)였다. **고쳤다(O7)**: `ConnectTimeoutSeconds` 기본 3초 | `RelationalDatabaseOptions.cs:39`, `AppendLimits` 96~104행 |
+| SQL 문장 실행 시한 | 처음에는 30초(드라이버 기본)였다. **고쳤다(O7)**: `CommandTimeoutSeconds` 기본 10초(마이그레이터는 600초) | `RelationalDatabaseOptions.cs:46`, `DatabaseMigrator/Program.cs` |
 | SQLite 잠금 대기 | 5초(`Normalize`가 정함) | `RelationalDatabaseOptions.cs` 121~124행 |
 | 제한기 | SQLite 8, 그 외 64 | `Program.cs:47` |
-| 풀 | 설정 안 하면 100 | 실행 확인 |
+| 풀 | 처음에는 설정 안 하면 100이었다. **고쳤다(O7)**: `MaxPoolSize` 기본 64(제한기 64와 같은 값) | `RelationalDatabaseOptions.cs:32` |
 | 재시도 | 3번, 20ms·40ms + 지터 | `CharacterRepository.cs:543-563` |
 
-이 값들이 서로 어긋나 있다는 것이 핵심이다. **호출자는 3초 뒤 포기하는데 DB 쪽 시한은 15초와 30초다.** 시나리오별로 따라가 본다.
+이 값들이 서로 어긋나 있다는 것이 핵심이다. **호출자는 3초 뒤 포기하는데 DB 쪽 시한은 15초와 30초다**(고치기 전. 지금은 연결 3초·문장 10초·풀 64로 정해져 있고, 아래 시나리오의 15초·30초·100 서술은 고치기 전 기준이다). 시나리오별로 따라가 본다.
 
 **① DB 쿼리가 느려졌다(연결은 된다).** 요청이 제한기 슬롯을 오래 쥔다. 동시 요청이 64개(SQLite는 8개)를 넘으면 **새 요청은 기다리지 않고 즉시 503**이다. 거절된 호출자(Field)는 `Overloaded`를 받고 자기 쪽 레인 큐와 재시도 정책으로 처리한다(26장, 27장 27.5.2절 "DB가 느릴 때"). 3초가 지나면 Field의 HTTP 클라이언트가 먼저 포기하고 연결을 끊는다. 그러면 ASP.NET Core가 요청의 `CancellationToken`을 취소하고 Repository의 `catch (OperationCanceledException) { throw; }`가 그대로 던져 올린다. `using var writeLease`와 `await using var transaction`이 정리되어 게이트·연결·트랜잭션이 반납·롤백된다(도출). 쿼리는 `token`을 `ExecuteNonQueryAsync(token)`에 넘기므로 드라이버가 취소를 시도한다. 다만 **취소가 이미 DB 안에서 도는 문장을 즉시 멈추는지는 엔진과 드라이버의 몫**이고 이 장에서는 확인하지 못했다.
 
@@ -1464,11 +1479,11 @@ startup validation passed with Game replica configured; Provider=Sqlite
 | 항목 | 현재 상태 | 상용이라면 |
 | --- | --- | --- |
 | DB 연결 보안 | TLS 강제·검증 없음, 비밀 관리자 없음, `deployment.json`이 연결 문자열을 주입하지 않음(30.3.1) | TLS 인증서 검증을 기동 조건으로, 비밀은 관리자에서 |
-| 시한·풀 | 연결 15초, 문장 30초, 풀 100이 드라이버 기본값 그대로. 제한기 8/64는 코드에 박힘(30.4.4) | 설정으로 빼고 호출자 시한보다 짧게. 숫자들을 서로 맞추는 검증 |
+| 시한·풀 | (고침, O7) 처음에는 연결 15초, 문장 30초, 풀 100이 드라이버 기본값 그대로였다. 이제 `RelationalDatabaseOptions`의 `ConnectTimeoutSeconds`(3)·`CommandTimeoutSeconds`(10)·`MaxPoolSize`(64)가 연결 문자열에 덧붙는다(설정이 문자열의 같은 열쇠를 이긴다). 연결 시한은 호출자 3초에 맞췄고 풀 기본 64는 제한기 64와 맞췄다. 남은 것: 제한기 8/64는 여전히 코드에 박혀 있고, 숫자들을 서로 맞추는 검증은 없다(풀을 32로 낮추면 제한기를 통과한 요청이 풀에서 기다린다) | 숫자들을 서로 맞추는 검증 |
 | 오류 분류 | 여섯 종류 중 `DuplicateKey`만 분기에 쓴다. 풀 고갈·연결 실패는 `Other`. 모든 실패가 같은 재시도 | 일시적 오류만 재시도, 시간 초과·풀 고갈을 따로 분류 |
 | 월드 DB 한 대 | 월드당 DBWorker 한 대와 Game DB 한 대. 복제·자동 장애 전환 없음. 읽기 복제는 Master만 | 주/복제 구성, 장애 전환 절차와 훈련 |
 | 마이그레이션 동시 실행 | 실행기끼리 잠금이 없다. 두 프로세스가 동시에 `--up`을 돌리면 어떻게 되는지 **시험하지 않았다**(도출: 둘 다 같은 목록을 읽고 먼저 끝난 쪽이 이기며 뒤의 쪽은 스크립트 오류나 저널 기본키 중복으로 실패할 것으로 보인다) | 어드바이저리 락 또는 배포 파이프라인의 직렬화 |
-| 마이그레이션 중간 실패(MySQL) | 감지·복구 없음, 손으로 정리(30.4.1). 한 파일에 여러 DDL이 든 경우가 많다 | 한 파일 한 DDL, 스테이징 선행 |
+| 마이그레이션 중간 실패(MySQL) | (고침, O7) 처음에는 감지·복구 없이 손으로 정리해야 했다. 지금은 문장 단위 진행 기록(`SchemaMigrationStep`)으로 고쳐서 다시 돌리면 이어서 진행한다(30.4.1). 한 파일에 여러 DDL이 든 경우가 많은 것은 그대로다. MySQL 실행은 검증하지 못했다 | 한 파일 한 DDL, 스테이징 선행 |
 | 큰 표의 DDL | `ALTER TABLE`이 표를 잠글 수 있는데 온라인 스키마 변경 도구가 없다 | `gh-ost`·`pt-online-schema-change`·PostgreSQL의 `CONCURRENTLY` |
 | 월드 목록 | `Invoke-Migrations.ps1`의 `game` 목록이 월드 1·2로 박혀 있다 | 월드 표(Master의 `World`)에서 읽기 |
 | 세 엔진 마이그레이션 | 사람이 세 벌을 맞춘다. 제약까지 같지는 않다(`Quantity`의 `CHECK`는 PostgreSQL만) | 한 원본에서 세 벌을 생성하거나 세 벌을 비교하는 검사 |
@@ -1496,7 +1511,7 @@ Npgsql.PostgresException (0x80004005): 42P01: relation "levelexp" does not exist
 
 **W4: 세 엔진 마이그레이션의 제약이 다르다.** `CharacterItem.Quantity`의 `CHECK (Quantity >= 1)`은 PostgreSQL `0004`에만 있다. 같은 번호가 같은 의미를 갖는다는 원칙이 제약에서는 지켜지지 않았다.
 
-**W5: 마이그레이션이 한 파일에 여러 DDL을 담는다.** MySQL에서 중간 실패하면 수작업 정리가 필요하다(30.4.1).
+**W5: 마이그레이션이 한 파일에 여러 DDL을 담는다.** MySQL에서 중간 실패하면 수작업 정리가 필요했다(30.4.1). 문장 단위 진행 기록으로 이어서 진행할 수 있게 고쳤다(O7). 한 파일에 여러 DDL이 든 구조 자체는 그대로다.
 
 **W6: 체크섬 위반·동시 실행·MySQL 중간 실패·제한기·영수증 정리에 자동 시험이 없다.** 이 다섯은 `tests/`에서 소스로 찾아지지 않았다(30.5.4).
 
@@ -1850,7 +1865,7 @@ PostgreSQL: Unhandled exception. System.InvalidOperationException: Full bag lost
 - **DB를 여는 서버는 둘뿐이고 그 경계는 프로젝트 참조가 강제한다.** LoginServer는 Account·Master·Log를, DBWorker는 자기 월드의 Game과 Master·Log를 연다. 나머지 서버는 DB 드라이버가 없고 HTTP 내부 API로만 닿는다. 이유는 연결 수, 권한 역할, 규칙의 한 곳 집중, 월드 경계다.
 - **DBWorker의 보호는 싼 검사부터다.** 키 → 역할 → 제한기 순이고 제한기는 기다리지 않고 즉시 503을 낸다. 쓰기 게이트는 SQLite의 파일 잠금을 큐로 바꾼다.
 - **방언은 달라지는 곳을 한 인터페이스에 가둔다.** 따옴표·쓰기 트랜잭션·DB 시각·오류 분류다. 가둘 수 없는 SQL 본문은 세 엔진 공통 모양(UPDATE 뒤 INSERT, `FOR UPDATE` 분기)으로 피한다. 이 약속이 **손으로 맞추는 목록**에 기대고 있어서 깨지면 한 엔진만 터진다. 이 장이 실제로 그 결함(W1)을 찾았고, 저장소는 누락된 이름을 채워 고쳤다.
-- **마이그레이션은 번호·체크섬·확장/축소 세 장치다.** 번호는 논리 DB 안에서, 체크섬은 줄 끝을 뺀 SHA-256으로, 축소는 내용으로 판정해 돌고 있는 DB에는 허락 없이 얹지 않는다. 이미 적용된 파일을 고치면 도구가 막는다. down은 모양을 되돌릴 뿐 데이터를 되돌리지 않는다. MySQL은 DDL이 암묵적으로 커밋되어 중간 실패가 수작업을 남긴다.
+- **마이그레이션은 번호·체크섬·확장/축소 세 장치다.** 번호는 논리 DB 안에서, 체크섬은 줄 끝을 뺀 SHA-256으로, 축소는 내용으로 판정해 돌고 있는 DB에는 허락 없이 얹지 않는다. 이미 적용된 파일을 고치면 도구가 막는다. down은 모양을 되돌릴 뿐 데이터를 되돌리지 않는다. MySQL은 DDL이 암묵적으로 커밋되어 중간 실패가 수작업을 남기던 것은 문장 단위 진행 기록으로 이어서 진행하게 고쳤다(O7).
 - **제약은 DB 안에만 있다.** 외래 키는 같은 DB 안에서만, DB를 건너는 참조는 코드가 지킨다. `Gold >= 0` 같은 마지막 방어선은 없다.
 - **복제본은 Master만, 그 범위는 코드가 강제한다.** 지연은 작아도 0이 아니고 멈추면 방금 쓴 것이 사라진다. 복제는 백업이 아니다.
 - **DB가 느리거나 끊기면 DBWorker는 감추지 않고 실패 코드로 돌려준다.** 다만 시한과 숫자가 설정되지 않았고 모든 실패가 같은 재시도를 탄다.

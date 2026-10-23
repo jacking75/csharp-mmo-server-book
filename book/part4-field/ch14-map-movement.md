@@ -436,11 +436,13 @@ public sealed record MapDefinition(
             }
         }
 
+        VerifyRoutes(maps);
+
         // 최상위 비트를 떨어뜨려 항상 양수로 만든다. 이 값이 패킷에 int로 실린다.
         return new MapSet(maps, (int)(version & 0x7FFFFFFF));
     }
 ```
-*`SharedWorld/MapCatalog.cs:47-69`*
+*`SharedWorld/MapCatalog.cs:47-71`*
 
 위 코드를 흐름으로 그리면 이렇다.
 
@@ -498,7 +500,7 @@ flowchart TD
             $"맵 자료(data/maps)를 찾을 수 없다. {DirectoryVariable} 환경 변수로 경로를 지정할 수 있다.");
     }
 ```
-*`SharedWorld/MapCatalog.cs:75-97`*
+*`SharedWorld/MapCatalog.cs:107-129`*
 
 실행 파일 옆에서 위로 올라가며 `data/maps`를 찾고, 못 찾으면 현재 디렉터리에서 다시 올라간다. 환경 변수 `MMORPG_MAP_DIR`이 있으면 우선한다. 그 값이 없는 디렉터리를 가리키면 **조용히 다른 곳을 찾지 않고 예외**를 낸다(80행). 설정이 틀렸는데 개발용 파일을 읽어 버리는 사고를 막는 쪽으로 틀리게 했다. 이 장의 실습에서 스크래치 프로젝트가 저장소 밖에 있어서 이 환경 변수가 필요했다.
 
@@ -674,7 +676,7 @@ public partial class MoveInput : PacketBase
     public int ActionRatePerSecond { get; set; } = 20;
     public int QueryRatePerSecond { get; set; } = 5;
 ```
-*`GatewayServer/GatewayOptions.cs:90-95`*
+*`GatewayServer/GatewayOptions.cs:97-102`*
 
 거절됐다고 바로 끊지 않는다. 한 번 넘친 것은 **조용히 버리고**, 위반이 `RateLimitViolationsBeforeClose`(기본 200)에 닿은 세션만 끊는다. 위반 수는 `RateLimitViolationWindowSeconds`(기본 60초)가 지나야 다시 센다.
 
@@ -685,7 +687,7 @@ public partial class MoveInput : PacketBase
     // 위반 횟수는 이 시간 안의 것만 센다. 수명 내내 누적하면 오래 접속한 정상 사용자도 언젠가 끊긴다.
     public int RateLimitViolationWindowSeconds { get; set; } = 60;
 ```
-*`GatewayServer/GatewayOptions.cs:104-108`*
+*`GatewayServer/GatewayOptions.cs:111-115`*
 
 이 숫자들이 실제로 어떻게 작동하는지 `SessionRateLimiter`를 직접 만들어 확인했다(실습 5). 기본값이 40이던 때 같은 한 순간에 240개를 보내면 40개가 통과하고 거절 200번째에 종료 표시가 섰다(`ShouldClose`가 참). 초당 20개를 60초 동안 보내면 1,200개가 **모두** 통과했다. 초당 100개를 10초 보내면 통과한 것이 439개, 약 초당 44개이고 종료 표시가 섰다. 기본값을 30으로 낮춘 뒤에는 이 시험을 다시 돌리지 않았다. 버킷 식에서 도출하면 한 순간의 240개는 30개가 통과하고 230번째 패킷(거절 200번째)에서 종료 표시가 서며, 초당 100개를 10초 보내면 통과가 330개 안팎(약 초당 33개)일 것이다. 초당 20개는 여전히 모두 통과한다. 정상 클라이언트의 초당 20건은 상한(30)의 2/3라 여유가 있고, 상한의 두 배를 지속해서 보내는 세션은 몇 초 안에 끊긴다.
 
@@ -934,7 +936,7 @@ flowchart TD
 
 **거리의 식**(105행)은 세 인자의 곱이다.
 
-- **`player.MoveSpeed`** 초당 픽셀 속도. 능력치 표(`class_stat.csv`)에서 직업·레벨로 온다. 이 저장소의 값은 전사 240, 마법사 250, 궁수 260이다(레벨에 따라 바뀌지 않는다). 표를 읽지 못하면 `StatCatalog.Fallback`의 240을 쓴다. 클라이언트가 **말하는 값이 아니다.**
+- **`player.MoveSpeed`** 초당 픽셀 속도. 능력치 표(`class_stat.csv`)에서 직업·레벨로 온다. 이 저장소의 값은 전사 240, 마법사 250, 궁수 260이다(레벨에 따라 바뀌지 않는다). 표를 아직 읽지 못한 짧은 구간에는 `StatCatalog.Fallback`의 240을 쓰지만 그 구간의 Field는 입장을 받지 않는다. 어떤 값이든 `PlayerState.MoveSpeed`가 0~640으로 묶는다. 클라이언트가 **말하는 값이 아니다.**
 - **`TickPeriod.TotalSeconds`** 0.05. 틱 길이는 상수다. **실제로 흐른 시간은 곱하지 않는다.** 서버가 틱을 놓쳐도 한 틱에 가는 거리는 같다(12장).
 - **`1 + 버프%/100`** 이동 속도 버프. 마법사의 `신속`이 +50, 공용(`ClassCode` 255)인 `질주`가 +35다(`skill.csv`의 `BuffKind=2`). 버프는 종류마다 한 개만 걸린다.
 
@@ -1068,7 +1070,7 @@ flowchart TD
 
 이 장을 처음 쓸 때는 **여유가 코드로 보장되지 않는다**는 점이 문제였다. 세 인자에 상한을 거는 코드가 없었고, 기획자가 버프 값을 2,000으로 쓰면 서버가 벽을 건너뛰게 될 수 있었다. 이 가운데 **이동 속도 버프는 저장소에서 막았다.** 공유 상수 `SharedWorld/SkillBuffLimits.cs`가 이동 속도 버프를 100%, 방어를 100%, 공격력을 300%로 묶는다. 두 곳이 같은 상수를 쓴다. 하나는 오프라인 검증(`GameDataSet.Validate`)이 `skill.csv`의 `BuffValue`가 0~상한을 벗어나면 오류로 거절하는 것이고(23장), 다른 하나는 Field의 `PlayerState.ApplyBuff`가 표가 어떻게 들어오든 값을 `Math.Clamp`로 한 번 더 묶는 것이다. 그래서 버프가 걸린 걸음은 가장 빠른 궁수 기준으로도 260 x 2 x 0.05 = **26픽셀**을 넘지 못한다.
 
-남은 틈은 두 가지다. 하나는 **직업 기본 속도**(`class_stat.csv`의 `MoveSpeed`)에는 아직 범위 검사가 없다는 것이다(`tools/DataPipeline`에서 `MoveSpeed`는 읽어 DB에 넣기만 한다). 속도 표에 2,000을 쓰면 여전히 걸음이 100픽셀이 된다. 다른 하나는 `FieldWorld.Tick`이 걸음을 조각내지 않고 도착점만 검사한다는 것이다(서브스텝 없음). 즉 지금의 방어는 "버프를 100%로 묶는다"까지이고, 속도 표 상한과 서브스텝은 이 저장소에 없다.
+남은 틈이던 두 가지 중 **직업 기본 속도는 막았다.** `class_stat.csv`와 `npc_spawn.csv`의 `MoveSpeed`는 `SharedWorld/MovementLimits.MaxSpeedPerSecond`(640px/s)를 넘으면 `--validate`가 거절한다. 640은 버프 없이 한 틱 32px이고 이동 속도 버프가 최대(+100%)여도 64px, 곧 벽 한 칸을 넘지 않는 값이다. 검증을 거치지 않고 DB에 직접 들어간 값에도 `PlayerState.MoveSpeed`·`FieldNpc`·`NpcState`가 `Math.Clamp`로 한 번 더 묶는다. 남은 하나는 `FieldWorld.Tick`이 걸음을 조각내지 않고 도착점만 검사한다는 것(서브스텝 없음)이다. 즉 지금의 방어는 "속도와 버프를 각각 묶어 한 걸음이 64px을 넘지 못하게 한다"까지다.
 
 세 번째 인자인 **방향 값**은 코드가 막고 있다. 이것이 14.4.2절의 ⑤번과 14.4.4절의 ⑨번에서 **두 번** 방향 범위를 검사하는 이유다. `DirectionX`가 `sbyte`라서 127까지 올 수 있고, 걸음에 곱해진다(`player.X + player.DirectionX * distance`). 검사가 없다면 `DirectionX = 127`인 입력 하나가 한 틱에 12 x 127 = **1,524픽셀**을 가고, 어떤 벽이든 건넌다. 방향 범위 검사는 **단순한 입력 검증이 아니라 터널링 방어선**이다. Gateway가 한 번, Field가 한 번 보는 것은 한 곳이 뚫려도(예를 들어 Gateway를 거치지 않는 경로가 생겨도) 다른 한 곳이 막아 주도록 일부러 겹친 것이다.
 
@@ -1139,6 +1141,8 @@ flowchart TD
 - **큐가 가득 찼다**: 입력을 버리고 지표만 올린다(⑦). 맵 전체에 영향을 주는 상황이라 이동만 줄이는 것이 안전하다.
 - **맵 자료 버전이 다르다**: Gateway가 Field에 링크를 열 때 `GatewayHello`의 `MapDataVersion`이 다르면 Field는 **로그 없이 연결을 닫는다**(`FieldGameServer.cs:56`의 `return`). Gateway는 `Field hello was rejected.` 예외를 `LogWarning`으로 남기고 1초 뒤 다시 시도한다(`FieldGameConnectionManager.cs:150, 160, 162`). 링크가 맺히지 않으니 그 채널의 입장이 거절된다. 이 상태는 지표 `LinkStates`(링크가 맺혔는지, 0이 장애 신호)에도 나타난다. **지형이 서로 다른 두 서버가 같은 맵을 다루는 상태가 만들어지지 않는다**는 보증은 지켜지지만, 원인이 맵 버전이라는 것을 알려 주는 문구는 Field 쪽에 없다.
 
+> **고침 (2026-10-23)**: Field가 `Gateway link rejected: map data version mismatch. Gateway=… Field=…`를 `LogError`로 남기도록 고쳤다(`FieldGameServer.cs`). Gateway가 1초마다 다시 시도하므로 불일치가 이어지는 동안 이 로그가 1초 간격으로 반복된다.
+
 ---
 ## 14.6 이 저장소가 단순화한 것과 못 한 것
 
@@ -1150,7 +1154,7 @@ flowchart TD
 2. **플레이어끼리, 플레이어와 NPC는 충돌하지 않는다.** `FieldWorld.Tick`은 다른 엔티티를 보지 않는다. 겹쳐 설 수 있다. 이 때문에 플레이어 순회 순서가 결과에 영향을 주지 않는다는 이득이 있다(12장).
 3. **지형은 통행 여부만 가진다.** 늪에는 감속이, 용암에는 피해가 있어야 이름값을 하지만 `Swamp`는 "별도 감속 규칙 없이 걸을 수 있다", `Lava`는 "피해 규칙 없이 이동만 막는다"는 주석이 붙은 채다(`TileType.cs`). 이름만 있는 지형이다.
 4. **벽 앞에 한 걸음 미만의 틈이 남는다(14.4.7절).** 서버·클라이언트가 같아서 어긋나지는 않지만 벽에 딱 붙지는 못한다.
-5. **걸음 크기 상한이 절반만 있다(14.4.9절).** 이동 속도 버프는 표 검증과 `ApplyBuff`의 `Clamp`로 100%까지만 허용되어 막혔다. 그러나 직업 기본 속도(`class_stat.csv`의 `MoveSpeed`)에는 범위 검사가 없고, 걸음을 조각내는 서브스텝도 없다. 한 칸(64픽셀)을 넘는 걸음은 속도 표 한 줄로 아직 만들어진다. 방향 값의 범위(-1~1)와 버프 상한은 코드가 지킨다.
+5. **걸음 크기 상한은 값으로만 지킨다(14.4.9절).** 이동 속도 버프(100%)와 직업·NPC 기본 속도(640px/s)는 표 검증과 코드의 `Clamp`가 함께 묶는다. 걸음을 조각내는 서브스텝은 없다. 방향 값의 범위(-1~1)도 코드가 지킨다.
 
 ### 14.6.2 이동 입력 정책의 약점
 
@@ -1163,9 +1167,11 @@ flowchart TD
 
 ### 14.6.3 맵 자료와 로딩의 약점
 
-12. **로드 시점 검증이 얇다(14.3.5절).** `ToDefinition`은 줄 길이·글자·서비스 NPC는 보지만 맵 Spawn·포털 출발/도착이 걸을 수 있는 칸인지는 보지 않는다. 그 검사는 배포 전 도구(`DataPipeline --validate`)와 단위 테스트에 있다. 이 장을 쓰며 `--validate`를 실행했을 때 종료 코드는 0이었다(실습 6). 맵 밖에 걸친 오브젝트의 콜리전은 오류 없이 잘린다(`MapBuilder.Place`의 `if (InBounds(...))`).
+12. **로드 시점 검증(14.3.5절).** `ToDefinition`은 줄 길이·글자·서비스 NPC를 보고(줄 길이 오류는 몇 번째 줄인지 말한다), 맵끼리 이어지는 자료는 `MapCatalog.Load`가 부르는 `VerifyRoutes`가 본다. 기본 Spawn과 포털 출발·도착이 걸을 수 있는 칸인지, 포털이 없는 맵을 가리키지 않는지, 도착 위치가 다시 포털 안이 아닌지다(`SharedWorld/MapCatalog.cs`). 어긋난 자료는 첫 사용 때 예외로 드러난다(아래 13번). 맵 밖에 걸친 오브젝트의 콜리전은 오류 없이 잘린다(`MapBuilder.Place`의 `if (InBounds(...))`).
 13. **기동 시 미리 읽지 않는다(14.3.6절).** 맵 파일이 깨져 있어도 프로세스는 뜨고, 처음 `MapCatalog`를 쓰는 순간 터진다. 한 번 터지면 같은 예외가 계속 나온다(실습에서 같은 예외 객체가 두 번 던져지는 것을 확인했다). 헬스체크가 통과한 뒤에 첫 입장에서 실패하는 모양이 될 수 있다.
 14. **`MapDataVersion` 불일치의 증상이 조용하다(14.5.2절).** Field는 로그 없이 링크를 닫고 Gateway는 일반적인 "link disconnected" 경고만 남긴다. 클라이언트는 버전이 다른 `EntityEnter`를 **조용히 무시한다**(`FieldScene.cs:980`의 `continue`). 맵을 배포할 때 서버와 클라이언트가 같이 바뀌지 않으면 클라이언트는 아무것도 안 그리는 증상으로만 드러난다.
+
+> **고침 (2026-10-23)**: Field 로그는 위처럼 고쳤고, TestClient는 버전이 다른 `EntityEnter`를 받으면 화면 아래 안내 줄에 "서버와 맵 자료 버전이 달라 다른 캐릭터를 표시할 수 없습니다."를 10초 보인다(`FieldScene.cs`).
 15. **파일 안에서 단위가 섞여 있다(14.3.1절).** `tiles`·`objects`는 칸, `spawnX/Y`·`portals`·서비스 `x/y`는 픽셀이다. 필드 이름에 단위가 없다. `spawnX = 10`이라고 쓰면 칸으로 착각한 값이 되어 거의 항상 벽 쪽으로 간다.
 16. **새 지형을 넣으면 두 곳을 고쳐야 한다.** `MapDataFile.Legend`(글자)와 `TileTypeExtensions.BlocksMovement`(막음)이다. 단위 테스트(`새_지형의_파일_기호와_통행_판정이_일치한다`)가 새 지형 네 개에 대해 둘이 맞는지 본다. 열거형에 값만 더하고 둘 다 잊으면 컴파일러는 알려 주지 않는다.
 17. **오브젝트 정의가 코드의 `switch`다.** 새 오브젝트 종류를 추가하려면 코드를 고치고 다시 배포해야 한다. 마지막 `_ =>` 기본값이 "한 칸 전부 막음"이라 정의를 잊으면 **막힌 오브젝트**가 생긴다. 보수적이지만, 맵 파일을 고치는 사람이 알아채려면 실제 맵에서 걸어 봐야 한다.
