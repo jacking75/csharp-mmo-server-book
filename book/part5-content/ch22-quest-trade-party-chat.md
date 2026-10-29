@@ -1,5 +1,7 @@
 # 22장 퀘스트·거래·파티·채팅
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 캐릭터가 월드에 서 있다는 사실에서 시작해, **사람과 사람, 사람과 NPC 사이에 오가는 약속**을 서버가 어떻게 지키게 하는지를 따라간다. 퀘스트는 "NPC가 한 약속", 거래는 "두 사람이 한 약속", 파티는 "여럿이 함께 있다는 약속", 채팅은 "말이 전해진다는 약속"이다. 앞의 셋은 틀리면 아이템과 골드가 복제되거나 사라지고, 마지막 하나는 틀려도 말 한마디가 사라질 뿐이다. 그 차이가 네 기능을 서로 다른 저장소에 앉힌 이유다.
 
 **먼저 알고 오면 좋은 것**: 캐릭터를 쓸 수 있는 곳이 하나뿐이라는 writer lease(10장), Redis의 Lua와 Pub/Sub(9장), 전투 보상이 한 트랜잭션이라는 것(19장). 상점과 인벤토리는 21장에서 자세히 다루며 이 장은 링크만 건다.
@@ -54,7 +56,7 @@
 | **역색인** | "이 캐릭터가 어느 파티인가"를 가리키는 키 | Redis `party-of:{월드}:{캐릭터}` |
 | **Pub/Sub** | 구독자에게만 닿고 저장하지 않는 방송 | Redis 채널 `mmorpg:chat`, `mmorpg:party` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다.
 
 ### 22.2.3 요청이 지나는 길: Field를 거치는 것과 거치지 않는 것
 
@@ -137,7 +139,7 @@ public sealed class FieldRequestHandler(FieldAdmissionProcessor admissions, Fiel
 ```
 *`GatewayServer/Networking/SessionRateLimiter.cs:61-75`*
 
-- **64~71행** 파티·친구/길드·상점·우편·퀘스트·거래·채널 변경이 모두 `RateKind.Action`이다. 주석이 이유를 말한다. 조회 버킷(초당 5)에 두면 창을 몇 개 여는 것만으로 **파티 수락이나 거래 확정이 조용히 사라졌다.** 실제로 겪은 문제를 분류 변경으로 고친 흔적이다([패킷 규약 7절](../../docs/network-protocol.md)).
+- **64~71행** 파티·친구/길드·상점·우편·퀘스트·거래·채널 변경이 모두 `RateKind.Action`이다. 주석이 이유를 말한다. 조회 버킷(초당 5)에 두면 창을 몇 개 여는 것만으로 **파티 수락이나 거래 확정이 조용히 사라졌다.** 실제로 겪은 문제를 분류 변경으로 고친 흔적이다([패킷 규약 7절](../part2-network/ch04-packets.md)).
 - **73행** 채팅은 사람이 치는 속도가 상한이므로 따로 센다.
 
 ---
@@ -434,7 +436,7 @@ sequenceDiagram
 ```
 *`FieldServer/World/FieldRuntime.cs:308-322`*
 
-파티원은 `PartyMemberIds`로 **경험치만** 나눠 받는다(19장). 진행도는 이 요청의 `CharacterId`, 곧 막타를 넣은 사람에게만 오른다. [콘텐츠 규칙](../../docs/content-expansion.md)의 "퀘스트 처치 진행은 마지막 타격 캐릭터 기준이다"가 이 코드다. 둘이 같이 사냥해도 막타를 친 쪽만 목표에 가까워진다는 뜻이고, 이 규칙이 파티 사냥에서 불만이 될 수 있음을 22.3.7에서 적는다.
+파티원은 `PartyMemberIds`로 **경험치만** 나눠 받는다(19장). 진행도는 이 요청의 `CharacterId`, 곧 막타를 넣은 사람에게만 오른다. 콘텐츠 규칙의 "퀘스트 처치 진행은 마지막 타격 캐릭터 기준이다"가 이 코드다. 둘이 같이 사냥해도 막타를 친 쪽만 목표에 가까워진다는 뜻이고, 이 규칙이 파티 사냥에서 불만이 될 수 있음을 22.3.7에서 적는다.
 
 ### 22.3.5 수령: 조건부 UPDATE가 문지기다
 
@@ -496,7 +498,7 @@ sequenceDiagram
 ```
 *`DBWorkerServer/QuestRepository.cs:171-185`*
 
-- **173~176행** 가방 검사. 보유 아이템(`Status=0`)이 `InventoryCapacity`(기본 64, `DbWorkerOptions.cs:16`)를 넘으면 `InventoryFull`로 **전체를 롤백**한다. 방금 2로 바꾼 상태도 되돌아가 퀘스트는 완료 가능(1) 그대로 남는다. 가방을 비우고 다시 누르면 된다. [콘텐츠 규칙](../../docs/content-expansion.md)이 말하는 "확정 보상이 일반 드롭처럼 버려지지 않게 한다"가 이 줄이다.
+- **173~176행** 가방 검사. 보유 아이템(`Status=0`)이 `InventoryCapacity`(기본 64, `DbWorkerOptions.cs:16`)를 넘으면 `InventoryFull`로 **전체를 롤백**한다. 방금 2로 바꾼 상태도 되돌아가 퀘스트는 완료 가능(1) 그대로 남는다. 가방을 비우고 다시 누르면 된다. 콘텐츠 규칙이 말하는 "확정 보상이 일반 드롭처럼 버려지지 않게 한다"가 이 줄이다.
 - **177~178행** 아이템은 항상 **수량 1**(`Math.Min(1, maxStack)`)로 한 행을 만든다.
 - **181~185행** 경험치를 더하고 레벨을 올리는 반복은 19장의 보상과 같은 모양이다.
 
@@ -568,7 +570,7 @@ Field는 응답을 받아 메모리 상태를 맞춘다. 서버가 계산한 `Le
 
 보스는 이 시스템에서 **별도 코드가 없다.** 골렘(`NpcTypeId` 4)과 오우거(7)는 `npc_type.csv`의 한 줄이고, 6번(`TargetId=4, TargetCount=1`)과 7번 퀘스트(`TargetId=7, TargetCount=1`)가 그 처치를 목표로 한다. 수락 → 처치 → 완료 가능 → 수령이 일반 퀘스트와 완전히 같은 길을 간다.
 
-특별한 것은 **보상 아이템이 귀속**이라는 점이다. `item.csv`에서 6번 보상 2509(대지 파괴자)와 7번 보상 2511(서리 지배자)은 `Tradable=0`이고 장착 요구 레벨이 7·9다. [콘텐츠 규칙](../../docs/content-expansion.md)은 이유를 이렇게 적는다. 일반 드롭은 가방이 차면 **드롭을 포기**하는데, 보스의 확정 장비가 그렇게 사라지면 안 되므로 드롭이 아니라 퀘스트 보상으로 보호한다. 가방이 가득 차면 22.3.5의 `InventoryFull` 롤백이 보상을 지켜 준다. 귀속은 거래(22.4)와 상점 판매(21장)가 막는다.
+특별한 것은 **보상 아이템이 귀속**이라는 점이다. `item.csv`에서 6번 보상 2509(대지 파괴자)와 7번 보상 2511(서리 지배자)은 `Tradable=0`이고 장착 요구 레벨이 7·9다. 콘텐츠 규칙은 이유를 이렇게 적는다. 일반 드롭은 가방이 차면 **드롭을 포기**하는데, 보스의 확정 장비가 그렇게 사라지면 안 되므로 드롭이 아니라 퀘스트 보상으로 보호한다. 가방이 가득 차면 22.3.5의 `InventoryFull` 롤백이 보상을 지켜 준다. 귀속은 거래(22.4)와 상점 판매(21장)가 막는다.
 
 종단 검사는 이 전체 여정을 실제 서버로 확인한다. 아래는 보스 처치 뒤 마을로 돌아와 퀘스트를 수령하고 **같은 `CommandId`로 한 번 더 보내 보는** 부분이다.
 
@@ -919,7 +921,7 @@ public sealed class TradeSettleRequestData
 
 - **입구 검사** `CommandId`가 `N` 형식 GUID여야 하고, 두 캐릭터가 같으면 안 되며, 골드가 음수면 안 되고, 두 쪽의 lease 값(`OwnerId`·`OwnerEpoch`)이 있어야 한다. **Field가 이미 걸렀어도 DBWorker는 다시 확인한다.** 내부 서버의 입력도 믿지 않는 습관이다(34장).
 - **`DatabaseWriteGate`**는 DB 제공자별 쓰기 진입 제어다. SQLite처럼 쓰기가 하나뿐인 DB에서 직렬화한다.
-- **쓰기 트랜잭션**을 연다. Serializable이다([단일 writer와 일관성](../../docs/single-writer-and-consistency.md)).
+- **쓰기 트랜잭션**을 연다. Serializable이다([단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md)).
 - **영수증** 조회와 예약이다. 같은 `CommandId`의 앞선 결과가 있으면 그것을 돌려주고 끝낸다.
 
 본문은 이렇다.
@@ -1192,7 +1194,7 @@ alice.Gold=900 (DB는 1000 그대로), bob.Gold=600 (DB는 500 그대로)
 
 **약점 3. 정산이 writer lease를 확인하지 않는다 (코드에서 도출, 고침).**
 
-**고치기 전.** 상점·퀘스트·우편은 `OwnerId`·`OwnerEpoch`·`LeaseExpiresAtUnixMs`를 조인해 "이 요청을 보낸 Field가 지금 writer인가"를 확인한다(퀘스트는 22.3.3에서 봤다). `TradeSettleRequestData`에는 그 필드가 아예 없었다. 정산은 두 캐릭터의 ID만 믿었고, lease를 잃은 낡은 Field(긴 정지 뒤 깨어난 낡은 프로세스)가 세션을 쥐고 있었다면 새 Field가 쥔 캐릭터의 인벤토리를 바꿀 수 있어 보였다(실행하지 않았다). [단일 writer와 일관성](../../docs/single-writer-and-consistency.md)이 막으려는 바로 그 상황이다.
+**고치기 전.** 상점·퀘스트·우편은 `OwnerId`·`OwnerEpoch`·`LeaseExpiresAtUnixMs`를 조인해 "이 요청을 보낸 Field가 지금 writer인가"를 확인한다(퀘스트는 22.3.3에서 봤다). `TradeSettleRequestData`에는 그 필드가 아예 없었다. 정산은 두 캐릭터의 ID만 믿었고, lease를 잃은 낡은 Field(긴 정지 뒤 깨어난 낡은 프로세스)가 세션을 쥐고 있었다면 새 Field가 쥔 캐릭터의 인벤토리를 바꿀 수 있어 보였다(실행하지 않았다). [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md)이 막으려는 바로 그 상황이다.
 
 **지금.** 요청에 양쪽의 `OwnerId`·`OwnerEpoch`가 실리고(`TradeSession.ToSettleRequest`), 정산이 두 캐릭터를 `CharacterId` 오름차순으로 `FOR UPDATE` 잠그면서 lease(주인·epoch·시한)를 확인한 뒤에야 아무것도 바꾼다(`OwnedGoldAsync`, 22.4.5). 낡은 epoch의 정산이 거절되는 것을 DB 계약 검사가 SQLite와 MySQL에서 확인한다. 한 가지는 남는다. lease를 잃은 경우도 `Unavailable`로 답하므로 DBWorker 안의 재시도와 Field의 재전송이 소용없이 반복된다(세 번 모두 같은 결과이고 합쳐 수백 ms다). "일시 불가"와 "자격 없음"을 한 번호가 겸하는 문제는 상점·우편과 같다(21.6.1 약점 7).
 
@@ -1828,7 +1830,7 @@ flowchart TD
 | 초당 3줄 | 약 2줄/초 | 약 1줄/초 (60초에 약 60) | **없음**(창 안에 200 미만) |
 | 초당 10줄 | 약 2줄/초 | 약 8줄/초 | 약 25초 뒤 종료 |
 
-중요한 결론이 둘이다. **초당 2줄은 영원히 통과한다.** 한 세션이 1분에 120줄의 광고를 올려도 한도 안이다. 그리고 한도를 넘긴 줄이 **버려진다는 사실을 보낸 사람이 모른다**(`Allow`가 `false`만 돌려준다). 한도는 "서버를 지키는" 장치지 "채팅 환경을 지키는" 장치가 아니다. 세션 단위라 **계정을 여러 개 만들면 곱해진다.** 계정 생성은 IP 단위 제한이 있지만([7장](../part3-entry/ch07-login-account.md), [보안](../../docs/security.md)) 이 둘은 서로 모른다.
+중요한 결론이 둘이다. **초당 2줄은 영원히 통과한다.** 한 세션이 1분에 120줄의 광고를 올려도 한도 안이다. 그리고 한도를 넘긴 줄이 **버려진다는 사실을 보낸 사람이 모른다**(`Allow`가 `false`만 돌려준다). 한도는 "서버를 지키는" 장치지 "채팅 환경을 지키는" 장치가 아니다. 세션 단위라 **계정을 여러 개 만들면 곱해진다.** 계정 생성은 IP 단위 제한이 있지만([7장](../part3-entry/ch07-login-account.md), [보안](../part7-operations/ch34-security-cheat.md)) 이 둘은 서로 모른다.
 
 **2. 금칙어(`Mask`).** 목록은 `GatewayOptions.BannedWords`고 **기본값은 빈 목록이다.** 어떤 `appsettings`에도 값이 들어 있지 않다(`grep`으로 확인, 환경변수로 줄 수는 있다). 즉 이 저장소를 그대로 띄우면 **금칙어 가림은 아무것도 하지 않는다.** 기획 자료를 설정으로 빼 둔 설계가 의도지만, 기본 배포에서는 꺼져 있다. 켜 보면(22.10 실습 2) 동작은 이렇다.
 
@@ -1858,7 +1860,7 @@ Sanitize("a\nb\u0007c  ")         → "abc"
 구독 해제 뒤 Publish → 수신자 수 = 0
 ```
 
-구독자가 없을 때 보낸 메시지는 `PUBLISH`가 수신자 수 0을 돌려주고 **사라진다.** 채팅이 접속자에게만 의미가 있으므로 이것이 맞는 선택이다([Redis 패턴](../../docs/redis-patterns.md)이 같은 설명을 한다). 우편처럼 받는 사람이 없어도 남아야 하는 것은 DB 행으로 저장한다(22.7).
+구독자가 없을 때 보낸 메시지는 `PUBLISH`가 수신자 수 0을 돌려주고 **사라진다.** 채팅이 접속자에게만 의미가 있으므로 이것이 맞는 선택이다([Redis 패턴](../part3-entry/ch09-redis-ticket.md)이 같은 설명을 한다). 우편처럼 받는 사람이 없어도 남아야 하는 것은 DB 행으로 저장한다(22.7).
 
 ### 22.6.5 채팅에서 찾은 약점
 
@@ -1919,7 +1921,7 @@ Sanitize("a\nb\u0007c  ")         → "abc"
 
 길드의 한계도 분명하다. **가입에 초대나 승인이 없다.** 길드 이름만 알면 누구나 들어간다. 길드 채팅·길드 창고·길드 퀘스트·직책별 권한(`MemberRank`는 있으나 길드장만 특별하다)이 없다. 길드장이 나가면 가입이 가장 오래된 사람이 길드장이 된다(`SocialRepository.cs:178`).
 
-**우편.** 수령(`MailClaimRequest`)은 영수증으로 멱등이고 가방 용량도 검사한다. 그런데 **발송은 내부 엔드포인트(`/internal/mail/send`)와 운영 도구뿐**이다. 코드에서 우편을 보내는 곳은 테스트와 운영 쪽이고 플레이어가 서로 우편을 보내는 기능은 없다. 우편은 받는 사람이 오프라인이어도 남아야 하므로 Pub/Sub이 아니라 **DB 행**(`Mail`)이다. 이 선택이 [Redis 패턴](../../docs/redis-patterns.md)의 "우편처럼 오프라인에도 반드시 남아야 하는 것은 DB 행으로 저장한다"에 그대로 적혀 있다.
+**우편.** 수령(`MailClaimRequest`)은 영수증으로 멱등이고 가방 용량도 검사한다. 그런데 **발송은 내부 엔드포인트(`/internal/mail/send`)와 운영 도구뿐**이다. 코드에서 우편을 보내는 곳은 테스트와 운영 쪽이고 플레이어가 서로 우편을 보내는 기능은 없다. 우편은 받는 사람이 오프라인이어도 남아야 하므로 Pub/Sub이 아니라 **DB 행**(`Mail`)이다. 이 선택이 [Redis 패턴](../part3-entry/ch09-redis-ticket.md)의 "우편처럼 오프라인에도 반드시 남아야 하는 것은 DB 행으로 저장한다"에 그대로 적혀 있다.
 
 **경매(거래소).** **없다.** 경매는 거래의 일반화다. 직접 마주 보는 거래가 "두 사람, 동시에 온라인, 가까이"를 요구했다면 경매는 "판매자와 구매자가 서로 다른 시각에 오프라인일 수도 있다"를 요구한다. 그러려면 다음이 필요하다.
 
@@ -1940,8 +1942,8 @@ Sanitize("a\nb\u0007c  ")         → "abc"
 이 장의 코드를 읽으며 `docs/`의 서술과 맞지 않았던 곳이다.
 
 - **`docs/single-writer-and-consistency.md`**: "거래의 두 캐릭터는 항상 `CharacterId` 오름차순으로 잠가 역할이 뒤집혀도 교착 순서를 같게 한다." 예전 코드에서 오름차순인 것은 `UPDATE`의 순서뿐이고 앞선 읽기는 신청한 쪽이 먼저였다(22.4.9 약점 7). 지금은 읽기 자체가 오름차순 `FOR UPDATE`다.
-- **`docs/architecture.md:132`**: `mmorpg:chat`을 "전체·귓속말 전달"로 적는다. 코드는 **맵 범위**도 같은 채널로 전달한다(`ChatSubscriber.cs:86`). [패킷 규약](../../docs/network-protocol.md)(172행)은 "전체/맵/귓속말"로 맞게 적었다. 문서끼리 어긋난다.
-- **`docs/security.md`**: 거래와 채팅 어뷰징을 다루는 절이 없다. 채팅 한도는 [패킷 규약 7절](../../docs/network-protocol.md)에만, 거래의 검증은 코드 주석에만 있다. 이 장이 그 공백을 메우려 22.4.8과 22.6.4에 표로 정리했다.
+- **`docs/architecture.md:132`**: `mmorpg:chat`을 "전체·귓속말 전달"로 적는다. 코드는 **맵 범위**도 같은 채널로 전달한다(`ChatSubscriber.cs:86`). [패킷 규약](../part2-network/ch04-packets.md)(172행)은 "전체/맵/귓속말"로 맞게 적었다. 문서끼리 어긋난다.
+- **`docs/security.md`**: 거래와 채팅 어뷰징을 다루는 절이 없다. 채팅 한도는 [패킷 규약 7절](../part2-network/ch04-packets.md)에만, 거래의 검증은 코드 주석에만 있다. 이 장이 그 공백을 메우려 22.4.8과 22.6.4에 표로 정리했다.
 - **`docs/redis-patterns.md`**: "게임 세션 키는 split-brain을 피해야 하므로" 등 파티를 Redis에 두는 근거는 맞다. 다만 **Field로 가는 사본**(22.5.4)의 갱신 경로는 어느 문서에도 없다.
 - **`SharedProtocol/EconomyDtos.cs:152`의 `TradeSessionData`**: 저장소에서 쓰이는 곳이 없다(실제 세션은 `FieldServer/World/FieldContent.cs`의 `TradeSession`). 주석의 "맵을 넘는 거래는 할 수 없다"는 신청 때만 지켜진다(22.4.9 약점 6).
 - **`ChatHandler.cs:48`** 주석의 "그 소속은 파티·길드 기능이 들여온다"와 `ChatBroadcast.GroupId`는 파티·길드가 생긴 지금 낡았다(22.6.5).
@@ -2285,4 +2287,4 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~PartyR
 
 이 장의 모든 기능이 공통으로 쓴 기법이 둘 있다. **영수증(멱등)**과 **writer lease 확인**이다. 다음 **23장 기획 데이터 파이프라인**은 이 장의 `quest.csv`와 `item.csv`의 `Tradable`처럼 기획이 바꾸는 CSV가 어떻게 검증되고 DB에 반영되는지를 다룬다. 이 장의 약점 가운데 "데이터 한 줄이 규칙을 깨는" 경우, 곧 퀘스트의 `TargetCount`나 보상 아이템 코드가 잘못되었을 때 무엇이 막아 주는가가 그 장의 질문이다. 6부(27~28장)는 이 장이 반복해서 만난 lease·epoch와 영수증·트랜잭션을 원리부터 정리한다.
 
-**함께 읽을 문서**: [콘텐츠 규칙](../../docs/content-expansion.md), [Redis 패턴](../../docs/redis-patterns.md), [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [보안](../../docs/security.md), [패킷 규약](../../docs/network-protocol.md), [프로덕션 격차](../../docs/production-gap.md), [겪은 실패와 교훈](../../docs/lessons-learned.md).
+**함께 읽을 문서**: 콘텐츠 규칙, [Redis 패턴](../part3-entry/ch09-redis-ticket.md), [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md), [보안](../part7-operations/ch34-security-cheat.md), [패킷 규약](../part2-network/ch04-packets.md), [프로덕션 격차](../../docs/production-gap.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md).

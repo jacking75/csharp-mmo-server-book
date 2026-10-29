@@ -101,7 +101,6 @@
 ```
 book/
   README.md              이 문서
-  review-notes.md        집필 중 발견한 문서-코드 불일치와 약점 모음(작업 메모)
   part1-start/ ... part7-operations/   본문 장 파일
   appendix/              부록 A~D
   images/                표지 PNG, SVG 원본과 애니메이션, STYLE.md(그림 스타일 규약)
@@ -110,3 +109,26 @@ book/
 ## 이 책의 장 구성과 표기
 
 장마다 같은 순서로 쓴다: 풀 문제 → 큰 그림 → 코드 따라가기 → 실패했을 때 일어나는 일 → 단순화한 것·약점·문서와 코드의 차이 → 직접 해 보기 → 정리와 다음 장 연결. 표기 약속과 용어 규칙은 [1장](part1-start/ch01-welcome.md)과 [부록 A](appendix/a-glossary.md) 앞머리를 따른다. 그림 스타일은 [images/STYLE.md](images/STYLE.md)에 있다.
+
+## 실행·운영 문서와의 역할
+
+학습 설명은 이 책에 모으고, 실행 절차와 측정 기록은 루트 [README의 문서 안내](../README.md#문서-읽는-순서)에 있는 `docs`의 5개 문서에서 관리한다. 기존 `docs` 설계·학습 문서는 아래 대응 장으로 통합했다. 책 본문의 옛 파일명·절 번호와 당시 문서의 오류에 대한 인용은 집필 시점의 이력으로 남긴다. 링크는 현재 읽을 수 있는 대응 장을 가리키며, 이력을 근거로 현재 구현이 검증됐다고 주장하지 않는다.
+
+| 통합 전 문서 | 현재 학습 경로 |
+| --- | --- |
+| `architecture.md` | [03장](part1-start/ch03-architecture.md) |
+| `backpressure.md` | [26장](part6-concurrency/ch26-actor-queue-backpressure.md) |
+| `client-prediction.md` | [15장](part4-field/ch15-client-prediction.md) |
+| `combat-system.md` | [19장](part5-content/ch19-combat-growth.md) |
+| `content-expansion.md` | [22장](part5-content/ch22-quest-trade-party-chat.md) |
+| `game-loop.md` | [12장](part4-field/ch12-tick-loop.md) |
+| `glossary.md` | [부록](appendix/a-glossary.md) |
+| `learning-path.md` | [부록](appendix/d-reading-map.md) |
+| `lessons-learned.md` | [36장](part7-operations/ch36-failures-vs-production.md) |
+| `network-protocol.md` | [04장](part2-network/ch04-packets.md) |
+| `redis-patterns.md` | [09장](part3-entry/ch09-redis-ticket.md) |
+| `scale-out.md` | [31장](part7-operations/ch31-scale-out.md) |
+| `security.md` | [34장](part7-operations/ch34-security-cheat.md) |
+| `session-lifecycle.md` | [11장](part3-entry/ch11-session-lifecycle.md) |
+| `single-writer-and-consistency.md` | [27장](part6-concurrency/ch27-single-writer-lease-epoch.md) |
+| `skill-system.md` | [20장](part5-content/ch20-skills-buffs.md) |

@@ -1,5 +1,7 @@
 # 9장 Redis — 토큰·티켓·계정 lease
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 로그인에서 입장까지 **계속 나오는 Redis 키**를 따라간다. 키가 언제 만들어지고, 누가 지우고, 아무도 지우지 못하면 언제 저절로 사라지는지를 코드와 `redis-cli` 출력으로 확인한다. Gateway가 티켓을 받아 Field에 들어가는 흐름은 [10장](ch10-gateway-field-entry.md)이 다룬다. 이 장은 그 아래 층, 곧 **Redis 자료 구조·Lua 스크립트·키 설계·TTL·lease 소유권**에 집중한다.
 
 **먼저 알고 오면 좋은 것**: Redis의 `GET`·`SET`·`DEL`과 키 하나가 문자열 값 하나를 가진다는 것, 로그인 흐름의 윤곽(7장), 서버가 여러 종류로 나뉜다는 것(3장). 정렬 집합(ZSET)과 Lua는 이 장에서 처음부터 설명한다.
@@ -54,7 +56,7 @@ flowchart TD
   D -->|"아니오"| DB
 ```
 
-Redis가 맡는 자료는 모두 마지막 질문에 "예"로 답한다. 로그인 세션은 다시 로그인하면 되고, 티켓은 다시 발급받으면 되고, 계정 lease는 20초면 사라진다. 파티는 서버 전체가 내려가면 어차피 다시 모여야 한다. 반대로 캐릭터의 소유물은 Redis에 없다. 이 구분은 `docs/redis-patterns.md`의 첫 문단과 [겪은 실패](../../docs/lessons-learned.md)의 "자료의 주인" 표에 압축되어 있다. 이 장은 그 압축을 풀어 코드로 확인한다.
+Redis가 맡는 자료는 모두 마지막 질문에 "예"로 답한다. 로그인 세션은 다시 로그인하면 되고, 티켓은 다시 발급받으면 되고, 계정 lease는 20초면 사라진다. 파티는 서버 전체가 내려가면 어차피 다시 모여야 한다. 반대로 캐릭터의 소유물은 Redis에 없다. 이 구분은 `docs/redis-patterns.md`의 첫 문단과 [겪은 실패](../part7-operations/ch36-failures-vs-production.md)의 "자료의 주인" 표에 압축되어 있다. 이 장은 그 압축을 풀어 코드로 확인한다.
 
 Redis가 이 용도에 맞는 이유는 세 가지다.
 
@@ -99,7 +101,7 @@ TTL의 길이는 제각각이지만 정하는 규칙은 하나다. **"그 키를
 | **ZSET** (정렬 집합) | 멤버마다 점수를 달아 점수순으로 유지하는 집합. 순위(`ZRANK`)와 개수(`ZCARD`)를 바로 얻는다 | 대기열, 접속 인원 |
 | **lease** | 만료 시각이 있는 소유권. 갱신하는 동안만 유효하다 | 계정 lease |
 
-용어의 공식 정의는 [용어집](../../docs/glossary.md)을 따른다. lease는 도서관 대출과 같다. 반납을 잊어도 기간이 지나면 책은 다시 빌릴 수 있게 된다.
+용어의 공식 정의는 [용어집](../appendix/a-glossary.md)을 따른다. lease는 도서관 대출과 같다. 반납을 잊어도 기간이 지나면 책은 다시 빌릴 수 있게 된다.
 
 ### 9.2.4 한 번의 접속 동안 키가 사는 모습
 
@@ -328,7 +330,7 @@ return 1
 - **대가가 있다.** 스크립트가 도는 동안 **서버 전체의 다른 모든 명령이 기다린다.** 그래서 스크립트는 짧아야 한다. 이 저장소의 스크립트가 모두 몇 줄이고, 도는 횟수가 입력 크기에 비례하는 곳(`AdmitScript`의 죽은 항목 청소 반복)도 한 번에 잘려 나가는 양이 작다는 전제에서 쓰였다. 느린 일(HTTP 호출, 큰 반복)을 스크립트에 넣으면 Redis가 멈춘 것과 같다.
 - **시각은 스크립트가 아니라 호출자가 인자로 넘긴다.** `AdmitScript`는 현재 시각을 `ARGV[1]`로 받는다. 스크립트 안에서 시계를 읽지 않으므로 같은 입력이 같은 결과를 내는 단순한 함수로 남는다. 반면 이것은 시계가 서로 어긋난 서버들이 같은 ZSET에 점수를 쓰는 문제를 낳는다(9.5절).
 
-[docs/redis-patterns.md](../../docs/redis-patterns.md)는 `MULTI`(트랜잭션)를 쓰지 않은 이유를 이렇게 적는다. "MULTI만으로는 앞서 읽은 값이 커밋 전 바뀌는 것을 막지 못하고 WATCH 재시도는 호출자마다 다시 구현해야 한다." `MULTI`는 명령 묶음을 한꺼번에 실행해 주지만, 묶음 **안에서** 앞 명령의 결과를 보고 뒤 명령을 바꿀 수 없다. "없으면 쓴다"는 바로 그것이다. 그 자리에 `SET ... NX` 한 명령이 쓰이거나, 조건이 여러 개면 Lua가 쓰인다. 같은 문제를 DB에서는 어떻게 푸는지는 [28장](../part6-concurrency/ch28-transaction-idempotency.md)에서 비교한다.
+docs/redis-patterns.md는 `MULTI`(트랜잭션)를 쓰지 않은 이유를 이렇게 적는다. "MULTI만으로는 앞서 읽은 값이 커밋 전 바뀌는 것을 막지 못하고 WATCH 재시도는 호출자마다 다시 구현해야 한다." `MULTI`는 명령 묶음을 한꺼번에 실행해 주지만, 묶음 **안에서** 앞 명령의 결과를 보고 뒤 명령을 바꿀 수 없다. "없으면 쓴다"는 바로 그것이다. 그 자리에 `SET ... NX` 한 명령이 쓰이거나, 조건이 여러 개면 Lua가 쓰인다. 같은 문제를 DB에서는 어떻게 푸는지는 [28장](../part6-concurrency/ch28-transaction-idempotency.md)에서 비교한다.
 
 **언제 Lua를 쓰고 언제 쓰지 않는가.** 이 저장소의 기준은 한 줄이다. **"검사와 변경 사이에 다른 명령이 끼면 안 되는 경우만"** 쓴다. 그 밖의 Redis 호출(접속 표시 `StringSet`, 초대장 `StringSet`)은 일반 명령이다. 그리고 "하나만 만들기"처럼 명령 하나로 되는 것은 `SET NX` 하나면 충분해서 스크립트가 필요 없다(인스턴스 자리 획득, 요청 자물쇠).
 
@@ -984,8 +986,8 @@ Redis 프로세스가 죽었다 다시 뜨면 메모리의 키는 사라진다(�
 
 ### 문서와 코드가 다른 곳
 
-- **[세션 수명](../../docs/session-lifecycle.md)의 표**는 "로그인" 줄의 계정 임대 칸을 "Login이 획득"이라고 적는다. 코드에서 LoginServer는 `online-account`를 **읽기만** 한다(`IssueTicketScript`가 `EXISTS`로 확인). `SET NX`로 **잡는 것**은 Gateway의 소비 스크립트다. 표의 다음 줄("티켓/Gateway: Gateway가 소유·갱신")이 맞고, "로그인" 줄은 "획득" 대신 "접속 중인지 확인"이 정확하다.
-- **[Redis 패턴](../../docs/redis-patterns.md)의 표**는 LoginServer 스크립트를 "기존 owner 확인과 설정"으로 요약한다. `SetLoginScript`는 owner를 확인하지 않고 세션과 세대를 **무조건 덮어쓴다**(새 로그인이 이전 로그인을 대체). owner 확인은 요청 자물쇠·대기 스트림의 반납·갱신 스크립트에 있다.
+- **[세션 수명](ch11-session-lifecycle.md)의 표**는 "로그인" 줄의 계정 임대 칸을 "Login이 획득"이라고 적는다. 코드에서 LoginServer는 `online-account`를 **읽기만** 한다(`IssueTicketScript`가 `EXISTS`로 확인). `SET NX`로 **잡는 것**은 Gateway의 소비 스크립트다. 표의 다음 줄("티켓/Gateway: Gateway가 소유·갱신")이 맞고, "로그인" 줄은 "획득" 대신 "접속 중인지 확인"이 정확하다.
+- **Redis 패턴의 표**는 LoginServer 스크립트를 "기존 owner 확인과 설정"으로 요약한다. `SetLoginScript`는 owner를 확인하지 않고 세션과 세대를 **무조건 덮어쓴다**(새 로그인이 이전 로그인을 대체). owner 확인은 요청 자물쇠·대기 스트림의 반납·갱신 스크립트에 있다.
 
 두 문서는 **의도를 압축한 것**이라 큰 방향은 맞고, 위 두 곳만 코드와 어긋난다. 이 책은 코드를 기준으로 썼다.
 
@@ -1215,4 +1217,4 @@ while true; do $R pttl online-account:1 ; sleep 1; done      # 계정 ID는 본�
 
 다음 **[10장 Gateway 접속과 Field 입장](ch10-gateway-field-entry.md)**은 이 장에서 만든 티켓을 클라이언트가 Gateway에 내미는 순간에서 시작한다. 이 장에서 본 `ConsumeScript`가 Gateway 안의 어느 스레드에서 도는지, 소비 뒤 Field와 DBWorker를 거쳐 캐릭터가 월드에 서기까지 어떤 단계가 있고 어디서 실패하면 무엇을 되돌리는지를 따라간다. 이 장의 lease와 TTL이 거기서 "붙잡은 것은 반드시 돌려준다"는 규칙으로 이어진다. 끊겼다가 돌아오는 경우와 정상 종료 중 인계는 [11장](ch11-session-lifecycle.md), DB 쪽 writer lease와 펜싱은 [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md), Redis와 DB의 원자성 분업은 [28장](../part6-concurrency/ch28-transaction-idempotency.md)에서 이어진다.
 
-**함께 읽을 문서**: [Redis 패턴](../../docs/redis-patterns.md), [세션 수명](../../docs/session-lifecycle.md), [용어집](../../docs/glossary.md), [운영 런북 9.3 Redis가 멈췄을 때](../../docs/operations-runbook.md), [production-gap 1.4](../../docs/production-gap.md), [겪은 실패와 교훈](../../docs/lessons-learned.md).
+**함께 읽을 문서**: Redis 패턴, [세션 수명](ch11-session-lifecycle.md), [용어집](../appendix/a-glossary.md), [운영 런북 9.3 Redis가 멈췄을 때](../../docs/operations-runbook.md), [production-gap 1.4](../../docs/production-gap.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md).

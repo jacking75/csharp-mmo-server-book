@@ -1,5 +1,7 @@
 # 27장 단일 writer와 lease·epoch
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 한 질문에 답한다. **지금 이 순간 이 캐릭터를 DB에 쓸 수 있는 프로세스는 누구인가, 그리고 "내가 그 사람"이라는 주장을 누가 어떻게 확인하는가.** 같은 캐릭터를 두 프로세스가 쓰면 게임은 조용히 망가진다. 그 사고를 막는 장치(lease, `OwnerEpoch`, `StateVersion`, DB 시계)를 코드와 실험으로 끝까지 따라간다. 6부의 중심 장이다.
 
 **먼저 알고 오면 좋은 것**: 입장과 writer lease가 처음 나오는 10장, 퇴장·저장·전이를 다룬 18장(특히 18.4.3의 SQL 세 개), 단일 스레드가 상태를 소유하는 이유(24장). Redis 계정 lease는 9장에서 끝냈고 이 장은 반복하지 않는다. 트랜잭션과 멱등 영수증의 속은 28장 몫이므로 여기서는 "소유권" 쪽만 본다.
@@ -113,7 +115,7 @@ lease가 없으면 주인이 죽을 때 캐릭터가 영원히 잠긴다. epoch�
 | **StateVersion** | 저장 성공마다 오르는 번호. 낙관적 동시성 검사에 쓴다 | `CharacterRuntime.StateVersion` |
 | **fencing(펜싱)** | 낡은 주인을 "울타리 밖"으로 밀어내는 설계. 토큰을 DB가 검사한다 | 저장 SQL의 `WHERE` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 두 번째 줄(owner)이 중요하다. 이 장의 모든 판정은 **이름(`OwnerId`) + 세대(`OwnerEpoch`)** 한 쌍으로 이루어진다. 27.5.4절에서 이름이 같고 세대만 다른 경우를 직접 확인한다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 두 번째 줄(owner)이 중요하다. 이 장의 모든 판정은 **이름(`OwnerId`) + 세대(`OwnerEpoch`)** 한 쌍으로 이루어진다. 27.5.4절에서 이름이 같고 세대만 다른 경우를 직접 확인한다.
 
 ### 27.2.5 한 캐릭터의 일생과 행의 상태
 
@@ -1026,6 +1028,6 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~FieldR
 
 이 장이 풀지 않은 것이 두 가지다. **같은 요청이 두 번 와도 한 번만 반영되는가**(영수증), 그리고 **여러 행을 한꺼번에 바꿀 때 중간에 죽으면 어떻게 되는가**(트랜잭션)다. 이 장의 save 안에 이미 그 장치(영수증 예약, 롤백)가 들어 있지만 설명을 미뤘다. 다음 **28장 트랜잭션·멱등·동시성 제어**가 그것을 다룬다. 영수증이 왜 `RequestId`로 걸리는지, Serializable 격리가 무엇을 막고 무엇을 비용으로 치르는지, 그리고 이 장의 E6(응답 유실)이 28장의 재시도 안전성 이야기의 출발점이다. 29장은 이 장과 28장의 장치들이 실제로 깨졌던 사례(`docs/lessons-learned.md`)를 모아 어떻게 재현하고 검증하는지 본다.
 
-**함께 읽을 문서**: [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [용어집](../../docs/glossary.md), [세션 수명](../../docs/session-lifecycle.md), [겪은 실패와 교훈](../../docs/lessons-learned.md), [상용과의 거리](../../docs/production-gap.md), [운영 런북](../../docs/operations-runbook.md).
+**함께 읽을 문서**: 단일 writer와 일관성, [용어집](../appendix/a-glossary.md), [세션 수명](../part3-entry/ch11-session-lifecycle.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md), [상용과의 거리](../../docs/production-gap.md), [운영 런북](../../docs/operations-runbook.md).
 
 앞뒤 장: [18장 맵 전이·채널 변경·퇴장과 저장](../part4-field/ch18-transition-leave-save.md), [9장 Redis 계정 lease](../part3-entry/ch09-redis-ticket.md), [17장 NPC](../part4-field/ch17-npc.md), [28장 트랜잭션·멱등·동시성 제어](ch28-transaction-idempotency.md), [29장 동시성 버그 사례와 검증](ch29-concurrency-bugs.md).

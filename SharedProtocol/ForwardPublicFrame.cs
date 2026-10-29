@@ -10,7 +10,7 @@ namespace SharedProtocol;
 /// 예전에는 <c>ForwardPublicPacket</c> 이라는 MemoryPack 타입이 이 일을 했다. 그 타입의
 /// <c>byte[] PublicPacket</c> 이 문제였다 — MemoryPack 은 배열을 <b>통째로</b> 쓰므로,
 /// 시야 패킷 버퍼를 <c>ArrayPool</c> 에서 빌리면 요청한 길이보다 큰 배열이 오고 그 남는 부분까지
-/// 링크로 나갔다. 그래서 [겪은 실패](../docs/lessons-learned.md) 8절에서 풀링을 포기했었다.
+/// 링크로 나갔다. 그래서 [겪은 실패](../book/part7-operations/ch36-failures-vs-production.md) 36.3.8절에서 풀링을 포기했었다.
 ///
 /// 길이를 직접 다루면 그 제약이 사라진다. 빌린 배열의 <b>앞 N 바이트만</b> 프레임에 담고,
 /// 나머지는 링크로 나가지 않는다. 대신 배치를 손으로 지켜야 하므로 그 배치를 여기 한 곳에만 둔다.

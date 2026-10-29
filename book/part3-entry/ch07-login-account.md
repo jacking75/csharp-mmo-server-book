@@ -67,7 +67,7 @@
 | **요청 락** | 같은 계정의 HTTP 요청을 한 번에 하나만 처리하게 하는 짧은 Redis 락 | Redis `http-request:{계정}` |
 | **result 코드** | 업무 결과를 나타내는 정수. 0이 성공이다 | `ErrorCode` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 이 장의 Redis 키는 9장에서 키 지도로 다시 정리한다. 이 장은 **로그인 구간에 필요한 만큼만** 다룬다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 이 장의 Redis 키는 9장에서 키 지도로 다시 정리한다. 이 장은 **로그인 구간에 필요한 만큼만** 다룬다.
 
 ### 7.2.3 계층 구조: 컨트롤러 → 서비스 → 저장소
 
@@ -333,7 +333,7 @@ public class PkLoginRequest
 - **Auth 정책**: 컨트롤러에 `[EnableRateLimiting("auth")]`가 붙은 경로(계정 생성, 로그인)는 **IP당 분당 30회**다.
 - **전역 한도**: 나머지 모든 경로는 IP당 분당 600회다.
 
-제한의 단위는 `ClientKey`, 곧 호출한 IP다. `Program.cs` 맨 아래 주석이 한계를 밝힌다. 프록시 뒤에 두면 모든 요청이 프록시 IP로 보이므로 `X-Forwarded-For`를 신뢰하도록 바꿔야 한다. 또 이 한도는 **프로세스 안에** 있다. LoginServer를 여러 대 두면 한도가 대수만큼 커진다([security.md](../../docs/security.md)의 알려진 한계 4번은 Gateway 얘기지만 같은 성질이다).
+제한의 단위는 `ClientKey`, 곧 호출한 IP다. `Program.cs` 맨 아래 주석이 한계를 밝힌다. 프록시 뒤에 두면 모든 요청이 프록시 IP로 보이므로 `X-Forwarded-For`를 신뢰하도록 바꿔야 한다. 또 이 한도는 **프로세스 안에** 있다. LoginServer를 여러 대 두면 한도가 대수만큼 커진다([security.md](../part7-operations/ch34-security-cheat.md)의 알려진 한계 4번은 Gateway 얘기지만 같은 성질이다).
 
 한도를 넘으면 429가 나오고 **본문이 비어 있다.** 이 응답에도 `result`가 없다. 클라이언트는 400과 429를 모두 "HTTP 오류"로 취급해야 한다.
 
@@ -405,13 +405,13 @@ public class PkLoginRequest
 
 4번이 중요한 설계 결정이다. 이 코드는 "이미 있는 이메일"을 따로 확인하지 않는다. 먼저 `SELECT`로 존재를 확인하고 `INSERT`하면 두 요청이 동시에 와서 둘 다 "없다"를 보고 둘 다 넣으려는 틈이 생긴다. 대신 DB의 `Email UNIQUE` 제약에 맡기고, 제약 위반 예외를 결과 코드로 바꾼다. **유일성은 DB가 보증하게 하고 코드는 그 결과를 해석한다**는 원칙이다(28장).
 
-이 선택의 약점은 정직하게 적어 둔다. 중복 이메일과 DB 장애가 **같은 6번**으로 간다. 클라이언트는 "이미 가입된 이메일입니다"와 "서버 오류"를 구분해 보여 줄 수 없다. 코드는 예외를 `LogError`로 남기므로 중복 가입 시도마다 스택 트레이스가 오류 로그에 쌓인다. 직접 실행에서 같은 이메일로 두 번 가입하니 두 번째가 `{"result":6}`이었다(7.6절). 한편 계정 존재 여부를 숨기려면 둘을 같은 코드로 묶는 편이 낫다는 반론도 있어 단순히 결함이라고 할 수는 없다. 로그인 쪽은 이제 없는 이메일도 같은 코드로 답하게 고쳤지만(7.3.7), 가입이 중복 이메일을 알려 주므로 존재 여부는 여기서 여전히 드러난다. [security.md](../../docs/security.md)의 알려진 한계 6번이 이 맥락을 다룬다.
+이 선택의 약점은 정직하게 적어 둔다. 중복 이메일과 DB 장애가 **같은 6번**으로 간다. 클라이언트는 "이미 가입된 이메일입니다"와 "서버 오류"를 구분해 보여 줄 수 없다. 코드는 예외를 `LogError`로 남기므로 중복 가입 시도마다 스택 트레이스가 오류 로그에 쌓인다. 직접 실행에서 같은 이메일로 두 번 가입하니 두 번째가 `{"result":6}`이었다(7.6절). 한편 계정 존재 여부를 숨기려면 둘을 같은 코드로 묶는 편이 낫다는 반론도 있어 단순히 결함이라고 할 수는 없다. 로그인 쪽은 이제 없는 이메일도 같은 코드로 답하게 고쳤지만(7.3.7), 가입이 중복 이메일을 알려 주므로 존재 여부는 여기서 여전히 드러난다. [security.md](../part7-operations/ch34-security-cheat.md)의 알려진 한계 6번이 이 맥락을 다룬다.
 
 ### 7.3.5 비밀번호를 어떻게 저장하는가: `Security`
 
 #### 왜 SHA-256 한 번이 아닌가
 
-[security.md 2.1](../../docs/security.md)이 이 저장소의 **예전 코드**를 보여 준다. `SHA256(ASCII(솔트 + 비밀번호))` 한 번이었다. 그 문서가 두 가지 결함을 짚는다.
+[security.md 2.1](../part7-operations/ch34-security-cheat.md)이 이 저장소의 **예전 코드**를 보여 준다. `SHA256(ASCII(솔트 + 비밀번호))` 한 번이었다. 그 문서가 두 가지 결함을 짚는다.
 
 1. **너무 빠르다.** 비밀번호 해시가 필요로 하는 것은 "빠름"의 반대다. 표가 유출되면 공격자는 GPU로 초당 수십억 개를 훑는다.
 2. **`Encoding.ASCII`가 비ASCII 문자를 전부 `?`로 뭉갰다.** `"가나다"`와 `"라마바"`의 해시가 같았다. 한글 비밀번호를 쓴 사용자끼리 서로의 비밀번호로 로그인할 수 있었다는 뜻이다.
@@ -788,7 +788,7 @@ sequenceDiagram
   Note over D: 다음 로그인부터 새 방식
 ```
 
-이 점진 이전은 **반복 횟수를 올릴 때도 같은 길**이다. `Security`의 `Iterations`와 `HashVersion`을 올리고 이 비교 분기에 한 줄을 더하면 로그인하는 계정부터 새 비용으로 옮겨 간다([security.md 2.3](../../docs/security.md)). 코드의 `legacy` 판정은 지금 `HashVersion <= 1`만 보므로, **버전 3을 도입하는 날 이 분기를 일반화해야 한다.** 지금 코드는 "옛 방식과 새 방식"의 두 가지만 안다.
+이 점진 이전은 **반복 횟수를 올릴 때도 같은 길**이다. `Security`의 `Iterations`와 `HashVersion`을 올리고 이 비교 분기에 한 줄을 더하면 로그인하는 계정부터 새 비용으로 옮겨 간다([security.md 2.3](../part7-operations/ch34-security-cheat.md)). 코드의 `legacy` 판정은 지금 `HashVersion <= 1`만 보므로, **버전 3을 도입하는 날 이 분기를 일반화해야 한다.** 지금 코드는 "옛 방식과 새 방식"의 두 가지만 안다.
 
 몇 가지를 정직하게 적는다.
 
@@ -1118,7 +1118,7 @@ public static class LoginApiErrorCode
 | 33 | AccountSanctioned | 제재 | 정지 안내 |
 | 35 | ClientUpdateRequired | 버전 | 업데이트 화면 + `clientUpdateUrl` |
 
-한 가지를 짚는다. **7과 8을 따로 주는 것은 정보 누출이었다.** 클라이언트가 "이메일이 없다"와 "비밀번호가 틀렸다"를 구분해 알 수 있어 계정 존재 여부가 공격자에게 드러났다. 지금은 없는 이메일도 8을 주므로(S6) 로그인 응답에서는 구분되지 않는다. 사용자에게 어느 쪽이 틀렸는지 안내하는 편의를 포기한 대신 존재 숨기기를 택했고, 계정 생성의 중복 이메일 응답이라는 틈은 [security.md의 알려진 한계 6번](../../docs/security.md)에 남아 있다.
+한 가지를 짚는다. **7과 8을 따로 주는 것은 정보 누출이었다.** 클라이언트가 "이메일이 없다"와 "비밀번호가 틀렸다"를 구분해 알 수 있어 계정 존재 여부가 공격자에게 드러났다. 지금은 없는 이메일도 8을 주므로(S6) 로그인 응답에서는 구분되지 않는다. 사용자에게 어느 쪽이 틀렸는지 안내하는 편의를 포기한 대신 존재 숨기기를 택했고, 계정 생성의 중복 이메일 응답이라는 틈은 [security.md의 알려진 한계 6번](../part7-operations/ch34-security-cheat.md)에 남아 있다.
 
 ### 7.3.12 중복 로그인은 어떻게 다루는가
 
@@ -1299,7 +1299,7 @@ HTTP 상태가 2xx가 아니면(400, 429, 502 …) `HTTP 400` 같은 문구로 �
 
 ## 7.5 이 저장소가 단순화한 것과 못 한 것
 
-이 장의 코드는 학습용이지만 상용 품질을 목표로 한다([AGENTS.md](../../AGENTS.md)). 부족한 곳은 부족하다고 적는다. 전체 목록은 [production-gap](../../docs/production-gap.md)과 [security](../../docs/security.md)의 알려진 한계에 있고, 아래는 이 장에서 **코드를 읽다가 직접 찾은 것**을 포함한다.
+이 장의 코드는 학습용이지만 상용 품질을 목표로 한다([AGENTS.md](../../AGENTS.md)). 부족한 곳은 부족하다고 적는다. 전체 목록은 [production-gap](../../docs/production-gap.md)과 [security](../part7-operations/ch34-security-cheat.md)의 알려진 한계에 있고, 아래는 이 장에서 **코드를 읽다가 직접 찾은 것**을 포함한다.
 
 | 항목 | 현재 상태 | 상용이라면 |
 | --- | --- | --- |
@@ -1321,7 +1321,7 @@ HTTP 상태가 2xx가 아니면(400, 429, 502 …) `HTTP 400` 같은 문구로 �
 
 **문서와 코드가 어긋난 곳**도 적는다.
 
-1. **PBKDF2 주석.** (고쳐짐) 코드 주석과 [security.md 2.2](../../docs/security.md)가 "210,000 (OWASP 2023 권고 하한)"이라 적었으나 SHA-256 기준 권고는 600,000이었다. 값과 두 문장을 원문 대조 결과에 맞게 고쳤다.
+1. **PBKDF2 주석.** (고쳐짐) 코드 주석과 [security.md 2.2](../part7-operations/ch34-security-cheat.md)가 "210,000 (OWASP 2023 권고 하한)"이라 적었으나 SHA-256 기준 권고는 600,000이었다. 값과 두 문장을 원문 대조 결과에 맞게 고쳤다.
 2. **응답에는 늘 `result`가 있다는 문장.** [HTTP API 문서 1절](../../LoginServer/docs/http-api.md)은 "모든 응답에는 `result` 필드가 포함된다"고 쓰는데, 같은 문서의 2절 (C)가 400에는 `result`가 없다고 인정하고, **429(유입 제한)는 문서에 아예 없다.** 직접 실행해 429가 본문 없이 온다는 것을 확인했다(7.6절).
 3. **계정 생성이 중복을 "알려 준다"는 표현.** security.md 알려진 한계 6번은 "계정 생성 API가 중복 이메일을 알려 주는 한"이라고 쓰지만, 코드는 중복을 따로 판정하지 않고 일반 실패(6)로 돌려준다. 클라이언트가 중복을 정확히 알 수는 없다(여러 번 시도해 보면 추측은 가능하다).
 4. **인증 실패 예시.** HTTP API 문서 2절 (B)의 예시는 `{"result": 1}`이다. 1은 "본문이 비었다"이고 흔한 인증 실패(잘못된 토큰)는 2다. 예시가 가장 드문 경우를 보여 준다.
@@ -1498,4 +1498,4 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~Passwo
 
 다음 **8장**은 이 토큰으로 **월드와 캐릭터를 고르는** 과정이다. `CharacterList`와 `CreateCharacter`가 LoginServer에서 CharacterInfoServer를 거쳐 월드별 DBWorker까지 가는 길, 멱등 영수증으로 중복 생성을 막는 방법을 본다. 이 장의 `CheckAuthenticatedUser`가 넣어 준 `UserInfo`와 요청 락이 그 모든 요청 앞에 서 있다. **9장**은 이 장에서 요약만 한 Redis 쪽을 키 단위로 열어, 토큰·티켓·계정 lease가 어떤 수명을 갖는지 다룬다. 그리고 10장이 티켓을 쥔 클라이언트가 Gateway에 접속하는 이야기를 이어 간다.
 
-**함께 읽을 문서**: [LoginServer HTTP API](../../LoginServer/docs/http-api.md), [LoginServer DB 스키마](../../LoginServer/docs/db-schema.md), [보안](../../docs/security.md), [아키텍처](../../docs/architecture.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: [LoginServer HTTP API](../../LoginServer/docs/http-api.md), [LoginServer DB 스키마](../../LoginServer/docs/db-schema.md), [보안](../part7-operations/ch34-security-cheat.md), [아키텍처](../part1-start/ch03-architecture.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../appendix/a-glossary.md).

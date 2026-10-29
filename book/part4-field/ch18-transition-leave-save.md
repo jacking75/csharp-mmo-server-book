@@ -1,8 +1,10 @@
 # 18장 맵 전이·채널 변경·퇴장과 저장
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 4부 "필드 안의 세계"의 마지막 장이다. 캐릭터 한 명이 Field의 월드에 서 있는 동안의 이야기(틱, 상태, 이동, 시야)는 앞 장에서 끝났다. 이 장은 그 **상태가 월드를 떠나는 세 가지 길**을 따라간다. 포털을 밟아 다른 맵으로 넘어가는 길, 같은 맵의 다른 채널로 옮기는 길, 게임을 그만두거나 서버가 죽어서 나가는 길이다. 어느 길이든 마지막에는 같은 질문이 남는다. **지금 이 캐릭터의 진짜 상태는 어디에 있고, 그것을 고칠 수 있는 서버는 누구인가.**
 
-**먼저 알고 오면 좋은 것**: 입장 절차와 lease(10장), 세션 수명(11장), 틱 루프와 명령 큐(12장), `PlayerState`와 저장되는 값(13장), HTTP 호출과 JSON(2·3장). 모르는 말이 나오면 [용어집](../../docs/glossary.md)을 같이 연다.
+**먼저 알고 오면 좋은 것**: 입장 절차와 lease(10장), 세션 수명(11장), 틱 루프와 명령 큐(12장), `PlayerState`와 저장되는 값(13장), HTTP 호출과 JSON(2·3장). 모르는 말이 나오면 [용어집](../appendix/a-glossary.md)을 같이 연다.
 
 **이 장을 읽고 나면** 다음을 스스로 설명할 수 있다.
 
@@ -74,7 +76,7 @@
 | **StateVersion** | 저장이 성공할 때마다 오르는 번호. 같은 writer의 저장끼리 겹치는 것을 막는다 | `CharacterRuntime.StateVersion` |
 | **write-behind** | 상태를 메모리에서 먼저 바꾸고 DB에는 주기적으로 나중에 쓰는 방식 | 5초 주기 저장 |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. `OwnerEpoch`와 `StateVersion`의 차이는 [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md)에서 깊이 다루고, 이 장에서는 쓰이는 자리마다 한 줄씩 설명한다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. `OwnerEpoch`와 `StateVersion`의 차이는 [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md)에서 깊이 다루고, 이 장에서는 쓰이는 자리마다 한 줄씩 설명한다.
 
 ### 18.2.3 왜 맵을 넘는 것이 어려운가
 
@@ -99,7 +101,7 @@
 2. **도착지가 받아 주지 못하면 사람이 튕길 수 있다.** commit 뒤에는 DB가 이미 도착 맵이므로, activate가 실패하면 출발지로 돌아갈 길이 없다(18.5.4).
 3. **조정자가 필요하다.** 세 단계를 순서대로 부르고 실패를 처리하는 쪽이 Gateway에 있어서, Gateway의 코드 품질이 곧 전이의 안전성이다.
 
-`docs/character-sharding-scope.md`는 이 모양을 **사가(saga)**와 같다고 적는다. 여러 서버에 걸친 작업을 하나의 큰 트랜잭션으로 묶는 대신, 작은 단계들로 나누고 단계마다 보상(되돌리는) 동작을 둔다는 뜻이다. 분산 트랜잭션(2PC)은 조정자와 복구 절차라는 새로운 장치를 요구하므로 쓰지 않았다고 문서가 이유를 밝힌다. 다만 이 사가는 **보상이 있는 단계와 없는 단계가 섞여 있다**. commit 전까지는 cancel로 되돌릴 수 있지만 commit 이후는 되돌리지 않고 앞으로만 간다. 이 점이 실패 분기(18.5)의 뼈대다.
+`docs/production-gap.md#sharding-scope`는 이 모양을 **사가(saga)**와 같다고 적는다. 여러 서버에 걸친 작업을 하나의 큰 트랜잭션으로 묶는 대신, 작은 단계들로 나누고 단계마다 보상(되돌리는) 동작을 둔다는 뜻이다. 분산 트랜잭션(2PC)은 조정자와 복구 절차라는 새로운 장치를 요구하므로 쓰지 않았다고 문서가 이유를 밝힌다. 다만 이 사가는 **보상이 있는 단계와 없는 단계가 섞여 있다**. commit 전까지는 cancel로 되돌릴 수 있지만 commit 이후는 되돌리지 않고 앞으로만 간다. 이 점이 실패 분기(18.5)의 뼈대다.
 
 ### 18.2.4 맵 전이, 채널 변경, 재접속, 재입장
 
@@ -1512,12 +1514,12 @@ Field는 `Busy` 응답을 만들었다. 그런데 클라이언트에는 오지 �
 
 | 문서 | 문서의 내용 | 코드·실행 |
 | --- | --- | --- |
-| [세션 수명](../../docs/session-lifecycle.md) | `AdmissionCleanupService`는 "확정되지 않은 입장 예약을 정리한다" | 실제로는 **갱신이 15초 끊긴 입장을 저장·반납**하고 쓰이지 않은 **전이 예약**을 지운다(`CleanExpiredAsync`). 입장에는 예약 단계가 없다(10장이 지적한 것과 같은 표현) |
-| [단일 writer와 일관성](../../docs/single-writer-and-consistency.md) | 저장 정책 표에 "위치·경험치 5초 write-behind" | 경험치는 보상 트랜잭션이 즉시 쓴다(13장이 지적, 이 장의 18.4.4도 같다) |
+| [세션 수명](../part3-entry/ch11-session-lifecycle.md) | `AdmissionCleanupService`는 "확정되지 않은 입장 예약을 정리한다" | 실제로는 **갱신이 15초 끊긴 입장을 저장·반납**하고 쓰이지 않은 **전이 예약**을 지운다(`CleanExpiredAsync`). 입장에는 예약 단계가 없다(10장이 지적한 것과 같은 표현) |
+| [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md) | 저장 정책 표에 "위치·경험치 5초 write-behind" | 경험치는 보상 트랜잭션이 즉시 쓴다(13장이 지적, 이 장의 18.4.4도 같다) |
 | 같은 문서 | 같은 writer의 저장이 겹치면 "충돌을 받은 쪽은 자기 사본으로 덮지 말고 **재조회하거나 세션을 종료**해야 한다" | Field는 덮어쓰지는 않지만 재조회도 종료도 하지 않는다. 이동만 막는다(18.5.7) |
 | [운영 런북](../../docs/operations-runbook.md) 2.5절 | "순서가 전부다 … Field의 마지막 저장과 NPC lease 반납이 DBWorker보다 먼저 **끝나야** 한다", 측정 `Field drained. Characters=8 Failed=0` | 로컬 스크립트가 끝나길 **기다리지 않는다**(배포 스크립트는 기다리도록 고쳐졌다). 접속자 1명으로 `Failed=1`이 두 번 나왔다(18.4.6). 문서의 측정 조건은 확인하지 못했다 |
-| [아키텍처](../../docs/architecture.md)의 "맵 전이" 시퀀스 | 첫 화살표 `S->>G: transfer prepare 요청`, 마지막 `T-->>G: 새 route epoch snapshot`, "준비 단계가 실패하고 source가 아직 세션을 유지할 수 있으면 cancel" | 출발 Field가 보내는 것은 prepare가 아니라 **전이 요청**(`FieldTransferRequest`)이고 prepare는 Gateway가 도착 Field에 부른다. activate의 응답은 snapshot이 아니라 `FieldJoinResponse`(맵·스폰)이며 새 route epoch는 Gateway가 만들어 `MapChanged`에 싣는다. cancel은 commit 실패에서도 가고, 예외로 끝나는 경우에는 가지 않는다 |
-| [배압](../../docs/backpressure.md) 표 | Field `_transferRequests` 256 — "전이 시작 거절", 실패 효과 "전이 실패" | 포털은 조용히 시작하지 않는다. 채널 변경은 `Failed`를 답하려 하지만 그 응답이 Gateway 허용 목록에서 버려져 **사용자에게는 무반응**이다 |
+| [아키텍처](../part1-start/ch03-architecture.md)의 "맵 전이" 시퀀스 | 첫 화살표 `S->>G: transfer prepare 요청`, 마지막 `T-->>G: 새 route epoch snapshot`, "준비 단계가 실패하고 source가 아직 세션을 유지할 수 있으면 cancel" | 출발 Field가 보내는 것은 prepare가 아니라 **전이 요청**(`FieldTransferRequest`)이고 prepare는 Gateway가 도착 Field에 부른다. activate의 응답은 snapshot이 아니라 `FieldJoinResponse`(맵·스폰)이며 새 route epoch는 Gateway가 만들어 `MapChanged`에 싣는다. cancel은 commit 실패에서도 가고, 예외로 끝나는 경우에는 가지 않는다 |
+| [배압](../part6-concurrency/ch26-actor-queue-backpressure.md) 표 | Field `_transferRequests` 256 — "전이 시작 거절", 실패 효과 "전이 실패" | 포털은 조용히 시작하지 않는다. 채널 변경은 `Failed`를 답하려 하지만 그 응답이 Gateway 허용 목록에서 버려져 **사용자에게는 무반응**이다 |
 
 ### 18.7.4 코드와 테스트의 거리
 
@@ -1679,5 +1681,5 @@ TestClient로 로그인해 마을의 동굴 포털(마을 스폰에서 남쪽으
 
 4부는 여기서 맺는다. 입장한 캐릭터가 틱 안에서 움직이고(12~15장), 시야를 얻고(16장), NPC와 만나고(17장), 맵을 건너고 나가는(18장) 전 과정을 코드로 따라왔다. 다음 5부는 그 위에 **콘텐츠**를 올린다. **19장 전투와 성장**은 처치 보상을 한 트랜잭션으로 지급하는데, 이 장에서 본 저장 정책의 "즉시" 쪽(DB가 원본, Field는 사본)이 왜 필요한지 가장 선명하게 보여 준다. 6부(24~29장)는 이 장이 곳곳에서 미뤄 둔 질문, 곧 단일 writer와 lease·epoch(27장), 트랜잭션과 멱등(28장), 이번 장 같은 경쟁 조건 사례(29장)를 정면으로 다룬다. 이 장에서 찾은 약점들은 6부의 실제 재료다.
 
-**함께 읽을 문서**: [세션 수명](../../docs/session-lifecycle.md), [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [확장 — 채널·디스커버리·DB·할당·대기열](../../docs/scale-out.md), [운영 런북](../../docs/operations-runbook.md), [아키텍처](../../docs/architecture.md)(맵 전이), [캐릭터 샤딩 범위](../../docs/character-sharding-scope.md)(사가), [겪은 실패와 교훈](../../docs/lessons-learned.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: [세션 수명](../part3-entry/ch11-session-lifecycle.md), [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md), [확장 — 채널·디스커버리·DB·할당·대기열](../part7-operations/ch31-scale-out.md), [운영 런북](../../docs/operations-runbook.md), [아키텍처](../part1-start/ch03-architecture.md)(맵 전이), [캐릭터 샤딩 범위](../../docs/production-gap.md#sharding-scope)(사가), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md), [용어집](../appendix/a-glossary.md).
 **관련 장**: [10장](../part3-entry/ch10-gateway-field-entry.md), [11장](../part3-entry/ch11-session-lifecycle.md), [12장](ch12-tick-loop.md), [13장](ch13-player-world-model.md), [19장](../part5-content/ch19-combat-growth.md), [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md), [28장](../part6-concurrency/ch28-transaction-idempotency.md), [29장](../part6-concurrency/ch29-concurrency-bugs.md), [33장](../part7-operations/ch33-deploy-shutdown-backup.md).

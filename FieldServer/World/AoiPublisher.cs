@@ -18,7 +18,7 @@ public interface IAoiPacketSink
 /// <summary>
 /// 한 세션이 이번 주기에 받아야 할 Enter·Delta·Leave를 만든다.
 ///
-/// 흐름은 <c>docs/architecture.md</c>의 AOI 설계 그대로다.
+/// 흐름은 <c>book/part1-start/ch03-architecture.md</c>의 AOI 설계 그대로다.
 ///   1. 공간 격자로 현재 가시 집합을 구한다.
 ///   2. 세션이 이미 알고 있는 집합과 비교해 Leave → Enter → Delta 순으로 만든다.
 ///   3. 보낸 값을 세션의 기억에 새로 적어 다음 주기의 비교 기준으로 삼는다.

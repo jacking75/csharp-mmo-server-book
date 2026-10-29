@@ -1,5 +1,7 @@
 # 12장 고정 틱 게임 루프
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 Field 서버에서 가장 중요한 코드 한 줄, `while (await timer.WaitForNextTickAsync(token))`에서 시작한다. 10장에서 캐릭터가 월드에 **서 있게** 되었다면, 이 장은 그 캐릭터를 **움직이게 하는 박자**를 다룬다. 서버가 왜 시계를 쥐어야 하는지, 왜 50ms인지, 틱 한 번 안에서 무슨 일이 어떤 순서로 일어나는지, 박자가 밀리거나 깨지거나 멈출 때 무슨 일이 생기는지를 코드와 실측으로 따라간다.
 
 **먼저 알고 오면 좋은 것**: 서버가 여러 종류로 나뉘고 Field가 게임 상태를 든다는 것(3장), 입장한 캐릭터가 Field 월드에 등록되는 과정(10장), C#의 `Task`와 `await`. 스레드와 `async`의 깊은 이야기는 6부(24장, 25장, 26장)에서 하므로 지금은 "한 번에 하나의 실행이 루프를 돈다" 정도만 알면 된다.
@@ -59,7 +61,7 @@
 | **duration / delay** | 한 틱이 **일한 시간** / 한 틱이 예정보다 **늦게 시작한 정도**. 둘을 따로 잰다 | `field_tick_duration_seconds`, `field_tick_delay_seconds` |
 | **`PeriodicTimer`** | .NET이 주는 주기 타이머. 놓친 틱을 쌓지 않는다 | `FieldRuntime.ExecuteAsync` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 이 저장소의 결정과 근거를 한 장으로 줄인 문서가 [고정 틱 게임 루프](../../docs/game-loop.md)이고, 이 장은 그 문서를 코드로 풀어 읽는다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 이 저장소의 결정과 근거를 한 장으로 줄인 문서가 고정 틱 게임 루프이고, 이 장은 그 문서를 코드로 풀어 읽는다.
 
 ### 12.2.3 서버가 시간을 소유한다
 
@@ -115,7 +117,7 @@ public partial class MoveInput : PacketBase
 - **137~142행** 1초 창(`InputWindow`) 안에 `MaxInputsPerSecond`(30)개를 넘게 보내면 거절하고, 세 번 위반하면 `MovementBlocked`로 이동을 막는다. 입력 빈도 제한이다. 이 30은 `PlayerState`의 상수 하나이고, Gateway의 이동 유입 한도(`MoveInputRatePerSecond`)도 같은 30이다(14장). 예전에는 Gateway가 40이라 정상 입력도 Field의 위반으로 쌓일 수 있었고, 지금은 Gateway 한도를 Field 이하로 맞췄다.
 - **143행** 방향과 함께 저장하는 `LastInputTimestamp`는 클라이언트가 말한 시각이 아니라 `timestamp` 인자, 곧 **서버가 패킷을 받은 순간의 시각**이다. 이 값은 12.3.4절의 `InputExpiry`(250ms)에 쓰인다.
 
-이 한 함수 안에 "서버가 시간을 소유한다"의 실체가 있다. 시각은 서버가 붙이고, 순번은 서버가 비교하고, 속도는 서버가 곱한다. 보안 쪽 근거는 [보안 문서의 서버 권위 절](../../docs/security.md)에 이어진다.
+이 한 함수 안에 "서버가 시간을 소유한다"의 실체가 있다. 시각은 서버가 붙이고, 순번은 서버가 비교하고, 속도는 서버가 곱한다. 보안 쪽 근거는 [보안 문서의 서버 권위 절](../part7-operations/ch34-security-cheat.md)에 이어진다.
 
 ### 12.2.4 고정 틱과 가변 `deltaTime`
 
@@ -185,7 +187,7 @@ flowchart LR
   DB -->|"HTTP 왕복 후"| D
 ```
 
-화살표를 따라가면 **월드로 들어오는 길은 `_commands` 하나뿐**이다. 읽기 요청(질의)도 이 길을 탄다. 12.3.3절에서 볼 `OnLoopAsync`가 그 문이다. 나가는 길은 목적에 따라 셋으로 나뉜다. 클라이언트에게 갈 바이트는 `_publicPackets`, 맵 전이 요청은 `_transferRequests`, DB에 쓸 것은 `DbOperationProcessor`다. 어느 쪽이든 **루프는 내놓고 기다리지 않는다.** 큐별 상한과 넘쳤을 때의 정책은 [배압과 상한 큐](../../docs/backpressure.md)에 표로 있다.
+화살표를 따라가면 **월드로 들어오는 길은 `_commands` 하나뿐**이다. 읽기 요청(질의)도 이 길을 탄다. 12.3.3절에서 볼 `OnLoopAsync`가 그 문이다. 나가는 길은 목적에 따라 셋으로 나뉜다. 클라이언트에게 갈 바이트는 `_publicPackets`, 맵 전이 요청은 `_transferRequests`, DB에 쓸 것은 `DbOperationProcessor`다. 어느 쪽이든 **루프는 내놓고 기다리지 않는다.** 큐별 상한과 넘쳤을 때의 정책은 [배압과 상한 큐](../part6-concurrency/ch26-actor-queue-backpressure.md)에 표로 있다.
 
 이 구조는 한 actor가 mailbox를 순차 처리하는 모델과 같다. 대안(공유 상태와 잠금, 맵당 actor, ECS와 잡 시스템)과의 비교는 `docs/game-loop.md`의 표가 정리해 두었고, 스레드 모델 전체는 [24장](../part6-concurrency/ch24-thread-model.md), 큐와 배압은 [26장](../part6-concurrency/ch26-actor-queue-backpressure.md)에서 깊이 다룬다.
 
@@ -736,7 +738,7 @@ duration이 짧은데 delay만 크면 원인은 루프 **바깥**(GC 일시정�
 *`FieldServer/Infrastructure/FieldMetrics.cs:15-20`*
 기본 버킷은 밀리초 기준 0~1,000이라 50ms 루프를 재기에 맞지 않는다. 0.5ms부터 500ms까지 두어, 정상 틱(수 ms)과 완전히 밀린 틱(수백 ms)이 **같은 그래프에서** 보이게 했다.
 
-지표 이름은 `field.tick.duration`, `field.tick.delay`, `field.tick.commands`로 정의하고(`FieldMetrics.cs:49-54`), Prometheus에서는 `field_tick_duration_seconds`처럼 보인다. 이 지표들이 틱 지연 알람의 근거다. 값이 어떻게 수집되고 알람이 되는지는 [관측 문서](../../docs/observability.md)와 32장이 다룬다.
+지표 이름은 `field.tick.duration`, `field.tick.delay`, `field.tick.commands`로 정의하고(`FieldMetrics.cs:49-54`), Prometheus에서는 `field_tick_duration_seconds`처럼 보인다. 이 지표들이 틱 지연 알람의 근거다. 값이 어떻게 수집되고 알람이 되는지는 [관측 문서](../../docs/operations-runbook.md#observability)와 32장이 다룬다.
 
 틱이 살아 있는지는 헬스체크가 지표와 별도로 본다.
 
@@ -796,7 +798,7 @@ duration이 짧은데 delay만 크면 원인은 루프 **바깥**(GC 일시정�
 | duration도 크고, delay도 크다 | 루프가 **들어오는 일을 감당하지 못한다** | 커맨드 폭주(`field_tick_commands`), 큐 깊이, 시야 발행 비용 | 어느 단계가 비싼지 본다(12.4.4절) |
 | 둘 다 작은데 체감이 나쁘다 | 루프는 결백하다 | 요청을 루프에 직렬로 태우는 구조, 네트워크, 클라이언트 | 루프 밖으로 눈을 돌린다 |
 
-세 번째 줄은 가정이 아니다. 이 저장소의 첫 부하 측정에서 실제로 일어난 일이다. 게임 루프는 틱당 114µs만 썼고 큐도 GC도 한가했는데 이동 왕복은 느렸다. 원인은 루프 안이 아니라 `OnLoopAsync` 왕복을 직렬로 타는 구조였다. 단계별 PromQL과 판단 순서는 [관측 문서의 지연 진단 절](../../docs/observability.md)에 있다.
+세 번째 줄은 가정이 아니다. 이 저장소의 첫 부하 측정에서 실제로 일어난 일이다. 게임 루프는 틱당 114µs만 썼고 큐도 GC도 한가했는데 이동 왕복은 느렸다. 원인은 루프 안이 아니라 `OnLoopAsync` 왕복을 직렬로 타는 구조였다. 단계별 PromQL과 판단 순서는 [관측 문서의 지연 진단 절](../../docs/operations-runbook.md#observability)에 있다.
 
 ### 12.4.2 실험: `PeriodicTimer`는 밀린 틱을 어떻게 다루는가
 
@@ -899,7 +901,7 @@ Console.WriteLine($"틱 20개 실제 경과 {Stopwatch.GetElapsedTime(origin).To
 3. **비용은 시야 발행이 지배한다.** 200명에서 짝수 틱이 홀수 틱의 17~26배다. 200명에서 틱 비용의 약 94~96%가 `PublishVision`이다(짝수 틱 평균에서 홀수 틱 평균을 뺀 근사). 그래서 예산이 부족해지면 `docs/game-loop.md`가 말하듯 **먼 엔티티의 AOI 빈도를 낮추는 것**이 첫 번째 수단이다.
 4. **인원이 늘면 시야 비용이 선형보다 빠르게 는다.** 200명에서 500명으로 2.5배일 때 짝수 틱은 1.58ms에서 7.44ms로 4.7배다. 이유를 이 장에서 분석하지는 않았다. 16장(시야)에서 다룬다.
 
-**기준 문서의 수치와 어긋나는 점**: [AOI 구현 문서](../../docs/aoi-implementation.md)의 실서버 측정(최대 200명, 914초)은 틱 처리 평균이 **393µs**이고 위 표의 200명 평균은 835~1,193µs다. 두 값은 조건이 다르다. 문서의 값은 Debug 빌드의 실제 서버에 봇 200개가 접속해 움직인 것이고(가만히 서 있는 봇이 많으면 델타가 줄어든다), 위 값은 Release 빌드이지만 **모든 플레이어가 계속 움직이는** 조건이다. 어느 쪽이 "실제"에 가까운지는 이 장에서 가릴 수 없다. 두 값 모두 50ms 예산의 몇 퍼센트라는 결론은 같다.
+**기준 문서의 수치와 어긋나는 점**: [AOI 구현 문서](../../docs/performance-baseline.md#aoi-measurements)의 실서버 측정(최대 200명, 914초)은 틱 처리 평균이 **393µs**이고 위 표의 200명 평균은 835~1,193µs다. 두 값은 조건이 다르다. 문서의 값은 Debug 빌드의 실제 서버에 봇 200개가 접속해 움직인 것이고(가만히 서 있는 봇이 많으면 델타가 줄어든다), 위 값은 Release 빌드이지만 **모든 플레이어가 계속 움직이는** 조건이다. 어느 쪽이 "실제"에 가까운지는 이 장에서 가릴 수 없다. 두 값 모두 50ms 예산의 몇 퍼센트라는 결론은 같다.
 
 예산이 정말 모자라지는 순간의 대응 순서는 `docs/game-loop.md`가 적어 둔다. 먼 AOI 빈도를 낮추고, 그다음에 맵 분할이나 잡 시스템을 검토한다. 결정론적 입력 로그를 남기면 장애를 **리플레이**할 수 있지만 이 저장소는 그 비용(모든 입력을 기록하고 월드 상태를 결정론적으로 만드는 일)을 택하지 않았다.
 
@@ -1148,8 +1150,8 @@ sequenceDiagram
 | 문서의 서술 | 코드와 실측 |
 | --- | --- |
 | `docs/backpressure.md`: DB 레인은 "urgent 64 / save 256 / content 128"이고 `DbLane`이 "사망·퇴장 같은 urgent"를 나눈다 | 코드의 레인은 `Admission`, `Save`, `Content`다(`DbLane.cs`). 사망 즉시 저장은 `Save` 레인으로 가고(`OnPlayerDied`가 `BeginPeriodicSave`를 부른다), 퇴장 마지막 저장은 `Admission` 레인이다(`PersistAsync`의 기본값). 이름만 다른 것이 아니라 사망 저장이 "급한 줄"에 서지 않는다 |
-| `docs/observability.md`: `field_tick_duration`은 "커맨드 드레인 + 월드 tick + 포털 검사 + 저장 시작"이다 | 코드의 duration은 `RunTick` 시작부터 끝까지이므로 **시야 발행과 이상 관찰도 포함**한다(12.4.4절 측정에서 시야 발행이 지배적이다). `FieldMetrics.cs:50`의 설명도 같은 누락이다 |
-| `docs/observability.md` 6.1절: SLO "틱 지연 p99 < 10ms" | 부하 없는 Windows에서 직접 관찰한 `delay`의 13.9%가 10~20ms였다. p99가 10ms를 넘는다. 기준선 문서도 같은 분포를 타이머 해상도로 설명한다. 이 SLO는 Windows 개발 환경에서는 항상 어긴 것으로 나오고, 타이머 해상도가 1ms 안팎인 환경(주로 Linux)을 가정한 값으로 읽어야 한다 |
+| `docs/operations-runbook.md#observability`: `field_tick_duration`은 "커맨드 드레인 + 월드 tick + 포털 검사 + 저장 시작"이다 | 코드의 duration은 `RunTick` 시작부터 끝까지이므로 **시야 발행과 이상 관찰도 포함**한다(12.4.4절 측정에서 시야 발행이 지배적이다). `FieldMetrics.cs:50`의 설명도 같은 누락이다 |
+| `docs/operations-runbook.md#observability` 6.1절: SLO "틱 지연 p99 < 10ms" | 부하 없는 Windows에서 직접 관찰한 `delay`의 13.9%가 10~20ms였다. p99가 10ms를 넘는다. 기준선 문서도 같은 분포를 타이머 해상도로 설명한다. 이 SLO는 Windows 개발 환경에서는 항상 어긴 것으로 나오고, 타이머 해상도가 1ms 안팎인 환경(주로 Linux)을 가정한 값으로 읽어야 한다 |
 | `docs/game-loop.md`: "지연이 입력 판정과 lease 갱신까지 연쇄된다" | 입장(admission) lease 갱신은 루프 밖에서 직접 처리된다(`Program.cs:168-175`). **writer lease** 갱신만 주기 저장에 실려 루프의 영향을 받는다(12.4.5절) |
 | `docs/game-loop.md`: 예산을 넘으면 "다음 실제 틱으로 진행한다" | 실험에서 쌓이는 것은 **최대 한 틱**이고 곧바로 이어 처리될 수 있다(12.4.2절). 틀린 서술은 아니지만 "밀린 틱은 모두 버려진다"로 읽으면 부정확하다 |
 | `docs/game-loop.md`: 20Hz는 "CPU·대역폭과 MMO 조작 응답의 균형" | 측정상 틱의 CPU는 예산의 몇 퍼센트이고 대역폭은 틱이 아니라 AOI 주기가 정한다(12.2.5절). 50ms는 측정이 아니라 관례에서 온 값이다 |
@@ -1255,4 +1257,4 @@ dotnet run -c Release -- 400
 
 다음 **13장 플레이어 상태와 필드 월드 모델**은 이 루프가 매 틱 돌리는 **대상**을 본다. `FieldWorld`가 `PlayerState`와 `FieldNpc`를 어떻게 담는지, 세션과 엔티티가 어떤 관계인지, 상태를 한 번에 하나의 실행만 바꾼다는 규칙이 자료구조에서 어떻게 지켜지는지를 다룬다. 이 장의 `_players`와 `_playerGrid`, `PlayerState`의 `Saving`·`Dirty`·`Transferring` 같은 표시가 그 장의 출발점이다. 이어서 14장(맵·이동·충돌)은 12.3.4절의 `IsWalkable` 한 줄을 풀어 쓰고, 15장(클라이언트 예측)은 "서버와 클라이언트가 같은 식을 같은 간격으로 돌려야 하는 이유"를 이 장의 고정 틱에서 이어받는다.
 
-**함께 읽을 문서**: [고정 틱 게임 루프](../../docs/game-loop.md), [배압과 상한 큐](../../docs/backpressure.md), [관측성](../../docs/observability.md), [성능 기준선](../../docs/performance-baseline.md), [AOI 구현](../../docs/aoi-implementation.md), [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [운영 런북](../../docs/operations-runbook.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: 고정 틱 게임 루프, [배압과 상한 큐](../part6-concurrency/ch26-actor-queue-backpressure.md), [관측성](../../docs/operations-runbook.md#observability), [성능 기준선](../../docs/performance-baseline.md), [AOI 구현](../../docs/performance-baseline.md#aoi-measurements), [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md), [운영 런북](../../docs/operations-runbook.md), [용어집](../appendix/a-glossary.md).

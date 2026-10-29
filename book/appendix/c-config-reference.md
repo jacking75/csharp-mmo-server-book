@@ -312,4 +312,4 @@
 
 ## C.13 더 읽을 곳
 
-기동 시 검증이 왜 있는지는 [36장 36.9.2](../part7-operations/ch36-failures-vs-production.md#3692-이-장에서-새로-찾은-것)(죽은 설정 두 건)과 [겪은 실패](../../docs/lessons-learned.md) 5절, 쌍별 내부 키와 회전은 [33장](../part7-operations/ch33-deploy-shutdown-backup.md), 등록소와 증설 판단은 [31장](../part7-operations/ch31-scale-out.md)에서 다룬다.
+기동 시 검증이 왜 있는지는 [36장 36.9.2](../part7-operations/ch36-failures-vs-production.md#3692-이-장에서-새로-찾은-것)(죽은 설정 두 건)과 [겪은 실패](../part7-operations/ch36-failures-vs-production.md) 5절, 쌍별 내부 키와 회전은 [33장](../part7-operations/ch33-deploy-shutdown-backup.md), 등록소와 증설 판단은 [31장](../part7-operations/ch31-scale-out.md)에서 다룬다.

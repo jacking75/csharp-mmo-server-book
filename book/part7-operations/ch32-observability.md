@@ -26,7 +26,7 @@
 - **내 요청 하나가 Gateway에서 Field, DBWorker로 가는 동안 어디서 막혔는가?** (추적과 상관 ID가 답한다)
 - **그 사이 게임 안에서는 무슨 일이 벌어졌는가?** 골드는 늘었나, 아이템은 어디서 생겼나 (게임 로그가 답한다)
 
-학습용 서버는 대개 `Console.WriteLine`으로 끝낸다. 이 저장소는 [AGENTS.md](../../AGENTS.md)의 목표대로 **운영 수단(로그)을 기능과 함께** 갖추려 했다. 그래서 질문마다 다른 신호를 따로 만들고, 6종 서버가 모두 같은 방식으로 붙도록 `SharedObservability`라는 공통 프로젝트를 뒀다. [관측 문서](../../docs/observability.md)의 0절은 이 순서를 이렇게 정당화한다. 이 프로젝트는 AOI나 전투 루프보다 **측정 수단을 먼저** 만들었다. 부하 측정에서 "봇 32명이 5분을 못 버틴다"는 사실은 클라이언트 쪽 숫자로 얻었지만 **왜**인지는 서버 지표를 붙이고서야 알았다. 게임 루프가 틱당 114µs만 쓰고 큐도 GC도 한가하니 병목은 자원이 아니라 요청을 루프에 직렬로 태우는 구조라는 결론이었다([12장 12.4.1절](../part4-field/ch12-tick-loop.md)에 그 장면이 있다).
+학습용 서버는 대개 `Console.WriteLine`으로 끝낸다. 이 저장소는 [AGENTS.md](../../AGENTS.md)의 목표대로 **운영 수단(로그)을 기능과 함께** 갖추려 했다. 그래서 질문마다 다른 신호를 따로 만들고, 6종 서버가 모두 같은 방식으로 붙도록 `SharedObservability`라는 공통 프로젝트를 뒀다. [관측 문서](../../docs/operations-runbook.md#observability)의 0절은 이 순서를 이렇게 정당화한다. 이 프로젝트는 AOI나 전투 루프보다 **측정 수단을 먼저** 만들었다. 부하 측정에서 "봇 32명이 5분을 못 버틴다"는 사실은 클라이언트 쪽 숫자로 얻었지만 **왜**인지는 서버 지표를 붙이고서야 알았다. 게임 루프가 틱당 114µs만 쓰고 큐도 GC도 한가하니 병목은 자원이 아니라 요청을 루프에 직렬로 태우는 구조라는 결론이었다([12장 12.4.1절](../part4-field/ch12-tick-loop.md)에 그 장면이 있다).
 
 이 장은 그 수단이 **지금 어디까지 되어 있고 어디가 비어 있는지**를 이 책의 방식대로 코드와 실행으로 확인한다. 정직하게 먼저 말하면, 이 저장소의 관측은 뼈대가 단단하다. 6종 서버가 같은 템플릿과 같은 경로와 같은 인증을 쓰고, 틱 지연을 duration과 delay로 나눠 재는 설계는 상용 수준이다. 그러나 **실제로 서버를 띄워 한 줄씩 확인해 보니 다섯 군데가 약속과 달랐다.** 게임 로그가 넘쳐도 버린 수가 세어지지 않고, Field의 `/health/ready`가 DBWorker의 DB가 죽어도 정상이라고 답하고, 종료 중 readiness가 503이 아니라 응답 없음이고, `WorldId` 로그 필드는 어디에도 찍히지 않고, 로그를 받치는 비동기 싱크는 느려지면 말없이 버린다. 모두 32.6절에서 다시 만난다.
 
@@ -108,7 +108,7 @@ flowchart LR
   H -->|"/health/*"| O["기동 스크립트·오케스트레이터"]
 ```
 
-위 그림에서 한 가지를 눈여겨보자. 로그는 **파일로 떨어지고 끝**이다. 이 저장소에는 로그를 모으는 수집기가 없다. Prometheus, Grafana, Jaeger도 설정 파일만 있고 실제로 띄워 검증하지 않았다는 것이 [관측 문서](../../docs/observability.md) 9절의 정직한 고백이다. 이 장의 실습도 그래서 `/metrics` 본문과 로그 파일을 직접 읽는 데까지다.
+위 그림에서 한 가지를 눈여겨보자. 로그는 **파일로 떨어지고 끝**이다. 이 저장소에는 로그를 모으는 수집기가 없다. Prometheus, Grafana, Jaeger도 설정 파일만 있고 실제로 띄워 검증하지 않았다는 것이 [관측 문서](../../docs/operations-runbook.md#observability) 9절의 정직한 고백이다. 이 장의 실습도 그래서 `/metrics` 본문과 로그 파일을 직접 읽는 데까지다.
 
 ### 32.2.3 새로 나오는 말
 
@@ -129,7 +129,7 @@ flowchart LR
 
 ### 32.2.4 이 저장소가 지키는 관측 규칙 다섯 가지
 
-코드와 [관측 문서](../../docs/observability.md)를 같이 읽으면 규칙이 보인다. 아래 다섯은 코드의 주석과 구조에서 확인한 것이다.
+코드와 [관측 문서](../../docs/operations-runbook.md#observability)를 같이 읽으면 규칙이 보인다. 아래 다섯은 코드의 주석과 구조에서 확인한 것이다.
 
 1. **측정이 측정 대상을 바꾸면 안 된다.** 50ms 틱 루프 안에서는 할당을 만들지 않고(`TagList` 구조체와 상수 문자열), `Activity`를 만들지 않는다. 게이지 값은 루프가 밀어 넣고 scrape 스레드는 읽기만 한다(`Volatile`). FieldMetrics 클래스 주석의 첫 문장이 그 약속이다(32.3.4절).
 2. **라벨은 유한한 열거만 쓴다.** 캐릭터 ID나 세션 ID는 어떤 지표에도 라벨로 달리지 않는다. `queue`, `lane`, `result`, `kind`, `repository`, `shard`, `map`, `status`처럼 값의 종류가 코드로 정해진 것뿐이다(32.3.4절).
@@ -151,7 +151,7 @@ flowchart LR
 ```
 *`SharedObservability/GameServerLogging.cs:17-18`*
 
-`{Timestamp}` `[{Level:u3}]` `[{ServiceName}]` `[{CorrelationId}]` `{Message:lj}`의 다섯 칸이다. 이 템플릿을 **명시한 이유**가 있다. Serilog의 기본 출력 템플릿은 enrich로 붙인 속성을 렌더링하지 않는다. `ServiceName`과 `CorrelationId`가 로그 이벤트에 실려는 있어도 파일에는 안 찍혀서 grep이 불가능했다고 [관측 문서](../../docs/observability.md) 2절이 적었다. 실제 출력은 이렇다. 아래는 이 장을 쓰며 서버를 띄워 얻은 줄이다.
+`{Timestamp}` `[{Level:u3}]` `[{ServiceName}]` `[{CorrelationId}]` `{Message:lj}`의 다섯 칸이다. 이 템플릿을 **명시한 이유**가 있다. Serilog의 기본 출력 템플릿은 enrich로 붙인 속성을 렌더링하지 않는다. `ServiceName`과 `CorrelationId`가 로그 이벤트에 실려는 있어도 파일에는 안 찍혀서 grep이 불가능했다고 [관측 문서](../../docs/operations-runbook.md#observability) 2절이 적었다. 실제 출력은 이렇다. 아래는 이 장을 쓰며 서버를 띄워 얻은 줄이다.
 
 ```text
 2026-10-22 16:58:45.564 +09:00 [INF] [db-worker-world-1] [0af7651916cd43dd8448eb211c80319d] HTTP POST /internal/runtime/acquire responded 200 in 4.4062 ms
@@ -304,7 +304,7 @@ public static class GatewayTracing
 ```
 *`FieldServer/Infrastructure/DbOperationProcessor.cs:101-112`*
 
-   주석의 말대로 이것이 없으면 DBWorker 호출이 새 트레이스로 시작해 입장 요청이 Gateway부터 이어지지 않고 로그의 상관 ID도 끊긴다. 이 복원 코드는 [관측 문서](../../docs/observability.md) 9절이 "Field의 DB 큐를 건너서도 유지된다"고 확인한 사실이다.
+   주석의 말대로 이것이 없으면 DBWorker 호출이 새 트레이스로 시작해 입장 요청이 Gateway부터 이어지지 않고 로그의 상관 ID도 끊긴다. 이 복원 코드는 [관측 문서](../../docs/operations-runbook.md#observability) 9절이 "Field의 DB 큐를 건너서도 유지된다"고 확인한 사실이다.
 5. **DBWorker도 같은 방식으로 이어받는다.** 그래서 서로 다른 세 프로세스의 로그 파일이 한 ID로 이어진다.
 
 **[실행 확인]** 이 흐름을 Gateway 없이 확인했다. Field와 DBWorker를 띄우고 캐릭터 하나를 만든 뒤, Field의 `POST /internal/field/join`에 `traceparent: 00-0af7651916cd43dd8448eb211c80319d-00f067aa0ba902b7-01` 헤더를 직접 달아 호출했다(Gateway가 하는 일을 흉내 낸 것이다). 두 서버의 로그 파일에서 그 ID를 찾으면 위에서 본 두 줄만 나온다. DBWorker의 `runtime/acquire` 줄이 먼저고 Field의 `field/join` 줄이 나중이다(응답은 호출이 끝난 뒤에 쓰이기 때문이다).
@@ -749,7 +749,7 @@ stateDiagram-v2
 
 ### 32.3.7 게임 로그: 무엇을 물어볼지 먼저 정한다
 
-여기서부터는 서버를 진단하는 신호가 아니라 **사업이 묻는 신호**다. 상용 게임에서 로그 DB는 게임 DB만큼 중요하다. 정산, CS(고객 문의 대응), 밸런싱, 어뷰징 탐지가 전부 여기에 의존한다. 이 저장소는 "무엇을 남길지"가 아니라 **"무엇을 물어볼지"부터** 정했다. 그러지 않으면 로그는 "일단 다 남기고 아무것도 답하지 못하는" 상태가 되기 때문이다([게임 로그 문서](../../docs/game-log.md) 1절). 질문과 사건 종류의 대응을 다시 정리하면 이렇다.
+여기서부터는 서버를 진단하는 신호가 아니라 **사업이 묻는 신호**다. 상용 게임에서 로그 DB는 게임 DB만큼 중요하다. 정산, CS(고객 문의 대응), 밸런싱, 어뷰징 탐지가 전부 여기에 의존한다. 이 저장소는 "무엇을 남길지"가 아니라 **"무엇을 물어볼지"부터** 정했다. 그러지 않으면 로그는 "일단 다 남기고 아무것도 답하지 못하는" 상태가 되기 때문이다([게임 로그 문서](../../docs/operations-runbook.md#game-log) 1절). 질문과 사건 종류의 대응을 다시 정리하면 이렇다.
 
 | 사업이 묻는 것 | 사건 종류 | 숫자 칸(IntA, IntB, IntC) | 답하는 방식 |
 | --- | --- | --- | --- |
@@ -1100,7 +1100,7 @@ Gateway 쪽도 몇 줄 남는다. 로그인 성공 직후 `login`을 남기고, 
 
 ### 32.3.9 질의 예: SQL로 실제 질문에 답하기
 
-이 절은 [게임 로그 문서](../../docs/game-log.md) 4절의 질의를 **직접 실행**한 결과를 붙인다. 질의 본문은 그 문서의 코드 블록을 그대로 옮겼다. 데이터는 이 장을 쓰며 만든 것이다. 서버를 띄우고 `POST /internal/logs/append`로 사흘치(2026-10-19~21), 계정 5개, 154줄을 직접 넣었다(생성 스크립트의 시드를 고정해 재현 가능하다). `Detail`과 숫자 칸은 문서가 아니라 **코드가 실제로 남기는 형태**(`shop_buy`, `gm_grant` 등. 아래 참고)로 맞췄다. 숫자는 질문에 답하는 **모양**을 보이려는 것이지 게임의 실제 통계가 아니다.
+이 절은 [게임 로그 문서](../../docs/operations-runbook.md#game-log) 4절의 질의를 **직접 실행**한 결과를 붙인다. 질의 본문은 그 문서의 코드 블록을 그대로 옮겼다. 데이터는 이 장을 쓰며 만든 것이다. 서버를 띄우고 `POST /internal/logs/append`로 사흘치(2026-10-19~21), 계정 5개, 154줄을 직접 넣었다(생성 스크립트의 시드를 고정해 재현 가능하다). `Detail`과 숫자 칸은 문서가 아니라 **코드가 실제로 남기는 형태**(`shop_buy`, `gm_grant` 등. 아래 참고)로 맞췄다. 숫자는 질문에 답하는 **모양**을 보이려는 것이지 게임의 실제 통계가 아니다.
 
 **하루 접속자 수(DAU).**
 
@@ -1112,7 +1112,7 @@ WHERE EventType = 'login'
 GROUP BY Day
 ORDER BY Day DESC;
 ```
-*`docs/game-log.md:115-120`*
+*`docs/operations-runbook.md#game-log:115-120`*
 
 ```text
 Day        | Dau
@@ -1134,7 +1134,7 @@ FROM GameEvent
 WHERE EventType = 'currency'
 GROUP BY Day ORDER BY Day DESC;
 ```
-*`docs/game-log.md:156-162`*
+*`docs/operations-runbook.md#game-log:156-162`*
 
 ```text
 Day        | Faucet | Sink | Net
@@ -1150,7 +1150,7 @@ SELECT Detail, SUM(IntA) AS Net, COUNT(*) AS Rows
 FROM GameEvent WHERE EventType = 'currency'
 GROUP BY Detail ORDER BY ABS(SUM(IntA)) DESC;
 ```
-*`docs/game-log.md:168-170`*
+*`docs/operations-runbook.md#game-log:168-170`*
 
 ```text
 Detail   | Net  | Rows
@@ -1168,7 +1168,7 @@ SELECT IntA AS ItemCode, Detail AS Source, SUM(IntB) AS Quantity
 FROM GameEvent WHERE EventType = 'item_gain'
 GROUP BY IntA, Detail ORDER BY Quantity DESC LIMIT 30;
 ```
-*`docs/game-log.md:204-206`*
+*`docs/operations-runbook.md#game-log:204-206`*
 
 ```text
 ItemCode | Source   | Quantity
@@ -1221,7 +1221,7 @@ DAU 질의에는 시간 조건이 없어서 `login` 줄 **전체**를 훑는다.
 
 ### 32.4.1 시나리오 A: "여러 명이 동시에 렉"
 
-가장 흔한 신고다. [12장 12.4.1절](../part4-field/ch12-tick-loop.md)의 표가 결정 규칙이다: delay만 크면 루프 바깥, 둘 다 크면 루프가 감당 못 함, 둘 다 작은데 체감이 나쁘면 루프는 결백. 질의는 이렇다. 아래는 [관측 문서](../../docs/observability.md) 7절의 식이다.
+가장 흔한 신고다. [12장 12.4.1절](../part4-field/ch12-tick-loop.md)의 표가 결정 규칙이다: delay만 크면 루프 바깥, 둘 다 크면 루프가 감당 못 함, 둘 다 작은데 체감이 나쁘면 루프는 결백. 질의는 이렇다. 아래는 [관측 문서](../../docs/operations-runbook.md#observability) 7절의 식이다.
 
 ```promql
 histogram_quantile(0.99, sum by (le, service) (rate(field_tick_delay_seconds_bucket[1m])))
@@ -1370,7 +1370,7 @@ blockWhenFull=True:  쓰는 쪽 소요 8200ms, 싱크가 받은 수 50000 / 5000
 
 ### 32.6.1 학습용으로 단순화했거나 못 한 것
 
-- **관측 스택을 실제로 띄워 검증하지 않았다.** Prometheus, Grafana, Jaeger는 설정 파일만 있다([관측 문서](../../docs/observability.md) 9절). 이 장에서도 설치되지 않아 실행하지 못했다. 설정 파일의 문법과 지표 이름의 일치까지만 확인했다.
+- **관측 스택을 실제로 띄워 검증하지 않았다.** Prometheus, Grafana, Jaeger는 설정 파일만 있다([관측 문서](../../docs/operations-runbook.md#observability) 9절). 이 장에서도 설치되지 않아 실행하지 못했다. 설정 파일의 문법과 지표 이름의 일치까지만 확인했다.
 - **알림 규칙이 없다.** 문서는 의도적이라고 밝혔다. 그 결과 SLO 표는 읽기 위한 계약일 뿐 아무도 호출받지 않는다.
 - **대시보드가 하나다.** 필드 틱 한 장. Gateway, DBWorker, 게임 로그 적재는 대시보드가 없다.
 - **로그를 모으는 수집기가 없다.** 15개 프로세스의 파일을 사람이 grep한다.
@@ -1381,13 +1381,13 @@ blockWhenFull=True:  쓰는 쪽 소요 8200ms, 싱크가 받은 수 50000 / 5000
 
 | 문서 | 문서의 서술 | 코드와 실행 |
 | --- | --- | --- |
-| `docs/game-log.md` 3절, `docs/observability.md` 4절, `docs/operations-runbook.md` 9.2절 | `dropped`가 0이 아니면 적재가 밀리는 것이고 "이 계기가 유일한 신호", 런북은 "`GameLogClient.Dropped`/`Dropped` 카운터를 본다" | 큐가 넘치면 `dropped`는 오르지 않는다(32.4.3절, 실행 확인). `GameLogClient.Dropped`는 지표로도 노출되지 않아 읽을 길이 없다 |
-| `docs/game-log.md` 2.3절 | `item_gain`의 `Detail`은 `npc_drop`·`shop`·`trade`·`quest`·`gm`, `currency`의 `Detail`은 `npc_kill`·`shop`·`trade`·`quest`. 모든 `currency`의 `IntB`는 변동 뒤 잔액 | 코드: `item_gain`은 `npc_drop`·`mail`·`gm_grant`뿐(상점·거래·퀘스트는 없음). 상점의 `currency`는 `shop_buy`·`shop_sell`. 거래의 `currency`는 `IntB`가 0 |
-| `docs/observability.md` 2절 | "`ServiceName`·`WorldId`·`CorrelationId`는 자동으로 채워진다" | 이벤트 속성에는 실리지만 **출력 템플릿에 `{WorldId}`가 없어** 콘솔·파일 어디에도 찍히지 않는다. `LogFields.AccountId/CharacterId/AdmissionId`는 정의만 있고 참조하는 코드가 없다 |
-| `docs/observability.md` 2절 | "롤링 주기와 보존 기간(일 단위, 14일)" | `retainedFileCountLimit: 14`는 **파일 14개**다. 프로세스가 매일 뜨지 않으면 14일보다 오래 남는다 |
-| `docs/observability.md` 4절 지표 표 | Field 지표 9개, Gateway 지표 5개를 나열 | 코드는 Field 16개, Gateway 8개. 빠진 것: `field_db_queue_depth`, `field_save_failed_total`, `field_leave_save_failed_total`, `field_command_failed_total`, `field_aoi_cycle_skipped_total`, `field_packet_oversized_total`, `field_anomaly_detected_total`, `gateway_rate_limited_total`, `gateway_session_resumed_total`, `gateway_forward_dropped_total`. `field_db_queue_rejected_total`의 `lane` 라벨도 빠졌다. `gateway_field_link`의 라벨은 문서에 `map`뿐이나 코드는 `map`과 `channel`. 같은 문서 6.1절(SLO 표)은 이 빠진 지표 몇 개를 사용한다 |
-| `docs/observability.md` 5절 | "종료가 시작되면 `not-draining`이 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. liveness는 건드리지 않는다" | 웹 서버가 먼저 닫혀 readiness·liveness 모두 503이 아니라 **응답 없음**(Field 실행 확인, [25장 W2](../part6-concurrency/ch25-async-task-cancel.md)) |
-| `docs/observability.md` 5절 | DBWorker readiness는 "`database` — Game 커넥션 열기" | 코드는 Game과 **Master** 커넥션을 둘 다 연다(`DBWorkerServer/Program.cs:36-41`) |
+| `docs/operations-runbook.md#game-log` 3절, `docs/operations-runbook.md#observability` 4절, `docs/operations-runbook.md` 9.2절 | `dropped`가 0이 아니면 적재가 밀리는 것이고 "이 계기가 유일한 신호", 런북은 "`GameLogClient.Dropped`/`Dropped` 카운터를 본다" | 큐가 넘치면 `dropped`는 오르지 않는다(32.4.3절, 실행 확인). `GameLogClient.Dropped`는 지표로도 노출되지 않아 읽을 길이 없다 |
+| `docs/operations-runbook.md#game-log` 2.3절 | `item_gain`의 `Detail`은 `npc_drop`·`shop`·`trade`·`quest`·`gm`, `currency`의 `Detail`은 `npc_kill`·`shop`·`trade`·`quest`. 모든 `currency`의 `IntB`는 변동 뒤 잔액 | 코드: `item_gain`은 `npc_drop`·`mail`·`gm_grant`뿐(상점·거래·퀘스트는 없음). 상점의 `currency`는 `shop_buy`·`shop_sell`. 거래의 `currency`는 `IntB`가 0 |
+| `docs/operations-runbook.md#observability` 2절 | "`ServiceName`·`WorldId`·`CorrelationId`는 자동으로 채워진다" | 이벤트 속성에는 실리지만 **출력 템플릿에 `{WorldId}`가 없어** 콘솔·파일 어디에도 찍히지 않는다. `LogFields.AccountId/CharacterId/AdmissionId`는 정의만 있고 참조하는 코드가 없다 |
+| `docs/operations-runbook.md#observability` 2절 | "롤링 주기와 보존 기간(일 단위, 14일)" | `retainedFileCountLimit: 14`는 **파일 14개**다. 프로세스가 매일 뜨지 않으면 14일보다 오래 남는다 |
+| `docs/operations-runbook.md#observability` 4절 지표 표 | Field 지표 9개, Gateway 지표 5개를 나열 | 코드는 Field 16개, Gateway 8개. 빠진 것: `field_db_queue_depth`, `field_save_failed_total`, `field_leave_save_failed_total`, `field_command_failed_total`, `field_aoi_cycle_skipped_total`, `field_packet_oversized_total`, `field_anomaly_detected_total`, `gateway_rate_limited_total`, `gateway_session_resumed_total`, `gateway_forward_dropped_total`. `field_db_queue_rejected_total`의 `lane` 라벨도 빠졌다. `gateway_field_link`의 라벨은 문서에 `map`뿐이나 코드는 `map`과 `channel`. 같은 문서 6.1절(SLO 표)은 이 빠진 지표 몇 개를 사용한다 |
+| `docs/operations-runbook.md#observability` 5절 | "종료가 시작되면 `not-draining`이 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. liveness는 건드리지 않는다" | 웹 서버가 먼저 닫혀 readiness·liveness 모두 503이 아니라 **응답 없음**(Field 실행 확인, [25장 W2](../part6-concurrency/ch25-async-task-cancel.md)) |
+| `docs/operations-runbook.md#observability` 5절 | DBWorker readiness는 "`database` — Game 커넥션 열기" | 코드는 Game과 **Master** 커넥션을 둘 다 연다(`DBWorkerServer/Program.cs:36-41`) |
 | `docs/operations-runbook.md` 9.1절 | 로그의 `TraceId`로 요청을 따라간다 | 로그 템플릿에 찍히는 칸의 이름은 `CorrelationId`다. 값은 TraceId와 같지만 로그에서 `TraceId`로 검색하면 나오지 않는다 |
 
 ### 32.6.3 코드에서 찾은 관측 공백 총정리
@@ -1410,7 +1410,7 @@ blockWhenFull=True:  쓰는 쪽 소요 8200ms, 싱크가 받은 수 50000 / 5000
 | 12 | **죽은 로그 필드** | (일부 고침: 로그 언어는 영어로 통일했다. `WorldId` 미출력 등은 그대로) `WorldId`는 템플릿에 없어 출력되지 않는다. `LogFields`의 세 상수는 쓰이지 않는다. `FromLogContext`도 쓰는 곳이 없다. 로그 메시지 언어가 한글·영어 섞여 있다(208개 중 36개가 한글) | 코드(grep) |
 | 13 | **노출** | LoginServer는 `0.0.0.0`에 바인딩되고 `/metrics`·`/health`가 인증에서 면제된다. 외부에서 읽히는지는 실행하지 않았다 | 코드 |
 | 14 | **게임 로그 범위** | 아이템 증감 사건이 일부 경로(`npc_drop`·`mail`·`gm_grant`, `discard`)뿐이다. 상점·거래의 아이템 이동은 로그에 남지 않는다. `Detail` 값이 문서와 다르다(`shop_buy`·`gm_grant` 대 `shop`·`gm`). 거래의 `currency`는 `IntB`(잔액)를 채우지 않는다 | 코드(grep), 질의 실행 |
-| 15 | **게임 로그 정확성** | (일부 고침: 배치 INSERT 실패는 두 번 더 시도하고, `EventType`·`Detail`은 열 크기로 잘라 한 줄이 배치를 깨뜨리지 못한다. 커밋과 `Enqueue` 사이의 소실과 강제 종료 시 `logout` 없음은 그대로 — `docs/game-log.md` 3절) 커밋과 `Enqueue` 사이, `Enqueue`와 INSERT 사이의 프로세스 종료에서 줄이 사라진다. `logout`은 강제 종료 시 없다. 배치 실패 시 200줄이 재시도 없이 버려진다. 엔진별 열 크기(MySQL `VARCHAR(256)`) 불일치로 한 줄이 배치 전체를 깨뜨릴 수 있다 | 코드(MySQL은 도출) |
+| 15 | **게임 로그 정확성** | (일부 고침: 배치 INSERT 실패는 두 번 더 시도하고, `EventType`·`Detail`은 열 크기로 잘라 한 줄이 배치를 깨뜨리지 못한다. 커밋과 `Enqueue` 사이의 소실과 강제 종료 시 `logout` 없음은 그대로 — `docs/operations-runbook.md#game-log` 3절) 커밋과 `Enqueue` 사이, `Enqueue`와 INSERT 사이의 프로세스 종료에서 줄이 사라진다. `logout`은 강제 종료 시 없다. 배치 실패 시 200줄이 재시도 없이 버려진다. 엔진별 열 크기(MySQL `VARCHAR(256)`) 불일치로 한 줄이 배치 전체를 깨뜨릴 수 있다 | 코드(MySQL은 도출) |
 | 16 | **게임 로그 운영** | 보존 정책도 집계 표도 없다. DAU 질의는 시간 조건이 없다. 시각은 서버 시계다 | 코드 |
 | 17 | **시험 부재** | (일부 고침: `GameLogQueueTests`·`LogThrottleTests`·`SchemaProbeTests` 추가) 관측 코드(`SharedObservability`)를 시험하는 코드가 사실상 없다. 위 1·2·12번은 정책 이름과 구현 조합을 시험했다면 잡혔을 결함이다 | 코드(`tests/` 검색) |
 | 18 | **검증 못 함** | Prometheus·Grafana·Jaeger 실제 실행, PromQL 결과, 대시보드 렌더링, OTLP 내보내기, MySQL/PostgreSQL에서의 게임 로그 INSERT | 미실행 |
@@ -1522,7 +1522,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:6394/internal/shutdown -Hea
 python -c "import yaml;y=yaml.safe_load(open('tools/observability/prometheus.yml',encoding='utf-8'));print([(j['job_name'],len(j['static_configs'])) for j in y['scrape_configs']])"
 ```
 
-**[실행 확인]** (1)은 32.4.2절의 표다(live 200, ready 503, 틱 delay 불변). (2)는 첫 응답 `ready=200` 뒤 `ready`와 `live`가 모두 응답 없음이었다. (3)은 job 여섯 개가 나왔고(`field` 6개 대상, `gateway` 3, `npc` 2, `db-worker` 2, `login` 1, `character-info` 1), 대시보드 `field-tick.json`의 질의가 쓰는 지표 이름 다섯 개(`field_tick_delay_seconds_bucket`, `field_tick_duration_seconds_bucket`, `field_characters`, `field_queue_depth`, `field_snapshot_sent_bytes_total`)가 모두 실제 `/metrics`에 존재했다(캐릭터 한 명을 입장시킨 Field에서 확인했다. 카운터인 마지막 이름은 첫 증가 전에는 나타나지 않는다). **한계**: 이름이 존재한다는 것까지이고 PromQL이 의도한 그래프를 그리는지는 확인하지 못했다. Prometheus를 띄워 보려면 [관측 문서](../../docs/observability.md) 6절의 명령을 따른다. 이 PC에서는 실행하지 못했다.
+**[실행 확인]** (1)은 32.4.2절의 표다(live 200, ready 503, 틱 delay 불변). (2)는 첫 응답 `ready=200` 뒤 `ready`와 `live`가 모두 응답 없음이었다. (3)은 job 여섯 개가 나왔고(`field` 6개 대상, `gateway` 3, `npc` 2, `db-worker` 2, `login` 1, `character-info` 1), 대시보드 `field-tick.json`의 질의가 쓰는 지표 이름 다섯 개(`field_tick_delay_seconds_bucket`, `field_tick_duration_seconds_bucket`, `field_characters`, `field_queue_depth`, `field_snapshot_sent_bytes_total`)가 모두 실제 `/metrics`에 존재했다(캐릭터 한 명을 입장시킨 Field에서 확인했다. 카운터인 마지막 이름은 첫 증가 전에는 나타나지 않는다). **한계**: 이름이 존재한다는 것까지이고 PromQL이 의도한 그래프를 그리는지는 확인하지 못했다. Prometheus를 띄워 보려면 [관측 문서](../../docs/operations-runbook.md#observability) 6절의 명령을 따른다. 이 PC에서는 실행하지 못했다.
 
 끝나면 **자기가 띄운 PID만** 종료하고 `redis-cli -p 6392 shutdown nosave`로 Redis를 정리한다(WSL의 `REDISCLI_AUTH`가 설정돼 있으면 `unset REDISCLI_AUTH`부터). 임시 폴더(복사한 출력 폴더, SQLite 파일)는 저장소 밖에 있으니 지워도 된다.
 
@@ -1547,4 +1547,4 @@ python -c "import yaml;y=yaml.safe_load(open('tools/observability/prometheus.yml
 
 다음 **[33장 배포·정상 종료·백업과 복구](ch33-deploy-shutdown-backup.md)**는 이 장이 끝에서 만난 질문을 이어받는다. `/internal/shutdown`을 부르면 서버가 어떤 순서로 손님을 빼고 저장하고 닫는가, 배포 스크립트가 `/health/ready`로 무엇을 기다리고 어떤 순서로 서버를 내리는가, 그리고 모든 관측이 "무슨 일이 일어났는지"를 알려 줘도 데이터가 사라졌을 때 되돌리는 백업·복구는 어떻게 훈련하는가. 이 장의 W2(종료 중 readiness)와 `Failed=` 로그가 그 장의 출발점이다.
 
-**함께 읽을 문서**: [관측](../../docs/observability.md), [게임 로그(BI)](../../docs/game-log.md), [운영 런북](../../docs/operations-runbook.md), [배압과 상한 큐](../../docs/backpressure.md), [성능 기준선](../../docs/performance-baseline.md), [겪은 실패와 교훈](../../docs/lessons-learned.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: [관측](../../docs/operations-runbook.md#observability), [게임 로그(BI)](../../docs/operations-runbook.md#game-log), [운영 런북](../../docs/operations-runbook.md), [배압과 상한 큐](../part6-concurrency/ch26-actor-queue-backpressure.md), [성능 기준선](../../docs/performance-baseline.md), [겪은 실패와 교훈](ch36-failures-vs-production.md), [용어집](../appendix/a-glossary.md).

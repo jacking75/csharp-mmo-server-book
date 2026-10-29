@@ -1,6 +1,8 @@
 # 부록 D. 코드 읽기 지도
 
-> 주제 하나마다 **먼저 열 파일**, **확인할 테스트**, **이 책의 장**을 짝지었다. 저장소의 [`docs/learning-path.md`](../../docs/learning-path.md)가 여덟 단계로 요약한 것을 이 책의 7부 구성(1~36장) 전체로 넓힌 것이다. 표에 적은 파일·테스트 클래스·검사 함수·스크립트는 스크립트로 실제 존재를 확인했다.
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
+> 주제 하나마다 **먼저 열 파일**, **확인할 테스트**, **이 책의 장**을 짝지었다. 이 책의 7부 구성(1~36장) 전체를 주제별로 찾아볼 수 있다. 표에 적은 파일·테스트 클래스·검사 함수·스크립트는 스크립트로 실제 존재를 확인했다.
 
 ## D.1 읽는 법
 
@@ -47,7 +49,7 @@
 | --- | --- | --- | --- |
 | 프로젝트 둘러보기와 서버 한꺼번에 띄우기 | `README.md`<br>`tools/local/Start-Servers.ps1`<br>`TestClient/Program.cs` | `tools/local/Run-Checks.ps1` | [1장](../part1-start/ch01-welcome.md) |
 | 서버 권위와 틱의 감각 | `FieldServer/World/FieldWorld.cs` (`TickPeriod`)<br>`FieldServer/World/FieldRuntime.cs` (`ExecuteAsync`) | `FieldWorldTickTests`<br>`PlayerInputTests` | [2장](../part1-start/ch02-server-basics.md) |
-| 서버 여섯 종의 책임과 경계 | `docs/architecture.md`<br>`MMORPG.slnx`<br>`GatewayServer/Program.cs`<br>`FieldServer/Program.cs` | 구현 검사 `VerifyServerConfigurationContracts`<br>각 서버의 `Program.cs`가 그 서버의 조립도이다. | [3장](../part1-start/ch03-architecture.md) |
+| 서버 여섯 종의 책임과 경계 | `book/part1-start/ch03-architecture.md`<br>`MMORPG.slnx`<br>`GatewayServer/Program.cs`<br>`FieldServer/Program.cs` | 구현 검사 `VerifyServerConfigurationContracts`<br>각 서버의 `Program.cs`가 그 서버의 조립도이다. | [3장](../part1-start/ch03-architecture.md) |
 
 ### 2부 통신의 기초
 
@@ -100,7 +102,7 @@
 | 액터형 명령 큐와 배압 | `FieldServer/World/FieldRuntime.cs` (`MaxPendingCommands`)<br>`GatewayServer/Networking/SessionRateLimiter.cs`<br>`FieldServer/Infrastructure/DbOperationProcessor.cs`<br>`FieldServer/Infrastructure/DbLane.cs` | `SessionRateLimiterTests`<br>`DbOperationProcessorTests`<br>구현 검사 `VerifyBoundedQueuesAndTransferCancellationAsync` | [26장](../part6-concurrency/ch26-actor-queue-backpressure.md) |
 | 단일 writer와 lease·epoch | `DBWorkerServer/CharacterRepository.cs` (`OwnerEpoch`)<br>`DBWorkerServer/NpcRepository.cs`<br>`FieldServer/AdmissionRegistry.cs` | 구현 검사 `VerifyDbWorkerReplayAndOwnershipAsync`<br>`FieldRuntimeLeaveTests`<br>DB 계약 검사는 `tests/ImplementationChecks/DatabaseContractVerification.cs`(35장 35.3.8). | [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md) |
 | 트랜잭션·멱등·영수증 | `DBWorkerServer/CombatRepository.cs`<br>`DBWorkerServer/EconomyRepository.cs`<br>`DBWorkerServer/OperationReceiptCleanup.cs` | 구현 검사 `VerifyOperationReceiptRetentionAsync`<br>구현 검사 `VerifyDbWorkerReplayAndOwnershipAsync` | [28장](../part6-concurrency/ch28-transaction-idempotency.md) |
-| 동시성 버그 사례와 검증 | `FieldServer/World/AnomalyWatch.cs`<br>`docs/lessons-learned.md` | `AnomalyWatchTests`<br>`FieldRuntimeResilienceTests` | [29장](../part6-concurrency/ch29-concurrency-bugs.md) |
+| 동시성 버그 사례와 검증 | `FieldServer/World/AnomalyWatch.cs`<br>`book/part7-operations/ch36-failures-vs-production.md` | `AnomalyWatchTests`<br>`FieldRuntimeResilienceTests` | [29장](../part6-concurrency/ch29-concurrency-bugs.md) |
 
 ### 7부 운영
 
@@ -112,7 +114,7 @@
 | 배포·정상 종료·백업과 복구 | `tools/deploy/deployment.json`<br>`tools/deploy/Start-Deployment.ps1`<br>`tools/deploy/Stop-Deployment.ps1`<br>`tools/ops/Backup-Database.ps1`<br>`tools/ops/Invoke-RecoveryDrill.ps1` | `OpsRestoreTests`<br>`tools/local/Invoke-FailureRecoveryChecks.ps1` | [33장](../part7-operations/ch33-deploy-shutdown-backup.md) |
 | 보안과 치팅 대응 | `GatewayServer/Networking/SessionRateLimiter.cs`<br>`FieldServer/World/AnomalyWatch.cs`<br>`LoginServer/Api/Middleware/CheckAuthenticatedUser.cs`<br>`SharedProtocol/MessageSigner.cs`<br>`SECURITY.md` | `SessionRateLimiterTests`<br>`AnomalyWatchTests`<br>`CheckAuthenticatedUserTests`<br>구현 검사 `VerifyRedisValueSigning` | [34장](../part7-operations/ch34-security-cheat.md) |
 | 테스트와 검증 체계 | `tools/local/Run-Checks.ps1`<br>`tests/UnitTests/FieldRuntimeFixture.cs`<br>`tests/ImplementationChecks/DatabaseContractVerification.cs`<br>`tests/LoadClient/LoadBot.cs` | `tools/local/Invoke-EndToEndChecks.ps1`<br>`tools/local/Invoke-LoadTest.ps1` | [35장](../part7-operations/ch35-testing.md) |
-| 겪은 실패와 상용과의 거리 | `docs/lessons-learned.md`<br>`docs/production-gap.md`<br>`tools/local/Invoke-ProductionGapChecks.ps1` | `tools/local/Invoke-ProductionGapChecks.ps1` | [36장](../part7-operations/ch36-failures-vs-production.md) |
+| 겪은 실패와 상용과의 거리 | `book/part7-operations/ch36-failures-vs-production.md`<br>`docs/production-gap.md`<br>`tools/local/Invoke-ProductionGapChecks.ps1` | `tools/local/Invoke-ProductionGapChecks.ps1` | [36장](../part7-operations/ch36-failures-vs-production.md) |
 
 ## D.4 큰 파일을 읽는 순서
 

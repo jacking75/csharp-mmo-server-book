@@ -1,5 +1,7 @@
 # 14장 맵·이동·충돌
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 캐릭터가 월드에 서 있는 순간에서 시작해, **키 하나를 누르면 서버가 캐릭터의 위치를 어떻게 바꾸는지**를 끝까지 따라간다. 땅이 어떤 자료로 적혀 있고, 그 땅 위의 한 점이 서 있을 수 있는지를 어떻게 판정하며, 클라이언트가 보낸 "오른쪽으로 간다"는 한 줄이 열 곳의 검사를 지나 12픽셀의 이동이 되는 과정이다. 12장이 **언제** 월드를 바꾸는지를, 13장이 **무엇을** 바꾸는지를 다뤘다면 이 장은 **어떻게** 바꾸는지, 그리고 **믿을 수 없는 입력을 받고도 월드가 망가지지 않는 이유**를 다룬다.
 
 **먼저 알고 오면 좋은 것**: 서버가 시간을 쥐고 50ms마다 월드를 한 걸음 갱신한다는 것([12장](ch12-tick-loop.md)), `PlayerState`가 위치와 입력 상태를 든다는 것([13장](ch13-player-world-model.md)), 입장 후 Gateway가 클라이언트 패킷을 Field로 전달한다는 것([10장](../part3-entry/ch10-gateway-field-entry.md)). 클라이언트가 이 입력으로 자기 화면을 미리 움직이는 이야기는 [15장](ch15-client-prediction.md)이 맡으므로 여기서는 **서버 쪽 식**까지만 본다.
@@ -78,7 +80,7 @@ sequenceDiagram
 | **축 분리 충돌** | X 이동과 Y 이동을 따로 판정하는 방식 | `FieldWorld.Tick` |
 | **터널링(tunneling)** | 한 걸음이 벽보다 커서 도착점만 검사하는 충돌이 벽을 건너뛰는 현상 | 14.4.9절 |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다.
 
 ### 14.2.3 두 좌표계: 칸과 픽셀
 
@@ -192,7 +194,7 @@ public sealed class MapDataFile
 
 포털은 이 맵의 (896, 1088)에서 시작하는 64 x 64픽셀 사각형이고, 밟으면 맵 1의 (2112, 1216)으로 간다. 포털을 밟았는지는 틱마다 `MapCatalog.TryGetPortal`이 사각형 안에 점이 있는지로 보며, 이후 전이 절차는 [18장](ch18-transition-leave-save.md)이 다룬다.
 
-> **다른 단위가 섞여 있다는 점을 기억하자.** `tiles`와 `objects`는 칸 단위, `spawnX/Y`와 `portals`, 서비스 NPC의 `x/y`는 픽셀 단위다. 단위가 섞인 파일은 실수하기 쉽다. 이 저장소는 단위를 이름에 쓰지 않고 파일 형식 문서(`docs/data-pipeline.md`)와 관례에 맡긴다. 14.6절에 적었다.
+> **다른 단위가 섞여 있다는 점을 기억하자.** `tiles`와 `objects`는 칸 단위, `spawnX/Y`와 `portals`, 서비스 NPC의 `x/y`는 픽셀 단위다. 단위가 섞인 파일은 실수하기 쉽다. 이 저장소는 단위를 이름에 쓰지 않고 파일 형식 문서(`docs/usage.md#data-pipeline`)와 관례에 맡긴다. 14.6절에 적었다.
 
 ### 14.3.2 글자와 지형: `TileType`
 
@@ -232,7 +234,7 @@ public static class TileTypeExtensions
 
 막는 것은 `Water`, `Cliff`, `Wall`, `Lava` 네 가지다. 같은 열거형에 `Cave`, `Snow`, `Swamp`처럼 **걸을 수 있지만 이름만 다른** 값이 있고, `Lava`는 "피해 규칙 없이 이동만 막는다"는 주석이 붙어 있다. 즉 이 서버의 지형은 **통행 여부만** 가진다. 늪이 느리게 하거나 용암이 피해를 주는 규칙은 아직 없다. 못 한 것으로 14.6절에 적었다.
 
-> **문서와 코드가 어긋난 곳.** `docs/data-pipeline.md` 2.3절의 글자 표에는 `G D R S F L B W C X` 열 개만 있다. 코드의 `Legend`에는 `V`(동굴), `A`(용암), `N`(눈), `M`(늪)이 더 있어 모두 14개다. 맵 3과 4가 새 글자를 쓰는데 문서가 따라오지 못했다. 코드를 기준으로 읽자.
+> **문서와 코드가 어긋난 곳.** `docs/usage.md#data-pipeline` 2.3절의 글자 표에는 `G D R S F L B W C X` 열 개만 있다. 코드의 `Legend`에는 `V`(동굴), `A`(용암), `N`(눈), `M`(늪)이 더 있어 모두 14개다. 맵 3과 4가 새 글자를 쓰는데 문서가 따라오지 못했다. 코드를 기준으로 읽자.
 
 ### 14.3.3 오브젝트와 충돌 사각형: `MapObjectCatalog`
 
@@ -1185,8 +1187,8 @@ flowchart TD
 | 문서 | 문서가 말하는 것 | 코드 |
 | --- | --- | --- |
 | `docs/client-prediction.md` | 먼저 `PlayerState.ApplyMove`를 열라고 한다 | 그런 메서드는 없다. 입력은 `FieldWorld.ApplyMove` → `PlayerState.SetInput`이고 이동 계산은 `FieldWorld.Tick`에 있다 |
-| `docs/data-pipeline.md` 2.3절 | 글자 표가 `G D R S F L B W C X` 열 개 | `MapDataFile.Legend`에 `V A N M`이 더 있어 14개다 |
-| `docs/data-pipeline.md` 2.4절 | "버전이 다른 프로세스는 서로 입장을 거절한다" | Gateway↔Field 링크 단계에서 거절되고, 클라이언트는 입장 응답이 아니라 시야 패킷에서 무시한다. 말은 맞지만 "입장 거절"로 드러나지 않는다 |
+| `docs/usage.md#data-pipeline` 2.3절 | 글자 표가 `G D R S F L B W C X` 열 개 | `MapDataFile.Legend`에 `V A N M`이 더 있어 14개다 |
+| `docs/usage.md#data-pipeline` 2.4절 | "버전이 다른 프로세스는 서로 입장을 거절한다" | Gateway↔Field 링크 단계에서 거절되고, 클라이언트는 입장 응답이 아니라 시야 패킷에서 무시한다. 말은 맞지만 "입장 거절"로 드러나지 않는다 |
 | `docs/game-loop.md` | "입력 상한 초당 30" | Field의 `SetInput` 값(`MaxInputsPerSecond`)이다. Gateway 기본값도 이제 30으로 같다(14.6.2절 7번) |
 | `docs/performance-baseline.md` 73행 | "3회 위반 시 이동 차단" | 거절된 입력 3건이다. 위반은 창과 무관하게 누적된다(14.6.2절 6번) |
 
@@ -1390,4 +1392,4 @@ TestClient로 직접 걸어 보는 것은 [도출]이다. TestClient는 MonoGame
 
 다음 **15장 클라이언트 예측·보정·보간**은 이 장에서 서버가 하는 일의 거울상을 본다. 클라이언트는 방향을 보내면서 **같은 식으로** 자기 캐릭터를 먼저 움직이고(`ApplyInput`), 서버가 `EntityDelta`에 실어 보낸 `LastProcessedInputSequence`와 `SelfX/Y`로 어긋남을 고친다(`Reconcile`). 이 장에서 확인한 속도 상수 240과 서버의 직업별 속도의 차이, 틱마다 12픽셀로 같아야 하는 이유, 축 분리 순서까지 같아야 하는 이유가 그 장의 출발점이다. 그 뒤 [16장 시야(AOI)](ch16-aoi.md)는 이 장에서 확정된 위치가 `_playerGrid`를 거쳐 누구에게 보이는지를 다룬다.
 
-**함께 읽을 문서**: [게임 루프](../../docs/game-loop.md), [클라이언트 예측·보정·보간](../../docs/client-prediction.md), [보안](../../docs/security.md), [패킷 규약의 유입 제한](../../docs/network-protocol.md), [데이터 파이프라인(맵 형식)](../../docs/data-pipeline.md), [상용과의 거리](../../docs/production-gap.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: [게임 루프](ch12-tick-loop.md), [클라이언트 예측·보정·보간](ch15-client-prediction.md), [보안](../part7-operations/ch34-security-cheat.md), [패킷 규약의 유입 제한](../part2-network/ch04-packets.md), [데이터 파이프라인(맵 형식)](../../docs/usage.md#data-pipeline), [상용과의 거리](../../docs/production-gap.md), [용어집](../appendix/a-glossary.md).

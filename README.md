@@ -8,16 +8,16 @@
 
 ## 이 저장소에서 배울 수 있는 것
 
-- **서버 권위 게임 루프** — 50ms 고정 틱, 단일 스레드 액터형 명령 처리, 이동·전투 검증 ([게임 루프](docs/game-loop.md))
-- **세션 수명** — 로그인 토큰, 일회용 입장 티켓, 중복 접속 차단, 재접속 재개, Gateway 무중단 교체 ([세션 수명](docs/session-lifecycle.md))
-- **단일 writer와 일관성** — lease·epoch·version, 멱등 영수증, 트랜잭션으로 아이템 복사를 막는 법 ([단일 writer와 일관성](docs/single-writer-and-consistency.md))
-- **시야(AOI) 동기화** — 공간 격자와 delta 전송 ([AOI 구현](docs/aoi-implementation.md))
-- **네트워크** — 패킷 규약과 호환성, ECDHE + AES-GCM 암호화 링크 ([패킷 규약](docs/network-protocol.md), [보안](docs/security.md))
-- **수평 확장** — 월드 샤드, 맵·채널 분할, 서비스 디스커버리, 접속 대기열 ([확장](docs/scale-out.md))
-- **운영** — 정상 종료(drain), 마이그레이션, 백업·복구 훈련, 운영 API, 로그·메트릭·추적 ([운영 런북](docs/operations-runbook.md), [관측](docs/observability.md))
-- **정직한 경계** — 상용 서버와 아직 다른 점과 그 이유([상용과의 차이](docs/production-gap.md)), 만들면서 틀렸던 것과 원인([겪은 실패와 그 원인](docs/lessons-learned.md))
+- **서버 권위 게임 루프** — 50ms 고정 틱, 단일 스레드 액터형 명령 처리, 이동·전투 검증 ([게임 루프](book/part4-field/ch12-tick-loop.md))
+- **세션 수명** — 로그인 토큰, 일회용 입장 티켓, 중복 접속 차단, 재접속 재개, Gateway 무중단 교체 ([세션 수명](book/part3-entry/ch11-session-lifecycle.md))
+- **단일 writer와 일관성** — lease·epoch·version, 멱등 영수증, 트랜잭션으로 아이템 복사를 막는 법 ([단일 writer와 일관성](book/part6-concurrency/ch27-single-writer-lease-epoch.md))
+- **시야(AOI) 동기화** — 공간 격자와 delta 전송 ([AOI 구현](docs/performance-baseline.md#aoi-measurements))
+- **네트워크** — 패킷 규약과 호환성, ECDHE + AES-GCM 암호화 링크 ([패킷 규약](book/part2-network/ch04-packets.md), [보안](book/part7-operations/ch34-security-cheat.md))
+- **수평 확장** — 월드 샤드, 맵·채널 분할, 서비스 디스커버리, 접속 대기열 ([확장](book/part7-operations/ch31-scale-out.md))
+- **운영** — 정상 종료(drain), 마이그레이션, 백업·복구 훈련, 운영 API, 로그·메트릭·추적 ([운영 런북](docs/operations-runbook.md), [관측](docs/operations-runbook.md#observability))
+- **정직한 경계** — 상용 서버와 아직 다른 점과 그 이유([상용과의 차이](docs/production-gap.md)), 만들면서 틀렸던 것과 원인([겪은 실패와 그 원인](book/part7-operations/ch36-failures-vs-production.md))
 
-코드와 설계를 이해하려면 아래 [문서 읽는 순서](#문서-읽는-순서)를 따라가면 된다. 낯선 용어는 [용어집](docs/glossary.md)에서 찾는다.
+코드와 설계를 이해하려면 아래 [문서 읽는 순서](#문서-읽는-순서)를 따라가면 된다. 낯선 용어는 [용어집](book/appendix/a-glossary.md)에서 찾는다.
 
 ## 빠르게 실행해 보기
 
@@ -129,7 +129,7 @@ flowchart TB
 | DBWorkerServer | 월드별 Game DB와 함께 반복되는 월드 샤드 경계다. | 현재는 **월드당 활성 1대**를 전제로 하며, 같은 월드의 active-active나 캐릭터 단위 샤딩은 구현하지 않았다. |
 | CharacterInfoServer | 모든 월드의 캐릭터 API를 중계하는 전역 서비스다. | Redis 캐시를 사용하고 월드별 DBWorker를 기동 시 발견한다. 현재 배포 토폴로지는 단일 인스턴스다. |
 
-Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, 히스테리시스와 쿨다운으로 계산한다. 실제 프로세스 생성·종료는 오케스트레이터의 책임이며, 이 저장소에서는 `tools/ops/Invoke-AutoScale.ps1`이 로컬 구현을 담당한다. 서비스 등록소만 여러 Redis에 함께 기록하며, 게임 상태를 가진 Redis 자체는 아직 단일 장애 지점이다. 자세한 동작과 검증 결과는 [확장 설계](docs/scale-out.md)에 있다.
+Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, 히스테리시스와 쿨다운으로 계산한다. 실제 프로세스 생성·종료는 오케스트레이터의 책임이며, 이 저장소에서는 `tools/ops/Invoke-AutoScale.ps1`이 로컬 구현을 담당한다. 서비스 등록소만 여러 Redis에 함께 기록하며, 게임 상태를 가진 Redis 자체는 아직 단일 장애 지점이다. 자세한 동작과 검증 결과는 [확장 설계](book/part7-operations/ch31-scale-out.md)에 있다.
 
 ## 저장소 지도
 
@@ -147,70 +147,24 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 | `tools/` | DB 마이그레이션·기획 자료 파이프라인·백업 도구, 로컬 실행·배포·운영 스크립트 |
 | `database/migrations/` | SQLite·MySQL·PostgreSQL 마이그레이션 원본(올리기·내리기 쌍) |
 | `data/` | 기획 자료 원본(CSV)과 맵(JSON) |
-| `docs/` | 설계·이론·운영 문서 |
+| `book/` | 서버 개발 학습서와 용어·패킷·설정·코드 지도 |
+| `docs/` | 실행·운영 절차와 측정 기록 5개 |
 
 ## 문서 읽는 순서
 
-이 코드와 설계를 이해하기 위해 아래 순서로 읽는 것을 권한다. 앞 단계가 뒤 단계의 전제가 되도록 배열했다. 각 문서를 읽은 뒤 오른쪽 열의 코드를 열어 보면 문서의 설명이 코드의 어디에 있는지 바로 연결된다.
+학습 설명은 [책 목차](book/README.md) 한곳에서 관리한다. 처음에는 [1장](book/part1-start/ch01-welcome.md)부터 읽고, 필요한 주제를 찾아볼 때는 [부록 D 코드 읽기 지도](book/appendix/d-reading-map.md)를 이용한다. 용어는 [부록 A](book/appendix/a-glossary.md), 패킷 번호와 설정은 [부록 B](book/appendix/b-packet-ids.md)와 [부록 C](book/appendix/c-config-reference.md)에서 찾는다.
 
-### 1단계 — 전체 그림
+`docs`에는 실행·운영 때 펼칠 절차와 측정 기록만 남긴다.
 
-| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
-| --- | --- | --- | --- |
-| 1 | 이 README의 [서버 구조 한눈에 보기](#서버-구조-한눈에-보기) | 서버 6종이 무엇을 맡고 어떻게 이어지는가 | `MMORPG.slnx` |
-| 2 | [서버 아키텍처](docs/architecture.md) | 데이터는 누가 소유하는가, 로그인부터 필드 이동까지 요청이 어떤 서버를 거치는가 | 각 서버의 `Program.cs` |
-| 3 | [학습 경로와 코드 지도](docs/learning-path.md) | 큰 파일을 읽는 요령, 주제별로 먼저 볼 코드와 테스트 | `FieldServer/World/FieldRuntime.cs` |
-| — | [용어집](docs/glossary.md) | lease·epoch·멱등·drain 같은 용어 (옆에 두고 찾아본다) | — |
+| 문서 | 용도 |
+| --- | --- |
+| [프로젝트 사용 안내](docs/usage.md) | 로컬 실행·검증, DB 전환, 기획 데이터 작성·반영 |
+| [운영 런북](docs/operations-runbook.md) | 배포·종료·복구·키 회전, 관측·장애 진단, 게임 로그 질의 |
+| [성능 측정 기록](docs/performance-baseline.md) | 개선 전 기준선, AOI 개선 비교, 재현 명령과 측정 한계 |
+| [상용화 한계와 샤딩 범위](docs/production-gap.md) | 과거 검증 범위와 미검증 항목, 캐릭터 샤딩 착수 조건 |
+| [클라이언트 어셋 규약](docs/client-asset-production.md) | SVG·PNG 제작과 재생성, 갤러리 검수 |
 
-### 2단계 — 게임 서버의 뼈대
-
-| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
-| --- | --- | --- | --- |
-| 4 | [게임 루프](docs/game-loop.md) | 50ms 고정 틱과 서버 권위, 상태를 루프 스레드 하나만 바꾸는 이유 | `FieldServer/World/FieldWorld.cs`, `FieldRuntime.cs` |
-| 5 | [패킷 규약](docs/network-protocol.md) | 패킷 헤더·ID 대역·호환성 규칙, 유입 제한 | `SharedProtocol/PacketHeader.cs`, `PacketId.cs`, `Messages.cs` |
-| 6 | [GatewayServer 구조](GatewayServer/ARCHITECTURE.md) | TCP 접속점의 수신 필터·세션·디스패처·Field 라우팅 | `GatewayServer/Networking/`, `GatewayServer/Handlers/` |
-| 7 | [세션 수명](docs/session-lifecycle.md) | 로그인 토큰 → 일회용 입장 티켓 → 계정 lease → 재개·인계·정상 종료 | `GatewayServer/Handlers/FieldAdmissionProcessor.cs`, `GatewayServer/Redis/RedisTokenStore.cs` |
-| 8 | [LoginServer HTTP API](LoginServer/docs/http-api.md), [DB 스키마](LoginServer/docs/db-schema.md) | 계정·월드·캐릭터 API 계약과 표 구조 | `LoginServer/Api/Controllers/`, `LoginServer/Application/Services/` |
-
-### 3단계 — 상용 품질의 핵심: 일관성
-
-| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
-| --- | --- | --- | --- |
-| 9 | [단일 writer와 일관성](docs/single-writer-and-consistency.md) | 같은 캐릭터를 두 프로세스가 동시에 쓰지 못하게 하는 lease·epoch·version, 멱등 영수증 | `DBWorkerServer/CharacterRepository.cs` |
-| 10 | [Redis 패턴](docs/redis-patterns.md) | Lua 원자 연산·TTL·Pub/Sub·Sorted Set을 어디에 왜 썼는가 | `LoginServer/Infrastructure/Redis/RedisStore.cs` |
-| 11 | [배압](docs/backpressure.md) | 큐마다 상한을 두고 넘치면 거절·폐기하는 정책 | `FieldServer/Infrastructure/DbOperationProcessor.cs` |
-
-### 4단계 — 월드 동기화와 게임 시스템
-
-| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
-| --- | --- | --- | --- |
-| 12 | [AOI 구현](docs/aoi-implementation.md) | 공간 격자로 "누구에게 무엇을 보낼지"를 정하고 delta만 보내는 법 | `FieldServer/World/SpatialGrid.cs`, `AoiPublisher.cs`, `SessionVision.cs` |
-| 13 | [클라이언트 예측](docs/client-prediction.md) | 예측·보정·보간이 서버 권위와 어떻게 맞물리는가 | `TestClient/Networking/OnlineVision.cs` |
-| 14 | [전투와 성장 시스템](docs/combat-system.md) | 능력치 합산·피해 공식·사망·보상 트랜잭션 | `FieldServer/World/CombatFormula.cs`, `DBWorkerServer/CombatRepository.cs` |
-| 15 | [스킬 시스템](docs/skill-system.md) | 데이터로 정의하는 스킬과 버프, 서버 검증 | `FieldServer/World/SkillCatalog.cs` |
-| 16 | [콘텐츠 규칙](docs/content-expansion.md) | 상점·퀘스트·거래·보스 규칙과 서버가 거절하는 경우 | `DBWorkerServer/EconomyRepository.cs`, `QuestRepository.cs` |
-| 17 | [기획 데이터 파이프라인](docs/data-pipeline.md) | CSV·JSON 기획 자료를 검사하고 DB에 반영하는 흐름 | `tools/DataPipeline/`, `data/` |
-
-### 5단계 — 보안·확장·운영
-
-| 순서 | 문서 | 이 문서로 이해하는 것 | 함께 열어 볼 코드 |
-| --- | --- | --- | --- |
-| 18 | [보안](docs/security.md) | 신뢰 경계, 암호화 링크, 쌍별 내부 키, 치팅 탐지, 남은 위험 | `SharedProtocol/ClientLinkSecurity.cs`, `InternalKeyRing.cs` |
-| 19 | [확장](docs/scale-out.md) | 채널·인스턴스, 서비스 디스커버리, 읽기 복제, 접속 대기열 | `SharedDiscovery/` |
-| 20 | [캐릭터 단위 샤딩 — 범위](docs/character-sharding-scope.md) | 월드 샤드 다음의 벽과 착수 전 범위 정의 | — |
-| 21 | [관측](docs/observability.md) | 구조화 로그·메트릭·추적·헬스체크로 장애를 찾는 순서 | `SharedObservability/` |
-| 22 | [운영 런북](docs/operations-runbook.md) | 배포·정상 종료·마이그레이션·백업 복구·키 회전 절차 | `SharedObservability/ServiceDrain.cs`, `tools/deploy/` |
-| 23 | [게임 로그](docs/game-log.md) | 게임 이벤트를 별도 Log DB에 비동기로 쌓는 구조 | `SharedObservability/GameLogClient.cs`, `DBWorkerServer/GameLogWriter.cs` |
-| 24 | [성능 기준선](docs/performance-baseline.md) | 봇 부하로 잰 수치와 병목 분석 | `tests/LoadClient/` |
-
-### 6단계 — 되돌아보기
-
-| 순서 | 문서 | 이 문서로 이해하는 것 |
-| --- | --- | --- |
-| 25 | [겪은 실패와 그 원인](docs/lessons-learned.md) | 만들면서 틀렸던 설계와 그 원인. 코드만 봐서는 "왜 이렇게까지 하는가"가 안 보이는 부분이 여기서 풀린다 |
-| 26 | [상용과의 차이](docs/production-gap.md) | 상용 서비스와 아직 다른 점과 그 이유 |
-
-그 밖에 실행·검증 방법은 [프로젝트 사용 안내](docs/usage.md), 클라이언트 그래픽 제작 규약은 [클라이언트 어셋 제작 규약과 현황](docs/client-asset-production.md), 서버별 설정은 각 프로젝트의 README에 있다.
+서버별 단독 실행 설정과 API 계약은 각 프로젝트의 README 및 LoginServer의 문서를 따른다.
 
 ## 현재 구현된 기능
 
@@ -252,7 +206,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 - HP가 0이 되면 사망 상태가 되어 입력이 막히고 그 즉시 저장된다. 부활은 대기 시간이 지난 뒤 클라이언트 요청으로 처리한다.
 - NPC를 처치하면 경험치·레벨·골드·드롭이 DBWorker의 한 트랜잭션으로 반영된다. 처치마다 정해지는 멱등 키를 써서 같은 처치의 보상이 두 번 들어가지 않는다.
 - 인벤토리에는 칸 상한과 스택 수량이 있고, 가득 찬 상태의 드롭은 버려지며 그 사실을 클라이언트에 알린다.
-- 자세한 내용은 [전투와 성장 시스템](docs/combat-system.md)에 있다.
+- 자세한 내용은 [전투와 성장 시스템](book/part5-content/ch19-combat-growth.md)에 있다.
 
 ### 스킬과 버프
 
@@ -306,13 +260,13 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 
 ## 현재 범위의 경계
 
-전투와 성장 루프는 닫혔지만 폭이 좁다. NPC는 선공·추적하지 않고 맞았을 때만 반격하며, 드롭은 마지막 타격을 넣은 한 명이 전부 가져간다(파티 기여도 없음). 크리티컬·명중·회피·속성 저항은 없고 공격과 방어 두 축만 쓴다. 활성 맵 NPC의 위치·HP와 플레이어의 버프·스킬 쿨다운은 저장하지 않아 재시작·재접속 뒤 초기화된다. 그렇게 정한 이유는 [전투와 성장 시스템](docs/combat-system.md)에 남겼다.
+전투와 성장 루프는 닫혔지만 폭이 좁다. NPC는 선공·추적하지 않고 맞았을 때만 반격하며, 드롭은 마지막 타격을 넣은 한 명이 전부 가져간다(파티 기여도 없음). 크리티컬·명중·회피·속성 저항은 없고 공격과 방어 두 축만 쓴다. 활성 맵 NPC의 위치·HP와 플레이어의 버프·스킬 쿨다운은 저장하지 않아 재시작·재접속 뒤 초기화된다. 그렇게 정한 이유는 [전투와 성장 시스템](book/part5-content/ch19-combat-growth.md)에 남겼다.
 
 관심 영역(AOI) 기반 delta 동기화와 세션 재개, 채팅·파티·친구·길드·상점·우편·거래·퀘스트·랭킹, 채널·인스턴스 던전, 서비스 디스커버리와 동적 라우팅, 읽기 복제, 접속 대기열은 구현되어 있다.
 
 검증은 xUnit 단위 테스트, 콘솔 실행형 DB 계약 검사, 로컬 종단 검사와 헤드리스 봇 부하 클라이언트로 한다. 구조화 로그·메트릭·추적·헬스체크는 `SharedObservability`에 있고 CI 파이프라인은 의도적으로 두지 않았다. **클라이언트 ↔ Gateway 구간은 ECDHE + AES-GCM, Login 구간은 HTTPS와 인증서 지문 고정으로 암호화한다.** 컨테이너(Docker)는 쓰지 않는다. Prometheus·Grafana·Jaeger 설정 파일은 있지만 대시보드 표시는 실행 검증하지 않았다.
 
-**캐릭터 단위 샤딩은 없다.** 월드가 샤드 키이고, 그 다음 벽을 넘는 범위는 [캐릭터 단위 샤딩 — 범위](docs/character-sharding-scope.md)에 정리해 두었다.
+**캐릭터 단위 샤딩은 없다.** 월드가 샤드 키이고, 그 다음 벽을 넘는 범위는 [캐릭터 단위 샤딩 — 범위](docs/production-gap.md#sharding-scope)에 정리해 두었다.
 
 
 ## 기술 스택

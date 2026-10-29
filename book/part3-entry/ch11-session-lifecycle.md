@@ -1,5 +1,7 @@
 # 11장 세션 수명 — 재접속·인계·대기열
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 10장에서 **확정된 입장이 흔들리는 세 가지 경우**를 다룬다. 연결이 끊겼다가 돌아오는 경우, 접속을 받던 Gateway 프로세스가 내려가는 경우, 그리고 정원이 차서 입장 자체를 기다려야 하는 경우다. 셋 모두 "캐릭터를 한 곳에서만 쓴다"는 약속을 깨지 않으면서 사용자에게는 가능한 한 끊김이 보이지 않게 하려는 장치다. 코드를 따라가고, 어디서 약속이 위태로워지는지도 함께 적는다.
 
 **먼저 알고 오면 좋은 것**: 10장의 pending·active와 lease 갱신([10장](ch10-gateway-field-entry.md)), Redis의 TTL과 `GETDEL`([9장](ch09-redis-ticket.md)). 용어가 낯설면 10장 10.2.2의 표를 먼저 본다.
@@ -70,7 +72,7 @@ Gateway 코드에는 세션 상태를 나타내는 열거형이 없다. 대신 *
 | **정원** (`WorldCapacity`) | 월드 하나가 동시에 받을 인원. 0이면 대기열을 쓰지 않는다 | `ClientAccess` 설정 |
 | **SSE** (Server-Sent Events) | HTTP 연결을 열어 둔 채 서버가 한 줄씩 밀어 보내는 방식 | `POST /EnterFieldQueue` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 이 장의 `handover`와 `resume`은 용어집의 설명과 같은 뜻이다. 다만 resume은 "짧은 단절 뒤 이어 붙이기", handover는 "프로세스가 바뀌는 이어 붙이기"로 나눠 부른다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 이 장의 `handover`와 `resume`은 용어집의 설명과 같은 뜻이다. 다만 resume은 "짧은 단절 뒤 이어 붙이기", handover는 "프로세스가 바뀌는 이어 붙이기"로 나눠 부른다.
 
 ### 11.2.3 시계 네 개
 
@@ -467,7 +469,7 @@ sequenceDiagram
 
 **재개 때도 `Activate`가 `VisionReset`을 한 번 더 건다.** 그래서 Field 로그에는 한 번의 재개에 `Session resumed`가 **두 번** 찍힌다. 첫째는 세션 교체, 둘째는 `FieldEnterResponse`를 받은 뒤의 시야 초기화다. 11.4.7의 실행 로그에서 두 줄을 실제로 볼 수 있다.
 
-> **문서와 코드가 다른 곳 ①: 재개 토큰은 "소비 후 삭제"가 아니다.** [세션 수명](../../docs/session-lifecycle.md)은 재개 토큰을 "60초 안에 한 번만 다시 잇고, 소비 후 삭제한다"고 쓴다. 코드는 약간 다르다. `_detached`에서 **꺼내는** 것은 맞다(234행). 그러나 242행의 `with`가 재개 토큰을 그대로 복사하고, `FieldAdmissionHandler`가 `result.ResumeToken`(= 같은 토큰)을 새 `FieldEnterResponse`에 다시 실어 준다. 즉 **같은 입장의 재개 토큰은 입장 내내 같은 값**이고, "끊긴 동안에만" 유효한 것이다. 같은 토큰으로 두 번 재개할 수 없다는 보증(종단 검사 `VerifySessionResumeAsync`가 확인한다)은 "이미 활성이면 `_detached`에 없다"에서 나온다. 토큰을 재개할 때마다 새로 갈지 않으므로, **유출된 토큰은 다음 끊김 때 다시 쓰일 수 있다.** 전송 구간이 암호화되어 있고(5장) 계정 ID도 함께 맞아야 하지만, 상용이라면 재개마다 토큰을 새로 발급하는 편이 안전하다.
+> **문서와 코드가 다른 곳 ①: 재개 토큰은 "소비 후 삭제"가 아니다.** 세션 수명은 재개 토큰을 "60초 안에 한 번만 다시 잇고, 소비 후 삭제한다"고 쓴다. 코드는 약간 다르다. `_detached`에서 **꺼내는** 것은 맞다(234행). 그러나 242행의 `with`가 재개 토큰을 그대로 복사하고, `FieldAdmissionHandler`가 `result.ResumeToken`(= 같은 토큰)을 새 `FieldEnterResponse`에 다시 실어 준다. 즉 **같은 입장의 재개 토큰은 입장 내내 같은 값**이고, "끊긴 동안에만" 유효한 것이다. 같은 토큰으로 두 번 재개할 수 없다는 보증(종단 검사 `VerifySessionResumeAsync`가 확인한다)은 "이미 활성이면 `_detached`에 없다"에서 나온다. 토큰을 재개할 때마다 새로 갈지 않으므로, **유출된 토큰은 다음 끊김 때 다시 쓰일 수 있다.** 전송 구간이 암호화되어 있고(5장) 계정 ID도 함께 맞아야 하지만, 상용이라면 재개마다 토큰을 새로 발급하는 편이 안전하다.
 
 ### 11.3.7 클라이언트 쪽에서 본 재접속
 
@@ -1149,9 +1151,9 @@ flowchart TD
 
 | # | 문서의 말 | 코드의 사실 |
 | --- | --- | --- |
-| A | [세션 수명](../../docs/session-lifecycle.md): 재개 토큰은 "한 번만 다시 잇고, 소비 후 삭제한다" | `_detached`에서 꺼내기만 하고 같은 값이 `FieldEnterResponse`로 다시 나간다(11.3.6). 활성이면 쓸 수 없다는 보증은 맞다 |
+| A | 세션 수명: 재개 토큰은 "한 번만 다시 잇고, 소비 후 삭제한다" | `_detached`에서 꺼내기만 하고 같은 값이 `FieldEnterResponse`로 다시 나간다(11.3.6). 활성이면 쓸 수 없다는 보증은 맞다 |
 | B | 같은 문서의 상태도 `Field --> ResumeGrace` | 유예를 쥔 것은 Gateway(`_detached`)이고 Field는 끊김을 모른다 |
-| C | [운영 런북](../../docs/operations-runbook.md) 2.5절과 [관측](../../docs/observability.md)의 `Gateway drained. Sessions=6 Remaining=0` | 코드의 문구는 `Gateway admissions drained. Sessions={…} HandedOver={…} Remaining={…}`다(`FieldAdmissionProcessor.cs:331`). `Stop-Servers.ps1`은 이 문구를 검사하지 않아 스크립트는 영향받지 않는다 |
+| C | [운영 런북](../../docs/operations-runbook.md) 2.5절과 [관측](../../docs/operations-runbook.md#observability)의 `Gateway drained. Sessions=6 Remaining=0` | 코드의 문구는 `Gateway admissions drained. Sessions={…} HandedOver={…} Remaining={…}`다(`FieldAdmissionProcessor.cs:331`). `Stop-Servers.ps1`은 이 문구를 검사하지 않아 스크립트는 영향받지 않는다 |
 | D | `GatewayOptions.cs:86-87` 주석: Field의 `ResumeGraceSeconds`와 "뜻이 같다" | Field 쪽 값은 읽히지 않는다(약점 ④) |
 
 ---
@@ -1286,4 +1288,4 @@ redis-cli -p 6379 GET  "online-account:1"
 
 이 장의 `Activate`, `VisionReset`, `Rebind`는 모두 **Field가 캐릭터를 한 곳에서 계속 돌린다**는 전제에 서 있다. 다음 4부는 그 안쪽을 연다. **12장**은 Field의 심장인 50ms 고정 틱 루프다. 재개와 인계가 요청한 일(`OnLoopAsync`)이 틱 루프의 어느 지점에서 실행되는지, 틱이 밀리면 이 요청이 얼마나 기다리는지를 코드로 따라간다([12장](../part4-field/ch12-tick-loop.md)). 시야 초기화가 왜 필요한지는 [16장](../part4-field/ch16-aoi.md), 정식 퇴장과 저장·lease 반납의 안쪽은 [18장](../part4-field/ch18-transition-leave-save.md), lease와 주인 확인이 DB에서 어떻게 펜싱되는지는 [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md)에서 다룬다.
 
-**함께 읽을 문서**: [세션 수명](../../docs/session-lifecycle.md), [확장·대기열](../../docs/scale-out.md), [운영 런북](../../docs/operations-runbook.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../../docs/glossary.md), [겪은 실패와 교훈](../../docs/lessons-learned.md).
+**함께 읽을 문서**: 세션 수명, [확장·대기열](../part7-operations/ch31-scale-out.md), [운영 런북](../../docs/operations-runbook.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../appendix/a-glossary.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md).

@@ -1,5 +1,7 @@
 # 21장 아이템·인벤토리·장비·상점
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 캐릭터의 **소유물**이 서버 안에서 어떻게 저장되고, 사고팔고 입고 벗을 때 무엇이 검증되며, 그 모든 변경이 어떻게 "복제도 소실도 없이" 끝나는지를 코드로 따라간다. 상점에서 `강철 모자` 하나를 사는 요청이 클라이언트에서 DB 행 하나가 되기까지가 중심 줄기다.
 
 **먼저 알고 오면 좋은 것**: 서버 권위와 "클라이언트를 믿지 않는다"는 원칙(2장), writer lease와 `OwnerEpoch`(10장), 멱등 영수증(8장), Field가 게임 루프 스레드 하나로 월드를 바꾼다는 것(12·13장), 맵과 서비스 NPC 위치(14장). 트랜잭션과 `SELECT ... FOR UPDATE`가 낯설면 28장의 앞부분을 먼저 읽어도 좋다.
@@ -123,7 +125,7 @@ erDiagram
 | **`Slot` / `Version`** | 장비 슬롯 번호와, 그 슬롯의 변경 횟수(낙관적 동시성 제어용) | `CharacterEquipment` |
 | **`OwnerId` / `OwnerEpoch`** | 캐릭터를 고칠 자격(writer lease)을 쥔 쪽의 이름과 번호 | `CharacterRuntime` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. `LimitLevel`은 이름 때문에 "구매 제한 레벨"로 오해하기 쉽다. 서버가 이 값으로 요청을 거절하는 곳은 장비 변경 하나뿐이다(21.3.11절). 상점 목록은 화면에 보이라고 이 값을 실어 보낼 뿐이다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. `LimitLevel`은 이름 때문에 "구매 제한 레벨"로 오해하기 쉽다. 서버가 이 값으로 요청을 거절하는 곳은 장비 변경 하나뿐이다(21.3.11절). 상점 목록은 화면에 보이라고 이 값을 실어 보낼 뿐이다.
 
 ---
 
@@ -919,7 +921,7 @@ DBWorker는 거래가 커밋된 뒤 게임 로그에 한 줄을 쌓는다.
 ```
 *`DBWorkerServer/EconomyRepository.cs:94-99`*
 
-`CurrencyChange`(문자열 `currency`)는 `IntA`에 **변화량**(부호 있음), `IntB`에 **변화 뒤 잔액**을 담는다. `Detail`에 경로를 적는다. 로그는 별도의 Log DB로 간다(`GameLogWriter`가 큐 8,192·200줄 단위로 적재). 큐가 가득 차면 **버린다**. 조용히 사라지지 않도록 버린 수를 지표로 센다. `docs/game-log.md`가 이 정책을 "한 줄도 잃으면 안 되는 것은 이 길로 보내지 않는다. 재화·아이템의 실제 증감은 Game DB 트랜잭션 안에서 확정된다. 여기 남는 로그는 사실의 사본이다"라고 적는다. 정산의 원본은 Game DB이고 로그는 분석용이라는 뜻이다.
+`CurrencyChange`(문자열 `currency`)는 `IntA`에 **변화량**(부호 있음), `IntB`에 **변화 뒤 잔액**을 담는다. `Detail`에 경로를 적는다. 로그는 별도의 Log DB로 간다(`GameLogWriter`가 큐 8,192·200줄 단위로 적재). 큐가 가득 차면 **버린다**. 조용히 사라지지 않도록 버린 수를 지표로 센다. `docs/operations-runbook.md#game-log`가 이 정책을 "한 줄도 잃으면 안 되는 것은 이 길로 보내지 않는다. 재화·아이템의 실제 증감은 Game DB 트랜잭션 안에서 확정된다. 여기 남는 로그는 사실의 사본이다"라고 적는다. 정산의 원본은 Game DB이고 로그는 분석용이라는 뜻이다.
 
 그렇다면 로그는 **무엇을 남기는가**를 코드에서 읽어 정리해 보자.
 
@@ -934,7 +936,7 @@ DBWorker는 거래가 커밋된 뒤 게임 로그에 한 줄을 쌓는다.
 | GM 지급 | `item_gain` (`gm_grant`) | — |
 | 장비 변경 | (없음) | — |
 
-여기서 **`docs/game-log.md`와 코드가 어긋난 곳**이 나온다. 문서는 `item_gain`의 획득 경로에 `shop`이 있고 `currency`의 사유에 `shop`이 있다고 적지만 실제 상점 거래는 `item_gain`을 남기지 않고, `currency`의 `Detail`은 `shop`이 아니라 `shop_buy`·`shop_sell`이다. 판매·거래·퀘스트로 **사라지거나 들어온 아이템은 로그에 없다**. 이 사실은 운영 도구에 직접 영향을 준다. `LoginServer`의 아이템 복구(`OpsService.RestoreItemAsync`)는 **게임 로그의 `item_loss` 한 줄을 근거로** 그 아이템을 되돌려 준다. 근거 없이 지급하면 그 경로가 복사 통로가 되기 때문이다. 그런데 `item_loss`를 남기는 곳은 현재 **버리기뿐**이다. 상점에서 잘못 판 아이템은 복구 도구로 되살릴 근거가 없다.
+여기서 **`docs/operations-runbook.md#game-log`와 코드가 어긋난 곳**이 나온다. 문서는 `item_gain`의 획득 경로에 `shop`이 있고 `currency`의 사유에 `shop`이 있다고 적지만 실제 상점 거래는 `item_gain`을 남기지 않고, `currency`의 `Detail`은 `shop`이 아니라 `shop_buy`·`shop_sell`이다. 판매·거래·퀘스트로 **사라지거나 들어온 아이템은 로그에 없다**. 이 사실은 운영 도구에 직접 영향을 준다. `LoginServer`의 아이템 복구(`OpsService.RestoreItemAsync`)는 **게임 로그의 `item_loss` 한 줄을 근거로** 그 아이템을 되돌려 준다. 근거 없이 지급하면 그 경로가 복사 통로가 되기 때문이다. 그런데 `item_loss`를 남기는 곳은 현재 **버리기뿐**이다. 상점에서 잘못 판 아이템은 복구 도구로 되살릴 근거가 없다.
 
 잔액 열(`IntB`)이 있는 로그는 **재화 흐름 감사**의 재료가 된다. 한 캐릭터의 `currency` 줄을 시간순으로 놓으면 `이전 잔액 + 변화량 = 이번 잔액`이 항상 성립해야 하고, 한 줄이라도 안 맞으면 그 사이에 로그를 거치지 않은 골드 변동이 있었다는 뜻이다. 다만 현재 로그로는 이 감사를 **제대로 할 수 없다.** 거래는 잔액을 기록하지 않고(`IntB`가 0), 우편의 골드와 퀘스트·거래의 아이템은 남지 않으며, 로그 큐가 차면 줄이 버려진다. 감사 질의 자체도 저장소에 없다. 21.6절의 "상용과의 거리"에서 다시 다룬다.
 
@@ -1259,7 +1261,7 @@ EXP1 first=0 reacquireEpoch=2 retryWithNewOwner=12 (EconomyResult.RequestConflic
 ### 21.6.2 문서와 코드가 어긋난 곳
 
 - `docs/single-writer-and-consistency.md`는 영수증이 `(종류, RequestId)`로 키가 잡힌다고 적지만 실제 기본키는 `RequestId` 하나다(21.3.2절).
-- `docs/game-log.md`의 `item_gain`(획득 경로 `shop`)과 `currency`(사유 `shop`)는 코드와 다르다. 상점은 `item_gain`을 남기지 않고 `currency`의 `Detail`은 `shop_buy`·`shop_sell`이다(21.3.14절).
+- `docs/operations-runbook.md#game-log`의 `item_gain`(획득 경로 `shop`)과 `currency`(사유 `shop`)는 코드와 다르다. 상점은 `item_gain`을 남기지 않고 `currency`의 `Detail`은 `shop_buy`·`shop_sell`이다(21.3.14절).
 - `docs/combat-system.md` 7절의 "스택: 여유 있는 기존 칸의 `Quantity`를 올린다"는 드롭에만 맞다. 상점 구매·우편 수령은 합치지 않는다(21.3.8절).
 - 같은 절의 "외형 아이템은 인벤토리에 나오지 않는다"는 맞지만 그 7행이 **용량에는 센다**는 설명은 없다(21.3.3절).
 - `docs/content-expansion.md`는 "응답이 불확실하면 같은 요청을 다시 보내 확인한다"고 하는데, 클라이언트가 그 요청을 다시 보낼 수 있는 경우가 21.5.1·21.5.2절에서 본 대로 제한적이다.
@@ -1395,6 +1397,6 @@ SELECT RequestId, Operation, CompletedAtUnixMs FROM OperationReceipt ORDER BY Co
 
 다음 **22장 퀘스트·거래·파티·채팅**은 이 장의 틀이 사람 사이로 확장되는 이야기다. 거래는 두 캐릭터의 아이템과 골드를 **한 트랜잭션에서 맞바꾸고**(21.3.13절의 `ApplyTradeSideAsync`), 그 앞에서 양쪽이 각자 확정해야 성사되는 2단계 상태 기계가 Field 메모리에서 돈다. 퀘스트 보상은 이 장의 가방 용량 검사를 그대로 쓰고, 보스 확정 무기를 드롭이 아니라 퀘스트로 주는 이유(가방이 차면 롤백하고 완료 가능 상태로 둔다)가 이 장의 `InventoryFull`과 이어진다. 그다음 **23장 기획 데이터 파이프라인**은 이 장의 출발점이던 `item.csv`가 검증을 거쳐 Master DB로 들어가는 과정을 다룬다. 6부(27·28장)에서는 이 장에서 쓴 lease·epoch와 멱등 영수증을 일반론으로 처음부터 다시 풀어 쓴다.
 
-**함께 읽을 문서**: [콘텐츠 규칙: 상점·퀘스트·지역·보스](../../docs/content-expansion.md), [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [전투 시스템의 인벤토리와 드롭](../../docs/combat-system.md), [게임 로그(BI) 파이프라인](../../docs/game-log.md), [상용과의 거리](../../docs/production-gap.md), [보안](../../docs/security.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: [콘텐츠 규칙: 상점·퀘스트·지역·보스](ch22-quest-trade-party-chat.md), [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md), [전투 시스템의 인벤토리와 드롭](ch19-combat-growth.md), [게임 로그(BI) 파이프라인](../../docs/operations-runbook.md#game-log), [상용과의 거리](../../docs/production-gap.md), [보안](../part7-operations/ch34-security-cheat.md), [용어집](../appendix/a-glossary.md).
 
 앞뒤 장: [19장 전투와 성장](ch19-combat-growth.md), [20장 스킬과 버프](ch20-skills-buffs.md), [22장 퀘스트·거래·파티·채팅](ch22-quest-trade-party-chat.md)

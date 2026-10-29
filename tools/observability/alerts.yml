@@ -1,4 +1,4 @@
-# Prometheus 알림 규칙. docs/observability.md 6.1절의 SLO 표를 집행하는 파일이다.
+# Prometheus 알림 규칙. docs/operations-runbook.md#observability 6.1절의 SLO 표를 집행하는 파일이다.
 # prometheus.yml 의 rule_files 가 이 파일을 읽는다. 실제 Prometheus 에서 로드해 본 적은 없다(문서 9절).
 # 규칙을 고칠 때는 `promtool check rules tools/observability/alerts.yml` 로 문법을 확인한다.
 #
@@ -38,7 +38,7 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: "{{ $labels.service }} 틱 지연 p99 {{ $value | humanizeDuration }}"
-          runbook: "docs/observability.md 7절 — 루프 지연, 큐 깊이 순서"
+          runbook: "docs/operations-runbook.md#observability 7절 — 루프 지연, 큐 깊이 순서"
 
       - alert: FieldTickDelayCritical
         expr: histogram_quantile(0.99, sum by (le, service) (rate(field_tick_delay_seconds_bucket[1m]))) > 0.1

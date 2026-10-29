@@ -103,7 +103,7 @@ AOI(Area Of Interest, 관심 영역)는 첫 번째를, **delta**(바뀐 것만 �
 | **양자화** | 좌표를 float 4바이트 대신 ushort 2바이트(1픽셀 눈금)로 줄여 싣는 것 | `WorldCoordinate` |
 | **pending** | Field가 만들었으나 Gateway 링크가 아직 가져가지 않은 세션별 패킷 수 | `FieldRuntime._pendingBySession` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 이 저장소가 AOI에서 무엇을 만들었고 숫자로 얼마나 달라졌는지는 [AOI 구현과 측정된 개선폭](../../docs/aoi-implementation.md)이 기록하고, 이 장은 그것을 코드로 풀어 읽는다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 이 저장소가 AOI에서 무엇을 만들었고 숫자로 얼마나 달라졌는지는 [AOI 구현과 측정된 개선폭](../../docs/performance-baseline.md#aoi-measurements)이 기록하고, 이 장은 그것을 코드로 풀어 읽는다.
 
 ### 16.2.4 공간 격자: 후보를 빨리 찾는다
 
@@ -116,7 +116,7 @@ AOI(Area Of Interest, 관심 영역)는 첫 번째를, **delta**(바뀐 것만 �
 - `_cells`: `(MapId, X, Y)` 섹터 → 그 섹터에 있는 엔티티 ID 집합. 시야 계산이 읽는다.
 - `_placement`: 엔티티 ID → 지금 있는 섹터. 엔티티가 움직일 때 읽는다. **역방향이 있어야** 이전 섹터를 찾으려고 격자 전체를 뒤지지 않는다.
 
-맵 ID가 섹터 키의 일부라는 점이 눈에 띈다. 이 설계 덕분에 "같은 맵만 보인다"는 규칙이 별도의 필터 없이 조회 단계에서 저절로 지켜진다. [AOI 문서](../../docs/aoi-implementation.md)는 예전에 스냅샷을 만들 때 `Where(player => player.MapId == mapId)`로 걸렀는데 그 필터를 빠뜨린 것이 실제 결함이었다고 적는다. 구조로 막을 수 있는 규칙은 코드 규율이 아니라 구조로 막는 편이 낫다는 사례다.
+맵 ID가 섹터 키의 일부라는 점이 눈에 띈다. 이 설계 덕분에 "같은 맵만 보인다"는 규칙이 별도의 필터 없이 조회 단계에서 저절로 지켜진다. [AOI 문서](../../docs/performance-baseline.md#aoi-measurements)는 예전에 스냅샷을 만들 때 `Where(player => player.MapId == mapId)`로 걸렀는데 그 필터를 빠뜨린 것이 실제 결함이었다고 적는다. 구조로 막을 수 있는 규칙은 코드 규율이 아니라 구조로 막는 편이 낫다는 사례다.
 
 ### 16.2.5 섹터 크기는 어떻게 정하는가
 
@@ -133,7 +133,7 @@ AOI(Area Of Interest, 관심 영역)는 첫 번째를, **delta**(바뀐 것만 �
 
 TestClient의 화면은 1600×900이고(`GameClient.cs`의 `ScreenWidth`, `ScreenHeight`) 카메라는 캐릭터를 화면 중앙에 둔다(`FieldScene.CameraFor`, 맵 가장자리에서만 한계로 묶는다). 그래서 좌우 800픽셀, 상하 450픽셀이 화면에 보인다. **상하는 450 < 512라 항상 안전하다. 좌우는 800 > 768이라 모자란다.** 캐릭터가 섹터 한가운데에 있어도 화면 좌우 끝의 32픽셀은 시야 밖이고, 가장자리에 있으면 최대 288픽셀이다. 그 폭 안의 엔티티는 화면에 있는데도 서버가 아직 보내지 않은 상태가 된다. 맵 가장자리에서는 더 나빠진다. 카메라가 한계에 묶여 캐릭터가 화면 중앙을 벗어나므로, 예를 들어 맵 왼쪽 끝 근처(x=100)에서는 화면이 오른쪽으로 1,500픽셀 가까이 펼쳐지는데 서버가 보내는 것은 최대 1,024픽셀까지다.
 
-이것은 [AOI 문서](../../docs/aoi-implementation.md)가 섹터 512를 정당화하며 쓴 "1600×900 화면 주변 여유까지 포함한다"와 다르다. 이 장의 계산이 맞는다면 **가로로는 포함하지 않는다.** 단, 이 장은 클라이언트를 띄워 화면 끝에서 엔티티가 튀어나오는지 눈으로 확인하지 않았다. 이 부분은 코드 상수에서 도출한 것이다. 또 클라이언트가 화면 해상도를 다르게 쓰면 달라진다. 서버가 화면 크기를 모르기 때문에 시야는 클라이언트와 독립인 월드 좌표의 상자로 정한다. 그 상자가 화면보다 작을 수 있다는 것이 이 방식의 구조적 약점이다.
+이것은 [AOI 문서](../../docs/performance-baseline.md#aoi-measurements)가 섹터 512를 정당화하며 쓴 "1600×900 화면 주변 여유까지 포함한다"와 다르다. 이 장의 계산이 맞는다면 **가로로는 포함하지 않는다.** 단, 이 장은 클라이언트를 띄워 화면 끝에서 엔티티가 튀어나오는지 눈으로 확인하지 않았다. 이 부분은 코드 상수에서 도출한 것이다. 또 클라이언트가 화면 해상도를 다르게 쓰면 달라진다. 서버가 화면 크기를 모르기 때문에 시야는 클라이언트와 독립인 월드 좌표의 상자로 정한다. 그 상자가 화면보다 작을 수 있다는 것이 이 방식의 구조적 약점이다.
 
 **조건 3. 후보 수가 너무 늘지 않아야 한다.** 시야 상자의 면적은 `(2r+1)² × s²`이다(평균적으로). 섹터를 키우면 후보가 제곱으로 늘어난다.
 
@@ -144,7 +144,7 @@ TestClient의 화면은 1600×900이고(`GameClient.cs`의 `ScreenWidth`, `Scree
 | 256 | 3 | 49 | 768 | 1,792 | 3.2 M px² |
 | 1,024 | 1 | 9 | 1,024 | 3,072 | 9.4 M px² |
 
-같은 "확실히 보는 거리" 512를 놓고 보면 256×반경 2는 상자는 작지만(후보가 적다) 섹터 사전을 25번 찾아야 하고, 512×반경 1은 9번만 찾는다. 이 저장소는 사전 조회 횟수를 줄이는 쪽을 골랐다. 1,024×반경 1은 안전하지만 상자 면적이 4배라 사람이 모인 곳에서 후보가 4배가 된다. **섹터 크기는 정답이 있는 값이 아니라 "사전 조회 횟수"와 "불필요하게 많이 보내는 면적"을 맞바꾸는 다이얼이다.** [AOI 문서](../../docs/aoi-implementation.md)가 "밀도와 화면 크기가 달라지면 상수가 아니라 후보 수·송신량 측정으로 다시 정한다"고 적은 이유다. `FieldOptions.Validate`는 `SectorSize`를 64~8,192, `AoiRadius`를 0~8로 제한한다.
+같은 "확실히 보는 거리" 512를 놓고 보면 256×반경 2는 상자는 작지만(후보가 적다) 섹터 사전을 25번 찾아야 하고, 512×반경 1은 9번만 찾는다. 이 저장소는 사전 조회 횟수를 줄이는 쪽을 골랐다. 1,024×반경 1은 안전하지만 상자 면적이 4배라 사람이 모인 곳에서 후보가 4배가 된다. **섹터 크기는 정답이 있는 값이 아니라 "사전 조회 횟수"와 "불필요하게 많이 보내는 면적"을 맞바꾸는 다이얼이다.** [AOI 문서](../../docs/performance-baseline.md#aoi-measurements)가 "밀도와 화면 크기가 달라지면 상수가 아니라 후보 수·송신량 측정으로 다시 정한다"고 적은 이유다. `FieldOptions.Validate`는 `SectorSize`를 64~8,192, `AoiRadius`를 0~8로 제한한다.
 
 ### 16.2.6 AOI 주기와 틱
 
@@ -624,7 +624,7 @@ public partial class PlayerStateDelta
 
 **내 위치는 양자화하지 않는다.** `EntityDelta.SelfX/SelfY`는 float 그대로다(`AoiPackets.cs:75-77`의 주석: "보정 기준이라 오차가 그대로 떨림이 된다"). 남의 위치는 화면에 그리기만 하면 되지만 내 위치는 클라이언트 예측을 서버 값으로 바로잡는 기준이다. 같은 값을 용도에 따라 다른 정밀도로 보낸다(15장).
 
-**"변경 필드 비트마스크"가 실패한 이야기**는 [AOI 문서](../../docs/aoi-implementation.md) 1.4절에 있다. 처음에는 필드마다 `int? Hp`, `bool? Dead` 같은 nullable을 두어 바뀌지 않은 필드를 비우려 했다. 그런데 MemoryPack은 `Nullable<T>`를 구조체째로 적는다. `int?` 하나가 비어 있어도 8바이트다. 측정해 보니 위치만 바뀐 delta가 36바이트였고, 위치를 뺀 나머지를 **중첩 객체 하나로 묶고 참조를 `null`로 두는** 방식으로 바꾸자 15바이트가 됐다. 참조가 `null`이면 MemoryPack은 1바이트 표식만 쓴다. 직렬화기 위에 얹은 비트마스크는 그 직렬화기가 실제로 바이트를 빼 줄 때만 의미가 있다. 이 사례는 **설계를 먼저 믿지 말고 바이트를 직접 재라**는 교훈이다.
+**"변경 필드 비트마스크"가 실패한 이야기**는 [AOI 문서](../../docs/performance-baseline.md#aoi-measurements) 1.4절에 있다. 처음에는 필드마다 `int? Hp`, `bool? Dead` 같은 nullable을 두어 바뀌지 않은 필드를 비우려 했다. 그런데 MemoryPack은 `Nullable<T>`를 구조체째로 적는다. `int?` 하나가 비어 있어도 8바이트다. 측정해 보니 위치만 바뀐 delta가 36바이트였고, 위치를 뺀 나머지를 **중첩 객체 하나로 묶고 참조를 `null`로 두는** 방식으로 바꾸자 15바이트가 됐다. 참조가 `null`이면 MemoryPack은 1바이트 표식만 쓴다. 직렬화기 위에 얹은 비트마스크는 그 직렬화기가 실제로 바이트를 빼 줄 때만 의미가 있다. 이 사례는 **설계를 먼저 믿지 말고 바이트를 직접 재라**는 교훈이다.
 
 ### 16.3.9 묶어 보내기: 한 통에 몇 명까지
 
@@ -684,11 +684,11 @@ public partial class PlayerStateDelta
 ```
 *`FieldServer/World/AoiPublisher.cs:190-212`*
 
-`while`이 아니라 `do ... while`이다. **목록이 비어 있어도 한 번은 반드시 돈다.** 그래서 아무것도 안 바뀌어도 Delta 한 통(46바이트)이 나간다. 이유는 주석대로다. 이 패킷이 `LastProcessedInputSequence`(서버가 마지막으로 반영한 내 입력 번호)와 `SelfX/SelfY`(내 권위 위치)를 나르기 때문이다. 클라이언트 예측 보정(15장)이 이 패킷의 도착을 기준으로 삼으므로 끊기면 안 된다. 그 대가를 따져 보자. 가만히 서 있는 접속자도 초당 10번 × 46바이트 = **460 B/s**를 받는다(1,000명 맵이면 맵 전체로 460 KB/s). [AOI 문서](../../docs/aoi-implementation.md) 2.3절이 "안 움직이면 0바이트"라고 한 것은 엔티티 몫이고, 이 통 틀은 별개다.
+`while`이 아니라 `do ... while`이다. **목록이 비어 있어도 한 번은 반드시 돈다.** 그래서 아무것도 안 바뀌어도 Delta 한 통(46바이트)이 나간다. 이유는 주석대로다. 이 패킷이 `LastProcessedInputSequence`(서버가 마지막으로 반영한 내 입력 번호)와 `SelfX/SelfY`(내 권위 위치)를 나르기 때문이다. 클라이언트 예측 보정(15장)이 이 패킷의 도착을 기준으로 삼으므로 끊기면 안 된다. 그 대가를 따져 보자. 가만히 서 있는 접속자도 초당 10번 × 46바이트 = **460 B/s**를 받는다(1,000명 맵이면 맵 전체로 460 KB/s). [AOI 문서](../../docs/performance-baseline.md#aoi-measurements) 2.3절이 "안 움직이면 0바이트"라고 한 것은 엔티티 몫이고, 이 통 틀은 별개다.
 
 다른 패킷의 틀은 더 작다(Leave 34바이트). 엔티티가 한 명도 안 나갈 때는 `EmitLeaves`의 `while`이 돌지 않아 Leave 통은 만들지 않는다. Enter도 마찬가지다.
 
-`Slice`는 `new T[count]`로 매번 새 배열을 만든다. 그릇(`PlayerEnterData`)은 재사용하지만 이 슬라이스 배열은 주기마다 새로 할당된다. 크지 않고 [AOI 문서](../../docs/aoi-implementation.md) 2.4절의 할당률(200명에서 2.35 MB/s)에 이미 포함되어 있다. 더 줄이려면 `ArrayPool`을 쓰겠지만 문서가 "프로파일러가 지목하면 그때 한다"고 적은 것과 같은 이유로 하지 않았다.
+`Slice`는 `new T[count]`로 매번 새 배열을 만든다. 그릇(`PlayerEnterData`)은 재사용하지만 이 슬라이스 배열은 주기마다 새로 할당된다. 크지 않고 [AOI 문서](../../docs/performance-baseline.md#aoi-measurements) 2.4절의 할당률(200명에서 2.35 MB/s)에 이미 포함되어 있다. 더 줄이려면 `ArrayPool`을 쓰겠지만 문서가 "프로파일러가 지목하면 그때 한다"고 적은 것과 같은 이유로 하지 않았다.
 
 ### 16.3.10 큐에 싣기와 Gateway로
 
@@ -848,7 +848,7 @@ TestClient의 `OnlineVision`이 세 패킷을 받아 "지금 화면에 있어야
 | `FarUpdateIntervalCycles` | 5 | 1~100 | 먼 엔티티 갱신이 드물어짐 | 1이면 거리 감속이 꺼진다 |
 | `MaxPendingAoiPacketsPerSession` | 24 | 3~1,000 | 링크가 밀려도 더 오래 만든다 | 더 일찍 건너뛴다 |
 
-`Validate`가 범위 밖의 값은 서버 시작 때 예외로 막는다(`FieldOptions.cs:69-88`). 이 값들이 `appsettings.json`에 드러나 있어서 운영이 코드 수정 없이 바꿀 수 있지만, **맵마다 다르게 줄 수는 없다.** Field 프로세스 하나가 맵 하나(또는 채널 하나)를 맡으므로 프로세스별 설정으로는 다르게 줄 수 있으나, 한 맵 안에서 좁은 실내와 넓은 야외를 나눠 줄 수는 없다. [AOI 문서](../../docs/aoi-implementation.md) 5절이 "알려진 한계"로 적은 부분이다.
+`Validate`가 범위 밖의 값은 서버 시작 때 예외로 막는다(`FieldOptions.cs:69-88`). 이 값들이 `appsettings.json`에 드러나 있어서 운영이 코드 수정 없이 바꿀 수 있지만, **맵마다 다르게 줄 수는 없다.** Field 프로세스 하나가 맵 하나(또는 채널 하나)를 맡으므로 프로세스별 설정으로는 다르게 줄 수 있으나, 한 맵 안에서 좁은 실내와 넓은 야외를 나눠 줄 수는 없다. [AOI 문서](../../docs/performance-baseline.md#aoi-measurements) 5절이 "알려진 한계"로 적은 부분이다.
 
 ---
 
@@ -898,7 +898,7 @@ stateDiagram-v2
 
 ### 16.5.1 문서의 측정: 기준선과 AOI 이후 [문서]
 
-[AOI 구현 문서](../../docs/aoi-implementation.md) 2.1절의 표다. 조건은 같은 머신, Debug 빌드, SQLite, 서버 13개 프로세스, 부하는 `tests/LoadClient`의 봇이다. 봇이 서로 얼마나 흩어졌는지(`--spread`)가 측정 조건에 들어간다.
+[AOI 구현 문서](../../docs/performance-baseline.md#aoi-measurements) 2.1절의 표다. 조건은 같은 머신, Debug 빌드, SQLite, 서버 13개 프로세스, 부하는 `tests/LoadClient`의 봇이다. 봇이 서로 얼마나 흩어졌는지(`--spread`)가 측정 조건에 들어간다.
 
 | 봇 수 | 지속 | 끊김 (이전 → 지금) | 이동 RTT p50 | 봇당 초당 바이트 (이전 → 지금) |
 | --- | --- | --- | --- | --- |
@@ -906,7 +906,7 @@ stateDiagram-v2
 | 32 | 300초 | **31 → 0** | (붕괴) → 109.6ms | (붕괴) → 4,847 B/s |
 | 200 | 120초 | (불가능) → 0 | — → 111.3ms | — → 2,526 B/s |
 
-*`docs/aoi-implementation.md` 2.1절 표의 일부.*
+*`docs/performance-baseline.md#aoi-measurements` 2.1절 표의 일부.*
 
 32봇 행에서 기준선은 램프업 중 T+18초에 `Field link ping timed out.`이 나고 접속자가 한꺼번에 끊겼다. 기준선 문서 4.2절의 분석대로라면 원인은 이동 입력을 게임 루프에 직렬로 태우던 구조이고, AOI 문서 1.5절은 같은 변경에서 수신 루프가 게임 루프를 기다리지 않게 고쳤다고 적었다. 즉 AOI·delta의 직접 효과가 아니다. 문서도 요약에서 둘을 구분해 적었다. 이 장의 주제인 대역폭만 보면 다음 표가 더 정확하다.
 
@@ -916,7 +916,7 @@ stateDiagram-v2
 | 32봇, 흩어짐(`--spread 2400`) | 7 / 14 / 18 | 121.9 B | 1,271 B/s |
 | 200봇, 흩어짐(`--spread 2400`) | 52 / 106 / 112 | 220.7 B | 2,526 B/s |
 
-*`docs/aoi-implementation.md` 2.2절 표.*
+*`docs/performance-baseline.md#aoi-measurements` 2.2절 표.*
 
 **밀집 조건에서 AOI는 아무것도 줄이지 않는다.** 31명이 모두 시야 안이므로 줄일 것이 없다. 그런데도 기준선 외삽치(21.9 KB/s)의 1/4.5다. 이 차이는 전부 delta와 표현 축소에서 왔다. 흩어지면 같은 32명인데 보이는 사람이 31명에서 7명으로 줄고 받는 양도 3.8배 줄었다. 이것이 **AOI의 몫**이다.
 
@@ -1081,13 +1081,13 @@ sealed class Sink : IAoiPacketSink
 
 **클라이언트의 TCP 수신 속도는 이 수에 반영되지 않는다.** 클라이언트가 느려서 Gateway→클라이언트 구간이 막혀도 Field→Gateway 링크는 계속 비워지고 `pending`은 0에 가깝다. 이 구간의 대응은 Gateway의 `ClientConnectionRegistry.Send`가 `SendFrame`에서 던지는 예외를 잡아 세션을 닫는 것(전송 타임아웃)이고, 세션별 보낼 양의 상한은 코드에 없다. 송신 큐 상한은 SuperSocketLite의 설정에 맡겨 있다. 이 장은 그 기본값을 읽거나 실험하지 않았다.
 
-이것은 [설계 문서](../../docs/architecture.md)와 다르다. 설계 문서는 "세션의 송신 속도가 생성 속도보다 느리면 ... 병합 후에도 큐 상한을 넘으면 해당 **연결을 종료**해 한 클라이언트의 지연이 Field tick이나 다른 세션으로 전파되지 않게 한다"고 적었다. 구현은 연결을 종료하지 않고 그 주기를 건너뛸 뿐이며, 건너뜀의 기준도 클라이언트가 아니라 링크다. [배압 문서](../../docs/backpressure.md)의 표도 "`_publicPackets` 16,384, 세션 24 → AOI 주기 건너뜀/거절"이라고 구현에 맞게 적었고, 마지막 문단은 "상용에서는 송신 버퍼 상한을 넘은 느린 클라이언트를 종료한다"고 한다. 상용에서 더 하는 일로 남겨 둔 것이다.
+이것은 [설계 문서](../part1-start/ch03-architecture.md)와 다르다. 설계 문서는 "세션의 송신 속도가 생성 속도보다 느리면 ... 병합 후에도 큐 상한을 넘으면 해당 **연결을 종료**해 한 클라이언트의 지연이 Field tick이나 다른 세션으로 전파되지 않게 한다"고 적었다. 구현은 연결을 종료하지 않고 그 주기를 건너뛸 뿐이며, 건너뜀의 기준도 클라이언트가 아니라 링크다. [배압 문서](../part6-concurrency/ch26-actor-queue-backpressure.md)의 표도 "`_publicPackets` 16,384, 세션 24 → AOI 주기 건너뜀/거절"이라고 구현에 맞게 적었고, 마지막 문단은 "상용에서는 송신 버퍼 상한을 넘은 느린 클라이언트를 종료한다"고 한다. 상용에서 더 하는 일로 남겨 둔 것이다.
 
 **건너뛴 주기에 무엇이 안 가는가.** 건너뛰면 그 세션에게는 **빈 Delta조차 가지 않는다.** 빈 Delta가 나르던 `LastProcessedInputSequence`와 `SelfX/SelfY`도 한 주기 늦어진다. 클라이언트 예측 보정(15장)이 한 주기 동안 서버 확인을 받지 못한다는 뜻이다. 건너뜀이 1~2주기면 눈에 띄지 않겠지만 계속되면 클라이언트는 보정 없이 예측만으로 움직인다. 코드에서 도출한 결론이고 이 장은 직접 건너뜀을 일으켜 보지 않았다. **건너뜀 경로에는 단위 테스트가 없다.** `tests/`에서 `MaxPendingAoiPacketsPerSession`이나 `SkippedCycles`를 찾아봤으나 없었다. 이 장이 코드에서 읽어 설명하는 동작이 자동으로 지켜지지 않는다는 뜻이다.
 
 ### 16.6.3 입장 직후의 Enter 유실: 이 저장소가 실제로 겪은 사건
 
-[AOI 문서](../../docs/aoi-implementation.md) 4.2절은 "가장 오래 붙잡은 문제"라며 이 사건을 적었다. 두 Gateway에 한 명씩 붙였더니 **한쪽만 상대를 못 봤다.** 위 16.6.1절의 4번 길이 정상 경로에서 열린 사례다.
+[AOI 문서](../../docs/performance-baseline.md#aoi-measurements) 4.2절은 "가장 오래 붙잡은 문제"라며 이 사건을 적었다. 두 Gateway에 한 명씩 붙였더니 **한쪽만 상대를 못 봤다.** 위 16.6.1절의 4번 길이 정상 경로에서 열린 사례다.
 
 ```mermaid
 sequenceDiagram
@@ -1149,7 +1149,7 @@ sequenceDiagram
 - **전체 패킷 수 13,000개는 큐 상한 16,384개에 가깝다.** 상한이 16,384이고 Field의 정원 최대치가 500(`MaxCharactersCeiling`)이므로 이 장면은 상한 안에 간신히 들어간다. 다만 같은 시점에 다른 패킷(스킬·NPC 사건 등)이 큐에 있으면 넘칠 수 있고, 넘치면 16.6.1절의 1번 길이 열려 Enter 유실이 일어난다. 이 장은 큐를 실제로 넘겨 보지 않았고 위는 산수에서 도출한 위험이다.
 - **`Publish` 전원 한 바퀴가 184.6ms**다. 한 틱 예산 50ms의 3.7배다. 500명이 한 지점에 모인 순간 이 단계 하나가 틱 3~4개 분량을 먹는다. 12장의 틱 밀림 설명이 그대로 적용된다. 밀린 틱은 합쳐지고(`PeriodicTimer`), 그동안 입력은 큐에 쌓인다.
 
-200명 시나리오는 29.4ms로 예산 안이다. [AOI 문서](../../docs/aoi-implementation.md)의 200명 실서버 측정이 문제없이 끝난 이유와 맞는다. 500명은 `MaxCharactersCeiling`에서 허용하는 값이지만 **문서가 시험한 적이 없다**(문서 3절: "500을 시험하지 않은 이유").
+200명 시나리오는 29.4ms로 예산 안이다. [AOI 문서](../../docs/performance-baseline.md#aoi-measurements)의 200명 실서버 측정이 문제없이 끝난 이유와 맞는다. 500명은 `MaxCharactersCeiling`에서 허용하는 값이지만 **문서가 시험한 적이 없다**(문서 3절: "500을 시험하지 않은 이유").
 
 이 위험을 줄이는 방법은 상용 서버가 흔히 쓴다. 한 주기에 새로 보내는 Enter 수를 상한으로 묶어(세션당 N개씩) 여러 주기에 나눠 보내는 것, 입장 속도를 제한하는 것, 가까운 순으로 우선 보내는 것이다. 이 저장소에는 없다. 문서 5절도 "시야 안 인원에 상한이 없다. 한 곳에 200명이 모이면 200명분을 그대로 보낸다. 지금은 나눠 보내기만 할 뿐 잘라내지는 않는다"고 적었다.
 
@@ -1221,10 +1221,10 @@ sequenceDiagram
 
 | 문서의 서술 | 실제 코드·측정 |
 | --- | --- |
-| [AOI 문서](../../docs/aoi-implementation.md): 섹터 512는 "1600×900 화면 주변 여유까지 포함한다" | 가로로는 포함하지 않는다. 확실히 보는 거리가 512, 화면 반폭이 800(16.2.5절, 코드 상수에서 도출) |
-| [설계 문서](../../docs/architecture.md): 느린 클라이언트는 병합하고, 병합 후에도 큐 상한을 넘으면 연결을 종료 | 병합 자리는 있으나(값 기억 방식) 연결 종료는 없다. 건너뜀의 기준도 링크의 미전달 수다(16.6.2절) |
+| [AOI 문서](../../docs/performance-baseline.md#aoi-measurements): 섹터 512는 "1600×900 화면 주변 여유까지 포함한다" | 가로로는 포함하지 않는다. 확실히 보는 거리가 512, 화면 반폭이 800(16.2.5절, 코드 상수에서 도출) |
+| [설계 문서](../part1-start/ch03-architecture.md): 느린 클라이언트는 병합하고, 병합 후에도 큐 상한을 넘으면 연결을 종료 | 병합 자리는 있으나(값 기억 방식) 연결 종료는 없다. 건너뜀의 기준도 링크의 미전달 수다(16.6.2절) |
 | 설계 문서: "세션 AOI 상태 — 현재 Sector, `VisibleEntityIds`, 마지막 전송 version" | 현재 섹터는 기억하지 않는다. `Seen`에 위치·방향·버전·주기가 있다 |
-| [용어집](../../docs/glossary.md): enter/delta/leave는 `EntityChangeKind` | 저장소에 `EntityChangeKind`가 없다. 세 패킷 클래스가 직접 구분한다 |
+| [용어집](../appendix/a-glossary.md): enter/delta/leave는 `EntityChangeKind` | 저장소에 `EntityChangeKind`가 없다. 세 패킷 클래스가 직접 구분한다 |
 | 용어집: `SnapshotVersion` — "AOI 수신자가 마지막으로 본 엔티티 변경 버전" | 엔티티가 가진 번호다. 수신자가 마지막으로 본 값은 `SessionVision.Seen.StateVersion`이다 |
 | AOI 문서 2.3절: 처음 볼 때 "약 70~90 B", 나갈 때 "8 B", 안 움직이면 "0 B" | 항목 몫은 맞다. 한 통의 틀(Delta 46 B, Leave 34 B, Enter 38 B)이 별도로 든다. 가만히 서 있어도 세션은 빈 Delta로 초당 460 B를 받는다 |
 | 코드 주석(`FieldGameConnectionManager.cs:220`): pending 세션의 패킷도 내보낸다 | `TryGetDeliveryRoute`는 활성 세션만 통과시킨다. `FieldAdmissionProcessor`의 주석과 AOI 문서 4.2절이 맞다(16.6.3절) |
@@ -1258,7 +1258,7 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~AoiTes
 | `상태가_바뀌면_Delta에_상태_묶음이_함께_실린다` | `SnapshotVersion` |
 | `재접속하면_시야를_비워_다음_주기에_전부_Enter로_다시_보낸다` | `Vision.Reset()` |
 
-`RecordingSink`가 객체를 그대로 받지 않고 **바이트를 거쳐** 되읽는 것이 눈에 띈다(`AoiTests.cs`의 `RecordingSink`). [AOI 문서](../../docs/aoi-implementation.md) 4.1절이 적은 "빈 껍데기 패킷" 사건 때문이다. MemoryPack은 컴파일 시점의 타입으로 직렬화하므로 `PacketBase`로 좁아지면 파생 필드가 빠진다. 객체 비교 테스트는 이것을 못 잡는다.
+`RecordingSink`가 객체를 그대로 받지 않고 **바이트를 거쳐** 되읽는 것이 눈에 띈다(`AoiTests.cs`의 `RecordingSink`). [AOI 문서](../../docs/performance-baseline.md#aoi-measurements) 4.1절이 적은 "빈 껍데기 패킷" 사건 때문이다. MemoryPack은 컴파일 시점의 타입으로 직렬화하므로 `PacketBase`로 좁아지면 파생 필드가 빠진다. 객체 비교 테스트는 이것을 못 잡는다.
 
 **빠진 것을 찾아 보자.** 이 여섯 테스트는 건너뜀(`MaxPendingAoiPacketsPerSession`), 먼 엔티티 감속(`FarUpdateIntervalCycles`), 한 통에 담는 개수 상한, 격자의 `Place`/`Remove`를 직접 다루지 않는다. 이 중 하나를 골라 "이걸 지우면 어떤 실제 버그를 놓칠까"를 자문해 보자. 건너뜀은 16.6.2절의 약점 때문에 테스트 가치가 크다.
 
@@ -1363,6 +1363,6 @@ curl http://127.0.0.1:25218/metrics | Select-String "aoi|oversized|snapshot"
 5. **이 설계는 "보냈다 = 받았다"에 기댄다.** 만드는 쪽에서 큐가 넘치거나 프레임이 크거나 Gateway가 활성으로 보지 않으면 조용히 어긋나고, 재접속·인계·입장 확정 말고는 복구하는 길이 없다. 이 저장소가 실제로 한 번 겪었고(입장 직후 Enter 유실) 고쳤으며, 만든 쪽에서의 실패는 아직 막지 못했다.
 6. **밀집은 여전히 비싸다.** 500명을 한 곳에 모으면 한 주기 `Publish`가 184ms다. 상한과 분산은 없다.
 
-**함께 읽을 문서**: [AOI 구현과 측정된 개선폭](../../docs/aoi-implementation.md), [성능 기준선](../../docs/performance-baseline.md), [서버 아키텍처의 AOI 설계](../../docs/architecture.md), [배압과 상한 큐](../../docs/backpressure.md), [패킷 규약](../../docs/network-protocol.md), [고정 틱 게임 루프](../../docs/game-loop.md), [용어집](../../docs/glossary.md), [production-gap](../../docs/production-gap.md).
+**함께 읽을 문서**: [AOI 구현과 측정된 개선폭](../../docs/performance-baseline.md#aoi-measurements), [성능 기준선](../../docs/performance-baseline.md), [서버 아키텍처의 AOI 설계](../part1-start/ch03-architecture.md), [배압과 상한 큐](../part6-concurrency/ch26-actor-queue-backpressure.md), [패킷 규약](../part2-network/ch04-packets.md), [고정 틱 게임 루프](ch12-tick-loop.md), [용어집](../appendix/a-glossary.md), [production-gap](../../docs/production-gap.md).
 
 **다음 장 연결**: 이 장에서 NPC는 "격자에 들어가는 또 하나의 엔티티"로만 다뤘다. [17장 NPC](ch17-npc.md)는 그 NPC가 어디서 어떻게 움직이고 반격하는지, 왜 NPCServer가 Field와 따로 도는지를 다룬다. 이 장의 `FieldNpc.SnapshotVersion`이 거기서 오르는 값이다. 그리고 `SessionVision.Reset()`이 맵 전이에서 어떻게 쓰이는지는 [18장](ch18-transition-leave-save.md)에서 이어 본다. 클라이언트 쪽에서 이 패킷을 받아 보정·보간하는 것은 [15장](ch15-client-prediction.md)이 다뤘다. 서버가 `LastProcessedInputSequence`를 왜 매 주기 싣는지는 거기서 이유가 나온다.

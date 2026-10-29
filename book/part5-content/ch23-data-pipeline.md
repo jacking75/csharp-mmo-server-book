@@ -1,5 +1,7 @@
 # 23장 기획 데이터 파이프라인
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 슬라임의 체력을 30에서 35로 바꾸려는 기획자의 손에서 시작해, 그 숫자가 **서버 안의 `Hp` 필드가 되기까지**를 따라간다. 5부에서 만난 전투·스킬·아이템·퀘스트의 숫자는 모두 코드가 아니라 파일에 있다. 이 장은 그 파일이 어떻게 검사되고, DB에 들어가고, 서버가 읽는지를 코드로 확인하고, **그 사이의 검사가 무엇을 보고 무엇을 보지 못하는지**를 숨김없이 정리한다.
 
 **먼저 알고 오면 좋은 것**: 전투 수치와 드롭이 Master DB 표에서 온다는 것(19장), 스킬이 표의 한 줄이라는 것(20장), DB의 `PRIMARY KEY`와 `FOREIGN KEY`. 맵이 글자 격자와 통행 격자로 이뤄진다는 것(14장)을 알면 23.3.6절이 더 쉽다. 아이템 가격과 퀘스트는 [21장](ch21-items-shop.md)과 [22장](ch22-quest-trade-party-chat.md)에서 쓰는 쪽을 다루고, 이 장은 그 표를 **채우는 쪽**을 다룬다.
@@ -20,7 +22,7 @@
 - 숫자 변경이 코드 변경과 한 커밋에 섞여 "누가 언제 왜 바꿨는가"가 흐려진다.
 - 숫자를 바꾸다 실수로 코드를 깨뜨릴 위험이 있다.
 
-그래서 숫자를 **코드 밖의 데이터**로 뺀다. 기획자가 표를 고치면 프로그래머의 재배포 없이 서버가 새 값으로 동작한다. 이것이 이 저장소의 `docs/data-pipeline.md`가 첫 문단에 적은 목표이고, 상용 게임 개발 속도의 핵심이다.
+그래서 숫자를 **코드 밖의 데이터**로 뺀다. 기획자가 표를 고치면 프로그래머의 재배포 없이 서버가 새 값으로 동작한다. 이것이 이 저장소의 `docs/usage.md#data-pipeline`가 첫 문단에 적은 목표이고, 상용 게임 개발 속도의 핵심이다.
 
 그런데 데이터를 밖으로 빼면 **컴파일러가 공짜로 해 주던 검사를 잃는다.** C# 코드에서 `MaxHp = "많이"`는 빌드가 막지만, CSV 칸의 `많이`는 아무도 막지 않는다. 존재하지 않는 아이템 번호를 드롭 표에 적어도 컴파일은 된다. 값 하나가 틀린 데이터를 그대로 서버에 넣으면 그 사실은 **몇 시간 뒤 게임 안의 이상한 동작으로만** 드러난다. 그래서 이 장의 질문은 이렇게 이어진다.
 
@@ -92,7 +94,7 @@ CSV 한 줄이 서버 안에서 어디까지 번지는지는 다음 그림이 �
 | `game/npc_spawn.csv` | 32 | `NpcId` | `NpcTypeId`→`NpcType`, `MapId`→맵 JSON |
 | `maps/*.json` | 4개 | `mapId` | 서비스 NPC의 `stock`→`Item`, 포털의 `targetMapId`→다른 맵 |
 
-두 가지가 눈에 띈다. 먼저 `data/master`는 전 월드가 공유하고, `data/game/npc_spawn.csv`는 `WorldId`로 **월드마다 다른 Game DB**에 들어간다. 다음으로, **스키마의 원본은 `database/migrations/`이고 자료의 원본은 `data/`**다. 예전에는 `database/fixtures/*.sql`에도 값이 있었지만 지웠다. 값을 말하는 곳이 두 군데면 한쪽이 반드시 뒤처지기 때문이다([`docs/data-pipeline.md`](../../docs/data-pipeline.md) 1절).
+두 가지가 눈에 띈다. 먼저 `data/master`는 전 월드가 공유하고, `data/game/npc_spawn.csv`는 `WorldId`로 **월드마다 다른 Game DB**에 들어간다. 다음으로, **스키마의 원본은 `database/migrations/`이고 자료의 원본은 `data/`**다. 예전에는 `database/fixtures/*.sql`에도 값이 있었지만 지웠다. 값을 말하는 곳이 두 군데면 한쪽이 반드시 뒤처지기 때문이다([`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 1절).
 
 표 사이의 관계를 그림으로 보자. **실선은 DB가 직접 강제하는 외래 키**, 점선은 **DB가 모르고 검증 도구(또는 아무도) 지키는 논리적 참조**다.
 
@@ -532,7 +534,7 @@ flowchart TD
 
 포털은 사각형(`x`, `y`, `width`, `height`)이고 밟으면 `targetMapId`의 `(targetX, targetY)`로 간다. 이 맵에는 3번 맵으로 가는 포털이 하나 있다.
 
-**왜 JSON과 글자 격자인가.** 이진 형식이나 타일 번호 배열은 지형이 눈에 안 보인다. 글자 격자는 텍스트 편집기에서 지형이 보이고, git diff가 그대로 "어디를 고쳤는가"가 된다([`docs/data-pipeline.md`](../../docs/data-pipeline.md) 2.3절). 전용 에디터를 만들지 않기로 한 경계와 짝이 되는 결정이다.
+**왜 JSON과 글자 격자인가.** 이진 형식이나 타일 번호 배열은 지형이 눈에 안 보인다. 글자 격자는 텍스트 편집기에서 지형이 보이고, git diff가 그대로 "어디를 고쳤는가"가 된다([`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 2.3절). 전용 에디터를 만들지 않기로 한 경계와 짝이 되는 결정이다.
 
 글자가 지형이 되는 표는 코드에 있다.
 
@@ -557,7 +559,7 @@ flowchart TD
 ```
 *`SharedWorld/MapDataFile.cs:43-59`*
 
-글자는 열네 개다(`G D R S F L B` 걸을 수 있음, `W C X`와 `A` 막힘, `V N M`은 신규 지역용 바닥). 이 표는 **문서와 다르다.** [`docs/data-pipeline.md`](../../docs/data-pipeline.md) 2.3절의 글자 표는 열 개만 적고 `V`·`A`·`N`·`M`이 빠졌다. 14장에서도 지적했듯 코드가 맞고 문서가 뒤처졌다. 그리고 용암(`A`)은 걸을 수 없고(`TileTypeExtensions.BlocksMovement`: 물·절벽·벽·용암) 늪(`M`)과 눈(`N`)은 걸을 수 있다. 글자만 보고 짐작하지 말고 `BlocksMovement`를 봐야 한다.
+글자는 열네 개다(`G D R S F L B` 걸을 수 있음, `W C X`와 `A` 막힘, `V N M`은 신규 지역용 바닥). 이 표는 **문서와 다르다.** [`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 2.3절의 글자 표는 열 개만 적고 `V`·`A`·`N`·`M`이 빠졌다. 14장에서도 지적했듯 코드가 맞고 문서가 뒤처졌다. 그리고 용암(`A`)은 걸을 수 없고(`TileTypeExtensions.BlocksMovement`: 물·절벽·벽·용암) 늪(`M`)과 눈(`N`)은 걸을 수 있다. 글자만 보고 짐작하지 말고 `BlocksMovement`를 봐야 한다.
 
 파일 한 장을 `MapDefinition`으로 굽는 곳은 `ToDefinition`이다.
 
@@ -874,7 +876,7 @@ StatCatalog.Loaded=False For(0,5): MaxHp=100 Attack=10 Defence=0 NeedExp(1)=0 Ma
 
 ![반영 뒤 서버 종류별로 새 값을 읽는 시점이 달라 생기는 섞인 구간](../images/ch23-mixed-window.svg)
 
-[`docs/data-pipeline.md`](../../docs/data-pipeline.md) 5절은 "대부분 기동 시 한 번 읽는다"고 적었다. Field에게는 맞지만 DBWorker에게는 맞지 않다. 이 차이가 문제 되는 때는 한 변경이 **두 서버에 걸친** 값일 때다. 예를 들어 `level_exp.csv`의 필요 경험치를 바꾸면 레벨업 판정(DBWorker, `CombatRepository.cs:123`)은 새 곡선을 쓰고, Field가 클라이언트에 알리는 `NeedExp`(`PlayerState.Progress()`, `PlayerState.cs:372`)는 `StatCatalog`의 옛 곡선에서 온다. 반영과 재기동 사이에는 화면의 진행 막대와 실제 레벨업 시점이 어긋날 수 있다. **그러므로 운영 절차는 "접속을 막고, 반영하고, 모든 프로세스를 같은 릴리스로 재기동"이다**([`docs/content-expansion.md`](../../docs/content-expansion.md) 배포와 복구 절).
+[`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 5절은 "대부분 기동 시 한 번 읽는다"고 적었다. Field에게는 맞지만 DBWorker에게는 맞지 않다. 이 차이가 문제 되는 때는 한 변경이 **두 서버에 걸친** 값일 때다. 예를 들어 `level_exp.csv`의 필요 경험치를 바꾸면 레벨업 판정(DBWorker, `CombatRepository.cs:123`)은 새 곡선을 쓰고, Field가 클라이언트에 알리는 `NeedExp`(`PlayerState.Progress()`, `PlayerState.cs:372`)는 `StatCatalog`의 옛 곡선에서 온다. 반영과 재기동 사이에는 화면의 진행 막대와 실제 레벨업 시점이 어긋날 수 있다. **그러므로 운영 절차는 "접속을 막고, 반영하고, 모든 프로세스를 같은 릴리스로 재기동"이다**([`docs/content-expansion.md`](ch22-quest-trade-party-chat.md) 배포와 복구 절).
 
 NPCServer는 맵의 lease를 새로 잡을 때마다 `NpcSpawn`을 읽는다(`NPCServer/Simulation/NpcLoop.cs`의 `RunCycleAsync`). 정상 운영에서는 재기동이나 인계 때가 곧 새로 읽는 시점이다.
 
@@ -1199,7 +1201,7 @@ DB를 조회하니 Master의 슬라임 체력과 월드 1의 NPC 103 좌표는 *
 - **스폰 좌표 변경**: 103번 NPC의 `SpawnX`를 1376에서 1440으로 바꾸고 반영하면 `NpcSpawn`은 새 값이 되지만 `NpcState`의 위치는 1376 그대로다(23.3.7절).
 - **추가했던 행의 롤백**: 실습 1처럼 새 NPC 종류(8)·드롭·배치(117)를 추가해 반영한 뒤, CSV를 **원래대로 되돌려** 다시 반영해 보았다. 세 가지가 모두 DB에 **남았다.** NPC 117은 `Enabled=1`로 계속 나온다.
 
-[`docs/data-pipeline.md`](../../docs/data-pipeline.md) 8절은 "롤백은 이전 CSV로 되돌려 다시 반영하는 것"이라고 적었다. 값을 **바꾼** 변경은 그것으로 되돌아간다. **행을 추가한** 변경은 되돌아가지 않는다. 이 문서-코드 불일치는 이 장에서 새로 찾은 것이다. 쓰지 않을 자료를 `Enabled=0`으로 두라는 같은 문서 4.1절의 안내도 `skill.csv`와 `quest.csv`에만 해당한다. 이 둘만 `Enabled` 칸이 있다.
+[`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 8절은 "롤백은 이전 CSV로 되돌려 다시 반영하는 것"이라고 적었다. 값을 **바꾼** 변경은 그것으로 되돌아간다. **행을 추가한** 변경은 되돌아가지 않는다. 이 문서-코드 불일치는 이 장에서 새로 찾은 것이다. 쓰지 않을 자료를 `Enabled=0`으로 두라는 같은 문서 4.1절의 안내도 `skill.csv`와 `quest.csv`에만 해당한다. 이 둘만 `Enabled` 칸이 있다.
 
 이 한계 안에서 쓸 수 있는 실무 규칙은 이렇다. 상용에서 행을 지울 일이 생기면 한 가지 방법은 코드에 **삭제 목록을 명시**하는 것이다(`Enabled`가 없는 표를 위한 별도의 폐기 표를 두는 식이다). 이 저장소는 그렇게 하지 않았고, 그 선택의 근거(참조하는 캐릭터 자료가 깨진다)가 여전히 유효하므로 **지우지 않는 정책 자체는 옳다.** 다만 지우지 않을 거면 모든 표에 `Enabled`를 두어야 일관된다. 지금은 일부 표에만 있다.
 
@@ -1240,7 +1242,7 @@ stateDiagram-v2
 
 ## 23.6 핫 리로드가 없는 이유와 상용에서의 방식
 
-이 저장소는 서버를 끄지 않고 데이터를 다시 읽는 기능(핫 리로드)을 **만들지 않았다.** [`docs/data-pipeline.md`](../../docs/data-pipeline.md) 5절의 이유는 두 가지다. 지금은 재기동이 초 단위이고, 핫 리로드는 "일부만 갱신된 상태"라는 **새 실패 모드**를 만든다. 이 장에서 읽은 코드를 보면 두 번째 이유가 구체적으로 보인다.
+이 저장소는 서버를 끄지 않고 데이터를 다시 읽는 기능(핫 리로드)을 **만들지 않았다.** [`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 5절의 이유는 두 가지다. 지금은 재기동이 초 단위이고, 핫 리로드는 "일부만 갱신된 상태"라는 **새 실패 모드**를 만든다. 이 장에서 읽은 코드를 보면 두 번째 이유가 구체적으로 보인다.
 
 1. **카탈로그의 쌍이 원자적이지 않다.** `NpcTypeCatalog.Load`는 `_types`와 `_drops`를 **따로** 바꾼다(`NpcTypeCatalog.cs:24-26`). 그 사이에 읽는 스레드는 새 종류 표와 옛 드롭 표를 한꺼번에 본다. 다시 부를 수 있게 `volatile`로 만들긴 했지만(적재가 루프와 다른 스레드에서 돌기 때문이다) **쌍을 한 번에 바꾸는 장치**는 아니다.
 2. **이미 만든 객체가 옛 값을 쥐고 있다.** `FieldNpc`는 만들어질 때 `NpcTypeData`를 받아 `Type`으로 들고 `Hp = type.MaxHp`로 시작한다(`FieldNpc.cs:11-24`). 카탈로그를 바꿔도 이미 필드에 서 있는 NPC는 옛 체력·옛 보상이다. `PlayerState`도 능력치를 한 번 계산해 두고(23.3.8절) 다시 계산하지 않는다.
@@ -1251,7 +1253,7 @@ stateDiagram-v2
 
 - **데이터를 버전이 붙은 번들로 다룬다.** CSV들을 한 묶음으로 빌드해 **해시나 릴리스 번호**를 붙이고 모든 서버가 "나는 번들 N을 쓴다"를 안다. 이 저장소의 `MapDataVersion`이 그 개념의 맵 한정 버전이다.
 - **스냅샷을 통째로, 한 번에 바꾼다.** 새 번들을 완전히 읽어 검증한 뒤 `volatile` 참조 하나를 교체한다. 쌍이 어긋나지 않는다. **새로 생기는 것**(새 세션, 새 스폰)부터 새 스냅샷을 쓰고, 이미 있는 객체는 옛 스냅샷을 끝까지 쥐는 쪽이 일반적이다. 바뀐 값을 소급 적용하면 오히려 보상이 이상해진다.
-- **도구와 승인 절차가 있다.** 기획자가 스프레드시트나 전용 도구에서 고치면 서버가 검증하고 리뷰어가 승인하고 스테이징에서 검수한 뒤 운영에 낸다. 이 저장소는 git의 PR과 `--validate`가 그 자리를 대신한다. **전용 에디터는 의도적으로 두지 않았다**([`docs/data-pipeline.md`](../../docs/data-pipeline.md) 8절).
+- **도구와 승인 절차가 있다.** 기획자가 스프레드시트나 전용 도구에서 고치면 서버가 검증하고 리뷰어가 승인하고 스테이징에서 검수한 뒤 운영에 낸다. 이 저장소는 git의 PR과 `--validate`가 그 자리를 대신한다. **전용 에디터는 의도적으로 두지 않았다**([`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 8절).
 - **일부 서버에 먼저 낸다(카나리).** 번들 N+1을 한 월드나 한 채널에 먼저 내고 지표를 본 뒤 넓힌다. 이 저장소는 월드마다 Game DB가 따로이지만 **Master DB가 월드 사이에 공유**라 월드별 카나리가 안 된다. Master에 `world_id`별 번들을 두거나 Master를 월드마다 두어야 한다.
 - **롤백은 이전 번들로 되돌리는 일이다.** 번들 단위이기 때문에 "추가한 행이 안 사라진다"(23.5.3절) 같은 문제가 없다. 번들에는 지울 행이 **빠진** 상태 그대로 저장되고 서버는 번들에 있는 것만 쓴다. 이 저장소에서는 이것이 없어서 롤백이 불완전하다.
 
@@ -1631,7 +1633,7 @@ npc_spawn.csv:11  Spawn 좌표가 걸을 수 없는 칸이다: (320, 640)
 검증 통과: 아이템 194, NPC 종류 7, 스킬 10, 퀘스트 7, NPC 배치 32
 ```
 
-(ii)에서 `--source`가 복사본의 CSV만 바꿨고 **맵은 실행 파일 옆의 원본 `data/maps`를 그대로 읽었다.** `MapCatalog`가 `MMORPG_MAP_DIR`이 없으면 실행 파일 위치에서 올라가며 `data/maps`를 찾기 때문이다(`SharedWorld/MapCatalog.cs:75-97`). 이것은 `--source`의 설명([`docs/data-pipeline.md`](../../docs/data-pipeline.md) 4절 "다른 디렉터리를 읽을 수 있다")에 없는 제약이고, 실험 중에 **검증이 틀린 맵 기준으로 통과**하는 함정이 된다. 이 장의 모든 실습이 `MMORPG_MAP_DIR`을 먼저 설정하는 이유다.
+(ii)에서 `--source`가 복사본의 CSV만 바꿨고 **맵은 실행 파일 옆의 원본 `data/maps`를 그대로 읽었다.** `MapCatalog`가 `MMORPG_MAP_DIR`이 없으면 실행 파일 위치에서 올라가며 `data/maps`를 찾기 때문이다(`SharedWorld/MapCatalog.cs:75-97`). 이것은 `--source`의 설명([`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 4절 "다른 디렉터리를 읽을 수 있다")에 없는 제약이고, 실험 중에 **검증이 틀린 맵 기준으로 통과**하는 함정이 된다. 이 장의 모든 실습이 `MMORPG_MAP_DIR`을 먼저 설정하는 이유다.
 
 **(b) 버전 해시.** 맵 버전은 서버를 띄우지 않고도 같은 식으로 계산해 볼 수 있다. 저장소에 없는 확인용 스크립트다.
 
@@ -1693,7 +1695,7 @@ for (var y = 11; y <= 18; y++)
 
 | 문서 | 어긋남 |
 | --- | --- |
-| [`docs/data-pipeline.md`](../../docs/data-pipeline.md) 3절 예시 출력 | `아이템 31, NPC 종류 3, 스킬 10, 퀘스트 3, NPC 배치 18`. 7절과 실제는 `194, 7, 10, 7, 32`다 |
+| [`docs/usage.md#data-pipeline`](../../docs/usage.md#data-pipeline) 3절 예시 출력 | `아이템 31, NPC 종류 3, 스킬 10, 퀘스트 3, NPC 배치 18`. 7절과 실제는 `194, 7, 10, 7, 32`다 |
 | 같은 문서 2.3절 글자 표 | 열 개만 적었다. 코드는 열네 개다(`V`·`A`·`N`·`M` 누락). 14장의 지적과 같다 |
 | 같은 문서 4절 `--source` | 맵은 `--source`를 따르지 않고 `MMORPG_MAP_DIR`을 따른다는 설명이 없다 |
 | 같은 문서 4.1절 "쓰지 않을 자료는 `Enabled`를 0으로" | `Enabled` 칸이 있는 표는 `skill`·`quest`뿐이다. NPC 배치는 반영이 항상 1로 쓴다 |

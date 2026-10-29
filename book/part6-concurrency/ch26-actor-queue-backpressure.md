@@ -1,5 +1,7 @@
 # 26장 액터형 명령 큐와 배압
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 일감이 **큐를 타고 한 소비자에게 모이는 구조**와, 소비자가 감당하지 못할 만큼 일감이 몰렸을 때 **무엇을 포기할지 미리 정해 두는 정책**을 다룬다. Gateway의 샤드 큐에서 출발해 Field의 명령 큐, DB 레인, DBWorker의 입구까지 이 저장소의 큐를 하나도 빼지 않고 따라간다. 스레드가 어디서 도는지는 [24장](ch24-thread-model.md)이, `async`를 정확히 쓰고 끝내는 법은 [25장](ch25-async-task-cancel.md)이 맡는다. 이 장은 둘을 가리킬 뿐 되풀이하지 않는다.
 
 **먼저 알고 오면 좋은 것**: [12장](../part4-field/ch12-tick-loop.md)의 틱 루프와 명령 큐(12.2.6절, 12.3.3절), [13장](../part4-field/ch13-player-world-model.md) 13.5절의 "한 스레드만 바꾸는 구조", [10장](../part3-entry/ch10-gateway-field-entry.md) 10.2.3절의 Gateway 스레드 지도. 24장과 25장을 먼저 읽었다면 더 수월하지만 필수는 아니다.
@@ -71,7 +73,7 @@ rg -n "Channel\.CreateBounded|Channel\.CreateUnbounded|BlockingCollection<|Concu
 | 14 | NPCServer 루프 | 큐 없음. 맵마다 100ms 루프 | 밀리면 루프 지연으로 드러남 | `NpcMetrics.LoopDelay` |
 | 15 | LoginServer 유입 제한 | ASP.NET 제한기: 인증 분당 30·전체 분당 600·SSE 동시 3 | HTTP 429로 **거절** | ASP.NET 기본 계측 |
 
-숫자는 모두 코드의 현재 기본값이다. 이 표는 [배압과 상한 큐](../../docs/backpressure.md)의 표를 코드와 한 줄씩 대조해 고쳐 쓴 것이다. 문서와 어긋난 곳은 26.6.2절에 모았다.
+숫자는 모두 코드의 현재 기본값이다. 이 표는 배압과 상한 큐의 표를 코드와 한 줄씩 대조해 고쳐 쓴 것이다. 문서와 어긋난 곳은 26.6.2절에 모았다.
 
 ### 26.2.2 새로 나오는 말
 
@@ -90,7 +92,7 @@ rg -n "Channel\.CreateBounded|Channel\.CreateUnbounded|BlockingCollection<|Concu
 | **head-of-line blocking** | 줄 맨 앞의 느린 일이 뒤의 빠른 일을 막는 현상 | 레인으로 푼 문제 |
 | **샤드 키** | 일감이 어느 큐로 갈지 정하는 값 | 세션 ID의 해시 |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 이 장의 용어(거절·폐기·건너뜀·차단)는 `docs/backpressure.md`가 쓰는 말을 따랐다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 이 장의 용어(거절·폐기·건너뜀·차단)는 `docs/backpressure.md`가 쓰는 말을 따랐다.
 
 ### 26.2.3 왜 무제한 큐는 위험한가
 
@@ -141,7 +143,7 @@ flowchart LR
 | 답장 | `TaskCompletionSource` | 내부 패킷(`TokenLookupResult` 등) | `TaskCompletionSource` |
 | 주소 | `admissionId`와 `RouteEpoch` | 세션 ID의 해시 | 레인 종류 |
 
-완전한 액터 프레임워크(Orleans, Akka 같은 것)와 다른 점도 분명히 해 둔다. 첫째, **액터의 단위가 크다.** 캐릭터마다 액터를 두지 않고 프로세스 하나(맵·채널 하나)가 액터 하나다. 같은 맵 안의 모든 캐릭터는 한 편지함을 공유하므로 한 캐릭터의 느린 명령이 같은 맵 모두를 늦춘다(12장의 틱 예산이 그 한계다). 둘째, 메시지가 **클로저**라 직렬화되지 않고 프로세스 밖으로 보낼 수 없다. 셋째, 액터가 죽었을 때 다시 띄우는 감독(supervision)이 없다. 루프가 죽으면 프로세스가 내려간다(12장 12.5절). 이 단순함이 이 저장소의 선택이고, 대안(맵당 액터, 캐릭터당 액터, ECS)과의 비교는 [게임 루프](../../docs/game-loop.md)의 표가 정리해 두었다.
+완전한 액터 프레임워크(Orleans, Akka 같은 것)와 다른 점도 분명히 해 둔다. 첫째, **액터의 단위가 크다.** 캐릭터마다 액터를 두지 않고 프로세스 하나(맵·채널 하나)가 액터 하나다. 같은 맵 안의 모든 캐릭터는 한 편지함을 공유하므로 한 캐릭터의 느린 명령이 같은 맵 모두를 늦춘다(12장의 틱 예산이 그 한계다). 둘째, 메시지가 **클로저**라 직렬화되지 않고 프로세스 밖으로 보낼 수 없다. 셋째, 액터가 죽었을 때 다시 띄우는 감독(supervision)이 없다. 루프가 죽으면 프로세스가 내려간다(12장 12.5절). 이 단순함이 이 저장소의 선택이고, 대안(맵당 액터, 캐릭터당 액터, ECS)과의 비교는 [게임 루프](../part4-field/ch12-tick-loop.md)의 표가 정리해 두었다.
 
 ### 26.2.5 정책을 고르는 기준
 
@@ -488,7 +490,7 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~DbOper
 - **74행** 조회가 진행 중인 세션(`_pendingLogins`)이 또 `LoginRequest`를 보내면 `AlreadyLoggedIn`으로 돌려보내고 **큐에 넣지 않는다.** 결과가 돌아올 때 `_pendingLogins`에서 지워진다.
 - **90행** 넣지 못하면(`TryAdd`가 `false`, 종료 중에만 일어난다) 진행 표식을 지우고 `TokenLookupFailed`를 답한 뒤 연결을 닫는다.
 
-따라서 이 큐에 한꺼번에 들어 있을 수 있는 요청은 **세션당 최대 1건**이고, 세션 수는 `MaxConnectionNumber`(2,000)가 막는다. **상한을 숫자로 두지 않고 불변식으로 둔 것**이다. 장점은 거절 코드가 필요 없다는 것이다. 단점도 분명하다. 불변식이 깨지면(예: 다른 경로가 이 큐에 `Enqueue`를 더하면) 조용히 무제한이 되고, 이 큐에는 깊이 지표도 없어 아무도 알아채지 못한다. [배압과 상한 큐](../../docs/backpressure.md)의 표는 이 큐를 "단일 직렬 처리기, 호출자 취소·지연"이라고 적었지만 코드는 스레드 2개, 상한 없는 `BlockingCollection`이고 취소 개념도 없다(26.6.2절).
+따라서 이 큐에 한꺼번에 들어 있을 수 있는 요청은 **세션당 최대 1건**이고, 세션 수는 `MaxConnectionNumber`(2,000)가 막는다. **상한을 숫자로 두지 않고 불변식으로 둔 것**이다. 장점은 거절 코드가 필요 없다는 것이다. 단점도 분명하다. 불변식이 깨지면(예: 다른 경로가 이 큐에 `Enqueue`를 더하면) 조용히 무제한이 되고, 이 큐에는 깊이 지표도 없어 아무도 알아채지 못한다. 배압과 상한 큐의 표는 이 큐를 "단일 직렬 처리기, 호출자 취소·지연"이라고 적었지만 코드는 스레드 2개, 상한 없는 `BlockingCollection`이고 취소 개념도 없다(26.6.2절).
 
 ### 26.3.4 입장 큐: `FieldAdmissionProcessor`
 
@@ -1124,7 +1126,7 @@ FullMode=DropOldest TryWrite가 true를 돌려준 횟수=10, 실제로 남은 �
   gamelog.events.accepted = 20000     (gamelog.events.dropped는 오르지 않아 지표에 나타나지도 않는다)
 ```
 
-`GameLogClient`는 10,000건을 넣었는데 4,096건만 도착했고 **`Dropped`는 0이다.** 5,904건이 소리 없이 사라졌고 세어지지도 않았다. `GameLogWriter`는 20,000건을 넣어 8,192건만 남아야 하는데(소비자가 없으므로) `accepted`가 20,000이다. 문서([게임 로그](../../docs/game-log.md) 3절, [관측](../../docs/observability.md))가 "dropped가 0이 아니면 적재가 밀리는 것이고 이 계기가 유일한 신호"라고 한 약속은 **큐가 넘치는 경우에는 지켜지지 않는다.** `dropped`가 오르는 유일한 경우는 배치 INSERT가 실패했을 때(`GameLogWriter.cs:90`)뿐이다. 관측 문서 스스로 "드롭 지표를 실제로 올려 보지 않았다"(451행)고 적은 바로 그 부분이다. 이 장에서 처음으로 올려 보았고 오르지 않았다.
+`GameLogClient`는 10,000건을 넣었는데 4,096건만 도착했고 **`Dropped`는 0이다.** 5,904건이 소리 없이 사라졌고 세어지지도 않았다. `GameLogWriter`는 20,000건을 넣어 8,192건만 남아야 하는데(소비자가 없으므로) `accepted`가 20,000이다. 문서([게임 로그](../../docs/operations-runbook.md#game-log) 3절, [관측](../../docs/operations-runbook.md#observability))가 "dropped가 0이 아니면 적재가 밀리는 것이고 이 계기가 유일한 신호"라고 한 약속은 **큐가 넘치는 경우에는 지켜지지 않는다.** `dropped`가 오르는 유일한 경우는 배치 INSERT가 실패했을 때(`GameLogWriter.cs:90`)뿐이다. 관측 문서 스스로 "드롭 지표를 실제로 올려 보지 않았다"(451행)고 적은 바로 그 부분이다. 이 장에서 처음으로 올려 보았고 오르지 않았다.
 
 **[고쳐짐]** 아래 (1)을 골랐다. `GameLogWriter`와 `GameLogClient` 모두 `FullMode.Wait`로 바꿔 가득 찬 큐에서 `TryWrite`가 `false`를 돌려주게 했고, 그 수를 `gamelog.events.dropped`·`gamelog.client.dropped`로 센다. 시험은 `GameLogQueueTests`다(8,192+10줄을 넣으면 8,192만 받아들여지고, 클라이언트는 4,096+10줄에서 `Dropped`=10). 이 절의 실행 결과(5,904건 소실·`Dropped`=0)는 고치기 전의 값이다.
 
@@ -1189,7 +1191,7 @@ FullMode=DropOldest TryWrite가 true를 돌려준 횟수=10, 실제로 남은 �
 
 ### 26.3.13 지표로 큐를 보는 법
 
-큐 이름과 지표 이름을 한 표에 모았다. Prometheus 이름은 `.`을 `_`로 바꾸고 단위 접미사를 붙인 것이다([관측](../../docs/observability.md) 4절 "계기 목록").
+큐 이름과 지표 이름을 한 표에 모았다. Prometheus 이름은 `.`을 `_`로 바꾸고 단위 접미사를 붙인 것이다([관측](../../docs/operations-runbook.md#observability) 4절 "계기 목록").
 
 | 무엇을 보고 싶나 | 지표 | 종류 | 정상값 |
 | --- | --- | --- | --- |
@@ -1233,7 +1235,7 @@ FullMode=DropOldest TryWrite가 true를 돌려준 횟수=10, 실제로 남은 �
 
 **셋째, 지표가 없는 큐가 많다.** **[고쳐짐]** 아래는 고치기 전의 상태이고, 지금은 `RedisProcessor`·`FieldAdmissionProcessor`·`_transferRequests`에 깊이(와 거절)를, 링크 송신 잠금에 대기자 수를 단다(표 3·4·5·8번). 링크 송신 잠금의 상한이 없다는 점은 그대로다. 고치기 전: 표의 15곳 중 깊이를 보여 주는 곳은 6·7·9번과 Gateway 샤드(2번)뿐이다. `_transferRequests`(8번)는 거절·폐기 카운터는 있으나 깊이 게이지가 없고, `RedisProcessor`(3번), `FieldAdmissionProcessor`(4번), 링크 송신 잠금(5번)은 깊이도 거절도 보이지 않는다. 가장 위험한 5번이 가장 보이지 않는다.
 
-**넷째, 지표 문서가 코드보다 뒤처져 있다.** [관측](../../docs/observability.md)의 Field 표에는 `field_db_queue_rejected_total`의 라벨이 `—`로 적혀 있지만 코드는 `lane`을 단다. `field_db_queue_depth`, `field_aoi_cycle_skipped_total`, `field_save_failed_total`은 그 표에 없다(26.6.2절).
+**넷째, 지표 문서가 코드보다 뒤처져 있다.** [관측](../../docs/operations-runbook.md#observability)의 Field 표에는 `field_db_queue_rejected_total`의 라벨이 `—`로 적혀 있지만 코드는 `lane`을 단다. `field_db_queue_depth`, `field_aoi_cycle_skipped_total`, `field_save_failed_total`은 그 표에 없다(26.6.2절).
 
 ---
 
@@ -1422,7 +1424,7 @@ sequenceDiagram
 | --- | --- | --- |
 | 일감의 우선순위 | 레인으로 입장·저장·콘텐츠를 나눔. 한 레인 안은 FIFO | 일감에 우선순위를 달고 높은 쪽을 먼저 꺼낸다. 전투 명령 > 이동 > 조회. 낮은 쪽이 굶지 않게 최소 몫을 보장 |
 | 흐름 제어 | 클라이언트는 서버가 거절해도 모른다(15장) | 서버가 클라이언트에 "느려져라" 신호를 보내거나, 응답 시한·재시도 규약을 프로토콜에 넣는다 |
-| 느린 클라이언트 | 시야는 24개 밀리면 건너뜀. 송신 버퍼 상한으로 끊는 장치는 없음 | 클라이언트별 송신 버퍼에 상한을 두고 넘으면 연결을 종료. [배압과 상한 큐](../../docs/backpressure.md) 말미가 같은 말을 한다 |
+| 느린 클라이언트 | 시야는 24개 밀리면 건너뜀. 송신 버퍼 상한으로 끊는 장치는 없음 | 클라이언트별 송신 버퍼에 상한을 두고 넘으면 연결을 종료. 배압과 상한 큐 말미가 같은 말을 한다 |
 | 링크 송신 | `SemaphoreSlim` 줄(상한 없음, 26.3.5절) | 링크마다 상한 있는 `Channel`과 쓰기 전용 루프. 가득 차면 가장 오래된 이동 입력을 버린다(`DropOldest`) |
 | 접속 대기열 | 있음(11장): 정원이 차면 순번을 알려 준다 | 대기열의 예상 시간 안내, 우선권(이어하기 우선), 점검 중 입장 제한 |
 | 회로 차단기 | 연속 503에 대한 차단기 없음 | DBWorker가 연속으로 거절하면 일정 시간 호출을 멈추고 한꺼번에 재시도하지 않게 지터를 둔다 |
@@ -1450,10 +1452,10 @@ sequenceDiagram
 | --- | --- | --- |
 | `docs/backpressure.md` 표 | Gateway `PacketDispatcher`가 넘치면 "외부 패킷 폐기" | 폐기와 함께 **그 세션을 종료**한다(`PacketDispatcher.cs:91-96`) |
 | `docs/backpressure.md` 표 | Gateway `RedisProcessor`는 "단일 직렬 처리기, 호출자 취소·지연, 처리 지연" | **스레드 2개**, 상한 없는 `BlockingCollection`, 취소 없음, 전용 지표 없음 |
-| `docs/backpressure.md`, `docs/observability.md` | DB 레인 이름 urgent/save/content(12장에서 이미 적음) | 코드는 Admission/Save/Content |
-| `docs/backpressure.md`, `docs/game-log.md` 3절, `docs/observability.md` | 게임 로그가 넘치면 버리고 **`dropped`가 센다**("이 계기가 유일한 신호") | 넘친 몫은 세지 못한다(실행 확인, 26.3.11절). `GameLogClient.Dropped`는 자기 경고 로그 한 줄 말고는 읽는 곳이 없다 |
+| `docs/backpressure.md`, `docs/operations-runbook.md#observability` | DB 레인 이름 urgent/save/content(12장에서 이미 적음) | 코드는 Admission/Save/Content |
+| `docs/backpressure.md`, `docs/operations-runbook.md#game-log` 3절, `docs/operations-runbook.md#observability` | 게임 로그가 넘치면 버리고 **`dropped`가 센다**("이 계기가 유일한 신호") | 넘친 몫은 세지 못한다(실행 확인, 26.3.11절). `GameLogClient.Dropped`는 자기 경고 로그 한 줄 말고는 읽는 곳이 없다 |
 | `docs/performance-baseline.md` | `_commands` 상한 4,096(12장에서 이미 적음) | 8,192 |
-| `docs/observability.md` 지표 표 | `field_db_queue_rejected_total`의 라벨 없음 | `lane` 라벨. `field_db_queue_depth`·`field_aoi_cycle_skipped_total`·`field_save_failed_total`은 그 표에 없다 |
+| `docs/operations-runbook.md#observability` 지표 표 | `field_db_queue_rejected_total`의 라벨 없음 | `lane` 라벨. `field_db_queue_depth`·`field_aoi_cycle_skipped_total`·`field_save_failed_total`은 그 표에 없다 |
 | `docs/backpressure.md` 말미 | "상용에서는 송신 버퍼 상한을 넘은 느린 클라이언트를 종료한다" | 이 저장소에는 없다(일부 서술이 구현된 것처럼 읽히지 않게 주의) |
 
 `SuperSocketLite`(클라이언트 송신) 쪽의 큐는 이 장에서 확인하지 못했다. `ClientSession.Send`가 라이브러리 내부 송신 큐에 넣고, 설정(`SendingQueueSize`)을 코드에서 지정하지 않으므로 라이브러리 기본값이 적용된다. 기본값이 얼마이고 가득 찼을 때 `Send`가 어떻게 되는지는 이 장에서 확인하지 못했다(`ClientConnectionRegistry.Send`가 예외를 잡아 연결을 닫는 경로가 있다).
@@ -1587,4 +1589,4 @@ foreach (var mode in new[] { BoundedChannelFullMode.Wait, BoundedChannelFullMode
 
 다음 **[27장 단일 writer와 lease·epoch](ch27-single-writer-lease-epoch.md)**는 이 장이 풀지 못한 질문에서 시작한다. 큐는 **한 프로세스 안에서** 일감을 한 소비자에게 모아 순서와 상호 배제를 주었다. 그런데 Field 프로세스가 둘이 되어 **같은 캐릭터**를 동시에 쓰려 하면, 프로세스 안의 큐는 아무 도움이 되지 않는다. 이 장 곳곳에서 만난 lease(writer lease, 계정 lease)와 `OwnerEpoch`, `StateVersion`이 그 문제를 푸는 방법이다.
 
-**함께 읽을 문서**: [배압과 상한 큐](../../docs/backpressure.md), [게임 루프](../../docs/game-loop.md), [관측](../../docs/observability.md), [성능 기준선](../../docs/performance-baseline.md), [겪은 실패와 교훈](../../docs/lessons-learned.md), [Gateway 설계](../../GatewayServer/ARCHITECTURE.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: 배압과 상한 큐, [게임 루프](../part4-field/ch12-tick-loop.md), [관측](../../docs/operations-runbook.md#observability), [성능 기준선](../../docs/performance-baseline.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md), [Gateway 설계](../../GatewayServer/ARCHITECTURE.md), [용어집](../appendix/a-glossary.md).

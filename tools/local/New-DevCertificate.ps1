@@ -10,7 +10,7 @@
     알아보지 못하므로, 다시 만들려면 -Force로 명시해야 한다.
 
     상용 배포에서는 이 방식을 쓰지 않는다. 사내 CA에서 발급한 인증서로 mTLS를 하고 회전 절차를
-    둔다 — docs/security.md 참고.
+    둔다 — book/part7-operations/ch34-security-cheat.md 참고.
 #>
 param(
     [string]$Path = "",

@@ -149,7 +149,7 @@ flowchart TB
 | **호스티드 서비스** (`IHostedService`) | 호스트가 시작할 때 시작되고 종료할 때 멈추는 백그라운드 구성 요소 | 6.3.4절, [25.3.4절](../part6-concurrency/ch25-async-task-cancel.md#2534-백그라운드-서비스의-수명) |
 | **composition root** | 객체와 서비스를 한곳에서 조립하는 자리. 이 저장소에서는 각 서버의 `Program.cs`다 | 6.3.4절 |
 
-용어의 정식 정의는 [용어집](../../docs/glossary.md)에 있다. 이 장의 말(ProjectReference, 전이 의존 등)은 거기에 없고 이 장이 처음 정의한다.
+용어의 정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 이 장의 말(ProjectReference, 전이 의존 등)은 거기에 없고 이 장이 처음 정의한다.
 
 ---
 ## 6.3 코드 따라가기
@@ -1337,7 +1337,7 @@ DBWorkerServer\Program.cs(69,13): error CS0117: 'ServiceAddress' does not contai
 
 | 문서 | 문서의 말 | 코드의 실제 |
 | --- | --- | --- |
-| `docs/observability.md` 8절 "서버를 새로 만들면" | `Program.cs`에 네 줄(로깅·메트릭·추적·헬스)을 넣는다고 적고 `builder.AddGameServerTracing(identity.ServiceId);`를 보인다 | `AddGameServerTracing`은 `activitySourceNames` 인자가 **필수**다. 그 줄을 그대로 NPCServer에 넣어 빌드하면 `error CS7036`(필수 인자 없음)이다(복사본 실험). 또 문서의 예는 종료 상태(`AddServiceDrain`)·종료 처리(`AddServiceDrainHandler`)·종료 경로(`MapServiceShutdown`)를 빼 놓았다. 6.3.4절 표에서 보듯 실제 서버는 Shared 호출이 열 가지가 넘는다 |
+| `docs/operations-runbook.md#observability` 8절 "서버를 새로 만들면" | `Program.cs`에 네 줄(로깅·메트릭·추적·헬스)을 넣는다고 적고 `builder.AddGameServerTracing(identity.ServiceId);`를 보인다 | `AddGameServerTracing`은 `activitySourceNames` 인자가 **필수**다. 그 줄을 그대로 NPCServer에 넣어 빌드하면 `error CS7036`(필수 인자 없음)이다(복사본 실험). 또 문서의 예는 종료 상태(`AddServiceDrain`)·종료 처리(`AddServiceDrainHandler`)·종료 경로(`MapServiceShutdown`)를 빼 놓았다. 6.3.4절 표에서 보듯 실제 서버는 Shared 호출이 열 가지가 넘는다 |
 | `MMORPG.slnx` 주석 | "Linux CI 러너에서 빌드되지 않는다"고 적는다 | 저장소에 CI 설정 파일이 없다. README는 CI를 의도적으로 두지 않았다고 적었다. 주석은 CI가 있다고 **가정한** 말이다 |
 | `SharedProtocol.csproj` 주석 | "S04에서 … nullable을 켰다"고 적는다 | 그 파일에는 `Nullable` 요소가 없다. 설정은 `Directory.Build.props`에서 상속된다. 주석이 설명하는 것이 파일 안에 없다 |
 | `ServiceDiscoveryExtensions.AddServiceDiscovery` 주석 | 박동을 "**가장 먼저** 등록한다"고 적는다 | 서버가 직접 등록하는 서비스 사이에서는 맞다. 그러나 `AddGameServerMetrics`가 OpenTelemetry 서비스를 더 앞에서 등록할 것이므로 문자 그대로 "가장 먼저"는 아니다(코드에서 도출, 호스트의 전체 등록 목록은 확인하지 못했다) |
@@ -1587,4 +1587,4 @@ Get-ChildItem "$lab\pub" -Directory | ForEach-Object {
 
 2부는 여기서 끝난다. 4장은 바이트 한 줄이 어떻게 생겼는지를, 5장은 그 바이트가 어떻게 안전하게 오가는지를, 이 장은 그 모든 코드가 어느 프로젝트에 살고 서로 어떻게 연결되는지를 다루었다. 다음 **3부는 7장 LoginServer**에서 시작한다. 첫 서버를 코드로 따라가며 이 장의 `Program.cs` 패턴이 실제 서버에서 어떻게 조립되는지([7.3.1절](../part3-entry/ch07-login-account.md#731-조립-programcs가-계층을-잇는다))를 본다. 로그인 한 번이 계정·토큰·티켓으로 이어지는 과정이 이후 모든 장의 출발점이다.
 
-**함께 읽을 문서**: [아키텍처](../../docs/architecture.md), [학습 경로](../../docs/learning-path.md), [패킷 규약](../../docs/network-protocol.md), [관측](../../docs/observability.md), [확장](../../docs/scale-out.md), [상용 격차](../../docs/production-gap.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: [아키텍처](../part1-start/ch03-architecture.md), [학습 경로](../appendix/d-reading-map.md), [패킷 규약](ch04-packets.md), [관측](../../docs/operations-runbook.md#observability), [확장](../part7-operations/ch31-scale-out.md), [상용 격차](../../docs/production-gap.md), [용어집](../appendix/a-glossary.md).

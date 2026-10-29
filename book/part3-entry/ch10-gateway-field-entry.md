@@ -57,7 +57,7 @@
 | **writer lease** | 캐릭터 DB 상태를 고칠 수 있는 Field의 시한부 권리 | DB `CharacterRuntime` |
 | **pending / active** | Gateway가 입장 기록을 두 칸으로 나눠 든다. 결과를 기다리면 pending, 확정되면 active | `FieldAdmissionProcessor` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. lease는 도서관 대출과 같다. 반납을 잊어도 기간이 지나면 책은 다시 빌릴 수 있게 된다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. lease는 도서관 대출과 같다. 반납을 잊어도 기간이 지나면 책은 다시 빌릴 수 있게 된다.
 
 ### 10.2.3 Gateway 안의 스레드
 
@@ -337,7 +337,7 @@ flowchart TD
 
 - **185~191행** `ResolveChannel`은 서야 할 채널을 정한다. 보통 맵은 티켓의 채널을 쓰지만 파티 전용 **인스턴스 맵**이면 Redis에서 빈 자리를 배정받는다(22·31장). 자리가 없으면(0) Field를 부르지 않고 `Full` 결과를 만들어 돌려보낸다. 해 봐야 거절당할 일은 하지 않는다.
 - **193~194행** `Guid.NewGuid().ToString("N")`이 두 번 나온다. 첫째가 이 입장의 고유 번호 **`AdmissionId`**, 둘째가 **재개 토큰**(11장)이다. `Interlocked.Increment(ref _routeEpoch)`는 입장마다 단조 증가하는 `RouteEpoch`를 매겨 오래된 경로의 패킷이 새 경로를 덮지 못하게 한다.
-- **195행** `_pending` 등록 뒤 `_commands.TryAdd`로 큐에 넣는다. `_commands`는 용량이 `FieldAdmissionQueueCapacity`(기본 10,000)인 `BlockingCollection`이고, **꽉 찬 큐의 `TryAdd`는 기다리지 않고 곧바로 `false`**다. 이것이 **배압**이다. 밀려드는 요청을 무한히 쌓아 메모리를 잃는 대신 가득 차면 거절한다([배압과 상한 큐](../../docs/backpressure.md)).
+- **195행** `_pending` 등록 뒤 `_commands.TryAdd`로 큐에 넣는다. `_commands`는 용량이 `FieldAdmissionQueueCapacity`(기본 10,000)인 `BlockingCollection`이고, **꽉 찬 큐의 `TryAdd`는 기다리지 않고 곧바로 `false`**다. 이것이 **배압**이다. 밀려드는 요청을 무한히 쌓아 메모리를 잃는 대신 가득 차면 거절한다([배압과 상한 큐](../part6-concurrency/ch26-actor-queue-backpressure.md)).
 - **197~199행** 큐에 못 넣으면 `_pending`에서 도로 빼고 `Unavailable` 결과를 돌려보낸다. **절반만 등록된 채로 두지 않는다.**
 
 pending을 먼저 등록하는 순서에도 이유가 있다. 큐에 먼저 넣으면 워커가 결과를 만들어 돌려보냈는데 아직 `_pending`에 없는 틈이 생겨 "현재 입장이 아님"으로 버려질 수 있다. 상태를 먼저 만들고 일을 나중에 맡긴다.
@@ -484,7 +484,7 @@ Field의 응답이 워커를 거쳐 샤드로 돌아오면 `FieldAdmissionHandle
 ```
 *`GatewayServer/Handlers/FieldAdmissionProcessor.cs:517-526`*
 
-- **520~521행** **`_active`에 먼저 넣고 `_pending`에서 뺀다.** 순서가 반대면 두 곳 어디에도 없는 찰나가 생기고, 그 사이 Field가 보낸 패킷은 "활성 세션이 아님"으로 버려진다. 시야의 enter를 한 번 잃으면 Field는 "이미 보냈다"고 기억하므로 그 엔티티는 영영 보이지 않는다. 이 사고가 실제로 있었다([겪은 실패 기록](../../docs/lessons-learned.md)의 "시야 Enter 유실").
+- **520~521행** **`_active`에 먼저 넣고 `_pending`에서 뺀다.** 순서가 반대면 두 곳 어디에도 없는 찰나가 생기고, 그 사이 Field가 보낸 패킷은 "활성 세션이 아님"으로 버려진다. 시야의 enter를 한 번 잃으면 Field는 "이미 보냈다"고 기억하므로 그 엔티티는 영영 보이지 않는다. 이 사고가 실제로 있었다([겪은 실패 기록](../part7-operations/ch36-failures-vs-production.md)의 "시야 Enter 유실").
 - **524행** 접속 표시(`MarkOnline`)를 바로 건다. 5초 갱신을 기다리면 그동안 다른 Gateway에서 이 사람이 "접속 중이 아님"으로 보여 파티 초대를 놓친다.
 - **525행** `VisionReset`을 큐에 넣는다. 입장이 확정되기 전에 Field가 만든 시야는 버려졌으므로 처음부터 다시 보내 달라고 알린다. 이 `TryAdd`의 반환값은 확인하지 않는다(10.5절).
 
@@ -576,7 +576,7 @@ Field 쪽 등록소가 갱신을 받는 곳이다.
 
 만료된 입장을 모아(`TakeExpired`, `AdmissionRegistry.cs:167-181`) **마지막 저장과 writer lease 반납**을 한다.
 
-> **정정해 둔다.** [세션 수명](../../docs/session-lifecycle.md)은 이 서비스를 "확정되지 않은 입장 예약을 정리한다"고 쓴다. 코드로 정확히 말하면 이 서비스는 **갱신이 끊긴 입장**을 정리한다. 확정 전 입장이 대상이 되는 이유는 Gateway가 갱신을 `_active`에 대해서만 보내기 때문이다. `Activate`되지 못한 입장(예: `join` 직후 Gateway가 죽었다)은 아무도 갱신하지 않아 15초 뒤 같은 경로로 회수된다. Field에 별도의 "예약" 단계가 있는 것은 아니다. `Join`은 한 번에 등록까지 끝난다.
+> **정정해 둔다.** [세션 수명](ch11-session-lifecycle.md)은 이 서비스를 "확정되지 않은 입장 예약을 정리한다"고 쓴다. 코드로 정확히 말하면 이 서비스는 **갱신이 끊긴 입장**을 정리한다. 확정 전 입장이 대상이 되는 이유는 Gateway가 갱신을 `_active`에 대해서만 보내기 때문이다. `Activate`되지 못한 입장(예: `join` 직후 Gateway가 죽었다)은 아무도 갱신하지 않아 15초 뒤 같은 경로로 회수된다. Field에 별도의 "예약" 단계가 있는 것은 아니다. `Join`은 한 번에 등록까지 끝난다.
 
 시한의 크기를 비교하면 설계가 보인다. 갱신 5초, Field lease 15초, 계정 lease 20초다. 갱신이 **두세 번 연속 실패해도** 바로 잃지 않아 짧은 네트워크 흔들림이 끊김으로 번지지 않고, 크래시 뒤에는 15~20초 안에 자원이 풀린다. 여유와 회수 속도의 균형이다.
 
@@ -628,7 +628,7 @@ TestClient는 위 열 단계를 한 함수에서 차례로 `await`한다.
 
 ### 10.4.2 같은 계정이 이미 접속 중이다
 
-이 저장소의 정책은 **선접속 보호**다. 먼저 접속한 쪽이 이기고 나중에 온 쪽이 거절당한다. 반대 정책(나중에 온 쪽이 이기고 먼저 접속한 쪽을 끊는다)은 편하지만 계정을 훔친 사람이 정상 사용자를 밀어내고 들어올 수 있어 택하지 않았다([세션 수명](../../docs/session-lifecycle.md)의 "중복 로그인과 재개").
+이 저장소의 정책은 **선접속 보호**다. 먼저 접속한 쪽이 이기고 나중에 온 쪽이 거절당한다. 반대 정책(나중에 온 쪽이 이기고 먼저 접속한 쪽을 끊는다)은 편하지만 계정을 훔친 사람이 정상 사용자를 밀어내고 들어올 수 있어 택하지 않았다([세션 수명](ch11-session-lifecycle.md)의 "중복 로그인과 재개").
 
 차단은 세 겹이다. LoginServer의 발급 거절(`DuplicatedLogin`), `Consume` Lua의 `SET NX` 실패(3), `UserManager.Add`의 `AccountAlreadyConnected`. 뒤의 둘은 클라이언트에 `InvalidEnterFieldToken`이 간다.
 
@@ -845,4 +845,4 @@ dotnet test tests/UnitTests/UnitTests.csproj --filter "FullyQualifiedName~FieldA
 
 다음 **11장 세션 수명**은 이 입장이 **끊겼다가 돌아오는** 경우를 다룬다. 지하철에서 끊긴 사용자가 60초 안에 재개 토큰으로 로그인 없이 돌아오는 과정, Gateway가 정상 종료하며 입장을 다른 Gateway에 넘기는 과정, 정원이 찼을 때의 접속 대기열이다. 이 장의 `Disconnected`가 `_detached`에 입장을 붙잡는 장면과 `Activate`가 재개 토큰을 쥐는 장면이 그 장의 출발점이다. 4부(12장)부터는 입장한 캐릭터를 Field가 50ms 틱으로 움직이는 이야기가 이어진다.
 
-**함께 읽을 문서**: [세션 수명](../../docs/session-lifecycle.md), [아키텍처](../../docs/architecture.md), [배압과 상한 큐](../../docs/backpressure.md), [용어집](../../docs/glossary.md), [겪은 실패와 교훈](../../docs/lessons-learned.md).
+**함께 읽을 문서**: [세션 수명](ch11-session-lifecycle.md), [아키텍처](../part1-start/ch03-architecture.md), [배압과 상한 큐](../part6-concurrency/ch26-actor-queue-backpressure.md), [용어집](../appendix/a-glossary.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md).

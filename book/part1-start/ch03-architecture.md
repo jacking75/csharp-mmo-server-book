@@ -1,8 +1,10 @@
 # 3장 서버 전체 구조
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 이 책 전체의 **지도**다. 서버가 여섯 종류이고, 누가 바깥에서 닿을 수 있고, 누가 무엇의 원본을 쥐고, 요청 하나가 어느 서버를 어떤 길로 지나가는지를 한 번에 본다. 코드는 뒤 장들이 파고들 터이니, 여기서는 "지금 내가 어디를 읽고 있는가"를 잃어버리지 않게 해 주는 그림과 사실만 모은다. 모든 숫자(포트, 프로세스 수, 키 이름)는 스크립트와 코드에서 읽었고, 서버를 직접 띄워 확인한 것은 그렇다고 표시했다.
 
-**먼저 알고 오면 좋은 것**: 클라이언트와 서버가 무엇인지, TCP와 HTTP가 무엇인지, "프로세스"와 "포트"라는 말. [1장](ch01-welcome.md)이 폴더 지도와 서버 여섯 종을 한 줄씩 소개했고 [2장](ch02-server-basics.md)이 서버 권위와 틱 같은 기본 개념을 다뤘다. 이 장은 그 위에서 서버 전체가 어떻게 이어지는지를 보여 준다. 모르는 말이 나오면 [용어집](../../docs/glossary.md)을 먼저 펴도 좋다.
+**먼저 알고 오면 좋은 것**: 클라이언트와 서버가 무엇인지, TCP와 HTTP가 무엇인지, "프로세스"와 "포트"라는 말. [1장](ch01-welcome.md)이 폴더 지도와 서버 여섯 종을 한 줄씩 소개했고 [2장](ch02-server-basics.md)이 서버 권위와 틱 같은 기본 개념을 다뤘다. 이 장은 그 위에서 서버 전체가 어떻게 이어지는지를 보여 준다. 모르는 말이 나오면 [용어집](../appendix/a-glossary.md)을 먼저 펴도 좋다.
 
 **이 장을 읽고 나면** 다음을 스스로 설명할 수 있다.
 
@@ -931,7 +933,7 @@ readiness는 **Login이 실제로 쓰는 두 의존성(Redis, Account DB)**만 �
 | FieldServer | `World/FieldRuntime.cs`의 `ExecuteAsync` | 틱 |
 | NPCServer | `Simulation/NpcLoop.cs` | 맵 lease와 순찰 |
 
-[학습 경로](../../docs/learning-path.md)가 같은 순서를 문서·테스트와 묶어 한 표로 보여 준다.
+[학습 경로](../appendix/d-reading-map.md)가 같은 순서를 문서·테스트와 묶어 한 표로 보여 준다.
 
 ---
 
@@ -1122,7 +1124,7 @@ sequenceDiagram
 | 3 | **Field 한 프로세스가 (맵, 채널)의 살아 있는 상태를 혼자 쥔다** | 죽으면 접속자 전원이 끊기고 마지막 저장 이후를 잃는다. lease 만료까지 같은 캐릭터가 다른 곳에서 쓰일 수 없다 | 3.11.2절, [27장](../part6-concurrency/ch27-single-writer-lease-epoch.md) |
 | 4 | **등록이 "살아 있음"이지 "일할 수 있음"이 아니다** | DBWorker 없는 Field도 라우팅 대상이다. Field가 모두 사라져도 Gateway 라우트 표는 비워지지 않아 `ready`가 돌아오지 않는다 | [31장 31.10절 ①⑤](../part7-operations/ch31-scale-out.md), 3.11.2절 |
 | 5 | **클라이언트가 아는 Gateway 주소가 월드당 하나** | Login이 Master DB의 월드 표 한 줄을 돌려준다. Gateway를 여러 대 띄워도 로그인 경로로는 한 대만 쓰인다 | [31장 31.10절 ⑬](../part7-operations/ch31-scale-out.md), 3.5.1절 |
-| 6 | **캐릭터 단위 샤딩이 없다** | 월드의 Game DB 하나가 그 월드의 모든 캐릭터를 쥔다. 월드를 늘려 풀 뿐 한 월드는 DB 한 대가 한계다 | [31장 31.7절](../part7-operations/ch31-scale-out.md), [샤딩 범위](../../docs/character-sharding-scope.md) |
+| 6 | **캐릭터 단위 샤딩이 없다** | 월드의 Game DB 하나가 그 월드의 모든 캐릭터를 쥔다. 월드를 늘려 풀 뿐 한 월드는 DB 한 대가 한계다 | [31장 31.7절](../part7-operations/ch31-scale-out.md), [샤딩 범위](../../docs/production-gap.md#sharding-scope) |
 | 7 | **종료 순서가 스크립트로 보장되지 않는다** | 접속자가 있는 정상 종료에서 일부 저장이 실패(`Failed=`)로 끝나고 lease가 남을 수 있다 | [33장](../part7-operations/ch33-deploy-shutdown-backup.md), [18장](../part4-field/ch18-transition-leave-save.md) |
 | 8 | **`ready`가 의존성 전체를 보지 않는다** | DBWorker가 없어도 Gateway는 `ready` 200이다(3.11.1절). 앞단이 입장이 안 되는 Gateway로 새 접속을 보낸다 | 이 장의 실험 |
 | 9 | **설정을 사람이 맞춘다** | NPCServer의 `ActiveMapIds`와 Field의 `ServedMapIds`가 같은 집합이어야 하는데 서버가 확인하지 않는다 | [17장](../part4-field/ch17-npc.md), 3.13.3절 |
@@ -1148,7 +1150,7 @@ sequenceDiagram
 
 | # | 문서·주석의 말 | 코드의 사실 |
 | --- | --- | --- |
-| A | [architecture.md](../../docs/architecture.md) 75행: "NPCServer는 월드별 owner 임대를 얻은 단일 프로세스만"이라 하고 271행은 "맵 단위"라 한다. 두 줄이 서로 맞지 않는다 | 임대는 **맵 단위**다(`NpcMapLease`). 17장이 같은 지적을 먼저 했다 |
+| A | architecture.md 75행: "NPCServer는 월드별 owner 임대를 얻은 단일 프로세스만"이라 하고 271행은 "맵 단위"라 한다. 두 줄이 서로 맞지 않는다 | 임대는 **맵 단위**다(`NpcMapLease`). 17장이 같은 지적을 먼저 했다 |
 | B | architecture.md 271행: "여러 인스턴스가 맵을 나눠 맡고" | 임대 단위가 맵일 뿐 나눠 맡는 코드는 없고 먼저 뜬 서버가 맡을 수 있는 맵을 전부 가져간다([17장](../part4-field/ch17-npc.md), [31장](../part7-operations/ch31-scale-out.md)) |
 | C | architecture.md의 "전체 구성" 다이어그램 | Login이 등록소를 읽는 선, Gateway→DBWorker(소셜·랭킹·게임 로그), Field·NPC·DBWorker→Redis(등록소)가 없다. 이 장 3.2.1·3.6절의 그림이 채웠다 |
 | D | architecture.md의 "Token Redis", "Character Redis", "Discovery Redis" | 설정 항목이 따로 있을 뿐 로컬은 한 인스턴스다(3.4.3절) |
@@ -1423,4 +1425,4 @@ print(c.execute("select CharacterId, MapId, PositionX, OwnerEpoch, OwnerId from 
 
 다음 **4장 패킷과 프로토콜**은 이 장의 3.6절에서 "번호 체계가 셋"이라고만 말한 패킷을 바이트 단위로 푼다. 3.5.2절의 이동 한 걸음이 12바이트가 되는 이유, 6바이트 헤더, 서버와 클라이언트가 같은 순간에 바뀌지 않는다는 사실이 만드는 호환성 규칙이 거기서 나온다.
 
-**함께 읽을 문서**: [서버 아키텍처](../../docs/architecture.md), [학습 경로](../../docs/learning-path.md), [프로젝트 사용 안내](../../docs/usage.md), [확장](../../docs/scale-out.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../../docs/glossary.md), [LoginServer HTTP API](../../LoginServer/docs/http-api.md), [GatewayServer 상세 아키텍처](../../GatewayServer/ARCHITECTURE.md).
+**함께 읽을 문서**: 서버 아키텍처, [학습 경로](../appendix/d-reading-map.md), [프로젝트 사용 안내](../../docs/usage.md), [확장](../part7-operations/ch31-scale-out.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../appendix/a-glossary.md), [LoginServer HTTP API](../../LoginServer/docs/http-api.md), [GatewayServer 상세 아키텍처](../../GatewayServer/ARCHITECTURE.md).

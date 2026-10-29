@@ -60,7 +60,7 @@
 
 `SnapshotVersion`과 `StateVersion`은 처음 읽을 때 반드시 헷갈린다. 하나는 "**클라이언트에게** 무엇을 다시 보내야 하는가"를, 다른 하나는 "**DB에** 겹친 저장이 없었는가"를 판정한다. 변수 이름에서 목적지를 읽자. 앞은 시야(snapshot)이고 뒤는 저장(state)이다.
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다.
 
 ### 13.2.3 클래스 관계
 
@@ -388,7 +388,7 @@ HP를 깎는 곳은 **상태 변경의 모범 사례**다.
 - 쿨다운은 `SkillId → (시작 시각, 길이)`이다. **끝났나**를 "시작 이후 경과 ≥ 길이"로 판정하므로 별도의 해제 이벤트나 타이머가 없다. 누가 지울 필요도 없다. 다만 끝난 항목도 사전에 남는다. 스킬 종류가 유한해서 문제가 되지 않는다.
 - 버프는 **종류(`BuffKind`)마다 최대 하나**다(`Dictionary<byte, ActiveBuff>`). 같은 종류를 다시 걸면 덮어써서 지속 시간을 새로 시작한다(238행 주석). 만료는 틱이 `ExpireBuffs`로 챙긴다. `ApplyBuff`는 값을 `SkillBuffLimits.MaxPercent(종류)`로 `Math.Clamp`한 뒤 저장한다(241~242행). 스킬 표 검증(23장)이 막는 값을 표가 어떻게 들어오든 한 번 더 묶는 이중 방어이며, 이동 속도 버프가 벽을 건너뛰는 걸음이 되지 않게 한다(14장, 20장).
 - **247행** `ExpireBuffs`는 `Where`·`Select`·`ToArray`로 만료 후보를 만든다. 접속자 200명이면 틱마다 200번 LINQ 반복자가 생긴다. 이 저장소가 다른 곳(AOI의 그릇 재사용 등)에서 할당을 줄이는 데 공을 들인 것과 대조되는 곳이라 개선 여지로 적어 둔다(13.9). 측정한 것은 아니다.
-- 이 둘은 **메모리에만 있다.** 재입장하면 쿨다운은 모두 끝난 상태이고 버프는 없다. "스킬을 쓰고 로그아웃했다가 다시 들어오면 쿨다운이 초기화된다"는 뜻이다. 이것은 의도한 선택이다. [단일 writer와 일관성](../../docs/single-writer-and-consistency.md)의 저장 정책 표가 "버프·쿨다운: 메모리 전용"이라고 밝히고, [전투와 성장 시스템](../../docs/combat-system.md)의 "무엇을 저장하고 무엇을 버리는가" 표가 이유를 적는다. 버프를 접속 종료 너머로 이어 붙이면 "로그아웃으로 버프 아끼기"가 생기고, 쿨다운을 저장하면 재접속마다 서버 시각 동기화 비용이 든다는 것이다. 다만 이 이유들은 **로그아웃**을 다룬다. 맵 전이와 채널 변경도 같은 이유로 버프와 쿨다운을 잃는다는 것(13.2.4)은 문서에 적혀 있지 않다. 코드에서 도출한 것이며 실행으로 확인하지는 않았다.
+- 이 둘은 **메모리에만 있다.** 재입장하면 쿨다운은 모두 끝난 상태이고 버프는 없다. "스킬을 쓰고 로그아웃했다가 다시 들어오면 쿨다운이 초기화된다"는 뜻이다. 이것은 의도한 선택이다. [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md)의 저장 정책 표가 "버프·쿨다운: 메모리 전용"이라고 밝히고, [전투와 성장 시스템](../part5-content/ch19-combat-growth.md)의 "무엇을 저장하고 무엇을 버리는가" 표가 이유를 적는다. 버프를 접속 종료 너머로 이어 붙이면 "로그아웃으로 버프 아끼기"가 생기고, 쿨다운을 저장하면 재접속마다 서버 시각 동기화 비용이 든다는 것이다. 다만 이 이유들은 **로그아웃**을 다룬다. 맵 전이와 채널 변경도 같은 이유로 버프와 쿨다운을 잃는다는 것(13.2.4)은 문서에 적혀 있지 않다. 코드에서 도출한 것이며 실행으로 확인하지는 않았다.
 
 ### 13.3.4 저장되는 것과 안 되는 것
 
@@ -521,7 +521,7 @@ stateDiagram-v2
   죽음 --> 살아있음: RespawnMs 경과<br/>HP 최대로 스폰 위치
 ```
 
-그리고 NPC의 상태는 **어디에도 저장되지 않는다.** [단일 writer와 일관성](../../docs/single-writer-and-consistency.md)의 저장 정책 표가 "활성 NPC 상태: Field 권위 메모리, 재시작 시 스폰 정의로 복구"라고 쓴다. 코드로 확인하면 `FieldWorld.LoadNpcs`(71~84행)가 시작할 때 **스폰 정의**에서 NPC를 새로 만든다. 서버가 재시작하면 모든 NPC가 가득 찬 HP로 스폰 위치에 다시 선다. 죽어서 리스폰을 기다리던 것도 즉시 살아난다.
+그리고 NPC의 상태는 **어디에도 저장되지 않는다.** [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md)의 저장 정책 표가 "활성 NPC 상태: Field 권위 메모리, 재시작 시 스폰 정의로 복구"라고 쓴다. 코드로 확인하면 `FieldWorld.LoadNpcs`(71~84행)가 시작할 때 **스폰 정의**에서 NPC를 새로 만든다. 서버가 재시작하면 모든 NPC가 가득 찬 HP로 스폰 위치에 다시 선다. 죽어서 리스폰을 기다리던 것도 즉시 살아난다.
 
 ### 13.3.6 격자 두 개와 시야 기억
 
@@ -1382,11 +1382,11 @@ Gateway는 `Unavailable`로 처리하고 `Leave`를 시도하지만 Field의 `Le
 
 | 문서 | 문서의 말 | 코드 |
 | --- | --- | --- |
-| [단일 writer와 일관성](../../docs/single-writer-and-consistency.md) 저장 정책 표 | "위치·경험치: 5초 write-behind, 캐릭터별 분산" | **경험치는 주기 저장에 없다.** `PlayerSave`에 열이 없고(`FieldServer/Infrastructure/DbWorkerClient.cs:111`) 보상 트랜잭션이 즉시 쓴다(`CombatRepository.cs:125`). [전투와 성장 시스템](../../docs/combat-system.md)은 "경험치·레벨·골드·아이템: 저장, DBWorker 트랜잭션이 원본을 갱신한다"라고 써서 **두 문서가 서로 어긋난다** |
+| [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md) 저장 정책 표 | "위치·경험치: 5초 write-behind, 캐릭터별 분산" | **경험치는 주기 저장에 없다.** `PlayerSave`에 열이 없고(`FieldServer/Infrastructure/DbWorkerClient.cs:111`) 보상 트랜잭션이 즉시 쓴다(`CombatRepository.cs:125`). [전투와 성장 시스템](../part5-content/ch19-combat-growth.md)은 "경험치·레벨·골드·아이템: 저장, DBWorker 트랜잭션이 원본을 갱신한다"라고 써서 **두 문서가 서로 어긋난다** |
 | `FieldRuntime.cs:1260~1262` (`DrainAsync` 주석) | "마지막 저장 이후의 진행 — 최대 5초만큼의 위치·HP·경험치 — 이 그냥 사라졌다" | 같은 이유로 경험치 부분이 낡았다. 이 주석은 "예전에는"의 설명이라 그때는 맞았을 수도 있으나 지금 코드로는 경험치가 사라지지 않는다 |
-| [아키텍처](../../docs/architecture.md) 56, 60, 103, 113, 123, 253행 | "snapshot"으로 상태를 보낸다 | 맵 전체 스냅샷 패킷은 **폐기**되었다(`SharedProtocol/PacketId.cs:37`). 지금은 `EntityEnter`·`EntityDelta`·`EntityLeave`다. 문서의 "snapshot"은 옛 이름이다. 코드에도 `FieldMetrics.SnapshotSent`가 같은 흔적으로 남아 있다 |
-| [고정 틱 게임 루프](../../docs/game-loop.md) | "단일 스레드와 커맨드 큐", `ExecuteAsync`가 순서대로 돈다 | 전용 스레드는 없고 `PeriodicTimer`의 풀 스레드에서 `RunTick`이 직렬로 돈다(13.5.2). 순서는 `ExecuteAsync`가 아니라 `RunTick`이 정한다. 설명 수준의 차이이고 틀린 말은 아니다 |
-| [용어집](../../docs/glossary.md) admission | "예약·확정하는 절차" | 10장에서 지적했듯 입장에 별도의 예약 단계는 없다. 맵 전이에는 예약(`_transferReservations`)이 있다 |
+| [아키텍처](../part1-start/ch03-architecture.md) 56, 60, 103, 113, 123, 253행 | "snapshot"으로 상태를 보낸다 | 맵 전체 스냅샷 패킷은 **폐기**되었다(`SharedProtocol/PacketId.cs:37`). 지금은 `EntityEnter`·`EntityDelta`·`EntityLeave`다. 문서의 "snapshot"은 옛 이름이다. 코드에도 `FieldMetrics.SnapshotSent`가 같은 흔적으로 남아 있다 |
+| [고정 틱 게임 루프](ch12-tick-loop.md) | "단일 스레드와 커맨드 큐", `ExecuteAsync`가 순서대로 돈다 | 전용 스레드는 없고 `PeriodicTimer`의 풀 스레드에서 `RunTick`이 직렬로 돈다(13.5.2). 순서는 `ExecuteAsync`가 아니라 `RunTick`이 정한다. 설명 수준의 차이이고 틀린 말은 아니다 |
+| [용어집](../appendix/a-glossary.md) admission | "예약·확정하는 절차" | 10장에서 지적했듯 입장에 별도의 예약 단계는 없다. 맵 전이에는 예약(`_transferReservations`)이 있다 |
 
 ### 13.9.3 학습용으로 단순화한 것
 
@@ -1542,4 +1542,4 @@ FROM CharacterRuntime WHERE CharacterId = <입장한 캐릭터 번호>;
 
 다음 **[14장](ch14-map-movement.md) 맵·이동·충돌**은 이 장의 `PlayerState.SetInput`과 `FieldWorld.Tick`의 이동 부분을 확대해서 본다. 입력 순번과 속도 상한이 왜 있는지, 축을 나눠 충돌을 푸는 `IsWalkable` 두 줄이 어떻게 벽을 미끄러지게 하는지, 맵 데이터가 어떤 형식으로 클라이언트와 서버에 공유되는지를 다룬다. 이 장에서 상태를 **누가 어디에 쥐는가**를 정했다면 14장은 그 상태의 **위치 값이 어떻게 바뀌는가**를 다룬다.
 
-**함께 읽을 문서**: [아키텍처](../../docs/architecture.md), [고정 틱 게임 루프](../../docs/game-loop.md), [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [전투와 성장 시스템](../../docs/combat-system.md), [AOI 구현](../../docs/aoi-implementation.md), [용어집](../../docs/glossary.md), [겪은 실패와 교훈](../../docs/lessons-learned.md).
+**함께 읽을 문서**: [아키텍처](../part1-start/ch03-architecture.md), [고정 틱 게임 루프](ch12-tick-loop.md), [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md), [전투와 성장 시스템](../part5-content/ch19-combat-growth.md), [AOI 구현](../../docs/performance-baseline.md#aoi-measurements), [용어집](../appendix/a-glossary.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md).

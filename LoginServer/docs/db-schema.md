@@ -123,7 +123,7 @@ LoginServer는 AccountDB, MasterDB, LogDB만 직접 연다(LogDB는 운영 API�
 
 ## MasterDB
 
-LoginServer는 서버 시작 시 `MasterDataProvider`로 필요한 테이블(월드, 기본 외형 등)을 메모리에 적재한다. 값의 원본은 `data/master/*.csv`이고 `tools/DataPipeline`이 DB에 반영한다([데이터 파이프라인](../../docs/data-pipeline.md)).
+LoginServer는 서버 시작 시 `MasterDataProvider`로 필요한 테이블(월드, 기본 외형 등)을 메모리에 적재한다. 값의 원본은 `data/master/*.csv`이고 `tools/DataPipeline`이 DB에 반영한다([데이터 파이프라인](../../docs/usage.md#data-pipeline)).
 
 ### World
 월드(서버) 정보와 게이트웨이 주소를 보관한다. GameDB 연결 정보는 비밀 설정으로 분리한다.

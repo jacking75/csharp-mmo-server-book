@@ -49,7 +49,7 @@ public static class InternalSecurity
 ///
 /// 사설 CA를 세우는 대신 인증서 지문을 고정한다(pinning). 서버 두 대가 서로만 알아보면 되는
 /// 링크라 이름 검증도 신뢰 사슬도 필요 없고, 로컬 개발에서 CA를 신뢰 저장소에 넣는 절차도 없앤다.
-/// 상용이라면 사내 CA에서 발급한 인증서로 mTLS를 하고 회전 절차를 둔다 — docs/security.md 참고.
+/// 상용이라면 사내 CA에서 발급한 인증서로 mTLS를 하고 회전 절차를 둔다 — book/part7-operations/ch34-security-cheat.md 참고.
 ///
 /// <see cref="CertificatePath"/>가 비어 있으면 TLS를 쓰지 않는다. 설정하지 않은 환경이 그대로 돌아가야 하기 때문이다.
 /// </summary>

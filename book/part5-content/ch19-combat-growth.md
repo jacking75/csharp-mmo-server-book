@@ -24,7 +24,7 @@
 - **보상을 쓰는 도중 서버가 죽으면?** 쓰기 전에 죽었는지, 쓴 뒤에 죽었는지에 따라 결과가 달라진다. 그 경계가 어디인지 알아야 한다.
 - **수치를 바꾸려면 컴파일해야 하는가?** 슬라임 HP를 30에서 40으로 바꾸는 일이 코드 수정이라면 기획자는 아무것도 못 한다.
 
-이 저장소는 전투 시스템이 들어오기 전에 세 군데가 끊겨 있었다. [전투와 성장 시스템](../../docs/combat-system.md) 문서가 정리한 표를 그대로 옮긴다.
+이 저장소는 전투 시스템이 들어오기 전에 세 군데가 끊겨 있었다. 전투와 성장 시스템 문서가 정리한 표를 그대로 옮긴다.
 
 | 끊긴 곳 | 이전 | 지금 | 이 장의 절 |
 | --- | --- | --- | --- |
@@ -74,7 +74,7 @@
 | **긴급 저장** | 주기 저장(5초)을 기다리지 않고 사건 직후 곧바로 하는 저장. 사망·부활에 쓴다 | `PlayerState.RequestUrgentSave` |
 | **부활 대기** | 죽은 뒤 부활 요청을 받아 주기까지 서버가 요구하는 시간. 기본 5초 | `FieldOptions.ReviveWaitSeconds` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 이 장의 근거 문서는 [전투와 성장 시스템](../../docs/combat-system.md)이며, 이 장은 그 문서를 코드로 풀어 읽고, 코드와 어긋나는 곳을 19.6절에 따로 모았다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 이 장의 근거 문서는 전투와 성장 시스템이며, 이 장은 그 문서를 코드로 풀어 읽고, 코드와 어긋나는 곳을 19.6절에 따로 모았다.
 
 ### 19.2.3 누가 무엇을 소유하는가
 
@@ -119,7 +119,7 @@ public partial class AttackNpcRequest : PacketBase
 ```
 *`SharedProtocol/Messages.cs:178-181`*
 
-`NpcId` 하나가 전부다. **피해량도, 내 위치도, 시각도, 쿨다운 상태도 없다.** 패킷에 필드가 없으면 클라이언트는 그 값을 속일 방법이 없다. 서버는 요청을 받은 시각의 **서버가 아는 내 위치**, **서버가 아는 내 공격력**, **서버가 아는 NPC 상태**만으로 결과를 정한다. 반대 방향 패킷(`NpcKilled`, `CharacterProgress`)은 서버가 계산한 결과를 알려 주는 통지일 뿐이며 클라이언트는 그것을 화면에 그린다. [전투 패킷 표](../../docs/combat-system.md)의 나머지 패킷도 모두 같은 방향 규칙을 따른다.
+`NpcId` 하나가 전부다. **피해량도, 내 위치도, 시각도, 쿨다운 상태도 없다.** 패킷에 필드가 없으면 클라이언트는 그 값을 속일 방법이 없다. 서버는 요청을 받은 시각의 **서버가 아는 내 위치**, **서버가 아는 내 공격력**, **서버가 아는 NPC 상태**만으로 결과를 정한다. 반대 방향 패킷(`NpcKilled`, `CharacterProgress`)은 서버가 계산한 결과를 알려 주는 통지일 뿐이며 클라이언트는 그것을 화면에 그린다. 전투 패킷 표의 나머지 패킷도 모두 같은 방향 규칙을 따른다.
 
 ---
 
@@ -633,7 +633,7 @@ NPC가 쓰러지면(`Kill`이 돌아오면) 보상 요청을 만든다. Field가
 
 `kill:{월드}:{NPC}:{몇 번째 죽음}:{처치자}:{lease 세대}`를 SHA-256으로 접어 앞 16바이트를 16진수 32자로 쓴다. 32자로 맞춘 이유는 기존 `OperationReceipt.RequestId`가 `CHAR(32)`이고 검증이 `Guid.TryParseExact(id, "N")`이기 때문이다. 새 키 형식 때문에 표와 검증을 바꾸는 대신 **캐릭터 생성·삭제·장비 변경이 쓰던 영수증 구조를 그대로** 재사용했다(8장). `DeathSequence`가 "이 NPC의 n번째 죽음"을 가리키므로, 같은 NPC가 리스폰해서 다시 죽으면 키가 달라져 새 보상이 된다(`ProgressionTests.처치_멱등키는_같은_죽음이면_같고_다음_죽음이면_다르다`).
 
-> **문서와 다른 점.** [전투와 성장 시스템](../../docs/combat-system.md)은 키를 `kill:{world}:{npc}:{seq}` 셋으로 설명하지만 코드는 **처치자와 lease 세대까지 다섯 요소**를 넣는다. 세 요소짜리 오버로드(`KillRequestId(worldId, npcId, deathSequence)`)는 남아 있으나 쓰는 곳은 테스트와 `ImplementationChecks`뿐이다. 처치자를 키에 넣으면 "같은 시체를 서로 다른 두 캐릭터가 요청해도 따로 지급된다"는 뜻이 되므로, **같은 시체의 이중 보상을 막는 것은 키가 아니라 루프에서의 `TakeDamage` 반환값(0)** 이다(19.5.3). 영수증은 같은 캐릭터의 같은 요청이 반복될 때를 막는 두 번째 방어선이다.
+> **문서와 다른 점.** 전투와 성장 시스템은 키를 `kill:{world}:{npc}:{seq}` 셋으로 설명하지만 코드는 **처치자와 lease 세대까지 다섯 요소**를 넣는다. 세 요소짜리 오버로드(`KillRequestId(worldId, npcId, deathSequence)`)는 남아 있으나 쓰는 곳은 테스트와 `ImplementationChecks`뿐이다. 처치자를 키에 넣으면 "같은 시체를 서로 다른 두 캐릭터가 요청해도 따로 지급된다"는 뜻이 되므로, **같은 시체의 이중 보상을 막는 것은 키가 아니라 루프에서의 `TakeDamage` 반환값(0)** 이다(19.5.3). 영수증은 같은 캐릭터의 같은 요청이 반복될 때를 막는 두 번째 방어선이다.
 
 보낸 뒤의 처리는 이렇게 시작한다.
 
@@ -724,7 +724,7 @@ flowchart TD
 
 - `ReceiptAsync`는 같은 `RequestId`가 있으면 **요청 지문**(`PayloadHash`, 요청 전체를 JSON으로 만들어 SHA-256)을 비교한다. 같으면 저장된 응답을 그대로 돌려주고 **아무것도 쓰지 않는다.** 다르면 `RequestConflict`다. 지문에는 드롭 아이템 목록도 들어 있으므로, 같은 처치를 다른 드롭으로 다시 요청하면 거절된다.
 - 없으면 **예약**부터 한다. `OperationReceipt`에 빈 응답으로 한 줄을 먼저 넣고(`ResponseJson = ''`, `CompletedAtUnixMs = 0`), 같은 키가 동시에 들어오면 둘째는 중복 키 오류를 받아 `DatabaseFailure`가 된다. `RetryDatabaseFailureAsync`가 20ms부터 늘려 가며 최대 3번 재시도하고, 재시도에서는 그 사이 커밋된 영수증이 보여 재생된다.
-- 이 영수증 구조는 8장의 캐릭터 생성, 장비 변경과 같다. 완료된 영수증은 14일 뒤 정리한다([단일 writer와 일관성](../../docs/single-writer-and-consistency.md)).
+- 이 영수증 구조는 8장의 캐릭터 생성, 장비 변경과 같다. 완료된 영수증은 14일 뒤 정리한다([단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md)).
 
 **③ lease 확인.**
 
@@ -996,7 +996,7 @@ Gateway는 이 패킷을 해석하지 않고 `FieldGameConnectionManager`의 **�
 
 Field는 NPC 종류를 알고 DBWorker는 모르며, 반대로 실제로 오른 레벨·실제로 들어간 아이템·변동 뒤 잔액은 DBWorker만 확실히 안다. 그래서 **각자 확실히 아는 것만** 남긴다.
 
-`CombatRepository.LogReward`가 이 줄들을 만든다. 이 로그는 **사본이지 원본이 아니다.** 재화·아이템의 실제 증감은 위의 DB 트랜잭션 안에서 확정되고, 로그 큐는 가득 차면 버린다(전투를 멈추지 않으려는 의식적인 선택, [게임 로그](../../docs/game-log.md) 3절). 정산을 이 표만으로 하면 안 된다. 그래서 `LogReward`는 커밋 뒤에만 호출되고, 재생된 보상은 이 함수에 닿지 않는다. 구조화 로그(`Player died`, `Kill reward failed`)는 장애 조사용이고 BI 로그와 목적이 다르다([32장](../part7-operations/ch32-observability.md)).
+`CombatRepository.LogReward`가 이 줄들을 만든다. 이 로그는 **사본이지 원본이 아니다.** 재화·아이템의 실제 증감은 위의 DB 트랜잭션 안에서 확정되고, 로그 큐는 가득 차면 버린다(전투를 멈추지 않으려는 의식적인 선택, [게임 로그](../../docs/operations-runbook.md#game-log) 3절). 정산을 이 표만으로 하면 안 된다. 그래서 `LogReward`는 커밋 뒤에만 호출되고, 재생된 보상은 이 함수에 닿지 않는다. 구조화 로그(`Player died`, `Kill reward failed`)는 장애 조사용이고 BI 로그와 목적이 다르다([32장](../part7-operations/ch32-observability.md)).
 
 ### 19.3.13 파티 경험치와 "마지막 타격자 독점"
 
@@ -1104,7 +1104,7 @@ DBWorker 쪽 분배는 이렇다.
 | `kill-rate` | 1시간 이동창의 처치 수 | 시간당 600회 초과 | `RecordKill`(보상 성공 뒤, 19.3.8) |
 | `input-cadence` | 입력 간격의 표준편차 | 표본 64개에서 2ms 미만 | 이동 입력 |
 
-`AnomalyWatch`는 **자동으로 제재하지 않는다.** 지표와 로그, 그리고 사람이 검토하는 신고(`AnomalyReport`)만 남긴다. 규칙을 실제 플레이 자료 없이 정하면 반드시 틀리고, 틀린 규칙으로 계정을 막는 것이 봇을 놓치는 것보다 훨씬 비싸기 때문이다. 이 정책과 검토 절차는 [보안](../../docs/security.md) 7절과 [34장](../part7-operations/ch34-security-cheat.md)에서 다룬다. 여기서 정직하게 적어 둘 점이 둘 있다. 기준값은 "출발점"이며 실제 자료로 검증한 적이 없고, `invalid-attack`은 19.3.3에서 본 대로 정상 클라이언트도 쌓을 수 있다(오탐 빈도는 측정하지 않았다).
+`AnomalyWatch`는 **자동으로 제재하지 않는다.** 지표와 로그, 그리고 사람이 검토하는 신고(`AnomalyReport`)만 남긴다. 규칙을 실제 플레이 자료 없이 정하면 반드시 틀리고, 틀린 규칙으로 계정을 막는 것이 봇을 놓치는 것보다 훨씬 비싸기 때문이다. 이 정책과 검토 절차는 [보안](../part7-operations/ch34-security-cheat.md) 7절과 [34장](../part7-operations/ch34-security-cheat.md)에서 다룬다. 여기서 정직하게 적어 둘 점이 둘 있다. 기준값은 "출발점"이며 실제 자료로 검증한 적이 없고, `invalid-attack`은 19.3.3에서 본 대로 정상 클라이언트도 쌓을 수 있다(오탐 빈도는 측정하지 않았다).
 
 그리고 이 구조가 **믿는 것** 하나. DBWorker는 Field가 보낸 보상량(`Exp`, `Gold`, `ItemCodes`)을 `NpcType` 표와 **대조하지 않는다.** 검증은 "음수가 아니다", "아이템 8개 이하" 정도이고, 보상량이 맞는지는 믿는다. 내부 호출은 쌍별 키로 서버를 구분하므로(34장) 키가 새지 않는 한 클라이언트가 이 경로에 닿을 수는 없다. 하지만 Field 한 대가 뚫리면 임의의 보상을 쓸 수 있고, 런타임의 별도 경제 상한도 없다(전투 문서의 알려진 한계). 상용이라면 일일 획득 상한과 비정상 지급 탐지를 이 자리에 둔다.
 
@@ -1260,12 +1260,12 @@ DB가 느려지면 무엇이 영향을 받는지 두 가지로 나눠 보자.
 
 | 위치 | 문서·주석의 말 | 실제 코드 |
 | --- | --- | --- |
-| [전투 문서](../../docs/combat-system.md) 6절 멱등 키 | `kill:{world}:{npc}:{seq}` 세 요소 | 처치자와 lease 세대까지 **다섯 요소**(`FieldRuntime.KillRequestId`) |
+| 전투 문서 6절 멱등 키 | `kill:{world}:{npc}:{seq}` 세 요소 | 처치자와 lease 세대까지 **다섯 요소**(`FieldRuntime.KillRequestId`) |
 | 전투 문서 2.1절 초기 밸런스 | NPC 3종, 드롭 몇 줄 | CSV는 NPC **7종**(보스 포함), 드롭 **139줄**. 문서가 낡았다 |
 | 전투 문서 5·9절, `OnPlayerDied`·`NpcKilled` 주석 | 사망·처치 알림은 "같은 맵 전체" | AOI 도입 뒤 `ViewersOf`·`ViewersOfNpc`로 **시야 안** |
 | `StatCatalog.Fallback` 주석 | 표를 못 읽으면 "로그와 readiness로 드러낸다" | ~~`Loaded`를 읽는 곳이 없어 readiness에 반영되지 않는다~~ **고침**: `catalogs` readiness 검사가 생겨 주석이 맞다 |
 | 전투 문서 6절 보상 시퀀스 | 경험치·레벨·골드·아이템·스킬 | 퀘스트 진행도와 파티 몫도 **같은 트랜잭션**에서 쓴다(그림에는 없다) |
-| [단일 writer와 일관성](../../docs/single-writer-and-consistency.md) 저장 정책 표 | "위치·경험치 5초 write-behind" | 경험치는 보상 트랜잭션이 **즉시** 쓴다. 주기 저장은 경험치를 쓰지 않는다(13장에서도 지적) |
+| [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md) 저장 정책 표 | "위치·경험치 5초 write-behind" | 경험치는 보상 트랜잭션이 **즉시** 쓴다. 주기 저장은 경험치를 쓰지 않는다(13장에서도 지적) |
 | `CombatStatTests`의 주석 "표에는 1~3레벨만 있다" | — | 단위 테스트 픽스처는 3레벨뿐이고 실제 CSV는 **10레벨**이다. 테스트가 보는 것은 규칙이지 CSV 값이 아니다 |
 
 ### 19.6.3 이 장에서 찾은 약점 (우선순위 순)
@@ -1360,4 +1360,4 @@ WHERE CharacterId = 1 ORDER BY OccurredAtUnixMs DESC LIMIT 10;
 
 **다음 20장 스킬과 버프**는 이 장의 전투 위에 올라간다. 스킬 사용은 `UseSkillAsync`가 **같은 `Strike`와 `GrantKillRewardAsync`** 를 부르고(19.3.5, 19.3.8), 스킬 위력은 이 장의 피해 공식 위에 얹히며, 스킬의 쿨다운은 이 장의 기본 공격 쿨다운과 같은 방식으로 서버가 쥔다. 이 장에서 "공격력 버프는 읽을 때 곱한다"고 한 그 버프가 어떻게 걸리고 만료되는지, 스킬 정의가 어떻게 데이터가 되는지가 그 장의 주제다. 이어서 21장은 이 장의 보상이 지급한 **아이템**이 인벤토리와 장비로 이어지는 길을, 22장은 이 장이 곁눈질한 **퀘스트와 파티**를 다룬다.
 
-**함께 읽을 문서**: [전투와 성장 시스템](../../docs/combat-system.md), [스킬 시스템](../../docs/skill-system.md), [게임 로그](../../docs/game-log.md), [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [보안](../../docs/security.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: 전투와 성장 시스템, [스킬 시스템](ch20-skills-buffs.md), [게임 로그](../../docs/operations-runbook.md#game-log), [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md), [보안](../part7-operations/ch34-security-cheat.md), [상용과의 차이](../../docs/production-gap.md), [용어집](../appendix/a-glossary.md).

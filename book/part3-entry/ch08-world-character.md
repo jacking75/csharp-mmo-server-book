@@ -60,7 +60,7 @@
 | **소프트 삭제** | 행을 지우지 않고 `IsDelete = 1`로 표시하는 삭제 | `Character.IsDelete` |
 | **generation** | 캐시 삭제가 있었는지 알아채는 단조 증가 번호 | CharacterInfoServer 메모리 |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다. 영수증은 가게 영수증과 같다. 같은 영수증 번호로 환불을 두 번 요구하면 "이미 처리됐다"고 답해야 한다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다. 영수증은 가게 영수증과 같다. 같은 영수증 번호로 환불을 두 번 요구하면 "이미 처리됐다"고 답해야 한다.
 
 ### 8.2.3 왜 서버가 셋으로 나뉘었는가
 
@@ -82,7 +82,7 @@ LoginServer가 Game DB를 직접 열지 않는 데는 이유가 셋 있다.
 
 ![캐릭터 생성 한 번이 Master DB에서 읽고 Game DB에 쓰는 표들](../images/ch08-create-data.svg)
 
-기준표는 `data/master/*.csv`가 원본이고 정식 수입 절차로 Master DB에 들어간다([기획 데이터 파이프라인](../../docs/data-pipeline.md), 23장). 오른쪽 일곱 표가 **한 트랜잭션**으로 묶인다는 점이 8.3.7절의 핵심이다.
+기준표는 `data/master/*.csv`가 원본이고 정식 수입 절차로 Master DB에 들어간다([기획 데이터 파이프라인](../../docs/usage.md#data-pipeline), 23장). 오른쪽 일곱 표가 **한 트랜잭션**으로 묶인다는 점이 8.3.7절의 핵심이다.
 
 ---
 
@@ -322,7 +322,7 @@ DBWorker 쪽 문지기는 `Program.cs`의 미들웨어다. 구조도의 세 단�
 ```
 *`DBWorkerServer/Program.cs:96-104`*
 
-앞쪽 `AllowedFor`가 호출자 역할로 경로를 좁힌다. `/internal/characters/*`는 `character-info`(그리고 `ops`)만 통과한다. **Gateway나 Field가 탈취되어도 그 키로 캐릭터를 만들거나 지울 수 없다.** 위 코드의 첫 줄은 `ops` 역할이면 모든 경로를 통과시킨다. 그래서 `ops` 키가 새면 이 경계가 무너진다. 예전 배포는 같은 `ops` 키를 모든 프로세스에 주었기 때문에 Gateway 하나가 뚫려도 DBWorker의 `ops` 경로를 부를 수 있었다. 지금은 배포 매니페스트가 종료 키를 서비스마다 나눠(`MMORPG_SHUTDOWN_KEY_DB_WORKER` 등) DBWorker의 `ops` 키는 DBWorker 프로세스만 갖는다. `AllowedFor` 코드는 그대로이고, 키를 나눠 준 것이 이 경계를 지킨다. 이어지는 미들웨어는 키가 틀리면 401, 역할이 틀리면 403을 내고, 동시 처리 슬롯(`DbRequestLimiter`, MySQL 64개·SQLite 8개)이 가득 차면 `503`과 `Overloaded`(8)를 낸다. 줄을 세우지 않고 거절한다([배압](../../docs/backpressure.md)). 그런데 `DbWorkerClient`는 **HTTP 상태가 성공이 아니면 본문을 읽지 않고 `Result = 7`을 돌려준다.** DBWorker가 알려 준 `Overloaded`가 `DatabaseFailure`가 되고 사용자에게는 27이 된다. 과부하와 장애를 구분할 수 없다(8.5절).
+앞쪽 `AllowedFor`가 호출자 역할로 경로를 좁힌다. `/internal/characters/*`는 `character-info`(그리고 `ops`)만 통과한다. **Gateway나 Field가 탈취되어도 그 키로 캐릭터를 만들거나 지울 수 없다.** 위 코드의 첫 줄은 `ops` 역할이면 모든 경로를 통과시킨다. 그래서 `ops` 키가 새면 이 경계가 무너진다. 예전 배포는 같은 `ops` 키를 모든 프로세스에 주었기 때문에 Gateway 하나가 뚫려도 DBWorker의 `ops` 경로를 부를 수 있었다. 지금은 배포 매니페스트가 종료 키를 서비스마다 나눠(`MMORPG_SHUTDOWN_KEY_DB_WORKER` 등) DBWorker의 `ops` 키는 DBWorker 프로세스만 갖는다. `AllowedFor` 코드는 그대로이고, 키를 나눠 준 것이 이 경계를 지킨다. 이어지는 미들웨어는 키가 틀리면 401, 역할이 틀리면 403을 내고, 동시 처리 슬롯(`DbRequestLimiter`, MySQL 64개·SQLite 8개)이 가득 차면 `503`과 `Overloaded`(8)를 낸다. 줄을 세우지 않고 거절한다([배압](../part6-concurrency/ch26-actor-queue-backpressure.md)). 그런데 `DbWorkerClient`는 **HTTP 상태가 성공이 아니면 본문을 읽지 않고 `Result = 7`을 돌려준다.** DBWorker가 알려 준 `Overloaded`가 `DatabaseFailure`가 되고 사용자에게는 27이 된다. 과부하와 장애를 구분할 수 없다(8.5절).
 
 ### 8.3.7 DBWorker의 생성 트랜잭션: 캐릭터는 전부 생기거나 전혀 안 생긴다
 
@@ -908,4 +908,4 @@ dotnet run --project tests/ImplementationChecks/ImplementationChecks.csproj -c D
 
 다음 **9장 Redis**는 이 장이 끝나는 지점, 곧 `EnterField`가 **입장 티켓**을 발급하는 순간에서 시작한다. 티켓과 인증 토큰이 Redis에 어떤 키로 저장되고 Lua 스크립트가 어떻게 원자적으로 동작하며 계정 lease가 중복 접속을 어떻게 막는지를 따라간다. 그 뒤 10장이 티켓을 들고 Gateway로 가서 월드 안에 서는 과정을 다룬다.
 
-**함께 읽을 문서**: [단일 writer와 일관성](../../docs/single-writer-and-consistency.md), [아키텍처](../../docs/architecture.md), [기획 데이터 파이프라인](../../docs/data-pipeline.md), [LoginServer DB 스키마](../../LoginServer/docs/db-schema.md), [LoginServer HTTP API](../../LoginServer/docs/http-api.md), [배압](../../docs/backpressure.md), [보안](../../docs/security.md), [용어집](../../docs/glossary.md).
+**함께 읽을 문서**: [단일 writer와 일관성](../part6-concurrency/ch27-single-writer-lease-epoch.md), [아키텍처](../part1-start/ch03-architecture.md), [기획 데이터 파이프라인](../../docs/usage.md#data-pipeline), [LoginServer DB 스키마](../../LoginServer/docs/db-schema.md), [LoginServer HTTP API](../../LoginServer/docs/http-api.md), [배압](../part6-concurrency/ch26-actor-queue-backpressure.md), [보안](../part7-operations/ch34-security-cheat.md), [용어집](../appendix/a-glossary.md).

@@ -1,5 +1,7 @@
 # 33장 배포·정상 종료·백업과 복구
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 서버를 **만드는 일**에서 **돌리는 일**로 넘어가는 자리다. 새 버전을 올리고, 내리고, 데이터가 망가졌을 때 되돌리는 일은 기능 하나를 구현하는 것보다 훨씬 자주, 훨씬 급하게 일어난다. 이 저장소가 그 절차를 어디까지 코드와 스크립트로 만들어 두었는지, 그 스크립트가 **정말 그렇게 동작하는지**를 직접 돌려 보며 따라간다. 이 장의 실험은 대부분 이 장을 쓰며 실제로 실행한 것이고, 실행하지 않은 것은 표시했다. 결과는 기대와 달랐던 곳이 많다. 그 차이가 이 장의 절반이다.
 
 **먼저 알고 오면 좋은 것**: Gateway 인계와 세션 수명([11장](../part3-entry/ch11-session-lifecycle.md)), 퇴장 때의 저장과 lease 반납([18장](../part4-field/ch18-transition-leave-save.md)), `async`와 호스트 종료 순서([25장](../part6-concurrency/ch25-async-task-cancel.md)), 마이그레이션과 백업 개요([30장](ch30-db-layer-migration.md)). 로그·지표·헬스체크 자체는 [32장](ch32-observability.md)이 다룬다. 이 장은 그 신호를 **운영 절차에서 어떻게 쓰는가**만 본다. 패킷 호환성의 세부는 [4장](../part2-network/ch04-packets.md)에 있다.
@@ -94,7 +96,7 @@ flowchart LR
 | **겹침 기간** | 회전 중 옛 키와 새 키를 둘 다 받아들이는 시간 | 33.7절 |
 | **점검(maintenance)** | 화이트리스트 밖 계정의 로그인·입장을 막는 운영 상태 | `ops:maintenance`(Redis) |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다.
 
 ### 33.2.4 서버 여섯의 종료를 한 장으로
 
@@ -293,7 +295,7 @@ DBWorker는 프로세스 블록에서 환경변수를 더하지 않아 appsettin
 | 주입하지 않는 것 | 결과 | 근거 |
 | --- | --- | --- |
 | (고침) DB 종류와 연결 문자열(`RelationalDatabase__Provider`, `__Connections__*`) | 서버는 appsettings 기본값인 **SQLite**로 떴다. 런북은 MySQL 마이그레이션 예를 보여 주지만 이 manifest로는 MySQL을 가리킬 수 없다. 환경변수를 사람이 더해야 한다([30장](ch30-db-layer-migration.md)이 같은 한계를 적었다) | `deployment.json`에 항목 없음 |
-| (고침) 서버 간 링크 TLS(`InternalTls__*`) | Gateway↔Field 링크가 **평문**이었다(기동 로그 `Field game link listening. Port=… Tls=False`). `Start-Servers.ps1`은 이 값들을 만들어 넣는다. 보안 문서는 "설정 시 TLS"라고 적었다 | `deployment.json`에 항목 없음, [보안](../../docs/security.md) |
+| (고침) 서버 간 링크 TLS(`InternalTls__*`) | Gateway↔Field 링크가 **평문**이었다(기동 로그 `Field game link listening. Port=… Tls=False`). `Start-Servers.ps1`은 이 값들을 만들어 넣는다. 보안 문서는 "설정 시 TLS"라고 적었다 | `deployment.json`에 항목 없음, [보안](ch34-security-cheat.md) |
 | (고침) 광고 주소(`Field__AdvertiseHost` 등) | appsettings 기본값 `127.0.0.1`이 등록소에 올라갔다. 이 manifest는 **한 머신** 전제다. `ReadyUrl`도 모두 `127.0.0.1`이다 | `FieldServer/appsettings.json` |
 | 최소 클라이언트 버전(`ClientAccess__MinimumClientVersion`) | publish 때 들어간 `appsettings.json` 값(1.3.1)이 쓰인다. 올리려면 환경변수를 더하거나 다시 publish한다 | `LoginServer/appsettings.json`, 33.5.2절 |
 | 월드 2의 프로세스 | 월드 목록에는 월드 2가 보여도 입장할 서버가 없다. 월드 1 항목을 복제해 번호와 포트를 바꿔야 한다 | 파일 맨 위 주석, 런북 2.1절 |
@@ -1420,7 +1422,7 @@ Redis가 5초 넘게 멈추면 Field·DBWorker·NPCServer가 **스스로 내려�
 - **2와 3 사이를 서두르지 않는다.** 런북 6절의 문장이다. 옛 키로 부르는 프로세스가 하나라도 남은 채 3으로 가면 그 프로세스가 끊긴다. 확인 방법은 받는 쪽 로그에서 **401이 사라졌는지 보는 것**이다. 도구가 대신 확인해 주지 않는다. 서버의 요청 로그(`HTTP POST ... responded 401`)가 근거다([32장](ch32-observability.md)).
 - **한 대씩 재시작하는 절차는 스크립트가 없다.** `Start-Deployment.ps1`은 전체를 한 번에 띄우는 스크립트이고, 개별 프로세스를 바꿔 끼우는 명령은 없다. 환경변수를 바꾸고 해당 프로세스만 내렸다가 올리는 것은 사람이 `deployment.json`을 보며 한다.
 - **운영 API 키도 같은 방식이다.** `Ops:ApiKey`(공용)와 `Ops:ActorKeys:{이름}`(사람별)이 `OpsKeys`에서 `InternalKeySet.Parse`로 읽혀 쉼표로 여러 키를 둘 수 있다(`LoginServer/Application/OpsKeys.cs`). Redis 값 서명 키도 같은 쉼표 꾸러미다(런북 6절). 새 키를 먼저 더하고, 도구를 모두 옮긴 뒤 옛 키를 뺀다.
-- **로컬 개발은 회전을 흉내 내지 않는다.** `Get-InternalKeyEnvironment.ps1`이 기본 키 하나에서 쌍마다 다른 키와 Redis 값 서명 키를 HMAC으로 유도한다. 유도된 키 하나가 새도 기본 키를 되돌릴 수 없으므로 쌍 분리의 목적은 지켜지지만, 기본 키가 새면 모두 샌다. 상용은 쌍마다 독립적인 비밀을 저장소(Vault·KMS·Secrets Manager)에서 읽는다([보안](../../docs/security.md) 4.5절). 이 연동은 이 저장소에 없다.
+- **로컬 개발은 회전을 흉내 내지 않는다.** `Get-InternalKeyEnvironment.ps1`이 기본 키 하나에서 쌍마다 다른 키와 Redis 값 서명 키를 HMAC으로 유도한다. 유도된 키 하나가 새도 기본 키를 되돌릴 수 없으므로 쌍 분리의 목적은 지켜지지만, 기본 키가 새면 모두 샌다. 상용은 쌍마다 독립적인 비밀을 저장소(Vault·KMS·Secrets Manager)에서 읽는다([보안](ch34-security-cheat.md) 4.5절). 이 연동은 이 저장소에 없다.
 
 **종료용 운영 키는 서비스마다 다르다.** 책이 처음 읽은 `deployment.json`에서는 `${MMORPG_INTERNAL_KEY}` 하나가 서버 여섯의 `*__InternalKeys__ops`에 모두 들어 있어서, 이 한 키로 어느 서버든 `/internal/shutdown`을 부를 수 있었다. 서버끼리 쓰는 키로는 서로를 내릴 수 없게 한 설계(`ServiceDrain.cs:96-99`)는 지켜졌지만, **운영 키가 새면 전체 정지**였다. 저장소는 이를 고쳐 종료 키를 `MMORPG_SHUTDOWN_KEY_LOGIN|CHARACTER_INFO|DB_WORKER|FIELD|GATEWAY|NPC` 여섯으로 나누고 각 서비스에는 자기 몫만 넣었다. 이제 키 하나가 새도 그 서비스 하나의 종료만 열린다. 다만 `Stop-Deployment.ps1`을 돌리는 운영 머신은 여섯을 모두 가져야 하므로 그 머신은 여전히 가장 센 자리다. 로컬 개발 스크립트는 개발 편의상 종료 키 하나를 그대로 쓴다.
 
@@ -1732,7 +1734,7 @@ flowchart TD
 | 런북 4.4절 | 손상: "`Account`·`Item`·`Character` 표의 행을 지운다" | `game-world-1.db` 파일 하나를 64바이트로 덮어쓴다(`Invoke-RecoveryDrill.ps1:55-63`) |
 | 런북 5.1절 | "모든 호출은 성공이든 실패든 `OpsAuditLog`에 한 줄을 남긴다" | 401, 입력 검증 실패, 대부분의 조회는 남지 않는다 |
 | 런북 11절 | "운영 API (현재 경로 14개 중 당시 10종)" | 컨트롤러의 경로는 15개다 |
-| `docs/observability.md`·`ServiceDrain.cs` 주석 | "종료가 시작되면 readiness가 즉시 실패한다. liveness는 건드리지 않는다" | 처음에는 Field·DBWorker·NPCServer가 응답 없음, Gateway는 503 후 응답 없음이었다([25장](../part6-concurrency/ch25-async-task-cancel.md)이 지적, 이 장의 관찰 표). **고쳐서(O2)** drain이 `StoppingAsync`에서 돌아 문서대로 된다 |
+| `docs/operations-runbook.md#observability`·`ServiceDrain.cs` 주석 | "종료가 시작되면 readiness가 즉시 실패한다. liveness는 건드리지 않는다" | 처음에는 Field·DBWorker·NPCServer가 응답 없음, Gateway는 503 후 응답 없음이었다([25장](../part6-concurrency/ch25-async-task-cancel.md)이 지적, 이 장의 관찰 표). **고쳐서(O2)** drain이 `StoppingAsync`에서 돌아 문서대로 된다 |
 | `DBWorkerServer/Program.cs:81` 주석 | "Field가 종료 중에 마지막 저장을 보낸다. 그 요청이 끝날 틈을 주고 내려간다" | 처음에는 웹 서버가 유예 전에 닫혀 틈이 없었다(실행). 고친 뒤에는 웹 서버가 drain 동안 열려 있어 유예가 실제 틈이다 |
 | `Backup-Database.ps1:9` 사용 예 | `-MySqlHost -MySqlPort -MySqlUser` | 실제 매개변수 이름은 `-DatabaseHost -Port -User`(20~22행) |
 | 런북 5.2절 | "접속자가 빠진 뒤 정상 종료" | 점검을 켜도 접속자는 빠지지 않는다. 빠지게 하는 것은 kick 또는 drain이다 |

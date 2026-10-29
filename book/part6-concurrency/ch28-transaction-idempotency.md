@@ -1,5 +1,7 @@
 # 28장 트랜잭션·멱등·동시성 제어
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 "쓰기"라는 동작 하나를 끝까지 안전하게 만드는 법을 다룬다. 27장이 **누가 쓸 수 있는가**(소유권과 펜싱)를 정했다면, 이 장은 **쓰는 동작 자체가 중간에 끊기거나, 두 번 실행되거나, 동시에 겹쳐도 왜 한 번만 온전히 반영되는가**를 코드와 실험으로 확인한다. 이 부에서 가장 오래 머무를 장이다.
 
 **먼저 알고 오면 좋은 것**: SQL의 `INSERT`·`UPDATE`·`SELECT`, 8장의 영수증 소개([8.3.8절](../part3-entry/ch08-world-character.md)), 21장의 구매 트랜잭션([21.3.7절](../part5-content/ch21-items-shop.md)). 트랜잭션이라는 말이 처음이면 28.2.1절부터 읽으면 된다. 27장([단일 writer와 lease·epoch](ch27-single-writer-lease-epoch.md))은 이 장과 짝이다. 서로 넘나들며 읽어도 좋다.
@@ -129,7 +131,7 @@ sequenceDiagram
 | **직렬화 실패** | PostgreSQL이 "순서대로 실행한 것과 다른 결과가 나온다"며 한쪽을 중단시키는 오류(`40001`) | 28.4절 |
 | **최후 방어선** | 코드의 검사가 다 뚫려도 DB 제약이 마지막으로 거절한다는 뜻 | `UNIQUE`·`FK`·`CHECK` |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다.
 
 ---
 ## 28.3 코드 따라가기
@@ -148,7 +150,7 @@ DBWorker의 모든 쓰기 트랜잭션은 한 함수를 거쳐 열린다. 저장
 *`SharedPersistence/DatabaseDialect.cs:22-26`*
 
 
-기본값이 **Serializable**이다. 골드를 읽고 차감하거나 아이템 소유권을 옮기는 "읽고 나서 쓰는" 묶음에서 갱신 손실을 막으려는 선택이고, 비용은 충돌 오류와 재시도가 늘어나는 것이다([`single-writer-and-consistency.md`](../../docs/single-writer-and-consistency.md)가 같은 이유를 적는다). 이 저장소의 많은 경로가 이 한 줄에 **기대고 있다**는 것이 이 장의 큰 발견이고, 28.4.6절에서 이 줄을 낮췄을 때 무엇이 깨지는지 직접 본다.
+기본값이 **Serializable**이다. 골드를 읽고 차감하거나 아이템 소유권을 옮기는 "읽고 나서 쓰는" 묶음에서 갱신 손실을 막으려는 선택이고, 비용은 충돌 오류와 재시도가 늘어나는 것이다([`single-writer-and-consistency.md`](ch27-single-writer-lease-epoch.md)가 같은 이유를 적는다). 이 저장소의 많은 경로가 이 한 줄에 **기대고 있다**는 것이 이 장의 큰 발견이고, 28.4.6절에서 이 줄을 낮췄을 때 무엇이 깨지는지 직접 본다.
 
 SQLite 방언만 이 함수를 덮어쓴다.
 
@@ -233,7 +235,7 @@ CREATE INDEX IX_OperationReceipt_CompletedAt ON OperationReceipt (CompletedAtUni
 
 영수증 표는 어느 표와도 외래 키로 이어지지 않는다(8장). 변경과 영수증이 **같은 트랜잭션**에 있다는 사실만이 둘을 묶는다. 이 구조의 결과는 28.6.3절에서 확인한다.
 
-> **문서와 다른 곳.** [`docs/single-writer-and-consistency.md`](../../docs/single-writer-and-consistency.md)는 영수증이 `(종류, RequestId)`를 키로 한다고 적지만(21장도 지적했다) 실제 기본키는 `RequestId` 하나다. 종류는 평범한 열이고 같은 `RequestId`가 다른 종류로 오면 충돌이다. 같은 GUID가 두 종류의 명령에 쓰일 수 없다는 뜻이므로, 키를 만드는 쪽은 명령마다 새 GUID를 써야 한다.
+> **문서와 다른 곳.** [`docs/single-writer-and-consistency.md`](ch27-single-writer-lease-epoch.md)는 영수증이 `(종류, RequestId)`를 키로 한다고 적지만(21장도 지적했다) 실제 기본키는 `RequestId` 하나다. 종류는 평범한 열이고 같은 `RequestId`가 다른 종류로 오면 충돌이다. 같은 GUID가 두 종류의 명령에 쓰일 수 없다는 뜻이므로, 키를 만드는 쪽은 명령마다 새 GUID를 써야 한다.
 
 ### 28.3.3 표준 형태를 한 함수로 읽는다: `ShopAttemptAsync`
 
@@ -836,7 +838,7 @@ CREATE TABLE CharacterEquipment (
 *`DBWorkerServer/EconomyRepository.cs:357-378`*
 
 
-364행의 주석은 "교착을 피하려면 어느 요청에서든 같은 두 캐릭터를 같은 순서로 잠가야 한다"고 말한다. 그리고 `if (request.LeftCharacterId < request.RightCharacterId)`로 **`UPDATE`를 ID 오름차순으로** 한다. [`single-writer-and-consistency.md`](../../docs/single-writer-and-consistency.md)도 "거래의 두 캐릭터는 항상 CharacterId 오름차순으로 잠가"라고 적는다. 여기에는 구멍이 있다.
+364행의 주석은 "교착을 피하려면 어느 요청에서든 같은 두 캐릭터를 같은 순서로 잠가야 한다"고 말한다. 그리고 `if (request.LeftCharacterId < request.RightCharacterId)`로 **`UPDATE`를 ID 오름차순으로** 한다. [`single-writer-and-consistency.md`](ch27-single-writer-lease-epoch.md)도 "거래의 두 캐릭터는 항상 CharacterId 오름차순으로 잠가"라고 적는다. 여기에는 구멍이 있다.
 
 - 순서를 맞춘 것은 **쓰기(`UPDATE`)뿐**이다. 그 앞에서 두 캐릭터를 읽는 `TradeSideAsync`는 순서와 관계없이 `Left` 다음 `Right`로 읽고, `FOR UPDATE`도 없다.
 
@@ -896,7 +898,7 @@ flowchart LR
 
 랭킹은 "잃어도 다음 갱신에서 되살아나는 파생 자료"라고 코드 주석이 말한다(`RankingService`). 게임 로그는 "큐가 가득 차면 버린다"가 의식적인 정책이다(`GameLogWriter`, 26장). **한 줄도 잃으면 안 되는 것은 이 길로 보내지 않고 Game DB 트랜잭션 안에 남긴다**는 주석도 있다. 그런데 이 저장소는 보상·구매가 커밋된 사실의 로그를 이 길로 보낸다. 로그가 유실되어도 변경은 DB에 있으므로 정산의 진실은 안전하지만, 운영 도구가 아이템 복구의 근거로 삼는 `item_loss` 로그(21장)가 유실될 수 있다는 점은 상용이라면 아웃박스로 풀 문제다(28.7.1절).
 
-**DB가 둘 이상이면** 사정이 더 어렵다. 23장의 import가 Master와 월드마다 따로 커밋해 부분 반영이 남을 수 있는 이유가 이것이다. 같은 이유로 **캐릭터를 샤드로 나누면 거래가 샤드를 넘는다.** 이때 2단계 커밋(2PC)을 쓰면 조정자가 죽는 순간 양쪽 행이 잠긴 채 남고, 이 저장소는 그래서 **사가(보상 트랜잭션을 이어 붙이는 방식)**를 고르기로 했다. 근거와 단계는 [`character-sharding-scope.md`](../../docs/character-sharding-scope.md)에 있다. 그 문서가 사가의 전제로 꼽는 것이 **멱등 영수증**이다. 단계마다 재시도해야 하고 재시도가 안전하려면 멱등이 먼저이기 때문이다. 이 장의 영수증이 그대로 재사용된다.
+**DB가 둘 이상이면** 사정이 더 어렵다. 23장의 import가 Master와 월드마다 따로 커밋해 부분 반영이 남을 수 있는 이유가 이것이다. 같은 이유로 **캐릭터를 샤드로 나누면 거래가 샤드를 넘는다.** 이때 2단계 커밋(2PC)을 쓰면 조정자가 죽는 순간 양쪽 행이 잠긴 채 남고, 이 저장소는 그래서 **사가(보상 트랜잭션을 이어 붙이는 방식)**를 고르기로 했다. 근거와 단계는 [`character-sharding-scope.md`](../../docs/production-gap.md#sharding-scope)에 있다. 그 문서가 사가의 전제로 꼽는 것이 **멱등 영수증**이다. 단계마다 재시도해야 하고 재시도가 안전하려면 멱등이 먼저이기 때문이다. 이 장의 영수증이 그대로 재사용된다.
 
 ### 28.3.14 영수증 정리: 보관 기간은 정책이 정한다
 
@@ -1294,22 +1296,22 @@ lease가 만료된 상태의 구매는 `Unavailable`을 돌려주고 그 때문�
 | --- | --- | --- | --- |
 | **아웃박스 패턴** | 커밋 뒤 메모리 큐에 로그를 넣는다. 가득 차면 버리고 프로세스가 죽으면 유실 | 변경과 같은 트랜잭션에 "보낼 사건"을 행으로 남기고, 별도 일꾼이 전달과 재전송을 맡는다. 로그·랭킹·알림·후속 처리가 커밋과 어긋나지 않는다 | 28.3.8, 28.3.13, 28.6.1 |
 | **재화 원장** | `Character.Gold`를 직접 고치고, 변동 로그는 손실을 허용하는 Log DB에 쌓는다 | 변동량·잔액·사유·요청 키를 **추가 전용 원장 행**으로 같은 트랜잭션에 남긴다. 잔액은 원장의 합계(또는 그 투영)이고 어긋나면 원장이 진실이다. 정산·CS 복구의 근거가 된다 | 28.5, 28.6.5 |
-| **이벤트 소싱** | 상태가 진실이고 사건은 파생 | 사건이 진실이고 상태는 사건의 투영. 재현성은 좋지만 모든 투영·보존 비용을 낳는다([`single-writer-and-consistency.md`](../../docs/single-writer-and-consistency.md)도 같은 판단을 적었다) | 28.7.1 |
+| **이벤트 소싱** | 상태가 진실이고 사건은 파생 | 사건이 진실이고 상태는 사건의 투영. 재현성은 좋지만 모든 투영·보존 비용을 낳는다([`single-writer-and-consistency.md`](ch27-single-writer-lease-epoch.md)도 같은 판단을 적었다) | 28.7.1 |
 | **멱등 키 설계** | 서버(Field·LoginServer)가 키를 만들고, 지문은 요청 객체 전체의 JSON이다. 키는 14일 뒤 사라진다 | 클라이언트가 키를 만들어 같은 키로 재시도한다. 지문에 넣을 필드를 DTO와 분리해 고정하고(버전 호환), 키의 유효 기간을 계약으로 정한다 | 28.3.5, 28.6.5 |
 | **재시도 정책** | 결과 코드 하나를 보고 3회, 20ms·40ms 백오프. 여섯 곳에 복사됨 | 오류 분류(교착·직렬화 실패·Busy)만 재시도하고, 총 시한과 서킷 브레이커를 두며, 공통 도우미 하나로 둔다 | 28.3.7, 28.4.5 |
 | **동시성의 방어 깊이** | 상점·우편·퀘스트·보상·거래 정산은 `FOR UPDATE`, 장비·버리기는 조건부 `UPDATE`(고치기 전에는 보상·거래·장비·버리기가 Serializable 하나) | 격리 수준을 낮춰도 깨지지 않게 **모든 읽고-쓰는 경로에 조건부 UPDATE나 명시 잠금**을 둔다. 격리 수준은 안전망이다 | 28.4.6 |
-| **분산 트랜잭션** | 단일 Game DB 트랜잭션. 샤딩하면 거래·파티 보상이 샤드를 넘는다 | 사가 + 멱등 영수증. 2PC는 조정자 장애가 데이터 잠금이 되므로 피한다 | 28.3.13, [`character-sharding-scope.md`](../../docs/character-sharding-scope.md) |
+| **분산 트랜잭션** | 단일 Game DB 트랜잭션. 샤딩하면 거래·파티 보상이 샤드를 넘는다 | 사가 + 멱등 영수증. 2PC는 조정자 장애가 데이터 잠금이 되므로 피한다 | 28.3.13, [`character-sharding-scope.md`](../../docs/production-gap.md#sharding-scope) |
 | **제약** | `UNIQUE`·`FK`·몇몇 `CHECK`. `Gold`에 없음 | 재화·수량 열에 `CHECK`, 오버플로 방지, 방언 간 스키마 동일성을 검사하는 도구 | 28.5 |
 | **관측** | 재시도·DB 오류 종류 지표는 있다(`dbworker.transaction.retries`, `dbworker.database.errors{kind}`) | 교착·직렬화 실패·재시도 소진 비율에 알림 임계와 대시보드를 둔다([32장](../part7-operations/ch32-observability.md)) | 28.3.7 |
 
 ### 28.7.2 코드와 문서가 어긋난 곳
 
-- **영수증 키**: [`docs/single-writer-and-consistency.md`](../../docs/single-writer-and-consistency.md)의 `(종류, RequestId)`는 실제와 다르다. 기본키는 `RequestId` 하나다(28.3.2절).
+- **영수증 키**: [`docs/single-writer-and-consistency.md`](ch27-single-writer-lease-epoch.md)의 `(종류, RequestId)`는 실제와 다르다. 기본키는 `RequestId` 하나다(28.3.2절).
 - **거래의 잠금 순서**: 같은 문서의 "거래의 두 캐릭터는 항상 CharacterId 오름차순으로 잠가 역할이 뒤집혀도 교착 순서를 같게 한다"는 `UPDATE` 순서에만 맞고 앞선 읽기에는 잠금이 없다. 실험에서 MySQL은 두 방향 모두 매 회 교착이 났다(28.4.4절).
 - **재시도 조건**: 같은 문서의 "일시 오류 재시도는 명령이 조건부 UPDATE나 영수증으로 안전할 때만 한다"는 코드와 다르다. 재시도 루프는 오류 종류를 보지 않고 결과 코드 하나만 본다. 영수증이 없는 경로(`Acquire`)와 영수증 대신 조건으로 안전한 경로(`Npc`)도 같은 루프에 묶여 있다(28.3.7절).
 - **"예약 중인 영수증"**: 같은 문서의 "예약 중인 영수증은 경쟁 요청을 막고"는 영속 상태가 있다는 뜻으로 읽히지만 예약 행은 커밋 전에는 남에게 보이지 않는 잠금이다(28.3.4절).
 - **`ReserveReceiptAsync`의 주석**: "같은 RequestId가 이미 진행 중이다"는 격리 수준이 낮을 때의 모습이다. 이 저장소의 기본(Serializable)에서는 이 분기가 한 번도 타지 않았다(28.4.1절).
-- **PostgreSQL 계약 검사**: [`docs/scale-out.md`](../../docs/scale-out.md)는 DB 계약 검사가 SQLite·MySQL 8.0·PostgreSQL 18.6에서 전 항목 통과한다고 적는다. 이 장을 쓸 때는 PostgreSQL이 퀘스트 완료 검사에서 실패해 문서와 어긋났다. 그 뒤 `SqlIdentifiers`에 두 이름이 더해져(28.3.11절) 지금은 문서와 코드가 맞는다.
+- **PostgreSQL 계약 검사**: [`docs/scale-out.md`](../part7-operations/ch31-scale-out.md)는 DB 계약 검사가 SQLite·MySQL 8.0·PostgreSQL 18.6에서 전 항목 통과한다고 적는다. 이 장을 쓸 때는 PostgreSQL이 퀘스트 완료 검사에서 실패해 문서와 어긋났다. 그 뒤 `SqlIdentifiers`에 두 이름이 더해져(28.3.11절) 지금은 문서와 코드가 맞는다.
 - **`DB 시각 기준`**: 문서의 "애플리케이션 머신 시계끼리 맞는다고 가정하지 않는다"는 lease 판정에 맞다. 영수증의 `CompletedAtUnixMs`와 정리의 기준은 앱 서버 시계다(둘이 서로 맞으므로 지금은 해가 없다).
 
 ### 28.7.3 이 장에서 찾은 약점 (우선순위 순)

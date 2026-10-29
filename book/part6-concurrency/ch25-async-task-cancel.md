@@ -129,7 +129,7 @@ Task Work()
 | **drain** | 새 일을 받지 않고, 진행 중인 일을 끝내며 내려가는 종료 방식 | `ServiceDrainService`, `FieldRuntime.DrainAsync` |
 | **상태 기계** | 컴파일러가 `async` 메서드를 `await` 단위로 잘라 만든 객체 | 25.2.1 |
 
-정식 용어는 [용어집](../../docs/glossary.md)에 있다(drain·lease 포함).
+정식 용어는 [용어집](../appendix/a-glossary.md)에 있다(drain·lease 포함).
 
 ### 25.2.3 이 저장소의 장기 실행 Task 지도
 
@@ -1069,7 +1069,7 @@ sequenceDiagram
 ```
 *실행 출력(실험 7 `normal`: 실제 FieldServer와 DBWorkerServer, 접속자 1명). 종료 요청 뒤 `/health/ready`는 503이 아니라 응답이 없었다.*
 
-`docs/observability.md`는 "종료가 시작되면 readiness가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고 이때 죽이면 저장이 끊긴다"고 쓴다. 코드가 그렇게 설계한 것은 맞다(`AddDrainCheck`는 readiness 태그에만 붙는다). 그러나 Field·DBWorker·NPCServer·CharacterInfo·Login은 웹 서버가 먼저 닫히므로 **readiness도 liveness도 503이 아니라 응답 없음**이 된다(Field는 위처럼 실행으로 확인했고 나머지 서버는 같은 구조라 도출했다. liveness 경로는 따로 찔러 보지 않았고 같은 웹 서버에 있으므로 같을 것이다). 앞단 입장에서 readiness 실패는 같은 결과(후보에서 제외)라 괜찮다. 문제는 liveness다. 오케스트레이터가 liveness 실패를 "죽은 프로세스"로 읽고 drain 도중에 프로세스를 죽이면 저장이 끊긴다. Gateway만 문서대로다(코드와 등록 순서에서 도출했고 실행으로 확인하지는 않았다). Gateway의 관리 리스너는 별도 `WebApplication`을 `IHostedService`로 감싼 것이라 맨 앞에 등록되어 맨 나중에 멈추고, 그래서 drain 내내 응답한다.
+`docs/operations-runbook.md#observability`는 "종료가 시작되면 readiness가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고 이때 죽이면 저장이 끊긴다"고 쓴다. 코드가 그렇게 설계한 것은 맞다(`AddDrainCheck`는 readiness 태그에만 붙는다). 그러나 Field·DBWorker·NPCServer·CharacterInfo·Login은 웹 서버가 먼저 닫히므로 **readiness도 liveness도 503이 아니라 응답 없음**이 된다(Field는 위처럼 실행으로 확인했고 나머지 서버는 같은 구조라 도출했다. liveness 경로는 따로 찔러 보지 않았고 같은 웹 서버에 있으므로 같을 것이다). 앞단 입장에서 readiness 실패는 같은 결과(후보에서 제외)라 괜찮다. 문제는 liveness다. 오케스트레이터가 liveness 실패를 "죽은 프로세스"로 읽고 drain 도중에 프로세스를 죽이면 저장이 끊긴다. Gateway만 문서대로다(코드와 등록 순서에서 도출했고 실행으로 확인하지는 않았다). Gateway의 관리 리스너는 별도 `WebApplication`을 `IHostedService`로 감싼 것이라 맨 앞에 등록되어 맨 나중에 멈추고, 그래서 drain 내내 응답한다.
 
 ```csharp
     public async Task StartAsync(CancellationToken token)
@@ -2056,7 +2056,7 @@ LockAwait.cs(8,13): error CS1996: lock 문의 본문에서 await를 사용할 �
 | 번호 | 약점 | 근거 | 위치 |
 | --- | --- | --- | --- |
 | W1 | **Redis가 5초 넘게 멈추면 Field·DBWorker·NPCServer가 전부 내려간다.** 심장 박동의 `catch (RedisException)`이 `RedisTimeoutException`을 놓친다. 종료 코드는 0 | 재현(실험 5). **고침**: `TimeoutException`도 잡고, 종료 코드 3 | `SharedDiscovery/ServiceRegistry.cs:56`, `ServiceHeartbeat.cs:37` |
-| W2 | (고침, O2) 웹 서버가 먼저 닫혀 5개 서버가 drain 도중 liveness·readiness에 응답하지 않던 것을 drain을 `StoppingAsync`로 옮겨 고쳤다. 문서는 "liveness는 건드리지 않는다"고 쓴다 | 실험 1, 재현(실제 Field의 readiness). 나머지 서버와 liveness는 도출 | `ServiceDrain.cs`, `docs/observability.md:245` |
+| W2 | (고침, O2) 웹 서버가 먼저 닫혀 5개 서버가 drain 도중 liveness·readiness에 응답하지 않던 것을 drain을 `StoppingAsync`로 옮겨 고쳤다. 문서는 "liveness는 건드리지 않는다"고 쓴다 | 실험 1, 재현(실제 Field의 readiness). 나머지 서버와 liveness는 도출 | `ServiceDrain.cs`, `docs/operations-runbook.md#observability:245` |
 | W3 | DBWorker가 느려지면 직렬 drain이 시한에 잘린다. 6명 중 4명만 시도하고 30.0초에 끊겼다. `DrainAsync`에는 캐릭터별 예외 격리도 없다 | 재현(실험 7), 예외 격리는 도출 | `FieldRuntime.cs:1264-1277` |
 | W4 | 취소가 부분 완료를 남긴다. 취소한 `LeaveAsync`는 월드에서 빠졌는데 저장·반납이 안 된다. 호출자 토큰이 큐 항목에 실리지 않는다 | 실험(실험 3-1) | `FieldRuntime.cs:1244, 1418`, `DbOperationProcessor.cs:109, 117` |
 | W5 | 주기 저장 Task가 보관만 되어 예외가 보이지 않는다. 저장 응답이 JSON이 아니면 그 캐릭터의 주기 저장이 멈추고 퇴장이 예외를 던져 반납되지 않는다 | 실험(실험 3-3) | `FieldRuntime.cs:1354, 1396` |
@@ -2073,7 +2073,7 @@ LockAwait.cs(8,13): error CS1996: lock 문의 본문에서 await를 사용할 �
 | 위치 | 서술 | 실제 |
 | --- | --- | --- |
 | `FieldServer/Program.cs:45`, `GatewayServer/Program.cs:87` 주석 | "기본 종료 시한(5초)으로는 모자란다" | .NET 10 기본값은 30초다(실험 1 실측). 코드가 명시한 30초는 기본값과 같다 |
-| `docs/observability.md:245`, `SharedObservability/ServiceDrain.cs` 주석 | 종료가 시작되면 readiness가 즉시 실패하고 liveness는 건드리지 않는다 | 처음 읽었을 때는 웹 서버를 쓰는 5개 서버가 웹 서버가 먼저 닫혀 둘 다 응답이 없었다. **고쳤다(O2)**: drain이 `StoppingAsync`에서 돌아 문서대로다 |
+| `docs/operations-runbook.md#observability:245`, `SharedObservability/ServiceDrain.cs` 주석 | 종료가 시작되면 readiness가 즉시 실패하고 liveness는 건드리지 않는다 | 처음 읽었을 때는 웹 서버를 쓰는 5개 서버가 웹 서버가 먼저 닫혀 둘 다 응답이 없었다. **고쳤다(O2)**: drain이 `StoppingAsync`에서 돌아 문서대로다 |
 | `SharedObservability/ServiceDrain.cs:29-30`(고치기 전 주석) | drain을 마지막에 등록하면 가장 먼저 멈춘다 | 사용자 서비스 사이에서만 참이었다. 지금은 등록 순서와 무관하게 `StoppingAsync`에서 돌고 주석도 그렇게 고쳤다 |
 | `SharedDiscovery/ServiceHeartbeat.cs:51` 주석과 `:61-67` 주석 | 한쪽은 "등록을 먼저 지운다", 다른 쪽은 "가장 나중에 멈춘다" | 같은 서비스에 대한 두 주석이 서로 다르게 읽힌다. 실제 순서는 맨 마지막(정지 8번) |
 | `SharedDiscovery/ServiceHeartbeat.cs:23-24` 주석 | Redis가 잠깐 흔들려 한 번을 놓쳐도 등록이 사라지지 않는다 | 시간 초과 예외로 프로세스가 내려간다(W1) |
@@ -2232,4 +2232,4 @@ thread\?\.Join\(\)|worker\.Join\(             3
 
 다음 [26장 액터형 명령 큐와 배압](ch26-actor-queue-backpressure.md)은 이 장의 `OnLoopAsync`와 `DbOperationProcessor`가 사실은 같은 모양, 곧 **일감을 큐에 넣고 한 소비자가 순서대로 처리한 뒤 결과를 `TaskCompletionSource`로 돌려주는** 구조라는 점에서 출발한다. 큐 상한, 거절, 레인 분리, 샤드별 직렬화가 그 장의 주제다. 이어서 [27장](ch27-single-writer-lease-epoch.md)은 이 장에서 계속 나온 writer lease와 epoch가 왜 필요한지, [29장](ch29-concurrency-bugs.md)은 이 장의 약점 가운데 실제 경쟁 조건으로 나타난 사례를 다룬다. 종료 절차의 운영 쪽(배포 체인, 백업과 복구)은 [33장](../part7-operations/ch33-deploy-shutdown-backup.md)에서 이어진다.
 
-**함께 읽을 문서**: [운영 런북](../../docs/operations-runbook.md)(2.5절 정상 종료), [관측](../../docs/observability.md)(readiness·liveness·종료 엔드포인트), [배압과 상한 큐](../../docs/backpressure.md), [세션 수명](../../docs/session-lifecycle.md), [용어집](../../docs/glossary.md), [상용과의 차이](../../docs/production-gap.md), [겪은 실패와 교훈](../../docs/lessons-learned.md).
+**함께 읽을 문서**: [운영 런북](../../docs/operations-runbook.md)(2.5절 정상 종료), [관측](../../docs/operations-runbook.md#observability)(readiness·liveness·종료 엔드포인트), [배압과 상한 큐](ch26-actor-queue-backpressure.md), [세션 수명](../part3-entry/ch11-session-lifecycle.md), [용어집](../appendix/a-glossary.md), [상용과의 차이](../../docs/production-gap.md), [겪은 실패와 교훈](../part7-operations/ch36-failures-vs-production.md).

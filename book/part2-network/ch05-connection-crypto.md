@@ -1,5 +1,7 @@
 # 5장 연결과 암호화
 
+> 문서 정리 안내: 본문에 인용된 `docs` 설계·학습 문서는 책으로 통합했다. 옛 파일명·절 번호와 문서-코드 불일치 지적은 집필 당시의 기록이며, 해당 링크는 현재 대응 장·부록으로 연결한다. 과거 검증 결과를 현재 재검증한 결과로 해석하지 않는다.
+
 > 이 장은 클라이언트가 서버 주소를 알고 있는 순간에서 시작해, 두 프로그램이 **서로를 믿을 수 있는 비밀 통로**를 갖게 되는 순간에서 끝난다. 그 사이에 TCP 연결이 어떻게 생기고, 서버가 수천 개의 연결을 어떻게 다루고, 바이트가 오가기 전에 어떤 확인과 열쇠 교환이 일어나는지를 코드로 따라간다. 뒤 장들이 모두 "이미 연결되어 있다"고 전제하는 바닥이 여기 있다.
 
 **먼저 알고 오면 좋은 것**: 패킷 하나가 6바이트 헤더와 본문으로 이루어진다는 것([4장](../part2-network/ch04-packets.md)), 클라이언트-서버 구조와 TCP가 무엇인지(2장), 서버가 여러 종류로 나뉜다는 것(3장). 모르는 말이 나오면 이 장 5.2에서 다시 짚는다.
@@ -144,7 +146,7 @@ sequenceDiagram
 
 ![공개 클라이언트 링크와 서버 간 링크의 비교표](../images/ch05-two-links.svg)
 
-가장 눈에 띄는 차이는 **왜 두 가지인가**다. 서버 간 링크는 우리가 `TcpListener`로 직접 연 소켓이라 `SslStream`을 그대로 씌울 수 있다. 반면 클라이언트 링크는 SuperSocketLite가 받는다. 이 라이브러리에는 TLS 종단이 없다. `docs/security.md`는 "빌드된 어셈블리에 `AsyncSocketSession`과 `UdpSocketSession` 뿐이고 `SslStream`을 쓰는 세션이 없다"고 적었다. 같은 주장을 직접 확인해 보았다. 패키지 어셈블리(`SuperSocketLite.dll`)의 바이트에서 `SslStream`, `SslProtocols`, `X509Certificate`라는 이름을 찾아보니 **한 건도 없었다**(실행 확인, 5.8에 한계를 적는다). 전송을 갈아 끼우면 이미 만든 수신 경로를 통째로 다시 짜야 하므로, 이 저장소는 **프레임 위에서** TLS 1.3과 같은 재료를 써서 같은 일을 하기로 했다. 선택의 배경은 [docs/security.md](../../docs/security.md)의 3.3절과 [docs/network-protocol.md](../../docs/network-protocol.md)의 0절에 있다.
+가장 눈에 띄는 차이는 **왜 두 가지인가**다. 서버 간 링크는 우리가 `TcpListener`로 직접 연 소켓이라 `SslStream`을 그대로 씌울 수 있다. 반면 클라이언트 링크는 SuperSocketLite가 받는다. 이 라이브러리에는 TLS 종단이 없다. `docs/security.md`는 "빌드된 어셈블리에 `AsyncSocketSession`과 `UdpSocketSession` 뿐이고 `SslStream`을 쓰는 세션이 없다"고 적었다. 같은 주장을 직접 확인해 보았다. 패키지 어셈블리(`SuperSocketLite.dll`)의 바이트에서 `SslStream`, `SslProtocols`, `X509Certificate`라는 이름을 찾아보니 **한 건도 없었다**(실행 확인, 5.8에 한계를 적는다). 전송을 갈아 끼우면 이미 만든 수신 경로를 통째로 다시 짜야 하므로, 이 저장소는 **프레임 위에서** TLS 1.3과 같은 재료를 써서 같은 일을 하기로 했다. 선택의 배경은 [docs/security.md](../part7-operations/ch34-security-cheat.md)의 3.3절과 [docs/network-protocol.md](ch04-packets.md)의 0절에 있다.
 
 **역할 분담**: 이 장은 두 링크가 **어떻게 동작하는지**(원리와 구현 따라가기)를 설명한다. 같은 구조를 공격자의 눈으로 보는 이야기, 곧 위협 모델, 키 회전, 신뢰 경계, 아직 열려 있는 공백은 [34장 34.4.1절](../part7-operations/ch34-security-cheat.md#3441-구간마다-방식이-다르다)에서 다룬다. 겹치는 코드는 이 장에서 "원리를 익히는 순서"로, 34장에서 "무엇이 비어 있는가"의 순서로 읽는다.
 
@@ -162,7 +164,7 @@ sequenceDiagram
 | **인증 타임아웃** | 접속 뒤 일정 시간 안에 로그인하지 못한 연결을 끊는 규칙 | `AuthTimeoutMonitor` |
 | **유령 세션** | 이미 닫혔는데 서버의 목록에 남은 세션 | [24장 24.5.1절](../part6-concurrency/ch24-thread-model.md#2451-접속해제-이벤트의-순서-유령-세션-재현) |
 
-정식 정의는 [용어집](../../docs/glossary.md)에 있다.
+정식 정의는 [용어집](../appendix/a-glossary.md)에 있다.
 
 ---
 
@@ -1730,7 +1732,7 @@ flowchart TD
 | 항목 | 현재 상태 | 상용이라면 | 근거 |
 | --- | --- | --- | --- |
 | 지문 배포 | 지문을 환경 변수나 설정 파일에 넣는다. 안전한 배포 경로는 없다 | 앱에 박아 넣고 백업 지문을 두거나, 신뢰할 수 있는 채널로 갱신 | `ClientNetworkOptions.cs` |
-| 인증서 회전 | 인증서를 바꾸면 모든 클라이언트의 지문을 바꿔야 한다 | 사내 CA, 짧은 수명 인증서, 자동 회전 | [docs/security.md](../../docs/security.md) 3.2 |
+| 인증서 회전 | 인증서를 바꾸면 모든 클라이언트의 지문을 바꿔야 한다 | 사내 CA, 짧은 수명 인증서, 자동 회전 | [docs/security.md](../part7-operations/ch34-security-cheat.md) 3.2 |
 | 협상 | 없다. 프로토콜 버전 한 줄(헤더의 `4`)과 고정 알고리즘 한 벌 | 알고리즘·버전 협상 (TLS의 암호군 협상) | `ClientLinkSecurity` 주석 |
 | 열쇠 갱신(rekey) | 없다. 연결이 길면 같은 열쇠를 계속 쓴다 | 일정량마다 열쇠 갱신 | 코드에 없음 |
 | 응용 계층 하트비트 | 클라이언트 링크에는 없다 | 클라이언트 핑과 무응답 시한 | [11장 11.3.1절](../part3-entry/ch11-session-lifecycle.md#1131-끊김을-아는-법) |
@@ -1742,7 +1744,7 @@ flowchart TD
 
 > **약점 ① 주석과 실제 스레드가 다르다** (코드 확인 + 24장 근거). `ClientLinkHandshake`의 주석(12~19행)과 `ClientSession.Cipher`의 주석(19행)이 "수신 IO 스레드"라고 쓴다. 실제로는 풀 스레드다([24장 24.3.1절](../part6-concurrency/ch24-thread-model.md#2431-gateway-①-소켓-이벤트는-어느-스레드에서-도는가)). 5.4.3에서 설명했듯 동작에는 영향이 없다. 주석이 틀렸다.
 
-> **약점 ② 암호화는 설정 하나로 조용히 꺼진다** (코드 확인 + 실행 확인). `appsettings.json`의 기본값은 `"ClientLink": { "CertificatePath": "" }`이고 `Enabled`는 경로가 비었는지만 본다. 인증서 경로가 빠진 채 뜬 Gateway는 평문으로 돈다. 알려 주는 것은 시작 로그의 `ClientLinkEncryption=False` 한 줄뿐이다(실행 확인: 인증서 없이 띄우자 평문 `LoginRequest`가 그대로 처리되었다, 5.7.1 2번). 서버 간 링크도 같다(`InternalTls`가 비면 평문, 5.7.3 17번). 이 두 가지는 "설정하지 않은 환경이 그대로 돌아가야 한다"는 의도이고 [docs/security.md](../../docs/security.md)도 이를 적었다. 그러나 **상용 배포에서는 안전한 쪽이 기본값이어야 한다.** 예를 들어 배포 환경 이름이 `Production`이면 인증서가 없을 때 **기동을 거부**하는 식이다. 이 저장소는 그렇게 하지 않았다.
+> **약점 ② 암호화는 설정 하나로 조용히 꺼진다** (코드 확인 + 실행 확인). `appsettings.json`의 기본값은 `"ClientLink": { "CertificatePath": "" }`이고 `Enabled`는 경로가 비었는지만 본다. 인증서 경로가 빠진 채 뜬 Gateway는 평문으로 돈다. 알려 주는 것은 시작 로그의 `ClientLinkEncryption=False` 한 줄뿐이다(실행 확인: 인증서 없이 띄우자 평문 `LoginRequest`가 그대로 처리되었다, 5.7.1 2번). 서버 간 링크도 같다(`InternalTls`가 비면 평문, 5.7.3 17번). 이 두 가지는 "설정하지 않은 환경이 그대로 돌아가야 한다"는 의도이고 [docs/security.md](../part7-operations/ch34-security-cheat.md)도 이를 적었다. 그러나 **상용 배포에서는 안전한 쪽이 기본값이어야 한다.** 예를 들어 배포 환경 이름이 `Production`이면 인증서가 없을 때 **기동을 거부**하는 식이다. 이 저장소는 그렇게 하지 않았다.
 
 > **약점 ③ 지문이 SHA-1이고 만료를 보지 않는다** (코드 확인). `X509Certificate2.Thumbprint`는 인증서 바이트의 SHA-1 해시다. `Verify`와 `CertificatePin`은 이 값과 서명만 비교하고 인증서의 `NotAfter`(만료 시각)를 확인하지 않는다. 지문 고정에서 SHA-1의 약점은 제한적이다. 공격자가 **같은 지문을 가진 다른 인증서**를 만들려면 충돌이 아니라 두 번째 원상(second preimage) 공격이 필요한데 SHA-1에서도 아직 현실적이지 않다. 그래도 새로 만든다면 SHA-256 지문(`GetCertHash(HashAlgorithmName.SHA256)`)을 쓰는 것이 낫다. 만료를 안 보는 쪽은 실제 문제다. 개발 인증서는 2년짜리인데(`New-DevCertificate.ps1:45`), 만료된 인증서를 고정한 채 계속 도는 서버와 클라이언트는 **아무 경고 없이** 계속 통신한다. 인증서 만료 알림이 따로 없는 한 만료는 "문제없이 도는 것처럼 보이는" 위험이다.
 
@@ -1760,10 +1762,10 @@ flowchart TD
 
 | # | 문서(또는 주석) | 코드 | 비고 |
 | --- | --- | --- | --- |
-| 1 | `ClientLinkHandshake` 주석과 `ClientSession.Cipher` 주석: "수신 IO 스레드" | 풀 스레드에서 불린다 ([24장 24.3.1절](../part6-concurrency/ch24-thread-model.md#2431-gateway-①-소켓-이벤트는-어느-스레드에서-도는가)) | 약점 ①. 문서에도 같은 표현이 있다. [docs/network-protocol.md](../../docs/network-protocol.md) 1.2절 "수신 IO 지점", `docs/production-gap.md` 1.1절 |
+| 1 | `ClientLinkHandshake` 주석과 `ClientSession.Cipher` 주석: "수신 IO 스레드" | 풀 스레드에서 불린다 ([24장 24.3.1절](../part6-concurrency/ch24-thread-model.md#2431-gateway-①-소켓-이벤트는-어느-스레드에서-도는가)) | 약점 ①. 문서에도 같은 표현이 있다. [docs/network-protocol.md](ch04-packets.md) 1.2절 "수신 IO 지점", `docs/production-gap.md` 1.1절 |
 | 2 | `InternalTlsOptions.Thumbprint` 주석: "SHA-1 지문, 대문자 16진수" (`InternalSecurity.cs:61`) | 비교는 `OrdinalIgnoreCase`라 대소문자를 가리지 않는다 (`InternalSecurity.cs:111`, `ClientLinkSecurity.cs:74`) | 동작에는 영향이 없고 주석이 더 엄격하다 |
 | 3 | `New-DevCertificate.ps1` 설명: "서버 간 TLS에 쓸 개발용 자체 서명 인증서" | `Start-Servers.ps1`은 같은 스크립트로 **공개 클라이언트 링크용과 Login HTTPS용 인증서**도 만든다 (`Start-Servers.ps1:58~75`) | 용도가 넓어졌는데 스크립트 설명이 따라가지 못했다 |
-| 4 | [docs/security.md](../../docs/security.md) 3.3절: "SuperSocketLite2에는 TLS 종단이 없다 — 빌드된 어셈블리에 `AsyncSocketSession`과 `UdpSocketSession` 뿐" | 실행 확인: `SuperSocketLite.dll` 바이트에 `SslStream`, `X509Certificate`가 없다. **일치한다.** 다만 패키지 XML에는 `ListenerConfig.Security` 속성이 남아 있고 "None/Default/Tls/Ssl/..."라고 적혀 있어 읽는 사람이 TLS가 있다고 오해할 수 있다 | 속성이 있는 것과 구현이 있는 것은 다르다. 디컴파일은 하지 않았고 문자열 검색까지만 확인했다 |
+| 4 | [docs/security.md](../part7-operations/ch34-security-cheat.md) 3.3절: "SuperSocketLite2에는 TLS 종단이 없다 — 빌드된 어셈블리에 `AsyncSocketSession`과 `UdpSocketSession` 뿐" | 실행 확인: `SuperSocketLite.dll` 바이트에 `SslStream`, `X509Certificate`가 없다. **일치한다.** 다만 패키지 XML에는 `ListenerConfig.Security` 속성이 남아 있고 "None/Default/Tls/Ssl/..."라고 적혀 있어 읽는 사람이 TLS가 있다고 오해할 수 있다 | 속성이 있는 것과 구현이 있는 것은 다르다. 디컴파일은 하지 않았고 문자열 검색까지만 확인했다 |
 | 5 | 요청: "임의 nonce 생성 방식" | 이 저장소에는 **무작위 nonce가 없다.** 순번 nonce다 | 문서(`security.md` 3.3, `network-protocol.md` 1.2)는 "일련번호를 싣지 않는다"로 정확히 적었다. 어긋난 쪽은 기대였다 |
 | 6 | `ClientLinkClient` 주석: "TestClient와 부하 클라이언트가 같은 절차를 쓴다" | `EndToEndChecks`도 같은 함수를 쓴다 (`tests/EndToEndChecks/Program.cs:1682`) | 일치하고 사용처가 하나 더 있다 |
 
@@ -2274,7 +2276,7 @@ Gateway와 Redis 프로세스를 **자신이 띄운 것만** 종료한다(`netst
 | --- | --- | --- |
 | **TLS 자체** | 응용 계층에 TLS 1.3의 얼개를 직접 구현했다 | **검증된 TLS 구현을 쓴다.** 암호 프로토콜은 직접 만들지 않는다. 이 저장소가 직접 만든 이유는 SuperSocketLite에 TLS가 없었기 때문이다. 상용이라면 전송을 바꾸거나 앞단에서 종단한다(아래) |
 | **종단 위치** | Gateway가 직접 봉인·해제 | 로드밸런서나 앞단 프록시에서 TLS를 종단하거나, 서버 프로세스가 TLS를 종단한다. 이 경우 이 저장소의 계층은 끈다(설정 주석이 이미 이 배치를 허용한다) |
-| **UDP 게임** | TCP만 쓴다 | 빠른 액션 게임은 UDP를 쓴다. 암호화는 **DTLS**나 QUIC 위에서 한다. 순번을 프레임에 싣는 이유가 여기서 나온다(5.4.9). [docs/network-protocol.md](../../docs/network-protocol.md) 0절이 이 선택을 설명한다 |
+| **UDP 게임** | TCP만 쓴다 | 빠른 액션 게임은 UDP를 쓴다. 암호화는 **DTLS**나 QUIC 위에서 한다. 순번을 프레임에 싣는 이유가 여기서 나온다(5.4.9). [docs/network-protocol.md](ch04-packets.md) 0절이 이 선택을 설명한다 |
 | **QUIC** | 없다 | UDP 위의 암호화 전송이다. 연결 이동(Wi-Fi에서 LTE로 바뀌어도 연결 유지), 스트림별 독립 흐름(head-of-line 차단 없음)이 장점이다. 도입 비용이 크다 |
 | **인증서 관리** | 지문 고정, 개발용 자체 서명 2년짜리 | 신뢰된 CA의 인증서, 짧은 수명과 **자동 갱신**(예: ACME), 폐기 확인, 만료 모니터링. 지문 고정은 **공개키 고정**과 **백업 핀**을 함께 쓴다 |
 | **서버 간 인증** | 단방향 TLS + 응용 키 | **상호 TLS(mTLS)**, 사내 CA, 서비스 메시. 키를 애플리케이션 헤더에 싣지 않는다 |
