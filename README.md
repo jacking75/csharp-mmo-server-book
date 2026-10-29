@@ -1,4 +1,4 @@
-﻿# C# MMORPG 서버 — 상용 품질로 배우는 온라인 게임 서버
+# C# MMORPG 서버 — 상용 품질로 배우는 온라인 게임 서버
 
 > **English summary.** A multi-process MMORPG server written in C# on .NET 10 (ASP.NET Core, SuperSocketLite2, Redis, MySQL/PostgreSQL/SQLite), built as a learning repository that still aims for production quality: single-writer ownership, idempotent operations, graceful shutdown, deployment, migrations and observability. A MonoGame test client is included. **All documentation and code comments are written in Korean.**
 
@@ -438,11 +438,87 @@ export MMORPG_MAP_DIR=/opt/mmorpg/data/maps
 
 라이브 DB는 서버 시작 전에 마이그레이션과 기획 데이터 반영을 완료해야 한다. 비밀 값, provider 연결 문자열, 인증서, 서비스별 주소와 내부 키 목록은 환경변수나 비밀 저장소로 주입하며 필요한 이름은 [`tools/deploy/deployment.json`](tools/deploy/deployment.json)을 기준으로 삼는다. 기동 순서, readiness 확인과 drain 종료는 [운영 런북](docs/operations-runbook.md)을 따른다.
 
-## 기여와 문의
+## 클라이언트 스크린샷
 
-학습 자료로 공개한 저장소다. 잘못된 설명, 버그를 발견하면 이슈로 알려 주면 고맙겠다. 보안 문제는 공개 이슈에 적지 말고 [SECURITY.md](SECURITY.md)의 방법(GitHub Security 탭의 비공개 제보)으로 알려 주기 바란다.
+로그인부터 필드 입장, 장비·상점·퀘스트, 버프와 전투 보상까지의 실제 클라이언트 화면이다. Mira와 Luna는 촬영용 캐릭터이며, 모든 이미지는 1600×900 해상도다.
 
-`AGENTS.md`는 이 프로젝트를 AI 코딩 도구와 함께 만들 때 쓴 작업 원칙(YAGNI·KISS·의도를 드러내는 이름 등)이다. 사람이 코드를 고칠 때도 같은 원칙을 따른다.
+온라인 장면은 로컬 서버에 연결해 촬영했다. Gateway 로그인 응답 타입의 이름 충돌을 보정한 촬영용 실행본을 사용했으며, 해당 보정은 현재 저장소 소스에는 반영하지 않았다.
+
+### 1. 온라인 로그인
+
+![온라인 로그인](docs/assets/screenshots/01-login.png)
+
+### 2. 월드와 채널 선택
+
+![월드와 채널 선택](docs/assets/screenshots/02-world-selection.png)
+
+### 3. 캐릭터 생성
+
+![캐릭터 생성](docs/assets/screenshots/03-character-creation.png)
+
+### 4. 캐릭터 선택과 필드 입장
+
+![캐릭터 선택과 필드 입장](docs/assets/screenshots/04-character-selection.png)
+
+### 5. 마을 필드 입장 — Mira
+
+![마을 필드 입장 — Mira](docs/assets/screenshots/05-online-village.png)
+
+### 6. 온라인 장비와 인벤토리 — Mira
+
+![온라인 장비와 인벤토리 — Mira](docs/assets/screenshots/06-online-inventory.png)
+
+### 7. 마을 상인 상품 목록
+
+![마을 상인 상품 목록](docs/assets/screenshots/07-merchant-shop.png)
+
+### 8. 조사관 퀘스트 목록
+
+![조사관 퀘스트 목록](docs/assets/screenshots/09-quest-list.png)
+
+### 9. 퀘스트 수락과 진행 상태
+
+![퀘스트 수락과 진행 상태](docs/assets/screenshots/10-quest-accepted.png)
+
+### 10. 대장장이 장비 상품 목록
+
+![대장장이 장비 상품 목록](docs/assets/screenshots/11-blacksmith-shop.png)
+
+### 11. 마을 NPC와 포털
+
+![마을 NPC와 포털](docs/assets/screenshots/12-village-portal.png)
+
+### 12. 마을 필드 입장 — Luna
+
+![마을 필드 입장 — Luna](docs/assets/screenshots/17-online-village-luna.png)
+
+### 13. 전투 함성 버프와 재사용 대기시간
+
+![전투 함성 버프와 재사용 대기시간](docs/assets/screenshots/18-warcry-buff.png)
+
+### 14. 몬스터 대상 지정과 접근
+
+![몬스터 대상 지정과 접근](docs/assets/screenshots/19-village-combat-target.png)
+
+### 15. 강타 스킬과 타격 연출
+
+![강타 스킬과 타격 연출](docs/assets/screenshots/20-combat-strong-hit.png)
+
+### 16. 몬스터 처치 후 상태
+
+![몬스터 처치 후 상태](docs/assets/screenshots/21-combat-result.png)
+
+### 17. 처치 경험치와 골드 보상
+
+![처치 경험치와 골드 보상](docs/assets/screenshots/22-combat-reward.png)
+
+### 18. 대장장이 상품 확인 — Luna
+
+![대장장이 상품 확인 — Luna](docs/assets/screenshots/23-blacksmith-luna.png)
+
+### 19. 전투 후 장비와 인벤토리 — Luna
+
+![전투 후 장비와 인벤토리 — Luna](docs/assets/screenshots/24-online-inventory-luna.png)
 
 ## 라이선스
 
