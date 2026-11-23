@@ -66,7 +66,7 @@ if (-not [string]::IsNullOrWhiteSpace($loginThumbprint)) { $arguments += @("--lo
 Write-Host "Load run: $Bots bots, ramp ${RampSeconds}s, measured ${DurationSeconds}s, $Channels channels, $cores cores."
 $stdout = Join-Path $repositoryRoot "artifacts\load-client.stdout.log"
 $stderr = Join-Path $repositoryRoot "artifacts\load-client.stderr.log"
-$client = Start-Process -FilePath (Get-Command dotnet -CommandType Application).Source -ArgumentList $arguments `
+$client = Start-Process -FilePath (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source -ArgumentList $arguments `
     -WorkingDirectory $repositoryRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 $null = $client.Handle
 

@@ -44,7 +44,7 @@ if (Test-Path -LiteralPath $pidFile) {
     throw "A deployment PID record already exists. Run Stop-Deployment.ps1 first: $pidFile"
 }
 
-$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $deployment = Get-Content -LiteralPath $Manifest -Raw -Encoding utf8 | ConvertFrom-Json
 
 # ${VAR} 를 배포 머신의 환경변수로 바꾼다. 값이 없으면 배포를 멈춘다 — 빈 키로 뜬 서버가 더 위험하다.

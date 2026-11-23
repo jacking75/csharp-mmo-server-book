@@ -15,7 +15,8 @@ $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
 $logDirectory = if ([string]::IsNullOrWhiteSpace($LogDirectory)) { Join-Path $repositoryRoot ".local-data\server-logs" } else { [IO.Path]::GetFullPath($LogDirectory) }
-$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+# PATH에 dotnet이 여러 개 잡히는 PC(예: 시스템 설치 + dotnetup)에서는 배열이 돌아온다. 셸이 실행하는 것과 같은 첫 번째 것을 쓴다.
+$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $InternalKey = $env:MMORPG_INTERNAL_KEY
 $databaseDirectory = if ([string]::IsNullOrWhiteSpace($DataDirectory)) {
     Join-Path $repositoryRoot ".local-data\sqlite"

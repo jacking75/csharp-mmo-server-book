@@ -4,7 +4,7 @@
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $endToEndAssembly = Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll"
 $testDirectory = Join-Path $repositoryRoot ".local-data\t26"
 $databaseDirectory = Join-Path $testDirectory ("sqlite-" + [Guid]::NewGuid().ToString("N"))

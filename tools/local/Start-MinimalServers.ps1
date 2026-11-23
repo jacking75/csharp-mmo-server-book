@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
 $logDirectory = Join-Path $repositoryRoot ".local-data\server-logs"
-$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $databaseDirectory = if ([string]::IsNullOrWhiteSpace($DataDirectory)) {
     Join-Path $repositoryRoot ".local-data\sqlite"
 } else {

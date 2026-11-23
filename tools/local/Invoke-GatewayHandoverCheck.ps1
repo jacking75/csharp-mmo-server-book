@@ -15,7 +15,7 @@ $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $logDirectory = Join-Path $repositoryRoot ".local-data\server-logs"
 $pidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
-$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+$dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 
 if ([string]::IsNullOrWhiteSpace($env:MMORPG_INTERNAL_KEY)) {
     throw "Set MMORPG_INTERNAL_KEY to the value Start-Servers.ps1 used."
