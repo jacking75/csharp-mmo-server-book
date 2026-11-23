@@ -59,7 +59,7 @@ foreach ($name in $overrides.Keys) {
 $process = $null
 try {
     New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
-    $assembly = Join-Path $repositoryRoot "LoginServer\bin\Debug\net10.0\LoginServer.dll"
+    $assembly = Join-Path $repositoryRoot "LoginServer\bin\Debug\LoginServer.dll"
     if (-not (Test-Path -LiteralPath $assembly)) { throw "Build output is missing: $assembly" }
     $process = Start-Process -FilePath $dotnetPath -ArgumentList @($assembly) `
         -WorkingDirectory (Join-Path $repositoryRoot "LoginServer") -WindowStyle Hidden `
@@ -79,7 +79,7 @@ try {
     if (-not $ready) { throw "The capacity-limited login server did not become ready." }
     Write-Host "Capacity-limited login server is ready on port $Port."
 
-    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll") `
+    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll") `
         --queue-push --login-url "https://127.0.0.1:$Port/" --login-thumbprint $loginThumbprint --gateway-thumbprint $thumbprint
     if ($LASTEXITCODE -ne 0) { throw "Queue position push check failed." }
 }

@@ -151,7 +151,7 @@ try {
         [Environment]::SetEnvironmentVariable($name, $environment[$name], "Process")
     }
 
-    $checks = Join-Path $repositoryRoot "tests\ImplementationChecks\bin\Debug\net10.0\ImplementationChecks.dll"
+    $checks = Join-Path $repositoryRoot "tests\ImplementationChecks\bin\Debug\ImplementationChecks.dll"
     dotnet $checks --provider MySql
     if ($LASTEXITCODE -ne 0) { throw "MySQL DB03 contract checks failed." }
     dotnet $checks --provider PostgreSql

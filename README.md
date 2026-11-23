@@ -1,8 +1,8 @@
 # C# MMORPG 서버 — 상용 품질로 배우는 온라인 게임 서버
 
-> **English summary.** A multi-process MMORPG server written in C# on .NET 10 (ASP.NET Core, SuperSocketLite2, Redis, MySQL/PostgreSQL/SQLite), built as a learning repository that still aims for production quality: single-writer ownership, idempotent operations, graceful shutdown, deployment, migrations and observability. A MonoGame test client is included. **All documentation and code comments are written in Korean.**
+> **English summary.** A multi-process MMORPG server written in C# on .NET 11 (ASP.NET Core, SuperSocketLite2, Redis, MySQL/PostgreSQL/SQLite), built as a learning repository that still aims for production quality: single-writer ownership, idempotent operations, graceful shutdown, deployment, migrations and observability. A MonoGame test client is included. **All documentation and code comments are written in Korean.**
 
-`.NET 10`과 C#으로 만든 다중 서버형 MMORPG 서버다. 로그인부터 월드 입장, 서버 권위 이동, 맵 전이, NPC·전투·스킬, 채팅·파티·거래·퀘스트까지 실제 서버 프로세스와 데이터베이스를 연결해 동작하고, 그 위에 정상 종료·장애 복구·배포·백업·관측 같은 운영 수단까지 갖췄다.
+`.NET 11`과 C#으로 만든 다중 서버형 MMORPG 서버다. 로그인부터 월드 입장, 서버 권위 이동, 맵 전이, NPC·전투·스킬, 채팅·파티·거래·퀘스트까지 실제 서버 프로세스와 데이터베이스를 연결해 동작하고, 그 위에 정상 종료·장애 복구·배포·백업·관측 같은 운영 수단까지 갖췄다.
 
 이 저장소의 목적은 **온라인 게임 서버 개발을 학습하는 것**이다. 다만 동작만 보여 주는 예제 수준이 아니라 **실제 상용 서비스에 투입할 수 있는 품질**을 목표로 만들었다. 같은 요청이 두 번 오거나, 프로세스가 중간에 죽거나, 클라이언트가 값을 조작해도 소유권과 재화가 어긋나지 않게 하는 방법 — 교재에서 잘 다루지 않는 그 부분이 이 프로젝트의 중심이다.
 
@@ -11,11 +11,11 @@
 - **서버 권위 게임 루프** — 50ms 고정 틱, 단일 스레드 액터형 명령 처리, 이동·전투 검증 ([게임 루프](mmorpg-server-architecture-book.html#ch08))
 - **세션 수명** — 로그인 토큰, 일회용 입장 티켓, 중복 접속 차단, 재접속 재개, Gateway 무중단 교체 ([세션 수명](mmorpg-server-architecture-book.html#ch07))
 - **단일 writer와 일관성** — lease·epoch·version, 멱등 영수증, 트랜잭션으로 아이템 복사를 막는 법 ([단일 writer와 일관성](mmorpg-server-architecture-book.html#ch16))
-- **시야(AOI) 동기화** — 공간 격자와 delta 전송 ([AOI 구현](docs/performance-baseline.md#aoi-measurements))
+- **시야(AOI) 동기화** — 공간 격자와 delta 전송 ([AOI 구현](mmorpg-server-architecture-book.html#ch10))
 - **네트워크** — 패킷 규약과 호환성, ECDHE + AES-GCM 암호화 링크 ([패킷 규약](mmorpg-server-architecture-book.html#ch03), [보안](mmorpg-server-architecture-book.html#ch04))
 - **수평 확장** — 월드 샤드, 맵·채널 분할, 서비스 디스커버리, 접속 대기열 ([확장](mmorpg-server-architecture-book.html#ch18))
 - **운영** — 정상 종료(drain), 마이그레이션, 백업·복구 훈련, 운영 API, 로그·메트릭·추적 ([운영 런북](docs/operations-runbook.md), [관측](docs/operations-runbook.md#observability))
-- **정직한 경계** — 상용 서버와 아직 다른 점과 그 이유([상용과의 차이](docs/production-gap.md)), 만들면서 틀렸던 것과 원인([겪은 실패와 상용과의 경계](mmorpg-server-architecture-book.html#ch20))
+- **정직한 경계** — 상용 서버와 아직 다른 점과 그 이유, 만들면서 틀렸던 것과 원인([겪은 실패와 상용과의 경계](mmorpg-server-architecture-book.html#ch20))
 
 코드와 설계를 이해하려면 아래 [문서 읽는 순서](#문서-읽는-순서)를 따라가면 된다. 낯선 용어는 [용어 사전](mmorpg-server-architecture-book.html#appendix-b)에서 찾는다.
 
@@ -23,7 +23,7 @@
 
 필요한 것:
 
-- **.NET SDK 10.0.400 이상** — `global.json`이 요구한다. `dotnet --version`으로 확인한다.
+- **.NET 11 SDK** — 메이저 버전(11)만 맞으면 된다. `dotnet --version`으로 확인한다.
 - **Windows PowerShell 5.1**(`powershell.exe`) — 로컬 실행 스크립트가 쓴다. PowerShell 7(`pwsh`)은 지원하지 않는다. 자체 서명 인증서 고정이 5.1의 `ServicePointManager` 콜백에 기대기 때문이다.
 - **Windows 11과 시스템 폰트 "맑은 고딕"** — TestClient와 로컬 실행 스크립트(`Start-Servers.ps1`을 `-SkipChecks` 없이 쓰면 TestClient까지 빌드한다)가 필요로 한다. 서버만 빌드·테스트할 때는 Linux도 된다: `dotnet build MMORPG.slnx`, `dotnet test tests/UnitTests/UnitTests.csproj`.
 - **Redis** — `127.0.0.1:6379`, 다른 주소면 `MMORPG_REDIS`로 지정한다.
@@ -160,8 +160,6 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 | --- | --- |
 | [프로젝트 사용 안내](docs/usage.md) | 로컬 실행·검증, DB 전환, 기획 데이터 작성·반영 |
 | [운영 런북](docs/operations-runbook.md) | 배포·종료·복구·키 회전, 관측·장애 진단, 게임 로그 질의 |
-| [성능 측정 기록](docs/performance-baseline.md) | 개선 전 기준선, AOI 개선 비교, 재현 명령과 측정 한계 |
-| [상용화 한계와 샤딩 범위](docs/production-gap.md) | 과거 검증 범위와 미검증 항목, 캐릭터 샤딩 착수 조건 |
 | [클라이언트 어셋 규약](docs/client-asset-production.md) | SVG·PNG 제작과 재생성, 갤러리 검수 |
 
 서버별 단독 실행 설정과 API 계약은 각 프로젝트의 README 및 LoginServer의 문서를 따른다.
@@ -266,19 +264,19 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 
 검증은 xUnit 단위 테스트, 콘솔 실행형 DB 계약 검사, 로컬 종단 검사와 헤드리스 봇 부하 클라이언트로 한다. 구조화 로그·메트릭·추적·헬스체크는 `SharedObservability`에 있고 CI 파이프라인은 의도적으로 두지 않았다. **클라이언트 ↔ Gateway 구간은 ECDHE + AES-GCM, Login 구간은 HTTPS와 인증서 지문 고정으로 암호화한다.** 컨테이너(Docker)는 쓰지 않는다. Prometheus·Grafana·Jaeger 설정 파일은 있지만 대시보드 표시는 실행 검증하지 않았다.
 
-**캐릭터 단위 샤딩은 없다.** 월드가 샤드 키이고, 그 다음 벽을 넘는 범위는 [캐릭터 단위 샤딩 — 범위](docs/production-gap.md#sharding-scope)에 정리해 두었다.
+**캐릭터 단위 샤딩은 없다.** 월드가 샤드 키이고, 그 다음 벽을 넘는 범위는 [수평 확장과 샤딩](mmorpg-server-architecture-book.html#ch18)에 정리해 두었다.
 
 
 ## 기술 스택
 
-- .NET 10, C#, ASP.NET Core Web API다.
+- .NET 11, C#, ASP.NET Core Web API다.
 - 공개 게임 TCP는 [SuperSocketLite2](https://www.nuget.org/packages/SuperSocketLite2)(NuGet)와 MemoryPack 프로토콜을 사용한다.
 - Redis는 인증 토큰과 캐릭터 캐시, 파티 상태와 랭킹, 서버 간 메시지 버스(Pub/Sub)에 사용한다.
 - SQLite를 로컬 개발에 사용하며 MySQL 8·PostgreSQL 공통 계약을 검증한다.
 
 ## 서버와 클라이언트 빌드·실행
 
-아래 명령은 저장소 루트에서 실행한다. 서버는 .NET 10 SDK와 Redis가 필요하고, TestClient는 Windows 전용이다. 이 절에서는 `dotnet run`을 사용하지 않으며 먼저 빌드한 DLL 또는 실행 파일만 시작한다.
+아래 명령은 저장소 루트에서 실행한다. 서버는 .NET 11 SDK와 Redis가 필요하고, TestClient는 Windows 전용이다. 이 절에서는 `dotnet run`을 사용하지 않으며 먼저 빌드한 DLL 또는 실행 파일만 시작한다.
 
 ### 개발 공통 빌드
 
@@ -325,14 +323,14 @@ $gameDb = $dbPrefix + "Database=mmorpg_game_world_1;"
 $gameDb2 = $dbPrefix + "Database=mmorpg_game_world_2;"
 $logDb = $dbPrefix + "Database=mmorpg_log;"
 
-$migrator = "./tools/DatabaseMigrator/bin/Debug/net10.0/DatabaseMigrator.dll"
+$migrator = "./tools/DatabaseMigrator/bin/Debug/DatabaseMigrator.dll"
 dotnet $migrator --provider MySql --database account --connection $accountDb --up
 dotnet $migrator --provider MySql --database master  --connection $masterDb  --up
 dotnet $migrator --provider MySql --database game    --connection $gameDb    --up
 dotnet $migrator --provider MySql --database game    --connection $gameDb2   --up
 dotnet $migrator --provider MySql --database log     --connection $logDb     --up
 
-$pipeline = "./tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll"
+$pipeline = "./tools/DataPipeline/bin/Debug/DataPipeline.dll"
 dotnet $pipeline --import --provider MySql --connection-master $masterDb --connection-world-1 $gameDb --connection-world-2 $gameDb2
 ```
 
@@ -359,7 +357,7 @@ $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
 
 이 절은 `tools/deploy/*`(`Publish-Servers.ps1`로 `artifacts/publish`를 만들고 `Start-Deployment.ps1`로 띄우는 절차)와 **별개의 수동 배포 형식**이다. 산출물이 `artifacts/single-file/<rid>/<서버>`의 실행 파일이므로 `Start-Deployment.ps1`로는 기동하지 않는다. Windows 서비스나 systemd 같은 프로세스 관리자를 직접 구성할 때 참고한다.
 
-타깃 머신에 .NET 10이 설치되어 있다는 전제이므로 `--self-contained false`를 사용한다. 서버 머신에는 ASP.NET Core Runtime 10이 필요하고, Windows TestClient 머신에는 .NET Desktop Runtime 10이 필요하다. 여기서 단일 파일은 **서비스 프로세스 하나당 실행 파일 하나**라는 뜻이며 인증서, 비밀 값, `data/maps`와 데이터베이스는 실행 파일 밖에서 운영한다.
+타깃 머신에 .NET 11이 설치되어 있다는 전제이므로 `--self-contained false`를 사용한다. 서버 머신에는 ASP.NET Core Runtime 11이 필요하고, Windows TestClient 머신에는 .NET Desktop Runtime 11이 필요하다. 여기서 단일 파일은 **서비스 프로세스 하나당 실행 파일 하나**라는 뜻이며 인증서, 비밀 값, `data/maps`와 데이터베이스는 실행 파일 밖에서 운영한다.
 
 #### Windows x64 서버와 클라이언트
 
@@ -404,7 +402,7 @@ $env:MMORPG_MAP_DIR = "C:\mmorpg\data\maps"
 
 #### Linux x64 서버
 
-서버 프로젝트는 Linux 단일 파일로 교차 publish할 수 있다. TestClient는 `net10.0-windows`, WinForms와 MonoGame WindowsDX를 사용하므로 Linux 빌드·실행 대상이 아니다.
+서버 프로젝트는 Linux 단일 파일로 교차 publish할 수 있다. TestClient는 `net11.0-windows`, WinForms와 MonoGame WindowsDX를 사용하므로 Linux 빌드·실행 대상이 아니다.
 
 ```powershell
 $serverProjects = @(

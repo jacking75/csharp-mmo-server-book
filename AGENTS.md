@@ -9,7 +9,7 @@
 - 동시에 학습이 목적이므로 코드는 읽어서 이해되어야 한다. 아래 구현 핵심 원칙이 그 기준이다.
 
 ## 서버 기술 스택
-- .NET 10
+- .NET 11
 - C#
 - ASP.NET Core Web API
 - SuperSocketLite2 (NuGet)

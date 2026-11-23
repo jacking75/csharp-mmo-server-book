@@ -44,8 +44,8 @@ try
         .AddServiceCheck<FieldRuntime>("catalogs", runtime => runtime.CatalogsReady, GameServerHealthChecks.ReadyTag)
         // 종료가 시작되면 readiness가 먼저 내려간다.
         .AddDrainCheck();
-    // 접속자를 하나씩 저장하고 lease를 반납하는 데 기본 종료 시한(5초)으로는 모자란다.
-    builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
+    // 접속자 전원을 저장하고 lease를 반납하는 데 기본 종료 시한(5초)으로는 모자란다. 인원에 따라 운영자가 정한다.
+    builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(options.ShutdownTimeoutSeconds));
     // 서버 간 링크의 TLS. 설정하지 않으면 기동을 거부한다(Security:AllowPlaintext=true로 평문을 명시한 경우만 예외).
     var tls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     tls.Validate();

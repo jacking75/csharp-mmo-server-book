@@ -171,6 +171,49 @@ public class AoiTests
         Assert.Equal(2, Assert.Single(sink.Enters).Players.Length);
     }
 
+    [Fact]
+    public void 시야_인원_상한을_넘으면_가까운_캐릭터만_남긴다()
+    {
+        var options = Options();
+        options.MaxVisiblePlayers = 2;
+        var time = new FakeTimeProvider();
+        var world = NewWorld(options, time);
+        var publisher = new AoiPublisher(world, options);
+        var sink = new RecordingSink();
+        var viewer = Add(world, characterId: 1, x: 1312, y: 896);
+        Add(world, characterId: 2, x: 1330, y: 896);
+        Add(world, characterId: 3, x: 1360, y: 896);
+        Add(world, characterId: 4, x: 1500, y: 896);   // 같은 시야 안이지만 가장 멀다
+
+        publisher.Publish(viewer, cycle: 1, tick: 1, time.GetTimestamp(), sink);
+
+        // 자기 자신은 상한과 상관없이 늘 보인다.
+        Assert.Equal([1L, 2L, 3L], Assert.Single(sink.Enters).Players.Select(player => player.CharacterId).Order());
+    }
+
+    [Fact]
+    public void 시야_인원_상한의_경계에서는_이미_보던_캐릭터를_유지한다()
+    {
+        var options = Options();
+        options.MaxVisiblePlayers = 1;
+        var time = new FakeTimeProvider();
+        var world = NewWorld(options, time);
+        var publisher = new AoiPublisher(world, options);
+        var sink = new RecordingSink();
+        var viewer = Add(world, characterId: 1, x: 1312, y: 896);
+        var seen = Add(world, characterId: 2, x: 1412, y: 896);
+        publisher.Publish(viewer, cycle: 1, tick: 1, time.GetTimestamp(), sink);
+
+        // 새 캐릭터가 아주 조금 더 가깝다. 이것만으로 바꾸면 경계에서 Leave·Enter가 주기마다 번갈아 나간다.
+        Add(world, characterId: 3, x: 1407, y: 896);
+        sink.Clear();
+        publisher.Publish(viewer, cycle: 2, tick: 2, time.GetTimestamp(), sink);
+
+        Assert.Empty(sink.Enters);
+        Assert.Empty(sink.Leaves);
+        Assert.True(viewer.Vision.Players.ContainsKey(seen.Admission.CharacterId));
+    }
+
     private static FieldWorld NewWorld(FieldOptions options, FakeTimeProvider? time = null)
         => new(FieldFixtures.Stats(), FieldFixtures.NpcTypes(), time ?? new FakeTimeProvider(), options);
 

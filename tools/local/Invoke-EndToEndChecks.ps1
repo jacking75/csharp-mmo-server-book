@@ -14,7 +14,7 @@ try {
     $env:MMORPG_OPS_KEY = $internalKeys["Ops__ApiKey"]
     $env:MMORPG_OPS_INTERNAL_KEY = $internalKeys["DBWorker__InternalKeys__ops"]
     # 검증도 실제 클라이언트와 같은 경로로 붙는다. Start-Servers 가 만든 지문을 그대로 쓴다.
-    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll") --gateway-thumbprint $env:MMORPG_GATEWAY_THUMBPRINT --login-thumbprint $env:MMORPG_LOGIN_THUMBPRINT --log-db (Join-Path $repositoryRoot ".local-data\sqlite\log.db")
+    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll") --gateway-thumbprint $env:MMORPG_GATEWAY_THUMBPRINT --login-thumbprint $env:MMORPG_LOGIN_THUMBPRINT --log-db (Join-Path $repositoryRoot ".local-data\sqlite\log.db")
     if ($LASTEXITCODE -ne 0) { throw "End-to-end checks failed." }
 }
 finally {

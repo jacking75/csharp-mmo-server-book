@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 //
 // MySQL·PostgreSQL 은 mysqldump·pg_dump 라는 외부 명령이 있어 PowerShell 이 바로 부를 수 있지만,
 // SQLite 에는 그런 명령이 없고 VACUUM INTO 를 부르려면 드라이버가 필요하다.
-// Windows PowerShell 5.1 은 .NET Framework 위에서 돌아 .NET 10 드라이버를 못 읽으므로
+// Windows PowerShell 5.1 은 .NET Framework 위에서 돌아 .NET 11 드라이버를 못 읽으므로
 // 그 한 조각만 여기로 뺀다. 백업 절차 전체는 tools/ops/*.ps1 이 조립한다.
 //
 //   dotnet DatabaseBackup.dll --backup --source game-world-1.db --target backup/game-world-1.db

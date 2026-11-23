@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <!--
           Directory.Build.props 의 Nullable=enable 을 여기서만 되돌린다.
           켜면 경고 49개(대부분 CS8618)가 나오고 TreatWarningsAsErrors 와 겹쳐 빌드가 깨진다.

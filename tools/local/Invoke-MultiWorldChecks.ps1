@@ -14,13 +14,13 @@ if ([string]::IsNullOrWhiteSpace($env:MMORPG_INTERNAL_KEY)) {
 function New-WorldTwoTicket {
     $ticketFile = Join-Path $repositoryRoot ".local-data\t25-$([Guid]::NewGuid().ToString('N')).json"
     $script:ticketFiles += $ticketFile
-    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll") --world2-ticket-file $ticketFile --gateway-port 25217
+    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll") --world2-ticket-file $ticketFile --gateway-port 25217
     if ($LASTEXITCODE -ne 0) { throw "World 2 entry check failed." }
     return Get-Content -LiteralPath $ticketFile -Raw | ConvertFrom-Json
 }
 
 function Invoke-WorldTwoPreparedTicket([object]$ticket) {
-    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll") --ticket $ticket.Ticket --account-id $ticket.AccountId --gateway-port 25217
+    dotnet (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll") --ticket $ticket.Ticket --account-id $ticket.AccountId --gateway-port 25217
     if ($LASTEXITCODE -ne 0) { throw "World 2 prepared ticket check failed." }
 }
 

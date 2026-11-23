@@ -59,6 +59,29 @@ public class DbOperationProcessorTests
         finally { await processor.StopAsync(CancellationToken.None); }
     }
 
+    [Fact]
+    public async Task 같은_캐릭터의_요청은_소비자가_여럿이어도_차례로_처리한다()
+    {
+        var options = Options();
+        var handler = new FakeDbWorkerHandler { HoldSaves = true };
+        var processor = new DbOperationProcessor(new DbWorkerClient(new HttpClient(handler) { BaseAddress = new Uri(options.DbWorkerUrl) }, options), options, NullLogger<DbOperationProcessor>.Instance);
+        await processor.StartAsync(CancellationToken.None);
+        try
+        {
+            // 소비자는 둘이지만 같은 캐릭터라 같은 줄에 선다. 앞 요청이 끝나기 전에 뒤 요청이 시작되면 순서가 깨진 것이다.
+            var first = processor.SaveAsync(Save(7), DbLane.Save, CancellationToken.None);
+            var second = processor.SaveAsync(Save(7), DbLane.Save, CancellationToken.None);
+            await handler.SaveStarted.Task;
+            await Task.Delay(200);
+            Assert.Equal(1, handler.MaxConcurrentSaves);
+
+            handler.HoldSaves = false;
+            handler.AllowSave.TrySetResult(true);
+            await Task.WhenAll(first, second);
+        }
+        finally { await processor.StopAsync(CancellationToken.None); }
+    }
+
     private static FieldOptions Options() => new()
     {
         WorldId = 1, ChannelId = 1, MapId = 1, ServedMapIds = [1], SpawnX = 1312, SpawnY = 896,

@@ -6,7 +6,7 @@
 
 ## 준비 사항
 
-- .NET SDK **10.0.400 이상**이 필요하다(`global.json`). `dotnet --version`으로 확인한다.
+- **.NET 11 SDK**가 필요하다. 메이저 버전(11)만 맞으면 된다. `dotnet --version`으로 확인한다.
 - **Windows PowerShell 5.1**(`powershell.exe`)이 필요하다. 로컬 실행·검증 스크립트는 5.1 기준이고 PowerShell 7(`pwsh`)은 지원하지 않는다. Login의 자체 서명 인증서를 5.1의 `ServicePointManager` 콜백으로 고정하기 때문이다.
 - Windows 11이 필요하다. TestClient와 로컬 실행·검증 스크립트가 쓴다(MonoGame WindowsDX + WinForms, 한글 폰트로 시스템의 "맑은 고딕"). `Start-Servers.ps1`을 `-SkipChecks` 없이 쓰면 `Run-Checks.ps1`이 TestClient와 AssetGen까지 빌드하므로 같은 조건이 필요하다. 서버만 빌드·테스트할 때는 Linux도 된다: `dotnet build MMORPG.slnx`, `dotnet test tests/UnitTests/UnitTests.csproj`.
 - Redis는 Windows에 공식 배포판이 없으므로 WSL 안에 설치해 띄우는 것이 가장 간단하다: `wsl sudo apt install redis-server` 후 `wsl redis-server --daemonize yes`(Ubuntu는 설치 때 서비스가 이미 떠서 `Address already in use`가 날 수 있다. 그러면 이미 떠 있는 것이다). WSL2는 `127.0.0.1:6379`로 Windows에서 그대로 접속된다.
@@ -41,8 +41,8 @@ TestClient는 `Start-Servers.ps1`을 실행한 **같은 PowerShell 세션**에�
 전투 수치의 원본은 **`data/master/*.csv`** 이고, 파이프라인이 그것을 Master DB의 네 표에 반영한다. FieldServer는 시작할 때 이 표를 한 번 읽으므로 CSV를 고치고 → 반영하고 → **FieldServer를 다시 시작**하면 밸런스가 바뀐다 — 재컴파일은 필요 없다.
 
 ```powershell
-dotnet tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll --validate
-dotnet tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll --import --provider Sqlite --data-directory .local-data/sqlite
+dotnet tools/DataPipeline/bin/Debug/DataPipeline.dll --validate
+dotnet tools/DataPipeline/bin/Debug/DataPipeline.dll --import --provider Sqlite --data-directory .local-data/sqlite
 ```
 
 DB에서 값을 직접 고쳐도 서버는 그 값을 읽는다. 다만 다음 반영에서 CSV 값으로 되돌아간다.
@@ -325,7 +325,7 @@ WorldId,NpcId,MapId,NpcTypeId,SpawnX,SpawnY,PatrolX,PatrolY,MoveSpeed
 "이상한 동작"으로만 드러난다. 여기서 걸리면 **파일 이름과 줄 번호**와 함께 즉시 알 수 있다.
 
 ```powershell
-dotnet tools/DataPipeline/bin/Debug/net10.0/DataPipeline.dll --validate
+dotnet tools/DataPipeline/bin/Debug/DataPipeline.dll --validate
 ```
 
 ```

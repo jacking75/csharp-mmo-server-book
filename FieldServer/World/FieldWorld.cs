@@ -125,6 +125,13 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
         _npcGrid.CollectNear(viewer.MapId, viewer.X, viewer.Y, radius, npcs);
     }
 
+    /// <summary>이 지점 둘레 <paramref name="radius"/>칸 안의 캐릭터를 모은다.</summary>
+    public void CollectPlayersNear(int mapId, float x, float y, int radius, HashSet<long> into)
+    {
+        into.Clear();
+        _playerGrid.CollectNear(mapId, x, y, radius, into);
+    }
+
     /// <summary>전이·재접속으로 위치가 통째로 바뀐 캐릭터의 격자 등록을 즉시 맞춘다.</summary>
     public void Reposition(PlayerState player) => _playerGrid.Place(player.Admission.CharacterId, player.MapId, player.X, player.Y);
 

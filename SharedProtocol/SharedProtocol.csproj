@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <!--
       S04에서 프로토콜 계약을 손보며 nullable을 켰다. 어떤 필드가 비어 올 수 있는지가
       계약의 일부이고, 그 사실이 이 어셈블리를 참조하는 모든 프로젝트로 전파되는 것이 옳다.

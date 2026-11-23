@@ -28,7 +28,7 @@ if (Test-Path -LiteralPath $pidFile) {
     throw "서버가 떠 있는 상태로는 복구할 수 없다. tools/local/Stop-Servers.ps1 을 먼저 실행한다."
 }
 
-$tool = Join-Path $repositoryRoot "tools\DatabaseBackup\bin\Debug\net10.0\DatabaseBackup.dll"
+$tool = Join-Path $repositoryRoot "tools\DatabaseBackup\bin\Debug\DatabaseBackup.dll"
 if (-not (Test-Path -LiteralPath $tool)) {
     throw "DatabaseBackup build output is missing. Run: dotnet build tools/DatabaseBackup/DatabaseBackup.csproj"
 }

@@ -5,7 +5,7 @@
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $dotnetPath = (Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
-$endToEndAssembly = Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll"
+$endToEndAssembly = Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll"
 $testDirectory = Join-Path $repositoryRoot ".local-data\t26"
 $databaseDirectory = Join-Path $testDirectory ("sqlite-" + [Guid]::NewGuid().ToString("N"))
 $serverPidFile = Join-Path $repositoryRoot ".local-data\server-pids.json"
@@ -54,7 +54,7 @@ function Start-DisconnectClient([string]$Name) {
 function Start-DbWorkerWorldOne {
     $stdout = Join-Path $testDirectory "db-worker-world-1-restart.stdout.log"
     $stderr = Join-Path $testDirectory "db-worker-world-1-restart.stderr.log"
-    $assembly = Join-Path $repositoryRoot "DBWorkerServer\bin\Debug\net10.0\DBWorkerServer.dll"
+    $assembly = Join-Path $repositoryRoot "DBWorkerServer\bin\Debug\DBWorkerServer.dll"
     # 다시 띄우는 DBWorker 도 같은 쌍별 키를 받아야 한다. 유도가 결정적이라 같은 기본 키면 같은 값이 나온다.
     $overrides = @{ "RelationalDatabase__DataDirectory" = $databaseDirectory }
     $internalKeyEnvironment = & (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY

@@ -47,6 +47,7 @@ public sealed class AoiPublisher(FieldWorld world, FieldOptions options)
 
     private readonly HashSet<long> _visiblePlayers = [];
     private readonly HashSet<long> _visibleNpcs = [];
+    private readonly List<(float Rank, long CharacterId)> _ranked = [];
     private readonly List<long> _leftPlayers = [];
     private readonly List<long> _leftNpcs = [];
     private readonly List<PlayerEnterData> _playerEnters = [];
@@ -63,6 +64,7 @@ public sealed class AoiPublisher(FieldWorld world, FieldOptions options)
     {
         var vision = viewer.Vision;
         _world.CollectVisible(viewer, _options.AoiRadius, _visiblePlayers, _visibleNpcs);
+        if (_options.MaxVisiblePlayers > 0 && _visiblePlayers.Count > _options.MaxVisiblePlayers + 1) KeepNearestPlayers(viewer);
 
         _playerEnterPool.Reset();
         _npcEnterPool.Reset();
@@ -157,6 +159,27 @@ public sealed class AoiPublisher(FieldWorld world, FieldOptions options)
             foreach (var delta in _playerDeltas) vision.Players.Remove(delta.CharacterId);
             foreach (var delta in _npcDeltas) vision.Npcs.Remove(delta.NpcId);
         }
+    }
+
+    /// <summary>
+    /// 가까운 <see cref="FieldOptions.MaxVisiblePlayers"/>명(과 자기 자신)만 남긴다.
+    /// 이미 보고 있는 캐릭터는 거리를 20% 짧게 쳐 준다. 경계에 선 두 사람이 주기마다 Leave·Enter를 번갈아 받는 떨림을 막는다.
+    /// </summary>
+    private void KeepNearestPlayers(PlayerState viewer)
+    {
+        _ranked.Clear();
+        foreach (var characterId in _visiblePlayers)
+        {
+            if (!_world.TryGetByCharacter(characterId, out var target)) continue;
+            var dx = target.X - viewer.X;
+            var dy = target.Y - viewer.Y;
+            var rank = dx * dx + dy * dy;
+            if (viewer.Vision.Players.ContainsKey(characterId)) rank *= 0.64f;
+            _ranked.Add((characterId == viewer.Admission.CharacterId ? -1f : rank, characterId));
+        }
+        _ranked.Sort((left, right) => left.Rank.CompareTo(right.Rank));
+        _visiblePlayers.Clear();
+        for (var i = 0; i < _ranked.Count && i <= _options.MaxVisiblePlayers; i++) _visiblePlayers.Add(_ranked[i].CharacterId);
     }
 
     private bool IsFar(PlayerState viewer, float x, float y)

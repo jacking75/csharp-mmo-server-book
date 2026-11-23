@@ -18,7 +18,7 @@
 | | 개발 실행 | 배포 실행 |
 | --- | --- | --- |
 | 스크립트 | `tools/local/Start-Servers.ps1` | `tools/deploy/Start-Deployment.ps1` |
-| 실행 대상 | `bin/Debug/net10.0` | `artifacts/publish/<서비스>` |
+| 실행 대상 | `bin/Debug` | `artifacts/publish/<서비스>` |
 | 프로세스 목록 | 스크립트 안에 하드코딩 | `tools/deploy/deployment.json` |
 | 설정 주입 | 스크립트의 환경변수 override | 환경변수만(12-factor) |
 | 비밀 값 | 개발 기본값 | 배포 머신 환경변수(`${VAR}`) |
@@ -568,7 +568,7 @@ Invoke-RestMethod -Uri "https://127.0.0.1:25211/ops/scaling" -Headers $headers
 
 이 저장소는 Docker 이미지나 compose 파일을 두지 않는다. 배포 경로는 위 2절의 `tools/deploy/*` 하나이고,
 publish → 마이그레이션 → 기동 → drain 종료까지 실제로 수행해 검증했다. 검증하지 못하는 배포 경로를
-함께 두면 학습자가 어느 쪽이 맞는지 판단할 수 없어서다([상용과의 차이](production-gap.md) 1.5).
+함께 두면 학습자가 어느 쪽이 맞는지 판단할 수 없어서다.
 컨테이너로 옮길 때 지켜야 할 것은 같다 — 설정은 `deployment.json` 의 환경변수 이름 그대로 넣고,
 종료 신호를 받은 뒤 drain 이 끝날 때까지 기다려 주며(기본 10초로는 모자랄 수 있다), `data/` 와
 `database/migrations/` 를 프로세스가 찾을 수 있는 자리에 둔다.
@@ -774,7 +774,7 @@ FROM OpsAuditLog WHERE TargetCharacterId = ? ORDER BY OccurredAtUnixMs DESC;
 
 이 문서는 6종 서버(로컬 기본 배치 15프로세스)가 **자기 상태를 밖으로 어떻게 말하는가**를 정리한다. 로그·메트릭·헬스체크·추적 네 가지 신호의 규약, 로컬에서 보는 법, 그리고 **장애가 났을 때 무엇을 어떤 순서로 보는가**가 담겨 있다.
 
-- 서버 구성은 [서버 아키텍처](../mmorpg-server-architecture-book.html#ch02), 실행법은 [프로젝트 사용 안내](usage.md), 측정 기준선은 [부하 측정 기준선](performance-baseline.md)을 참고한다.
+- 서버 구성은 [서버 아키텍처](../mmorpg-server-architecture-book.html#ch02), 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다.
 
 ---
 
@@ -784,7 +784,7 @@ FROM OpsAuditLog WHERE TargetCharacterId = ? ORDER BY OccurredAtUnixMs DESC;
 
 이 프로젝트는 AOI나 전투 루프보다 **측정 수단을 먼저** 만들기로 했다. 이유는 하나다 — **개선폭을 숫자로 확인하지 못하면 학습이 되지 않는다.**
 
-이 판단이 옳았다는 것이 바로 증명됐다. 부하 측정에서 "봇 32명이 5분을 못 버틴다"는 사실을 얻었지만, **왜 그런지는 클라이언트 쪽 수치만으로 알 수 없었다.** 메트릭을 넣고 나서야 "게임 루프는 틱당 114µs만 쓰고 큐도 GC도 결백하다 → 병목은 자원이 아니라 요청을 루프에 직렬로 태우는 **구조**다"라는 결론이 나왔다([기준선 4.5절](performance-baseline.md)). 메트릭이 없었다면 엉뚱한 곳을 최적화했을 것이다.
+이 판단이 옳았다는 것이 바로 증명됐다. 부하 측정에서 "봇 32명이 5분을 못 버틴다"는 사실을 얻었지만, **왜 그런지는 클라이언트 쪽 수치만으로 알 수 없었다.** 메트릭을 넣고 나서야 "게임 루프는 틱당 114µs만 쓰고 큐도 GC도 결백하다 → 병목은 자원이 아니라 요청을 루프에 직렬로 태우는 **구조**다"라는 결론이 나왔다. 메트릭이 없었다면 엉뚱한 곳을 최적화했을 것이다.
 
 ---
 
@@ -1165,7 +1165,7 @@ jaeger-all-in-one --collector.otlp.enabled=true
 
 | 목표 | 경보 조건 | 넘으면 먼저 볼 것 |
 | --- | --- | --- |
-| 틱 지연 p99 < 10ms | 5분 p99가 10ms 이상 | 아래 7절의 루프 지연→큐 깊이 순서. 상용(Linux) 기준이다 — Windows 개발 머신은 타이머 해상도 15.6ms 때문에 부하가 없어도 p99가 10~20ms로 나와 이 알림이 울린다(`docs/performance-baseline.md`) |
+| 틱 지연 p99 < 10ms | 5분 p99가 10ms 이상 | 아래 7절의 루프 지연→큐 깊이 순서. 상용(Linux) 기준이다 — Windows 개발 머신은 타이머 해상도 15.6ms 때문에 부하가 없어도 p99가 10~20ms로 나와 이 알림이 울린다 |
 | DB 큐 거절 0 | `field.db.queue.rejected`가 1 이상 | lane별 깊이와 DBWorker 503 |
 | 저장 실패 0 | `field.save.failed`가 1 이상 | DB 연결, owner epoch, version 충돌 |
 | 퇴장 저장 실패 0 | `field.leave.save_failed`가 1 이상 | drain 시한과 urgent lane |
@@ -1339,7 +1339,6 @@ app.MapGameServerHealthChecks();
 
 ### 10. 관련 문서
 
-- [부하 측정 기준선](performance-baseline.md) — 이 관측 수단으로 얻은 첫 수치와 병목 분석
 - [서버 아키텍처](../mmorpg-server-architecture-book.html#ch02) — 프로세스 구성과 포트
 
 ---

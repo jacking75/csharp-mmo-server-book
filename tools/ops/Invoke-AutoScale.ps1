@@ -82,7 +82,7 @@ foreach ($decision in $world.decisions) {
         foreach ($name in $overrides.Keys) { [Environment]::SetEnvironmentVariable($name, $overrides[$name], "Process") }
 
         $process = Start-Process -FilePath $dotnetPath -WindowStyle Hidden -PassThru `
-            -ArgumentList @((Join-Path $repositoryRoot "FieldServer\bin\Debug\net10.0\FieldServer.dll")) `
+            -ArgumentList @((Join-Path $repositoryRoot "FieldServer\bin\Debug\FieldServer.dll")) `
             -WorkingDirectory (Join-Path $repositoryRoot "FieldServer") `
             -RedirectStandardOutput (Join-Path $logDirectory "$serviceId.stdout.log") `
             -RedirectStandardError (Join-Path $logDirectory "$serviceId.stderr.log")

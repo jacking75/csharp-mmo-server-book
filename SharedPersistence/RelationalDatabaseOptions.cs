@@ -25,11 +25,14 @@ public sealed class RelationalDatabaseOptions
     /// 상한이 필요한 이유는 DB가 아니라 서버 쪽에 있다. 풀이 무제한이면 DB가 느려진 순간
     /// 모든 요청이 새 연결을 열어 DB의 접속 상한을 먼저 밀어 버리고, 그때는 이미 회복 경로가 없다.
     /// 상한이 있으면 초과분은 풀에서 기다리다 타임아웃으로 떨어진다 — 그쪽이 다루기 쉬운 실패다.
-    /// 기본값 64는 DBWorker의 동시 DB 요청 제한기(DbRequestLimiter, 64)와 같다 —
-    /// 제한기를 통과한 요청이 풀에서 또 줄 서는 일이 없다. 둘 중 하나를 바꾸면 다른 하나도 맞춘다.
+    /// DBWorker의 동시 DB 요청 제한기(DbRequestLimiter)도 이 값을 그대로 쓴다 —
+    /// 제한기를 통과한 요청이 풀에서 또 줄 서는 일이 없다. 기본값 64는 출발점이고, DB 서버의 접속 상한과 부하 측정으로 정한다.
     /// SQLite에는 뜻이 없어 적용하지 않는다.
     /// </summary>
     public int MaxPoolSize { get; set; } = 64;
+
+    /// <summary>MaxPoolSize를 0 이하로 두었을 때 드라이버(MySqlConnector·Npgsql)가 쓰는 풀 상한.</summary>
+    public const int ProviderDefaultPoolSize = 100;
 
     /// <summary>
     /// DB 연결을 여는 시한(초). 0 이하이면 드라이버 기본값(15초)이다.

@@ -19,6 +19,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     // 세션마다 상한이 따로 있으므로(FieldOptions.MaxPendingAoiPacketsPerSession) 이 값은 전체 안전망이다.
     private const int MaxPendingPublicPackets = 16384;
     private const int MaxPendingTransferRequests = 256;
+    // 퇴장 하나는 입장 레인에 한 번에 요청 하나만 세운다. 동시에 띄우는 퇴장이 소비자 하나의 칸 수보다 적으면
+    // 모두 한 줄로 몰려도 종료 절차 자체가 레인을 채워 거절당하는 일이 없고, 그 사이 들어오는 다른 퇴장에도 자리가 남는다.
+    private const int DrainParallelism = DbOperationProcessor.AdmissionCapacityPerWorker / 2;
 
     /// <summary>경험치를 나눠 받을 수 있는 거리(픽셀). 이보다 멀리 있는 파티원은 몫이 없다.</summary>
     private const float ExpShareRadius = 1200f;
@@ -65,6 +68,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private readonly List<(PlayerState Player, PlayerSave Save)> _dueSaves = [];
     // 등록·해제 모두 게임 루프 커맨드에서 이뤄진다. 같은 캐릭터의 주기 저장과 마지막 저장을 직렬화한다.
     private readonly Dictionary<string, Task<bool>> _savesInFlight = [];
+    // ViewersAround가 게임 루프에서 재사용하는 그릇.
+    private readonly HashSet<long> _nearbyCharacters = [];
     private long _aoiCycle;
     private long _tick;
     private long _lastTickAt;
@@ -128,7 +133,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// 이동 입력을 게임 루프에 넣고 바로 돌아온다.
     ///
     /// 예전에는 수신 루프가 입력 하나를 넣고 게임 루프가 처리해 줄 때까지 기다렸다. 그래서 한 틱에
-    /// 입력 하나, 곧 맵 전체가 초당 20건이라는 상한이 생겼다(docs/performance-baseline.md 4.1).
+    /// 입력 하나, 곧 맵 전체가 초당 20건이라는 상한이 생겼다.
     /// 이동 입력에는 돌려줄 답이 없으므로 기다릴 이유도 없다.
     ///
     /// 검증(주인 Gateway·세션·route epoch)은 큐에 넣은 일감 안에서 루프 스레드가 한다.
@@ -546,11 +551,27 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// 이 사건을 볼 사람들. AOI가 들어오면서 "같은 맵 전원"이 아니라 "이 캐릭터가 시야에 들어 있는 세션"이 된다.
     /// 시전자 자신은 시야 계산과 무관하게 항상 받는다 — 자기 행동의 결과는 화면 밖에서도 알아야 한다.
     /// </summary>
-    private IEnumerable<PlayerState> ViewersOf(PlayerState actor)
-        => _world.Players.Where(viewer => viewer == actor || viewer.Vision.Players.ContainsKey(actor.Admission.CharacterId));
+    private List<PlayerState> ViewersOf(PlayerState actor)
+        => ViewersAround(actor, actor.MapId, actor.X, actor.Y, viewer => viewer.Vision.Players.ContainsKey(actor.Admission.CharacterId));
 
-    private IEnumerable<PlayerState> ViewersOfNpc(long npcId, PlayerState actor)
-        => _world.Players.Where(viewer => viewer == actor || viewer.Vision.Npcs.ContainsKey(npcId));
+    private List<PlayerState> ViewersOfNpc(long npcId, PlayerState actor)
+    {
+        var (x, y) = _world.TryGetNpc(npcId, out var npc) ? (npc.X, npc.Y) : (actor.X, actor.Y);
+        return ViewersAround(actor, actor.MapId, x, y, viewer => viewer.Vision.Npcs.ContainsKey(npcId));
+    }
+
+    /// <summary>
+    /// 맵 전원을 훑지 않고 격자에서 근처 후보만 꺼내 시야 기억으로 거른다. 사건 하나에 맵 인원만큼 도는 비용을 없앤다.
+    /// 시야 기억은 마지막 시야 주기 기준이라 그 사이 섹터를 넘었을 수 있으므로, 시야 반경보다 한 칸 넓게 본다.
+    /// </summary>
+    private List<PlayerState> ViewersAround(PlayerState actor, int mapId, float x, float y, Func<PlayerState, bool> sees)
+    {
+        _world.CollectPlayersNear(mapId, x, y, _options.AoiRadius + 1, _nearbyCharacters);
+        var viewers = new List<PlayerState> { actor };
+        foreach (var characterId in _nearbyCharacters)
+            if (characterId != actor.Admission.CharacterId && _world.TryGetByCharacter(characterId, out var viewer) && sees(viewer)) viewers.Add(viewer);
+        return viewers;
+    }
 
     private (float X, float Y) SpawnOf(int mapId)
         => mapId == _options.MapId || !MapCatalog.TryGet(mapId, out var map) ? (_options.SpawnX, _options.SpawnY) : (map.SpawnX, map.SpawnY);
@@ -1139,7 +1160,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// 링크가 내보낼 것을 한 번의 게임 루프 왕복으로 모두 가져간다.
     ///
     /// 예전에는 전이 요청 → 공개 패킷 → 스냅샷을 차례로 await 해서 한 주기마다 루프 왕복이 세 번이었다.
-    /// 그래서 "100ms 주기" 설정이 실제로는 150ms(50ms 루프 × 3)가 됐다(docs/performance-baseline.md 3.1).
+    /// 그래서 "100ms 주기" 설정이 실제로는 150ms(50ms 루프 × 3)가 됐다.
     /// </summary>
     public Task<FieldOutbound> TakeOutboundAsync(string gatewayInstanceId, CancellationToken token)
         => OnLoopAsync(() => new FieldOutbound(TakeTransfers(gatewayInstanceId), TakePublicPackets(gatewayInstanceId)), token);
@@ -1406,23 +1427,27 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 종료 절차. 접속 중인 캐릭터를 하나씩 저장하고 writer lease를 반납한다.
+    /// 종료 절차. 접속 중인 캐릭터를 모두 저장하고 writer lease를 반납한다.
     ///
     /// 예전에는 이 단계가 없어서 정상 종료해도 마지막 저장 이후의 진행 — 최대 <c>SaveIntervalSeconds</c>(5초)만큼의
     /// 위치·HP·경험치 — 이 그냥 사라졌다. 게임 루프는 아직 돌고 있으므로 여기서 <see cref="LeaveAsync"/> 를
     /// 그대로 쓸 수 있다. 실패한 캐릭터는 로그에 남긴다 — 조용히 잃는 것이 가장 나쁘다.
+    ///
+    /// 한 명씩 하면 1인당 게임 루프 왕복 두 번(틱 대기)과 DB 왕복 두 번이 그대로 더해져, 인원이 늘면 종료 시한을 넘긴다.
+    /// 그래서 여럿을 함께 내보낸다. 틱 대기는 겹치고, DB 왕복은 입장 레인 소비자 수(<c>AdmissionWorkers</c>)만큼 병렬로 돈다.
     /// </summary>
     public async Task DrainAsync(CancellationToken token)
     {
         var entries = await OnLoopAsync(() => _world.Players
             .Select(player => (player.Admission.GatewayInstanceId, player.Admission.AdmissionId, player.Admission.CharacterId)).ToArray(), token);
         var failed = 0;
-        foreach (var (gatewayInstanceId, admissionId, characterId) in entries)
-        {
-            if (await LeaveAsync(gatewayInstanceId, admissionId, token)) continue;
-            failed++;
-            _logger.LogError("Drain failed to save a character. Character={CharacterId} Admission={AdmissionId}", characterId, admissionId);
-        }
+        await Parallel.ForEachAsync(entries, new ParallelOptions { MaxDegreeOfParallelism = DrainParallelism, CancellationToken = token },
+            async (entry, stop) =>
+            {
+                if (await LeaveAsync(entry.GatewayInstanceId, entry.AdmissionId, stop)) return;
+                Interlocked.Increment(ref failed);
+                _logger.LogError("Drain failed to save a character. Character={CharacterId} Admission={AdmissionId}", entry.CharacterId, entry.AdmissionId);
+            });
 
         // 로그 문구가 아니라 종료 코드로 배포 도구에 알린다(ServiceDrainService 가 코드를 남긴다).
         if (failed > 0) _drain.MarkFailed();
@@ -1443,8 +1468,9 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 return (Player: player, InFlight: saving);
             }).ToArray();
         }, token);
-        foreach (var (player, inFlight) in expired)
-            await SaveAndReleaseAsync(player, inFlight, () => player.CreateSave(), token);
+        // Gateway 하나가 죽으면 그쪽 접속자가 한꺼번에 만료된다. 종료 절차와 같은 이유로 함께 내보낸다.
+        await Parallel.ForEachAsync(expired, new ParallelOptions { MaxDegreeOfParallelism = DrainParallelism, CancellationToken = token },
+            async (entry, stop) => await SaveAndReleaseAsync(entry.Player, entry.InFlight, () => entry.Player.CreateSave(), stop));
     }
 
     protected override async Task ExecuteAsync(CancellationToken token)

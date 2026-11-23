@@ -65,7 +65,7 @@ foreach (string directory in Directory.GetDirectories(sheets).Order())
             {
                 using var frame = Render(frames[i]);
                 if (frame.Width != first.Width || frame.Height != first.Height) throw new InvalidDataException($"프레임 크기 불일치: {frames[i]}");
-                canvas.DrawBitmap(frame, i * first.Width, 0);
+                canvas.DrawBitmap(frame, i * first.Width, 0, SKSamplingOptions.Default);
             }
         }
         Save(atlas, Path.Combine(output, key + ".png"));
@@ -119,7 +119,7 @@ static void Preview(string output, List<Asset> assets)
             using var src = SKBitmap.Decode(Path.Combine(output, a.Key + ".png"));
             int x = i % 10 * 120, y = i / 10 * 180;
             float scale = Math.Min(112f / a.Width, 140f / a.Height);
-            canvas.DrawBitmap(src, new SKRect(0, 0, a.Width, a.Height), SKRect.Create(x + (120 - a.Width * scale) / 2, y + 4, a.Width * scale, a.Height * scale));
+            canvas.DrawBitmap(src, new SKRect(0, 0, a.Width, a.Height), SKRect.Create(x + (120 - a.Width * scale) / 2, y + 4, a.Width * scale, a.Height * scale), SKSamplingOptions.Default);
             canvas.DrawText(a.Key[..Math.Min(19, a.Key.Length)], x + 3, y + 156, SKTextAlign.Left, font, paint);
             if (a.Key.Length > 19) canvas.DrawText(a.Key[19..], x + 3, y + 170, SKTextAlign.Left, font, paint);
         }
@@ -132,7 +132,7 @@ static void Preview(string output, List<Asset> assets)
         foreach (string key in new[] { "body_male", "tunic_male", "bottom_1", "top_1", "shield_1", "weapon_1", "hat_1" })
         {
             using var src = SKBitmap.Decode(Path.Combine(output, key + ".png"));
-            canvas.DrawBitmap(src, 0, 0);
+            canvas.DrawBitmap(src, 0, 0, SKSamplingOptions.Default);
         }
         using var line = new SKPaint { Color = SKColors.Cyan, Style = SKPaintStyle.Stroke, StrokeWidth = 1 };
         foreach (var r in new[] { new SKRect(0,0,200,86), new SKRect(0,86,66,320), new SKRect(134,86,200,320), new SKRect(66,86,134,196), new SKRect(66,196,100,320), new SKRect(100,196,134,320) }) canvas.DrawRect(r, line);
@@ -142,7 +142,7 @@ static void Preview(string output, List<Asset> assets)
         {
             using var tile = SKBitmap.Decode(Path.Combine(output, tiles[i].Key + ".png"));
             int ox = 210 + i % 5 * 195, oy = i / 5 * 220;
-            for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) canvas.DrawBitmap(tile, new SKRect(0,0,64,64), SKRect.Create(ox+x*64,oy+y*64,64,64));
+            for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) canvas.DrawBitmap(tile, new SKRect(0,0,64,64), SKRect.Create(ox+x*64,oy+y*64,64,64), SKSamplingOptions.Default);
             canvas.DrawText(tiles[i].Key, ox, oy+205, SKTextAlign.Left, font, paint);
         }
         int offset = 0;
@@ -152,7 +152,7 @@ static void Preview(string output, List<Asset> assets)
             if (!File.Exists(file)) continue;
             using var obj = SKBitmap.Decode(file);
             for (int y = 0; y < obj.Height; y += 64) for (int x = 0; x < obj.Width; x += 64) canvas.DrawRect(SKRect.Create(offset+x,470+y,64,64),line);
-            canvas.DrawBitmap(obj, offset, 470); offset += obj.Width + 20;
+            canvas.DrawBitmap(obj, offset, 470, SKSamplingOptions.Default); offset += obj.Width + 20;
         }
     }
     Save(check, Path.Combine(output, "_preview.png"));

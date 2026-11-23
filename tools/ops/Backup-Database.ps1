@@ -48,7 +48,7 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 if ([string]::IsNullOrWhiteSpace($BackupRoot)) { $BackupRoot = Join-Path $repositoryRoot ".local-data\backups" }
 if ($Port -eq 0) { $Port = if ($Provider -eq "MySql") { 3306 } else { 5432 } }
 
-$sqliteTool = Join-Path $repositoryRoot "tools\DatabaseBackup\bin\Debug\net10.0\DatabaseBackup.dll"
+$sqliteTool = Join-Path $repositoryRoot "tools\DatabaseBackup\bin\Debug\DatabaseBackup.dll"
 if (($Provider -eq "Sqlite" -or $Encrypt) -and -not (Test-Path -LiteralPath $sqliteTool)) {
     throw "DatabaseBackup build output is missing. Run: dotnet build tools/DatabaseBackup/DatabaseBackup.csproj"
 }
@@ -74,7 +74,7 @@ foreach ($database in $Databases) {
             $output = Join-Path $target "$database.db"
             # VACUUM INTO 는 서비스를 멈추지 않고 일관된 사본을 만든다. 파일을 그냥 복사하면
             # WAL 에만 있는 최근 트랜잭션이 빠지거나 반쯤 쓰인 페이지를 담게 된다.
-            # Windows PowerShell 5.1 은 .NET 10 드라이버를 못 읽으므로 그 호출만 tools/DatabaseBackup 이 맡는다.
+            # Windows PowerShell 5.1 은 .NET 11 드라이버를 못 읽으므로 그 호출만 tools/DatabaseBackup 이 맡는다.
             dotnet $sqliteTool --backup --source $source --target $output | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "SQLite backup failed: $database" }
         }

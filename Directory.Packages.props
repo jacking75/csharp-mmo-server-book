@@ -9,50 +9,52 @@
   </PropertyGroup>
 
   <ItemGroup Label="직렬화·네트워크">
-    <PackageVersion Include="MemoryPack" Version="1.21.4" />
-    <PackageVersion Include="SuperSocketLite2" Version="0.22.0" />
-    <PackageVersion Include="CloudStructures" Version="3.4.2" />
-    <PackageVersion Include="StackExchange.Redis" Version="2.9.32" />
+    <PackageVersion Include="MemoryPack" Version="1.22.0" />
+    <PackageVersion Include="SuperSocketLite2" Version="0.22.1" />
+    <PackageVersion Include="CloudStructures" Version="3.4.3" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
   </ItemGroup>
 
   <ItemGroup Label="데이터베이스">
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.11" />
-    <PackageVersion Include="MySqlConnector" Version="2.6.1" />
-    <PackageVersion Include="Npgsql" Version="9.0.4" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <PackageVersion Include="MySqlConnector" Version="3.0.0" />
+    <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="SqlKata" Version="4.0.1" />
     <PackageVersion Include="SqlKata.Execution" Version="4.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="호스팅·관측">
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.8" />
-    <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageVersion Include="Serilog.AspNetCore" Version="11.0.0" />
     <PackageVersion Include="Serilog.Sinks.Async" Version="2.1.0" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.18.0-beta.1" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.18.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.21.0-beta.1" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
   </ItemGroup>
 
   <ItemGroup Label="테스트">
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
-    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.7.0" />
-    <PackageVersion Include="BenchmarkDotNet" Version="0.15.4" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
 
   <ItemGroup Label="TestClient(Windows 전용)">
     <!--
       원래 TestClient.csproj 가 3.8.* 부동 버전으로 잡고 있었지만 중앙 패키지 관리는 부동 버전을
-      허용하지 않는다(NU1011). 지금 실제로 복원되던 버전 그대로 고정했다.
+      허용하지 않는다(NU1011). 그래서 고정 버전을 쓴다. MonoGame 을 올릴 때는
+      TestClient/.config/dotnet-tools.json 의 dotnet-mgcb 도 같은 버전으로 맞춘다.
     -->
-    <PackageVersion Include="MonoGame.Framework.WindowsDX" Version="3.8.5.1" />
-    <PackageVersion Include="MonoGame.Content.Builder.Task" Version="3.8.5.1" />
-    <PackageVersion Include="Svg.Skia" Version="5.1.1" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="3.119.2" />
+    <PackageVersion Include="MonoGame.Framework.WindowsDX" Version="3.8.6.1" />
+    <PackageVersion Include="MonoGame.Content.Builder.Task" Version="3.8.6.1" />
+    <PackageVersion Include="Svg.Skia" Version="5.2.3" />
+    <!-- 네이티브 바이너리는 Svg.Skia 가 끌어오는 관리 SkiaSharp 와 같은 버전이어야 한다. Svg.Skia 를 올리면 함께 맞춘다. -->
+    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.148.0" />
   </ItemGroup>
 
 </Project>

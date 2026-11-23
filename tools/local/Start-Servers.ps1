@@ -3,12 +3,11 @@
     [string]$DataDirectory = "",
     [string]$LogDirectory = "",
 
-    # 맵 1에 채널을 몇 개까지 띄울 것인가. 기본 2는 평소 배치이고, 부하 시험은 5를 쓴다 —
-    # 봇 1,000명을 채널로 나눠 Field 한 대당 200명씩 맡기기 위한 것이다.
+    # 맵 1에 채널을 몇 개까지 띄울 것인가. 기본 2는 평소 배치다. 채널 확장 시험은 이 값을 올린다.
     [int]$Map1Channels = 2,
 
-    # Field 한 대의 정원. 부하 시험에서 채널당 인원이 정원에 딱 붙으면 한 명만 쏠려도 입장이 거절되므로
-    # 여유를 두고 올린다(상한은 FieldOptions.MaxCharactersCeiling = 500).
+    # Field 한 대의 정원(0이면 appsettings 값). 부하 시험에서 채널당 인원이 정원에 딱 붙으면 한 명만 쏠려도
+    # 입장이 거절되므로 여유를 두고 올린다. 코드에 상한은 없다 — 머신에 맞춰 재서 정한다.
     [int]$FieldMaxCharacters = 0
 )
 
@@ -190,19 +189,19 @@ try {
     }
 
     # 준비 확인 주소는 서비스 포트의 /health/ready다. 웹 호스트가 아닌 Gateway만 운영 리스너 포트(Gateway:Port + 1000)를 쓴다.
-    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/net10.0/LoginServer.dll" "https://127.0.0.1:25211/health/ready"
-    Start-ServerProcess "character-info" "CharacterInfoServer/CharacterInfoServer.csproj" "CharacterInfoServer/bin/Debug/net10.0/CharacterInfoServer.dll" "http://127.0.0.1:25212/health/ready"
-    Start-ServerProcess "db-worker-world-1" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll" "http://127.0.0.1:25213/health/ready"
-    Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25218/health/ready" @{
+    Start-ServerProcess "login" "LoginServer/LoginServer.csproj" "LoginServer/bin/Debug/LoginServer.dll" "https://127.0.0.1:25211/health/ready"
+    Start-ServerProcess "character-info" "CharacterInfoServer/CharacterInfoServer.csproj" "CharacterInfoServer/bin/Debug/CharacterInfoServer.dll" "http://127.0.0.1:25212/health/ready"
+    Start-ServerProcess "db-worker-world-1" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/DBWorkerServer.dll" "http://127.0.0.1:25213/health/ready"
+    Start-ServerProcess "field-world-1-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/FieldServer.dll" "http://127.0.0.1:25218/health/ready" @{
         "Field__ServedMapIds__1" = "3"
         "Field__ServedMapIds__2" = "4"
     }
     # 프로세스별 설정은 스크립트가 아니라 appsettings.Map2.json이 갖는다. 환경 이름만 지정한다.
-    Start-ServerProcess "field-world-1-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25220/health/ready" @{
+    Start-ServerProcess "field-world-1-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/FieldServer.dll" "http://127.0.0.1:25220/health/ready" @{
         "ASPNETCORE_ENVIRONMENT" = "Map2"
     }
     # 같은 맵의 2채널. 설정에 라우트를 적지 않는다 — 이 프로세스가 스스로 등록소에 올리고 Gateway 가 그것을 읽는다.
-    Start-ServerProcess "field-world-1-map-1-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25240/health/ready" @{
+    Start-ServerProcess "field-world-1-map-1-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/FieldServer.dll" "http://127.0.0.1:25240/health/ready" @{
         "Urls" = "http://127.0.0.1:25240"
         "ServiceIdentity__ServiceId" = "field-world-1-map-1-ch2"
         "ServiceIdentity__InstanceName" = "field-map-1-ch2"
@@ -211,7 +210,7 @@ try {
         "Field__ServedMapIds__1" = "3"
         "Field__ServedMapIds__2" = "4"
     }
-    Start-ServerProcess "field-world-1-map-2-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25242/health/ready" @{
+    Start-ServerProcess "field-world-1-map-2-ch2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/FieldServer.dll" "http://127.0.0.1:25242/health/ready" @{
         "ASPNETCORE_ENVIRONMENT" = "Map2"
         "Urls" = "http://127.0.0.1:25242"
         "ServiceIdentity__ServiceId" = "field-world-1-map-2-ch2"
@@ -233,16 +232,16 @@ try {
             "Field__ServedMapIds__2" = "4"
         }
         if ($FieldMaxCharacters -gt 0) { $overrides["Field__MaxCharacters"] = "$FieldMaxCharacters" }
-        Start-ServerProcess "field-world-1-map-1-ch$channel" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:$adminPort/health/ready" $overrides
+        Start-ServerProcess "field-world-1-map-1-ch$channel" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/FieldServer.dll" "http://127.0.0.1:$adminPort/health/ready" $overrides
     }
-    Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26215/health/ready"
-    Start-ServerProcess "gateway-world-1-b" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26216/health/ready" @{
+    Start-ServerProcess "gateway-world-1" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/GatewayServer.dll" "http://127.0.0.1:26215/health/ready"
+    Start-ServerProcess "gateway-world-1-b" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/GatewayServer.dll" "http://127.0.0.1:26216/health/ready" @{
         "ServiceIdentity__ServiceId" = "gateway-world-1-b"
         "ServiceIdentity__InstanceName" = "gateway-world-1-b"
         "Gateway__Port" = "25216"
     }
-    Start-ServerProcess "npc-world-1" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/net10.0/NPCServer.dll" "http://127.0.0.1:25230/health/ready"
-    Start-ServerProcess "db-worker-world-2" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/net10.0/DBWorkerServer.dll" "http://127.0.0.1:25214/health/ready" @{
+    Start-ServerProcess "npc-world-1" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/NPCServer.dll" "http://127.0.0.1:25230/health/ready"
+    Start-ServerProcess "db-worker-world-2" "DBWorkerServer/DBWorkerServer.csproj" "DBWorkerServer/bin/Debug/DBWorkerServer.dll" "http://127.0.0.1:25214/health/ready" @{
         "Urls" = "http://127.0.0.1:25214"
         "ServiceIdentity__ServiceId" = "db-worker-world-2"
         "ServiceIdentity__WorldId" = "2"
@@ -250,7 +249,7 @@ try {
         "DBWorker__WorldId" = "2"
         "RelationalDatabase__Connections__Game" = "Data Source=game-world-2.db;Mode=ReadWrite;Foreign Keys=True"
     }
-    Start-ServerProcess "field-world-2-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25222/health/ready" @{
+    Start-ServerProcess "field-world-2-map-1" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/FieldServer.dll" "http://127.0.0.1:25222/health/ready" @{
         "Urls" = "http://127.0.0.1:25222"
         "ServiceIdentity__ServiceId" = "field-world-2-map-1"
         "ServiceIdentity__WorldId" = "2"
@@ -261,7 +260,7 @@ try {
         "Field__ServedMapIds__1" = "3"
         "Field__ServedMapIds__2" = "4"
     }
-    Start-ServerProcess "field-world-2-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/net10.0/FieldServer.dll" "http://127.0.0.1:25224/health/ready" @{
+    Start-ServerProcess "field-world-2-map-2" "FieldServer/FieldServer.csproj" "FieldServer/bin/Debug/FieldServer.dll" "http://127.0.0.1:25224/health/ready" @{
         "Urls" = "http://127.0.0.1:25224"
         "ServiceIdentity__ServiceId" = "field-world-2-map-2"
         "ServiceIdentity__WorldId" = "2"
@@ -272,7 +271,7 @@ try {
         "Field__DbWorkerUrl" = "http://127.0.0.1:25214/"
         "Field__GameTcpPort" = "25225"
     }
-    Start-ServerProcess "gateway-world-2" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/net10.0/GatewayServer.dll" "http://127.0.0.1:26217/health/ready" @{
+    Start-ServerProcess "gateway-world-2" "GatewayServer/GatewayServer.csproj" "GatewayServer/bin/Debug/GatewayServer.dll" "http://127.0.0.1:26217/health/ready" @{
         "ServiceIdentity__ServiceId" = "gateway-world-2"
         "ServiceIdentity__WorldId" = "2"
         "ServiceIdentity__InstanceName" = "gateway-world-2-a"
@@ -280,7 +279,7 @@ try {
         "Gateway__Port" = "25217"
         "Gateway__DbWorkerUrl" = "http://127.0.0.1:25214/"
     }
-    Start-ServerProcess "npc-world-2" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/net10.0/NPCServer.dll" "http://127.0.0.1:25231/health/ready" @{
+    Start-ServerProcess "npc-world-2" "NPCServer/NPCServer.csproj" "NPCServer/bin/Debug/NPCServer.dll" "http://127.0.0.1:25231/health/ready" @{
         "Urls" = "http://127.0.0.1:25231"
         "ServiceIdentity__ServiceId" = "npc-world-2"
         "ServiceIdentity__WorldId" = "2"

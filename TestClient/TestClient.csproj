@@ -1,15 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <!--
       Directory.Build.props 의 Nullable=enable 을 여기서만 되돌린다.
       켜면 경고 93개가 나오고 TreatWarningsAsErrors 와 겹쳐 빌드가 깨진다.
       nullable 주석을 제대로 붙이는 마이그레이션은 별도 작업으로 남긴다.
     -->
     <Nullable>disable</Nullable>
-    <!-- 출력 경로에서 닷넷 버전(net10.0-windows) 하위 폴더를 생성하지 않는다. -->
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <RollForward>Major</RollForward>
     <PublishReadyToRun>false</PublishReadyToRun>
     <TieredCompilation>false</TieredCompilation>

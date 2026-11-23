@@ -34,7 +34,7 @@ Remove-Item -LiteralPath $readyFile -ErrorAction SilentlyContinue
 
 $check = Start-Process -FilePath $dotnetPath -WorkingDirectory $repositoryRoot -WindowStyle Hidden -PassThru `
     -ArgumentList @(
-        (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll"),
+        (Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll"),
         "--handover-ready-file", $readyFile,
         "--gateway-thumbprint", $thumbprint) `
     -RedirectStandardOutput (Join-Path $logDirectory "handover-check.stdout.log") `
@@ -86,7 +86,7 @@ finally {
     foreach ($name in $restartEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $restartEnvironment[$name], "Process") }
 
     $restarted = Start-Process -FilePath $dotnetPath -WindowStyle Hidden -PassThru `
-        -ArgumentList @((Join-Path $repositoryRoot "GatewayServer\bin\Debug\net10.0\GatewayServer.dll")) `
+        -ArgumentList @((Join-Path $repositoryRoot "GatewayServer\bin\Debug\GatewayServer.dll")) `
         -WorkingDirectory (Join-Path $repositoryRoot "GatewayServer") `
         -RedirectStandardOutput (Join-Path $logDirectory "gateway-world-1.restart.stdout.log") `
         -RedirectStandardError (Join-Path $logDirectory "gateway-world-1.restart.stderr.log")

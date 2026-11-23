@@ -4,7 +4,7 @@
     서버를 띄우거나 Redis를 켜지 않아도 dotnet test 한 번으로 전부 돈다.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>

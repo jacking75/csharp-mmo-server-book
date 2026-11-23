@@ -54,7 +54,7 @@ $cores = [Environment]::ProcessorCount
 $serverCpuBefore = Get-ServerCpuSeconds
 $startedAt = Get-Date
 
-$loadClient = Join-Path $repositoryRoot "tests\LoadClient\bin\Debug\net10.0\LoadClient.dll"
+$loadClient = Join-Path $repositoryRoot "tests\LoadClient\bin\Debug\LoadClient.dll"
 if (-not (Test-Path -LiteralPath $loadClient)) { throw "LoadClient build output is missing: $loadClient" }
 $arguments = @(
     $loadClient,

@@ -102,7 +102,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
                 var forwarded = MemoryPackSerializer.Deserialize<ForwardMoveInput>(session.Receive.Frame.Span);
                 if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
                 // 큐에 넣고 바로 다음 패킷을 읽는다. 여기서 기다리면 한 맵의 입력 처리량이
-                // 게임 루프 주기(초당 20건)에 묶인다(docs/performance-baseline.md 4.1).
+                // 게임 루프 주기(초당 20건)에 묶인다.
                 _runtime.QueueMove(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.Input);
                 continue;
             }

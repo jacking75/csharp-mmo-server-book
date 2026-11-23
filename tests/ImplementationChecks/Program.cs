@@ -1142,7 +1142,7 @@ static int CountResponses(FieldOutbound outbound) => outbound.Packets.Count(pack
 static async Task RunDatabaseSetupAsync(string dataDirectory)
 {
     var root = Environment.CurrentDirectory;
-    var toolPath = Path.Combine(root, "tools", "DatabaseSetup", "bin", "Debug", "net10.0", "DatabaseSetup.dll");
+    var toolPath = Path.Combine(root, "tools", "DatabaseSetup", "bin", "Debug", "DatabaseSetup.dll");
     var startInfo = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardError = true };
     startInfo.ArgumentList.Add(toolPath);
     startInfo.ArgumentList.Add("--provider");

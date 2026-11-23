@@ -39,7 +39,7 @@ try {
             '--login-thumbprint', $env:MMORPG_LOGIN_THUMBPRINT, '--log-db', (Join-Path $dataDirectory 'log.db'))
         if ($check -eq 'Expansion') { $arguments += '--expansion-only' }
         if ($check -eq 'Boss') { $arguments += @('--boss-only', '--game-db', (Join-Path $dataDirectory 'game-world-1.db')) }
-        dotnet tests/EndToEndChecks/bin/Debug/net10.0/EndToEndChecks.dll @arguments |
+        dotnet tests/EndToEndChecks/bin/Debug/EndToEndChecks.dll @arguments |
             Tee-Object -FilePath (Join-Path $logDirectory ("e2e-$check.log"))
         if ($LASTEXITCODE -ne 0) { throw "Content online $check check failed. Logs: $logDirectory" }
     }

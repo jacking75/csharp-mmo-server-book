@@ -11,13 +11,13 @@
   </PropertyGroup>
 
   <!--
-    출력 경로 규칙. 예전에는 서버마다 달랐다 — LoginServer/bin/Debug/, FieldServer/bin/Debug/net10.0/,
-    BinDebug/Gateway/ 세 가지가 섞여 있어서 실행 스크립트·배포 절차가 서버마다 다른 경로를 외워야 했다.
-    지금은 예외 없이 <프로젝트>/bin/<Configuration>/<TFM>/ 하나다. 배포는 이 경로가 아니라
+    출력 경로 규칙. 예외 없이 <프로젝트>/bin/<Configuration>/ 하나다.
+    닷넷 버전(TFM) 하위 폴더를 만들지 않는다 — 모든 프로젝트가 대상 프레임워크 하나만 쓰므로 그 폴더는
+    닷넷을 올릴 때마다 실행 스크립트·문서의 경로만 바꾸게 만든다. 배포는 이 경로가 아니라
     tools/deploy/Publish-Servers.ps1 이 만드는 artifacts/publish/<서비스>/ 를 쓴다.
   -->
   <PropertyGroup>
-    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
 
 </Project>

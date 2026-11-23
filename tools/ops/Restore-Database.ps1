@@ -76,7 +76,7 @@ foreach ($entry in $entries) {
     if ($actual -ne $entry.Sha256) { throw "Backup file is corrupt or was modified: $($entry.File) (expected $($entry.Sha256), actual $actual). Nothing was restored." }
 }
 
-$tool = Join-Path $repositoryRoot "tools\DatabaseBackup\bin\Debug\net10.0\DatabaseBackup.dll"
+$tool = Join-Path $repositoryRoot "tools\DatabaseBackup\bin\Debug\DatabaseBackup.dll"
 $workDirectory = $null
 try {
     # 2. 암호화된 백업은 임시 폴더에 푼다.

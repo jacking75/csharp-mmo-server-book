@@ -42,8 +42,11 @@ try
     builder.Services.AddSingleton(options);
     builder.Services.AddSingleton(identity);
     builder.Services.AddSingleton(new ServerInstance(identity));
-    var databaseProvider = builder.Configuration[$"{RelationalDatabaseOptions.SectionName}:Provider"] ?? string.Empty;
-    builder.Services.AddSingleton(new DbRequestLimiter(databaseProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase) ? 8 : 64));
+    // 동시 DB 요청 수는 커넥션 풀 상한(RelationalDatabase:MaxPoolSize)을 따른다. 제한기를 통과한 요청이 풀에서 또 줄 서지 않게 하고,
+    // 값을 하나만 고치면 둘이 함께 바뀐다. SQLite는 쓰기가 파일 하나에 직렬화되어 동시성을 올려도 줄만 길어지므로 8로 둔다.
+    var database = builder.Configuration.GetSection(RelationalDatabaseOptions.SectionName).Get<RelationalDatabaseOptions>() ?? new RelationalDatabaseOptions();
+    builder.Services.AddSingleton(new DbRequestLimiter(database.Provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase) ? 8
+        : database.MaxPoolSize > 0 ? database.MaxPoolSize : RelationalDatabaseOptions.ProviderDefaultPoolSize));
     builder.Services.AddScoped<CharacterRepository>();
     builder.Services.AddScoped<NpcRepository>();
     builder.Services.AddScoped<SkillRepository>();

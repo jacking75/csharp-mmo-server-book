@@ -562,7 +562,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transpar
 
 <!-- 책 표지 -->
 <header class="book-cover">
-  <div class="cover-badge">INTERACTIVE ENGINEERING BOOK · .NET 10 / C# / REDIS / MYSQL 8</div>
+  <div class="cover-badge">INTERACTIVE ENGINEERING BOOK · .NET 11 / C# / REDIS / MYSQL 8</div>
   <h1>C# MMORPG 서버 아키텍처 &amp; 주요 코드 완전 정복</h1>
   <p class="cover-sub">
     신입 게임 서버 개발자가 "동작만 하는 장난감 서버"를 넘어,
@@ -839,11 +839,11 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transpar
     </div>
     <div class="card">
       <h4>함정 2. 루프 안의 동기/비동기 I/O 대기</h4>
-      <p>50ms 틱 루프 안에서 <code>await httpClient.PostAsync(...)</code>를 직접 기다리면, DB가 300ms만 느려져도 맵 위의 모든 플레이어 200명이 0.3초 동안 얼어붙습니다. 해결책: <code>OnLoopAsync</code>와 배경 DB 레인 분리.</p>
+      <p>50ms 틱 루프 안에서 <code>await httpClient.PostAsync(...)</code>를 직접 기다리면, DB가 300ms만 느려져도 맵 위의 모든 플레이어가 0.3초 동안 얼어붙습니다. 해결책: <code>OnLoopAsync</code>와 배경 DB 레인 분리.</p>
     </div>
     <div class="card">
       <h4>함정 3. N² 브로드캐스트 폭탄</h4>
-      <p>한 맵에 N명이 있을 때 모든 사람의 위치를 모두에게 보내면 패킷 수가 <strong>N × (N-1) ≈ N²</strong>으로 폭증합니다. 200명이면 초당 수십만 건! 해결책: <code>SpatialGrid</code> AOI + 변경분만 보내는 <code>EntityDelta</code>.</p>
+      <p>한 맵에 N명이 있을 때 모든 사람의 위치를 모두에게 보내면 패킷 수가 <strong>N × (N-1) ≈ N²</strong>으로 폭증합니다. 수백 명만 모여도 초당 수십만 건! 해결책: <code>SpatialGrid</code> AOI + 변경분만 보내는 <code>EntityDelta</code>.</p>
     </div>
   </div>
 
@@ -972,7 +972,7 @@ $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
   <ul>
     <li><strong>로그인·캐릭터 생성(HTTP)</strong>은 오픈 직후나 이벤트 시작 시점에 수만 명이 몰리지만, 일단 월드에 들어가면 요청이 거의 없습니다. 상태를 Redis와 DB에 두는 Stateless 웹 API 서버(<code>LoginServer</code>)로 분리하면 수평 확장이 쉽습니다.</li>
     <li><strong>클라이언트 TCP 연결 관리와 암호화(AES-GCM)·유입 제한(Rate Limit)</strong>은 네트워크 I/O와 CPU 암호화 연산이 많습니다. 이를 <code>GatewayServer</code>로 분리하면, 뒤쪽의 <code>FieldServer</code>는 수천 개의 느린 외부 인터넷 소켓 대신 <strong>소수의 고속 내부 링크</strong>만 다루며 순수한 50ms 게임 시뮬레이션에 집중할 수 있습니다.</li>
-    <li><strong>맵과 채널 시뮬레이션(<code>FieldServer</code>)</strong>은 단일 스레드 50ms 루프의 성능 상한이 명확합니다(한 프로세스당 약 200명). 맵·채널(<code>(WorldId, MapId, ChannelId)</code>) 단위로 쪼개야 유저가 늘어날 때 프로세스를 추가해 선형 확장할 수 있습니다.</li>
+    <li><strong>맵과 채널 시뮬레이션(<code>FieldServer</code>)</strong>은 단일 스레드 50ms 루프의 성능 상한이 명확합니다. 맵·채널(<code>(WorldId, MapId, ChannelId)</code>) 단위로 쪼개야 유저가 늘어날 때 프로세스를 추가해 선형 확장할 수 있습니다.</li>
     <li><strong>DB 접근과 트랜잭션 직렬화(<code>DBWorkerServer</code>)</strong>를 월드당 1대로 모으면 커넥션 풀 폭발을 막고, 모든 쓰기 규칙(Lease, Version, 멱등 영수증, SQL 방언, 게임 로그)을 단일 관문에서 강제할 수 있습니다.</li>
   </ul>
 
@@ -1543,7 +1543,7 @@ $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
 
   <h3>3.5 초당 수천 패킷의 GC 할당을 0으로: PacketFrameBuffer</h3>
   <p>
-    성능 측정 초기 단계에서 200명이 한 맵에 모여 이동할 때, 시야 주기(100ms)마다 세션 수만큼 <code>MemoryPackSerializer.Serialize</code>가 새 <code>byte[]</code>를 할당하고, 수신 측에서도 헤더용 배열과 본문용 배열을 매번 새로 만들었습니다. 초당 수천 개의 배열이 힙에 생성되어 곧바로 Gen0/Gen1 GC를 압박했습니다.
+    성능 측정 초기 단계에서 봇 수백 대가 한 맵에 모여 이동할 때, 시야 주기(100ms)마다 세션 수만큼 <code>MemoryPackSerializer.Serialize</code>가 새 <code>byte[]</code>를 할당하고, 수신 측에서도 헤더용 배열과 본문용 배열을 매번 새로 만들었습니다. 초당 수천 개의 배열이 힙에 생성되어 곧바로 Gen0/Gen1 GC를 압박했습니다.
   </p>
   <p>
     해결책은 <code>SharedProtocol/PacketFrameBuffer.cs</code>입니다. C#의 <code>IBufferWriter&lt;byte&gt;</code> 인터페이스를 구현해 8,192바이트 배열 하나를 링크(또는 게임 루프 스레드)가 계속 되쓰도록 만들었습니다.
@@ -1602,7 +1602,7 @@ $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
 
 <h3>3.6 시야 패킷 버퍼 풀링의 숨은 걸림돌과 ForwardPublicFrame(2011) 손코딩</h3>
   <p>
-    <code>docs/production-gap.md</code> 6절에는 성능 최적화 도중 부딪혔다가 멋지게 풀어낸 실전 일화가 기록되어 있습니다.
+    성능 최적화 도중 부딪혔다가 풀어낸 실전 일화입니다.
     Field가 만든 AOI 패킷을 Gateway로 실어 나르는 내부 프레임이 바로 <code>InternalFieldPacketId.ForwardPublicPacket(2011)</code>입니다.
   </p>
   <p>
@@ -2575,7 +2575,7 @@ private int ShardOf(string sessionId)
 <div class="part-banner" data-part-label="PART 4 · 실시간 필드의 심장: 50ms 루프, 물리, AOI, NPC, 전이">
   <div class="part-eyebrow">PART 4 · REAL-TIME FIELD ENGINE</div>
   <h2>실시간 필드의 심장: 50ms 게임 루프, 물리, 시야(AOI), NPC, 전이</h2>
-  <p>MMORPG의 재미와 체감 성능 90%가 결정되는 <code>FieldServer</code>의 내부를 낱낱이 분해합니다. 32명에서 붕괴하던 서버가 어떻게 200명(5채널 1,000명) 무붕괴로 진화했는지 실제 코드와 수치를 함께 따라갑니다.</p>
+  <p>MMORPG의 재미와 체감 성능 90%가 결정되는 <code>FieldServer</code>의 내부를 낱낱이 분해합니다.</p>
 </div>
 
 <!-- CHAPTER 8 -->
@@ -2589,7 +2589,7 @@ private int ShardOf(string sessionId)
     </div>
     <h2>8장. 50ms 고정 틱 게임 루프와 액터형 단일 스레드 모델</h2>
     <p class="chapter-lead">
-      게임 월드에는 플레이어 200명과 NPC 수십 마리가 매 0.05초마다 이동하고, 서로 공격하고, 버프가 만료되고, 포털을 밟습니다. 이 수많은 상태 변경에 <code>lock</code>을 덕지덕지 바르지 않고도 완벽한 스레드 안전성과 초고속 성능을 얻는 비결이 바로 <strong>단일 스레드 액터 루프(Single-Threaded Actor Loop)</strong>입니다.
+      게임 월드에는 플레이어 수백 명과 NPC 수십 마리가 매 0.05초마다 이동하고, 서로 공격하고, 버프가 만료되고, 포털을 밟습니다. 이 수많은 상태 변경에 <code>lock</code>을 덕지덕지 바르지 않고도 완벽한 스레드 안전성과 초고속 성능을 얻는 비결이 바로 <strong>단일 스레드 액터 루프(Single-Threaded Actor Loop)</strong>입니다.
     </p>
   </div>
 
@@ -2684,18 +2684,18 @@ internal void RunTick(long tickStart)
   </p>
   <ol>
     <li><strong>1단계 (루프 안 — <code>await OnLoopAsync(...)</code>)</strong>: 0.01ms 만에 월드 메모리 상태를 검증·변경합니다(예: NPC HP 감소, 처치 판정, <code>Kill</code> 불변 스냅샷 반환).</li>
-    <li><strong>2단계 (루프 밖 — <code>await _dbWorker.RewardAsync(...)</code>)</strong>: 게임 루프를 즉시 놓아주고, ThreadPool/DB 레인에서 수~수십 ms 걸리는 DBWorker HTTP 왕복을 기다립니다. 그동안 게임 루프는 멈추지 않고 200명의 이동과 전투를 계속 처리합니다!</li>
+    <li><strong>2단계 (루프 밖 — <code>await _dbWorker.RewardAsync(...)</code>)</strong>: 게임 루프를 즉시 놓아주고, ThreadPool/DB 레인에서 수~수십 ms 걸리는 DBWorker HTTP 왕복을 기다립니다. 그동안 게임 루프는 멈추지 않고 맵 위 모든 플레이어의 이동과 전투를 계속 처리합니다!</li>
     <li><strong>3단계 (다시 루프 안 — <code>await OnLoopAsync(...)</code>)</strong>: DB 결과가 돌아오면 다시 커맨드 큐를 통해 루프 스레드로 복귀합니다. <strong>반드시 캐릭터가 아직 접속 중인지·RouteEpoch가 같은지 재검증</strong>한 뒤 메모리(<code>ApplyReward</code>, <code>ChangeEquipment</code>)를 갱신하고 패킷을 큐에 넣습니다.</li>
   </ol>
 
   <div class="callout callout-danger">
     <div class="callout-title">📉 실측 장애 사례: QueueMove 하나를 await했을 뿐인데 맵 전체가 초당 19건으로 붕괴!</div>
     <p>
-      <code>docs/performance-baseline.md</code>에 기록된 충격적인 실측 기록입니다. 초기 버전에서는 TCP 수신 루프가 이동 입력 1개를 받을 때마다 <code>await OnLoopAsync(() =&gt; ApplyMove(...))</code>로 다음 틱(50ms)까지 기다렸습니다.
+      부하 측정에서 실제로 겪은 일입니다. 초기 버전에서는 TCP 수신 루프가 이동 입력 1개를 받을 때마다 <code>await OnLoopAsync(() =&gt; ApplyMove(...))</code>로 다음 틱(50ms)까지 기다렸습니다.
       그 결과 <strong>1초(1,000ms) / 50ms = 최대 20건/초(실측 19건/초)</strong>가 맵 전체의 처리 상한이 되어 버렸습니다! 봇이 2명만 들어와도 RTT가 66초까지 치솟았고, 19명째(T+18초)에 링크 Ping 타임아웃으로 전원이 튕겼습니다.
     </p>
     <p>
-      해결책은 <code>FieldRuntime.QueueMove</code>처럼 <strong>응답이 필요 없는 입력은 기다리지 않고(Fire-and-Forget) 수신 시점 타임스탬프와 함께 <code>_commands.Enqueue</code>만 하고 즉시 리턴</strong>하는 것이었습니다. 이 변경과 AOI 도입만으로 이동 처리량은 <strong>초당 19건 → 약 2,400건(126배!)</strong>으로 폭증했고, 200명일 때도 50ms 틱 예산의 단 <strong>0.8%(0.4ms)</strong>만 사용하게 되었습니다!
+      해결책은 <code>FieldRuntime.QueueMove</code>처럼 <strong>응답이 필요 없는 입력은 기다리지 않고(Fire-and-Forget) 수신 시점 타임스탬프와 함께 <code>_commands.Enqueue</code>만 하고 즉시 리턴</strong>하는 것이었습니다. 이 변경과 AOI 도입만으로 이동 처리량은 <strong>초당 19건 → 약 2,400건(126배!)</strong>으로 폭증했고, 부하 측정(20.2절)에서도 50ms 틱 예산의 단 <strong>0.8%(0.4ms)</strong>만 사용하게 되었습니다!
     </p>
   </div>
 
@@ -2776,7 +2776,7 @@ private Task&lt;T&gt; OnLoopAsync&lt;T&gt;(Func&lt;T&gt; work, CancellationToken
       <div class="quiz-q">Q1. FieldRuntime.ExecuteAsync에서 RunTick() 전체를 try-catch로 감싸 예외를 삼키고 다음 틱을 계속 도는 이유는 무엇인가요?</div>
       <button class="quiz-toggle" type="button">정답 및 해설 보기 ▼</button>
       <div class="quiz-a">
-        특정 틱에서 예상치 못한 버그 예외가 한 번 터졌을 때 <code>ExecuteAsync</code>가 그대로 종료되어 게임 루프가 죽어 버리면, 이어지는 정상 종료(<code>DrainAsync</code>)가 접속 중인 200명의 캐릭터를 저장하기 위해 호출하는 <code>OnLoopAsync</code>를 처리해 줄 루프가 사라집니다! 결국 200명 전원의 저장과 Lease 반납이 타임아웃으로 실패하게 되므로, 예외를 로그·메트릭(<code>TickFailed</code>)으로 기록하고 루프의 생존을 지킵니다.
+        특정 틱에서 예상치 못한 버그 예외가 한 번 터졌을 때 <code>ExecuteAsync</code>가 그대로 종료되어 게임 루프가 죽어 버리면, 이어지는 정상 종료(<code>DrainAsync</code>)가 접속 중인 모든 캐릭터를 저장하기 위해 호출하는 <code>OnLoopAsync</code>를 처리해 줄 루프가 사라집니다! 결국 접속자 전원의 저장과 Lease 반납이 타임아웃으로 실패하게 되므로, 예외를 로그·메트릭(<code>TickFailed</code>)으로 기록하고 루프의 생존을 지킵니다.
       </div>
     </div>
   </div>
@@ -2987,7 +2987,7 @@ private Task&lt;T&gt; OnLoopAsync&lt;T&gt;(Func&lt;T&gt; work, CancellationToken
       <span class="pill pill-diff">성능 최적화 핵심</span>
       <span class="pill pill-file">SpatialGrid.cs · AoiPublisher.cs · SessionVision.cs · AoiPackets.cs</span>
     </div>
-    <h2>10장. 관심 영역(AOI)과 Delta 동기화 — 32명 붕괴에서 200명·1,000명 무붕괴로</h2>
+    <h2>10장. 관심 영역(AOI)과 Delta 동기화 — 32명에서 무너지던 맵을 살리기까지</h2>
     <p class="chapter-lead">
       MMORPG 서버 엔지니어링의 꽃이라 불리는 관심 영역(Area of Interest)과 Delta 동기화입니다. 왜 예전 <code>WorldSnapshot(1202)</code>이 32명에서 터졌는지, 그리고 512px <code>SpatialGrid</code> + <code>Leave→Enter→Delta</code> 프로토콜 + 객체 풀링 + 원거리 차등 주기가 어떻게 엔티티당 트래픽을 <strong>88B → 15B</strong>로 83% 절감했는지 코드 한 줄 한 줄 파헤칩니다.
     </p>
@@ -2999,7 +2999,7 @@ private Task&lt;T&gt; OnLoopAsync&lt;T&gt;(Func&lt;T&gt; work, CancellationToken
     여기에 두 가지 치명적 재앙이 숨어 있었습니다.
   </p>
   <ol>
-    <li><strong>대역폭의 O(N²) 폭발</strong>: 32명이 모이면 1패킷이 <code>2,954바이트</code>, 100명이면 <code>8,800바이트</code>가 되어 <code>MaxFrameSize(8,192B)</code>를 초과해 예외가 터지면서 맵 전체 링크가 끊어졌습니다! 200명이면 초당 송신량이 <code>200 × 200 × 88B × 10Hz ≈ 35 MB/s</code>에 달합니다.</li>
+    <li><strong>대역폭의 O(N²) 폭발</strong>: 32명이 모이면 1패킷이 <code>2,954바이트</code>, 100명이면 <code>8,800바이트</code>가 되어 <code>MaxFrameSize(8,192B)</code>를 초과해 예외가 터지면서 맵 전체 링크가 끊어졌습니다! 초당 송신량은 <code>N × N × 88B × 10Hz</code>라서 인원이 2배가 되면 4배로 불어납니다.</li>
     <li><strong>불필요한 정적 데이터 반복 전송</strong>: 플레이어가 가만히 서 있는데도 닉네임과 갑옷 외형 정보를 1초에 10번씩 똑같이 보내고 있었습니다.</li>
   </ol>
 
@@ -3049,6 +3049,8 @@ private Task&lt;T&gt; OnLoopAsync&lt;T&gt;(Func&lt;T&gt; work, CancellationToken
       <li><strong>플레이어 격자와 NPC 격자 분리</strong>: <code>FieldWorld</code>는 <code>_playerGrid</code>와 <code>_npcGrid</code>를 따로 둡니다. 플레이어 <code>CharacterId</code>와 NPC <code>NpcId</code>는 DB 시퀀스가 달라 ID가 겹칠 수 있기 때문입니다!</li>
       <li><strong>빈 섹터 즉시 회수</strong>: <code>RemoveFrom</code>에서 <code>occupants.Count == 0</code>이면 <code>_cells.Remove(cell)</code>로 즉시 비웁니다. 넓은 맵을 한 번 훑고 지나간 뒤 빈 <code>HashSet</code>들이 메모리에 영구 누수되는 것을 방지합니다.</li>
       <li><strong>죽은 NPC는 격자에서 제거</strong>: <code>FieldWorld.Tick</code>에서 <code>!npc.Alive</code>인 NPC는 <code>_npcGrid.Remove(npc.NpcId)</code>합니다. 시야 계산이 죽은 시체를 매번 필터링할 필요조차 없어집니다.</li>
+      <li><strong>사건을 볼 사람도 격자로 찾는다</strong>: 사망·스킬·외형 변경·NPC 처치처럼 "이 사건을 누구에게 보낼까"를 정하는 <code>FieldRuntime.ViewersOf</code>도 맵 전원을 훑지 않고 격자에서 근처 후보만 꺼내 시야 기억으로 거릅니다. 시야 기억은 마지막 시야 주기 기준이라 그 사이 섹터를 넘었을 수 있으므로 시야 반경보다 한 칸 넓게 봅니다. 사건 하나에 맵 인원만큼 도는 비용이 사라집니다.</li>
+      <li><strong>시야 안 인원 상한(<code>Field:MaxVisiblePlayers</code>)</strong>: 한곳에 사람이 몰리면 세션당 대역폭이 시야 안 인원에 비례해 늘어납니다. 상한을 설정하면 <code>AoiPublisher.KeepNearestPlayers</code>가 가까운 순으로 자릅니다. 이미 보고 있는 캐릭터는 거리를 20% 짧게 쳐 주어, 경계에 선 두 사람이 주기마다 Leave·Enter를 번갈아 받는 떨림을 막습니다. 값은 회선과 클라이언트 사양에 따라 운영하는 쪽이 정합니다(기본 0 = 무제한).</li>
     </ol>
   </div>
 
@@ -3341,7 +3343,7 @@ public bool TryBeginAttack(long timestamp)
 
   <h3>12.3 저장 스파이크 분산(SaveOffset)과 응답 유실 복구(UnconfirmedSave)</h3>
   <p>
-    캐릭터 200명이 동시에 입장했을 때 모두 정확히 5.0초마다 저장을 날리면, 4.95초 동안 DB가 놀다가 5.00초에 200건의 쓰기가 폭탄처럼 떨어집니다(Thundering Herd).
+    캐릭터 수백 명이 동시에 입장했을 때 모두 정확히 5.0초마다 저장을 날리면, 4.95초 동안 DB가 놀다가 5.00초에 수백 건의 쓰기가 폭탄처럼 떨어집니다(Thundering Herd).
     <code>PlayerState.SaveOffset</code>은 Knuth의 황금비 곱셈 해시로 첫 저장 시점을 <code>[0ms, 5000ms)</code> 사이에 균등하게 흩어 놓습니다!
   </p>
   <div class="code-box">
@@ -3821,14 +3823,17 @@ else
     <li><strong>2차 방벽 — <code>FieldRuntime</code> 유한 큐 상한</strong>:
       <code>MaxPendingCommands = 8,192</code>, <code>MaxPendingPublicPackets = 16,384</code>, <code>MaxPendingTransferRequests = 256</code>, 그리고 세션당 시야 패킷 상한(<code>MaxPendingAoiPacketsPerSession</code>)을 두어 느린 클라이언트 한 명 때문에 서버 메모리가 터지지 않게 합니다.</li>
     <li><strong>3차 방벽 — <code>FieldServer/Infrastructure/DbOperationProcessor.cs</code> (3-Lane <code>Channel</code> 격리)</strong>:
-      1,000명(5채널 × 200명) 부하 테스트에서 찾은 결정적 교훈의 산물입니다!
-      원래 모든 DB 요청이 64칸 단일 큐에 줄을 섰더니, 5초마다 몰리는 200명분 주기 저장이 큐를 가득 채워 <strong>신규 유저의 입장(Acquire)까지 막아 버렸습니다.</strong>
-      그래서 급한 일과 덜 급한 일을 3개의 독립된 유한 <code>Channel</code>(레인)으로 분리했습니다:
+      맵 하나를 채널 5개로 나눈 1,000명 부하 테스트에서 찾은 결정적 교훈의 산물입니다!
+      원래 모든 DB 요청이 64칸 단일 큐에 줄을 섰더니, 5초마다 채널 접속자 전원분이 한꺼번에 몰리는 주기 저장이 큐를 가득 채워 <strong>신규 유저의 입장(Acquire)까지 막아 버렸습니다.</strong>
+      그래서 급한 일과 덜 급한 일을 3개의 독립된 레인으로 분리했습니다. 레인마다 소비자를 설정한 수만큼 두고, 소비자마다 유한 <code>Channel</code>을 하나씩 붙입니다:
       <ul>
-        <li><code>DbLane.Admission (64칸, 소비자 1)</code> — 입장(Acquire), 퇴장/전이 저장, Lease 반납. <strong>주기 저장에 절대 밀리지 않음!</strong></li>
-        <li><code>DbLane.Save (256칸, 소비자 SaveWorkers명 병렬)</code> — 5초 주기 저장. 실패해도 다음 주기에 재시도 가능.</li>
-        <li><code>DbLane.Content (128칸, 소비자 1)</code> — 처치 보상, 장비 변경, 상점, 우편, 거래, 퀘스트.</li>
+        <li><code>DbLane.Admission (소비자 AdmissionWorkers명, 소비자당 64칸)</code> — 입장(Acquire), 퇴장/전이 저장, Lease 반납. <strong>주기 저장에 절대 밀리지 않음!</strong></li>
+        <li><code>DbLane.Save (소비자 SaveWorkers명, 소비자당 128칸)</code> — 5초 주기 저장. 실패해도 다음 주기에 재시도 가능.</li>
+        <li><code>DbLane.Content (소비자 ContentWorkers명, 소비자당 128칸)</code> — 처치 보상, 장비 변경, 상점, 우편, 거래, 퀘스트.</li>
       </ul>
+      요청은 <strong>캐릭터 ID로 소비자를 고릅니다</strong>(<code>characterId % 소비자 수</code>). 같은 캐릭터의 요청(입장 → 반납, 보상 → 상점)은 언제나 같은 줄에 서서 들어온 순서대로 처리되고, 다른 캐릭터끼리는 서로를 기다리지 않습니다.
+      소비자를 하나만 두면 순서는 쉽게 지켜지지만 맵의 모든 처치 보상·상점·거래가 한 줄로 직렬화되어 인원이 늘수록 이 줄이 병목이 됩니다.
+      소비자 수는 머신과 DB 성능에 따라 다르므로 운영하는 쪽이 부하를 재서 정합니다. 단, 세 값의 합(× 월드의 Field 수)이 DBWorker의 동시 요청 제한(<code>RelationalDatabase:MaxPoolSize</code>)을 넘으면 초과분은 DBWorker가 <code>Overloaded</code>로 거절합니다.
       그리고 치팅 관찰 보고(<code>ReportAnomalyAsync</code>)는 캐릭터 상태 순서와 무관하므로 <strong>이 3개 레인 자체를 거치지 않고 별도 비동기 HTTP로 직행</strong>합니다!
     </li>
   </ol>
@@ -3843,7 +3848,7 @@ else
         <strong>[5초 주기 저장 폭주]</strong>를 일으킨 상태에서 <strong>[신규 입장 요청]</strong>을 눌러보세요. 구버전 <strong>단일 큐(64칸)</strong>에서는 입장이 Overloaded로 막히지만, 현재 코드의 <strong>3-Lane 분리 큐</strong>에서는 <code>Admission</code> 레인이 쾌적하게 통과시키는 차이를 직접 확인할 수 있습니다!
       </p>
       <div class="lab-controls">
-        <button class="lab-btn primary" id="lab13SaveStorm">🌊 200명 주기 저장 폭주 발생</button>
+        <button class="lab-btn primary" id="lab13SaveStorm">🌊 주기 저장 폭주 발생</button>
         <button class="lab-btn" id="lab13Admit">🚪 신규 유저 입장(Acquire) 요청</button>
         <button class="lab-btn" id="lab13Trade">💰 거래 정산(Content) 요청</button>
         <button class="lab-btn danger" id="lab13BotFlood">🤖 봇 패킷 도배 (RateLimiter 테스트)</button>
@@ -3888,20 +3893,21 @@ else
 
   <div class="code-box">
     <div class="code-header">
-      <span class="code-path"><span class="code-lang">C#</span> FieldServer/Infrastructure/DbOperationProcessor.cs — 3-Lane Channel &amp; Trace 전파</span>
+      <span class="code-path"><span class="code-lang">C#</span> FieldServer/Infrastructure/DbOperationProcessor.cs — 캐릭터별 줄을 가진 3-Lane &amp; Trace 전파</span>
       <button class="copy-btn" type="button">복사</button>
     </div>
-    <pre><code data-lang="csharp">private readonly Channel&lt;Func&lt;CancellationToken, Task&gt;&gt; _admission = Bounded(64);
-private readonly Channel&lt;Func&lt;CancellationToken, Task&gt;&gt; _save      = Bounded(256);
-private readonly Channel&lt;Func&lt;CancellationToken, Task&gt;&gt; _content   = Bounded(128);
+    <pre><code data-lang="csharp">// 칸 수는 소비자 하나당이다. 소비자를 늘리면 레인 전체의 칸도 함께 늘어난다.
+private readonly Lane _admission = new(options.AdmissionWorkers, AdmissionCapacityPerWorker); // 64
+private readonly Lane _save      = new(options.SaveWorkers, 128);
+private readonly Lane _content   = new(options.ContentWorkers, 128);
 
-private async Task&lt;T&gt; EnqueueAsync&lt;T&gt;(DbLane lane, Func&lt;CancellationToken, Task&lt;T&gt;&gt; operation, T overloaded, CancellationToken token)
+private async Task&lt;T&gt; EnqueueAsync&lt;T&gt;(DbLane lane, long characterId, Func&lt;CancellationToken, Task&lt;T&gt;&gt; operation, T overloaded, CancellationToken token)
 {
     // 큐를 건너면 AsyncLocal(Activity.Current)이 끊긴다! 여기서 캡처해 소비자 루프에서 되살린다.
     var caller = Activity.Current;
     var completion = new TaskCompletionSource&lt;T&gt;(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    if (!Writer(lane).TryWrite(async stop =&gt;
+    if (!LaneOf(lane).TryWrite(characterId, async stop =&gt; // 캐릭터 ID로 소비자(줄)를 고른다
     {
         var previous = Activity.Current;
         Activity.Current = caller;
@@ -4122,7 +4128,7 @@ await transaction.CommitAsync(token);</code></pre>
           <td><strong>3. 5초 저장 폭주가 입장을 차단</strong></td>
           <td>주기 저장과 입장(<code>Acquire</code>)이 64칸 단일 DB 큐를 공유함</td>
           <td>1,000명 테스트 중 174,776건 Overloaded &amp; 2명 입장 실패</td>
-          <td><code>DbOperationProcessor</code>를 <code>Admission(64)/Save(256)/Content(128)</code> 3-Lane으로 격리</td>
+          <td><code>DbOperationProcessor</code>를 Admission/Save/Content 3-Lane으로 격리하고, 레인마다 캐릭터 ID로 고르는 소비자를 여럿 둔다</td>
         </tr>
         <tr>
           <td><strong>4. 파티 동시 수락 시 정원 초과</strong></td>
@@ -4162,7 +4168,7 @@ await transaction.CommitAsync(token);</code></pre>
         </tr>
         <tr>
           <td><strong><code>a568a9d</code><br>갱신 오류 번짐 &amp; 타이머 재진입</strong></td>
-          <td>200명 묶음(<code>group</code>) 중 한 Field가 실패하면 <code>Close(group)</code>으로 다른 맵 접속자까지 차단 + 5초 <code>System.Threading.Timer</code> 콜백이 이전 실행과 중첩</td>
+          <td>200건씩 묶은 갱신 배치(<code>group</code>) 중 한 Field가 실패하면 <code>Close(group)</code>으로 다른 맵 접속자까지 차단 + 5초 <code>System.Threading.Timer</code> 콜백이 이전 실행과 중첩</td>
           <td><code>Close(routeGroup)</code>으로 오류 격리 단위를 Field별로 축소 + <code>Interlocked.Exchange(ref _renewing, 1)</code>로 재진입 차단</td>
           <td>일괄 처리의 오류 격리 단위는 배치 크기가 아니라 <strong>장애 대상(Field) 단위</strong>여야 하며, 모든 <code>Timer</code> 콜백은 재진입을 방어해야 한다.</td>
         </tr>
@@ -4358,11 +4364,11 @@ await transaction.CommitAsync(token);</code></pre>
       <span class="pill pill-ch">CHAPTER 18</span>
       <span class="pill pill-page">pp. 519–542</span>
       <span class="pill pill-diff">확장 아키텍처</span>
-      <span class="pill pill-file">ServiceRegistry.cs · FieldRouteTable.cs · ScalingAdvisor.cs · production-gap.md</span>
+      <span class="pill pill-file">ServiceRegistry.cs · FieldRouteTable.cs · ScalingAdvisor.cs</span>
     </div>
     <h2>18장. 수평 확장 — 다중 Redis 서비스 디스커버리, 오토스케일링, 그리고 캐릭터 샤딩 청사진</h2>
     <p class="chapter-lead">
-      동시 접속자가 200명에서 1,000명, 그리고 10,000명으로 늘어날 때 서버를 내리지 않고 Field 채널을 붙였다 떼는 동적 디스커버리, 떨림(Flapping)을 막는 오토스케일 판단기, 그리고 다음 성장 벽인 "캐릭터 단위 샤딩과 사가(Saga)" 청사진까지 정리합니다.
+      동시 접속자가 1,000명, 10,000명으로 늘어날 때 서버를 내리지 않고 Field 채널을 붙였다 떼는 동적 디스커버리, 떨림(Flapping)을 막는 오토스케일 판단기, 그리고 다음 성장 벽인 "캐릭터 단위 샤딩과 사가(Saga)" 청사진까지 정리합니다.
     </p>
   </div>
 
@@ -4412,7 +4418,7 @@ await transaction.CommitAsync(token);</code></pre>
         <canvas id="lab16Canvas" width="780" height="195"></canvas>
       </div>
       <div class="lab-metrics">
-        <div class="lab-metric"><span class="k">활성 채널 / 총 정원</span><span class="v" id="lab16Cap">1채널 / 200명</span></div>
+        <div class="lab-metric"><span class="k">활성 채널 / 총 정원 (채널당 MaxCharacters 기본값 200 가정)</span><span class="v" id="lab16Cap">1채널 / 200명</span></div>
         <div class="lab-metric"><span class="k">현재 점유율</span><span class="v" id="lab16Occ">85%</span></div>
         <div class="lab-metric"><span class="k">연속 High / Low</span><span class="v" id="lab16Streak">0 / 0</span></div>
         <div class="lab-metric"><span class="k">최근 판단</span><span class="v" id="lab16Act">None</span></div>
@@ -4424,7 +4430,7 @@ await transaction.CommitAsync(token);</code></pre>
   <h3>18.3 다음 성장 벽: 캐릭터 단위 샤딩과 사가(Saga) 청사진</h3>
   <p>
     현재 아키텍처는 <strong>월드 단위 샤딩</strong>(월드마다 Game DB + DBWorker 1벌)까지 구현되어 있습니다.
-    만약 단일 월드에 수만 명이 몰려 Game DB 1대의 쓰기 한계를 넘게 된다면 어떻게 확장해야 할까요? <code>docs/production-gap.md</code>는 착수 범위를 명쾌하게 정의합니다:
+    만약 단일 월드에 수만 명이 몰려 Game DB 1대의 쓰기 한계를 넘게 된다면 어떻게 확장해야 할까요? 착수 범위는 다음과 같습니다:
   </p>
   <ul>
     <li><strong>샤드 키 = <code>CharacterId</code> + 매핑 표(<code>CharacterShard</code>)</strong>: 해시(<code>% N</code>) 대신 계정 DB의 매핑 표를 써야 새 샤드 추가 시 기존 캐릭터를 전부 이사시키지 않아도 됩니다.</li>
@@ -4517,7 +4523,7 @@ await transaction.CommitAsync(token);</code></pre>
 
   <h3>19.2 ServiceDrainService — 왜 StopAsync가 아니라 StoppingAsync인가?</h3>
   <p>
-    <code>SharedObservability/ServiceDrain.cs</code>는 .NET 10의 <code>IHostedLifecycleService.StoppingAsync</code>를 기가 막히게 활용합니다.
+    <code>SharedObservability/ServiceDrain.cs</code>는 .NET 11의 <code>IHostedLifecycleService.StoppingAsync</code>를 기가 막히게 활용합니다.
   </p>
   <div class="code-box">
     <div class="code-header">
@@ -4544,6 +4550,7 @@ await transaction.CommitAsync(token);</code></pre>
     <p>
       .NET 호스트는 종료 시 모든 서비스의 <code>StoppingAsync</code>를 먼저 끝낸 뒤 각 서비스의 <code>StopAsync</code>를 부릅니다.
       만약 <code>StopAsync</code>에서 접속자 저장을 시도하면 이미 Kestrel 웹 서버나 <code>FieldRuntime</code> 루프, <code>DbOperationProcessor</code>가 닫혀 버려 저장이 실패하고 오케스트레이터는 liveness 실패로 판단해 프로세스를 강제 킬(SIGKILL)합니다.
+      접속자 저장은 한 명씩 하지 않고 여럿을 함께 진행합니다(<code>FieldRuntime.DrainAsync</code>의 <code>Parallel.ForEachAsync</code>). 한 명씩 하면 1인당 게임 루프 왕복(틱 대기) 두 번과 DB 왕복 두 번이 그대로 더해져, 인원이 늘면 종료 시한을 넘기기 때문입니다. 함께 진행하면 틱 대기는 겹치고 DB 왕복은 입장 레인 소비자 수만큼 병렬로 돕니다. 그래도 걸리는 시간은 인원·DB 왕복 시간에 비례하므로 종료 시한(<code>Field:ShutdownTimeoutSeconds</code>)은 운영 환경에서 재서 정합니다.
       <code>StoppingAsync</code>에서 처리하면 드레인 내내 <strong>liveness = 200, readiness = 503</strong>을 유지하면서 완벽히 저장과 Gateway Handover를 마칠 수 있습니다! 또한 배포 스크립트(<code>Stop-Deployment.ps1</code>)는 <strong>Gateway → Field → NPC → CharacterInfo → DBWorker → Login</strong> 순서로 <code>ops</code> 전용 키로 <code>POST /internal/shutdown</code>을 호출합니다.
     </p>
   </div>
@@ -4660,7 +4667,7 @@ await transaction.CommitAsync(token);</code></pre>
       <span class="pill pill-ch">CHAPTER 20</span>
       <span class="pill pill-page">pp. 563–580</span>
       <span class="pill pill-diff">검증 · 실측</span>
-      <span class="pill pill-file">tests/* · performance-baseline.md · production-gap.md</span>
+      <span class="pill pill-file">tests/*</span>
     </div>
     <h2>20장. 4계층 자동 검증 전략과 1,000명 부하 실측 — 그리고 상용 서버와의 정직한 경계</h2>
     <p class="chapter-lead">
@@ -4696,7 +4703,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr>
           <td><strong>4. 헤드리스 봇 부하 &amp; 벤치마크</strong></td>
           <td><code>tests/LoadClient</code> · <code>tests/Benchmarks</code></td>
-          <td>실제 암호화 프로토콜을 말하는 봇 200~1,000대를 투입해 이동 RTT(p50/p95/p99), 대역폭, CPU, 큐 거절 건수 실측</td>
+          <td>실제 암호화 프로토콜을 말하는 봇을 최대 1,000대까지 투입해 이동 RTT(p50/p95/p99), 대역폭, CPU, 큐 거절 건수 실측</td>
           <td>감에 의존하지 않고 병목(19건/s 한계, DB 큐 포화)을 숫자로 규명</td>
         </tr>
       </tbody>
@@ -4707,7 +4714,7 @@ await transaction.CommitAsync(token);</code></pre>
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>측정 지표</th><th>개선 전 (AOI 없음 · QueueMove await)</th><th>개선 후 (1채널 200명)</th><th>채널 확장 (5채널 1,000명 · 20분)</th></tr>
+        <tr><th>측정 지표</th><th>개선 전 (AOI 없음 · QueueMove await)</th><th>개선 후 (1채널 · 봇 200대)</th><th>채널 확장 (5채널 1,000명 · 20분)</th></tr>
       </thead>
       <tbody>
         <tr><td><strong>안정 동시 접속</strong></td><td>32명 투입 시 <strong>T+18초에 31명 붕괴</strong></td><td><strong>200 / 200명 (끊김 0)</strong></td><td><strong>998 / 1,000명 (끊김 0)</strong></td></tr>
@@ -4718,6 +4725,10 @@ await transaction.CommitAsync(token);</code></pre>
       </tbody>
     </table>
   </div>
+  <p>
+    표의 인원은 개선 효과를 비교하려고 당시 투입한 봇 수일 뿐, <strong>서버나 채널이 받을 수 있는 인원을 뜻하지 않습니다.</strong>
+    수용 인원은 머신·DB·회선에 따라 달라지므로 이 서버를 쓰는 쪽이 자기 환경에서 <code>tests/LoadClient</code>로 재서 <code>Field:MaxCharacters</code>와 레인 소비자 수를 정합니다.
+  </p>
 
   <h3>20.3 상용 서버와 여전히 다른 점 — 정직한 경계선</h3>
   <p>
@@ -4753,7 +4764,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr>
           <td><strong>3. 시간·시계 가정</strong></td>
           <td>벽시계, 호스트 종료 시한, 큐 대기 시한, Windows 타이머 해상도(15.6ms)가 어긋나면 장애가 난다.</td>
-          <td>주석은 "기본 종료 시한 5초"였으나 .NET 10 기본은 30초. Lease 만료 판정은 DB 시계로 통일해 해결했고, 틱 지연 SLO는 측정 환경 조건과 함께 기록.</td>
+          <td>주석은 "기본 종료 시한 5초"였으나 .NET 기본은 30초. Lease 만료 판정은 DB 시계로 통일해 해결했고, 틱 지연 SLO는 측정 환경 조건과 함께 기록.</td>
         </tr>
         <tr>
           <td><strong>4. 순서 가정</strong></td>
@@ -4849,7 +4860,7 @@ await transaction.CommitAsync(token);</code></pre>
     </div>
     <div class="card">
       <h4>Step 4. AOI 공간 격자 &amp; Zero-Alloc</h4>
-      <p>512px <code>SpatialGrid</code>, <code>Leave→Enter→Delta</code>, 객체 풀링, 원거리 차등 주기, <code>PacketFrameBuffer</code>로 N² 대역폭과 GC를 잡습니다. 즉시 헤드리스 봇 200대로 RTT와 대역폭을 측정합니다!</p>
+      <p>512px <code>SpatialGrid</code>, <code>Leave→Enter→Delta</code>, 객체 풀링, 원거리 차등 주기, <code>PacketFrameBuffer</code>로 N² 대역폭과 GC를 잡습니다. 즉시 헤드리스 봇을 대량 투입해 RTT와 대역폭을 측정합니다!</p>
     </div>
     <div class="card">
       <h4>Step 5. 단일 Writer · 멱등 · 경제</h4>
@@ -4918,10 +4929,10 @@ await transaction.CommitAsync(token);</code></pre>
       </div>
     </div>
     <div class="quiz-item">
-      <div class="quiz-q">Q2. "한 맵에 200명이 모였을 때 CPU는 1%밖에 안 쓰는데 심각한 렉과 연결 끊김이 발생합니다. 어디부터 의심하시겠습니까?"</div>
+      <div class="quiz-q">Q2. "한 맵에 수백 명이 모였을 때 CPU는 1%밖에 안 쓰는데 심각한 렉과 연결 끊김이 발생합니다. 어디부터 의심하시겠습니까?"</div>
       <button class="quiz-toggle" type="button">정답 및 해설 보기 ▼</button>
       <div class="quiz-a">
-        이 저장소의 <code>performance-baseline.md</code>에서 실제로 겪은 그대로입니다! CPU가 낮은데 렉이 걸린다면 <strong>동기/직렬 대기 병목</strong>이 1순위 용의자입니다. ① 게임 루프(50ms) 안이나 TCP 수신 루프에서 HTTP/DB/타 서버 응답을 직렬로 <code>await</code>하고 있지 않은지, ② <code>TaskCompletionSource</code>에 <code>RunContinuationsAsynchronously</code>가 빠져 후속 작업이 루프 스레드를 점유하지 않는지, ③ N² 브로드캐스트로 패킷 크기 상한(8KB)이나 소켓 송신 버퍼가 터지고 있지 않은지 <strong>틱 소요 시간, 틱 밀림(Delay), 큐 깊이 메트릭</strong>으로 즉시 증명해야 합니다.
+        이 저장소의 부하 측정에서 실제로 겪은 그대로입니다! CPU가 낮은데 렉이 걸린다면 <strong>동기/직렬 대기 병목</strong>이 1순위 용의자입니다. ① 게임 루프(50ms) 안이나 TCP 수신 루프에서 HTTP/DB/타 서버 응답을 직렬로 <code>await</code>하고 있지 않은지, ② <code>TaskCompletionSource</code>에 <code>RunContinuationsAsynchronously</code>가 빠져 후속 작업이 루프 스레드를 점유하지 않는지, ③ N² 브로드캐스트로 패킷 크기 상한(8KB)이나 소켓 송신 버퍼가 터지고 있지 않은지 <strong>틱 소요 시간, 틱 밀림(Delay), 큐 깊이 메트릭</strong>으로 즉시 증명해야 합니다.
       </div>
     </div>
     <div class="quiz-item">
@@ -4983,7 +4994,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr>
           <td><strong>초급</strong><br>읽기·대조</td>
           <td><strong>문서·주석 정합성 감사</strong></td>
-          <td><code>docs/production-gap.md</code>·<code>docs/operations-runbook.md</code>에서 동작 서술 10개를 골라 실제 코드와 <code>git grep</code>으로 대조하고, 어긋난 주석(예: 종료 시한, 워커 순서 보장 등)을 실행 확인 결과에 맞춰 정정한다.</td>
+          <td><code>docs/operations-runbook.md</code>에서 동작 서술 10개를 골라 실제 코드와 <code>git grep</code>으로 대조하고, 어긋난 주석(예: 종료 시한, 워커 순서 보장 등)을 실행 확인 결과에 맞춰 정정한다.</td>
         </tr>
         <tr>
           <td><strong>중급 1</strong><br>회귀 방어</td>
@@ -5184,7 +5195,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td><strong>샤드 (Shard) — 2가지 뜻</strong></td><td><code>PacketDispatcher</code> 샤드 / 월드별 Game DB</td><td>① Gateway 세션 ID 해시로 나눈 전용 스레드+큐 쌍, ② 월드 단위로 분리된 Game DB+DBWorker 데이터 샤드.</td></tr>
         <tr><td><strong>전용 스레드 (Dedicated Thread)</strong></td><td><code>new Thread</code> (Packet / Redis / Admission)</td><td>Gateway에만 3종 전용 스레드가 있다. <code>RedisProcessor</code>는 단일 스레드가 아니라 기본 2개 전용 스레드가 큐를 소비.</td></tr>
         <tr><td><strong>협력적 취소 · Task 관측</strong></td><td><code>CancellationToken</code>, <code>ObservedTaskExtensions.Observe</code></td><td>취소는 작업이 토큰을 확인해야 멈추며 부분 완료를 남길 수 있다. fire-and-forget Task 예외는 반드시 관측해야 침묵사를 막는다.</td></tr>
-        <tr><td><strong>정상 종료 (Drain) · <code>ShutdownTimeout</code></strong></td><td><code>ServiceDrainService</code>, <code>StoppingAsync</code></td><td><code>readiness=503</code>으로 신규 유입을 막고 접속자 저장·반납 후 종료. .NET 10 기본 호스트 시한은 30초이며 실패 시 <code>ExitCode=2</code>.</td></tr>
+        <tr><td><strong>정상 종료 (Drain) · <code>ShutdownTimeout</code></strong></td><td><code>ServiceDrainService</code>, <code>StoppingAsync</code></td><td><code>readiness=503</code>으로 신규 유입을 막고 접속자 저장·반납 후 종료. Field의 종료 시한은 <code>Field:ShutdownTimeoutSeconds</code>(기본 30초)이며 실패 시 <code>ExitCode=2</code>.</td></tr>
         <tr><td><strong>재접속 (Resume) vs 인계 (Handover)</strong></td><td><code>ResumeToken</code>, <code>HandoverStore</code>(12초 TTL, <code>GETDEL</code>)</td><td>Resume은 같은 Gateway 재결합(60초 유예), Handover는 내려가는 Gateway에서 다른 Gateway로 로그인 없이 입장을 넘기는 절차.</td></tr>
         <tr><td><strong>3단계 맵 전이 (Transfer)</strong></td><td><code>prepare</code> · <code>commit</code> · <code>activate</code> (실패 시 <code>cancel</code>)</td><td>도착 Field 예약 → 출발 Field 저장·Lease 반납 → 도착 Field 새 <code>OwnerEpoch</code> 활성화. 포털과 채널 변경이 같은 프로토콜을 공유.</td></tr>
         <tr><td><strong>인스턴스 맵 (Instanced Map)</strong></td><td><code>MapCatalog.IsInstanced</code>, <code>instance-slot:*</code></td><td>파티 단위로 빈 채널을 배정받는 맵. 마지막 1명이 퇴장할 때 Lua로 슬롯을 즉시 반납(60초 TTL은 비정상 종료 안전망).</td></tr>
@@ -5205,7 +5216,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td><strong>구조화 로그 · 상관 ID · 카디널리티</strong></td><td>Serilog, <code>CorrelationId</code>(W3C <code>traceparent</code>), <code>Meter</code></td><td>메시지 템플릿과 속성을 분리해 기록하고 <code>Activity.Current.TraceId</code>로 서버 간 로그를 연결. 고카디널리티 ID는 메트릭 라벨 금지.</td></tr>
         <tr><td><strong>Liveness / Readiness</strong></td><td><code>/health/live</code>, <code>/health/ready</code></td><td>Liveness는 프로세스 생존, Readiness는 신규 트래픽 수용 가능 여부(Drain 시작 시 즉시 503).</td></tr>
         <tr><td><strong>계약 검사 · 종단 검사 · 변이 실험</strong></td><td><code>DatabaseContractVerification</code>, <code>EndToEndChecks</code></td><td>계약 검사(3종 DB 동일 계약 검증), 종단 검사(15개 프로세스 전 구간), 변이 실험(방어선 1줄 제거 시 테스트 실패 확인).</td></tr>
-        <tr><td><strong>아웃박스 · 재화 원장 · 사가 · RPO/RTO</strong></td><td><code>Invoke-PitrDrill.ps1</code>, <code>production-gap.md</code></td><td>아웃박스(트랜잭션 내 이벤트 행), 재화 원장(추가 전용 장부), 사가(보상 트랜잭션), RPO(허용 데이터 손실 시간)/RTO(복구 목표 시간).</td></tr>
+        <tr><td><strong>아웃박스 · 재화 원장 · 사가 · RPO/RTO</strong></td><td><code>Invoke-PitrDrill.ps1</code></td><td>아웃박스(트랜잭션 내 이벤트 행), 재화 원장(추가 전용 장부), 사가(보상 트랜잭션), RPO(허용 데이터 손실 시간)/RTO(복구 목표 시간).</td></tr>
       </tbody>
     </table>
   </div>
@@ -5332,9 +5343,13 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td><strong>Gateway</strong></td><td><code>Gateway:FieldDiscoveryIntervalSeconds</code></td><td><code>3</code></td><td>Redis 서비스 등록소에서 Field 라우트 테이블 갱신 주기(1~60초)</td></tr>
         <tr><td><strong>Gateway</strong></td><td><code>Gateway:TicketSigningKey</code> / <code>OpsBusKey</code> / <code>GatewayBusKey</code></td><td>환경변수 필수</td><td>티켓·운영 명령·채팅/파티 Pub/Sub HMAC-SHA256 서명 키(비면 기동 실패)</td></tr>
         <tr><td><strong>Field</strong></td><td><code>Field:WorldId</code> / <code>ChannelId</code> / <code>MapId</code> / <code>ServedMapIds</code></td><td><code>1</code> / <code>1</code> / <code>1</code> / <code>[1]</code></td><td>담당 월드·채널·기본 맵·서빙 맵 목록(<code>MapId</code> 포함 및 <code>ServiceIdentity:WorldId</code> 일치 필수)</td></tr>
-        <tr><td><strong>Field</strong></td><td><code>Field:MaxCharacters</code></td><td><code>200</code></td><td>채널당 최대 수용 캐릭터 수(1~500 <code>MaxCharactersCeiling</code> 범위 검증)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:MaxCharacters</code></td><td><code>200</code></td><td>채널당 수용 인원(1 이상). 코드에 상한은 없다 — 머신마다 다르므로 운영 환경에서 부하를 재서 정한다</td></tr>
         <tr><td><strong>Field</strong></td><td><code>Field:LeaseSeconds</code> / <code>CleanupIntervalSeconds</code></td><td><code>15</code> / <code>1</code></td><td>입장 기록 갱신 만료 시한 / 만료 정리 주기(초)</td></tr>
-        <tr><td><strong>Field</strong></td><td><code>Field:SaveIntervalSeconds</code> / <code>SaveWorkers</code></td><td><code>5</code> / <code>2</code></td><td>캐릭터별 주기 저장·Lease 갱신 주기(1~30초) / Save 레인 동시 소비자 수(1~8)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:SaveIntervalSeconds</code> / <code>SaveWorkers</code></td><td><code>5</code> / <code>2</code></td><td>캐릭터별 주기 저장·Lease 갱신 주기(1~30초) / Save 레인 동시 소비자 수(1 이상)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:AdmissionWorkers</code> / <code>ContentWorkers</code></td><td><code>1</code> / <code>1</code></td><td>Admission·Content 레인 동시 소비자 수(1 이상). 요청은 캐릭터 ID로 소비자를 골라 캐릭터별 순서를 지킨다. 세 레인 합계 × Field 수가 DBWorker 동시 요청 제한을 넘지 않게 맞춘다</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:ShutdownTimeoutSeconds</code></td><td><code>30</code></td><td>정상 종료 시한(1 이상). 접속자 전원의 마지막 저장·Lease 반납이 이 안에 끝나야 한다</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:MaxVisiblePlayers</code></td><td><code>0</code></td><td>세션 하나가 동시에 보는 다른 캐릭터 수 상한(0이면 무제한). 넘으면 가까운 순으로 자르고, 이미 보던 캐릭터를 우대해 경계 떨림을 막는다</td></tr>
+        <tr><td><strong>DBWorker</strong></td><td><code>RelationalDatabase:MaxPoolSize</code></td><td><code>64</code></td><td>커넥션 풀 상한이자 DBWorker 동시 DB 요청 제한(<code>DbRequestLimiter</code>). 초과 요청은 503 <code>Overloaded</code>. SQLite는 8 고정</td></tr>
         <tr><td><strong>Field</strong></td><td><code>Field:GameTcpPort</code> / <code>AdvertiseHost</code></td><td><code>25219</code> / <code>127.0.0.1</code></td><td>Gateway 내부 게임 링크 TCP 포트 / 등록소 광고 호스트</td></tr>
         <tr><td><strong>Field</strong></td><td><code>Field:ReviveWaitSeconds</code> / <code>DeferredItemLifetimeMs</code></td><td><code>5</code> / <code>5000</code></td><td>사망 후 부활 대기(0~300초) / Gateway 미수신 패킷 보관 수명(1~60,000ms)</td></tr>
         <tr><td><strong>Field</strong></td><td><code>Field:SectorSize</code> / <code>AoiRadius</code> / <code>NearRadius</code></td><td><code>512</code> / <code>1</code> / <code>640</code></td><td>AOI 공간 격자 크기(64~8192px) / 시야 반경(1=3×3 섹터) / 근거리 반경(px)</td></tr>
@@ -5378,7 +5393,7 @@ await transaction.CommitAsync(token);</code></pre>
 </section>
 
       <footer class="book-footer">
-        <p><strong>C# MMORPG 서버 아키텍처 &amp; 주요 코드 완전 정복</strong> — .NET 10 · ASP.NET Core · SuperSocketLite2 · Redis · MySQL/PostgreSQL/SQLite</p>
+        <p><strong>C# MMORPG 서버 아키텍처 &amp; 주요 코드 완전 정복</strong> — .NET 11 · ASP.NET Core · SuperSocketLite2 · Redis · MySQL/PostgreSQL/SQLite</p>
         <p>이 단일 HTML 문서는 외부 CDN 없이 오프라인 환경에서도 모든 SVG 다이어그램, 16개의 인터랙티브 시뮬레이터, 4개의 검색형 완전 레퍼런스 부록이 완벽하게 동작하도록 설계되었습니다.</p>
       </footer>
     </article>
@@ -6436,10 +6451,10 @@ await transaction.CommitAsync(token);</code></pre>
     $('lab13SaveStorm').addEventListener('click', () => {
       if ($('lab13SingleLane').checked) {
         lanes.single = 64;
-        log.innerHTML = `<span style="color:var(--rose);">🌊 [단일 큐] 200명 주기 저장 폭주 → 64칸 즉시 포화! 136건 Overloaded 거절! 이제 [신규 입장]을 눌러보세요!</span><br>` + log.innerHTML;
+        log.innerHTML = `<span style="color:var(--rose);">🌊 [단일 큐] 주기 저장 200건 동시 폭주 → 64칸 즉시 포화! 136건 Overloaded 거절! 이제 [신규 입장]을 눌러보세요!</span><br>` + log.innerHTML;
       } else {
         lanes.save = Math.min(256, lanes.save + 200);
-        log.innerHTML = `<span style="color:var(--amber);">🌊 [3-Lane] 200명 주기 저장이 Save(256) 레인에만 쌓임 — Admission과 Content 레인은 0% 여유!</span><br>` + log.innerHTML;
+        log.innerHTML = `<span style="color:var(--amber);">🌊 [3-Lane] 주기 저장 200건이 Save(256) 레인에만 쌓임 — Admission과 Content 레인은 0% 여유!</span><br>` + log.innerHTML;
       }
       render();
     });

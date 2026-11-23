@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    docs/production-gap.md 에서 "구현됨"으로 적은 운영 기능을 실행 중인 서버로 한 번에 검증한다.
+    상용 운영에 필요한 기능(키 꾸러미, 암호화 연결, 대기열, Gateway 교체 등)을 실행 중인 서버로 한 번에 검증한다.
 
 .DESCRIPTION
     서버를 띄우고, 실행 중이어야만 확인할 수 있는 것들을 순서대로 돌린 뒤 내린다.
@@ -12,7 +12,7 @@
       4. 대기열 순번 밀어 주기
       5. Gateway 무중단 교체
 
-    부하 시험은 25분이 걸리므로 여기에 넣지 않는다 — docs/performance-baseline.md 의 명령을 따로 쓴다.
+    부하 시험은 오래 걸리고 머신마다 결과가 다르므로 여기에 넣지 않는다 — tests/LoadClient 를 따로 돌린다.
 #>
 param(
     [switch]$SkipBuild
@@ -38,7 +38,7 @@ try {
     $thumbprint = (Get-Content -LiteralPath (Join-Path $repositoryRoot ".local-data\certs\client-link.thumbprint") -Raw).Trim()
     $loginThumbprint = (Get-Content -LiteralPath (Join-Path $repositoryRoot ".local-data\certs\login.thumbprint") -Raw).Trim()
     $env:MMORPG_OPS_KEY = (& (Join-Path $PSScriptRoot "Get-InternalKeyEnvironment.ps1") -BaseKey $env:MMORPG_INTERNAL_KEY)["Ops__ApiKey"]
-    $checks = Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\net10.0\EndToEndChecks.dll"
+    $checks = Join-Path $repositoryRoot "tests\EndToEndChecks\bin\Debug\EndToEndChecks.dll"
 
     Write-Host "`n=== End-to-end checks over the encrypted client link ==="
     dotnet $checks --gateway-thumbprint $thumbprint --login-thumbprint $loginThumbprint --log-db (Join-Path $repositoryRoot ".local-data\sqlite\log.db")

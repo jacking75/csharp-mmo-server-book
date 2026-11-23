@@ -42,7 +42,7 @@ if ([string]::IsNullOrWhiteSpace($PublishRoot)) {
 $migrator = Join-Path $PublishRoot "database-migrator\DatabaseMigrator.dll"
 if (-not (Test-Path -LiteralPath $migrator)) {
     # 배포 산출물이 없으면 개발 빌드 산출물로도 돌 수 있게 한다.
-    $migrator = Join-Path $repositoryRoot "tools\DatabaseMigrator\bin\Debug\net10.0\DatabaseMigrator.dll"
+    $migrator = Join-Path $repositoryRoot "tools\DatabaseMigrator\bin\Debug\DatabaseMigrator.dll"
 }
 if (-not (Test-Path -LiteralPath $migrator)) {
     throw "DatabaseMigrator build output is missing. Run tools/deploy/Publish-Servers.ps1 first."

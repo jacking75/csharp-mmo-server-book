@@ -96,7 +96,7 @@ public class ProtocolCompatibilityTests
     [Fact]
     public void 위치만_바뀐_delta는_전체_상태보다_훨씬_작다()
     {
-        // AOI 이전 기준선의 캐릭터 한 명분은 88바이트였다(docs/performance-baseline.md 4.3).
+        // AOI 이전 기준선의 캐릭터 한 명분은 88바이트였다.
         // 위치를 뺀 상태를 중첩 객체로 빼고 참조를 null로 두는 것이 이 차이의 근거다 —
         // MemoryPack은 null 참조를 1바이트 표식으로만 적는다. 필드별 nullable로는 줄지 않는다.
         var enter = MemoryPackSerializer.Serialize(new PlayerEnterData

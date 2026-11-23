@@ -19,7 +19,7 @@ namespace LoginServer.Infrastructure.Discovery;
 /// 단일 프로세스이고 이미 등록소를 읽고 있어, 이 판단을 둘 자리로 알맞다.
 ///
 /// <b>여기서 프로세스를 띄우거나 내리지는 않는다.</b> 그것은 오케스트레이터의 일이고, 이 저장소에는
-/// 오케스트레이터가 없다(docs/production-gap.md). 대신 판단을 남기고 <c>/ops/scaling</c> 으로 내보낸다 —
+/// 오케스트레이터가 없다. 대신 판단을 남기고 <c>/ops/scaling</c> 으로 내보낸다 —
 /// <c>tools/ops/Invoke-AutoScale.ps1</c> 이 그것을 읽어 실제로 움직인다. 판단과 실행을 나눈 덕에
 /// 실행 쪽이 무엇이든(로컬 스크립트든 쿠버네티스든) 판단은 그대로 쓸 수 있다.
 /// </summary>
