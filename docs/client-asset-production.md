@@ -78,7 +78,7 @@ dotnet run --project TestClient --no-build -- weapons     # 무기 도감
 추가 무기 28~36(장미 결투검, 쌍날 분쇄도끼, 황동 손쇠뇌, 해신 삼지창, 영혼 등불지팡이, 사슬 파쇄추, 가시 수호검, 용각 대궁, 별무늬 룬대검)은 요구 레벨 5/6/6/7/7/8/8/9/9에 따라 고블린·골렘·오우거에게서 얻는다.
 
 - 사냥으로 얻는 신규 93종은 모두 귀속·판매가 0이다. 일반 몬스터는 품목별 12/1000, 골렘·오우거는 20/1000 확률이며 드롭 행은 독립 판정이라 한 번에 여러 개가 나올 수 있다. 확률의 원본은 `data/master/npc_drop.csv`, 상점 재고는 `data/maps/1-village.json`이다.
-- 인벤토리가 가득 차면 일반 드롭은 포기 알림을 받는다. 보스 퀘스트의 확정 보상은 별도로 보호된다. 퀘스트·상점 규칙은 [콘텐츠 규칙](../book/part5-content/ch22-quest-trade-party-chat.md)을 본다.
+- 인벤토리가 가득 차면 일반 드롭은 포기 알림을 받는다. 보스 퀘스트의 확정 보상은 별도로 보호된다. 퀘스트·상점 규칙은 [경제·사회 시스템](../mmorpg-server-architecture-book.html#ch14)을 본다.
 
 ## 어셋과 서버 상태의 연결
 
@@ -95,7 +95,7 @@ dotnet run --project TestClient --no-build -- weapons     # 무기 도감
 
 ## 버전
 
-패킷 구조가 바뀌면 프로토콜 버전을 올리고(`SharedProtocol/PacketHeader.cs`, 현재 4), 외형·콘텐츠가 바뀌면 클라이언트 콘텐츠 버전을 올린다(`SharedProtocol/ClientBuild.cs`, 현재 1.3.1). MemoryPack 객체에 필드를 추가하면 구버전이 읽지 못하므로 서버와 클라이언트를 함께 배포한다. LoginServer의 `ClientAccess:MinimumClientVersion`(현재 `1.3.1`)을 같은 값으로 맞추고, 환경변수로 재정의한다면 그것도 맞춘다. `ClientUpdateUrl`의 예제 주소는 실제 배포 주소로 바꾼다. 패킷 규약은 [네트워크 프로토콜](../book/part2-network/ch04-packets.md)을 본다.
+패킷 구조가 바뀌면 프로토콜 버전을 올리고(`SharedProtocol/PacketHeader.cs`, 현재 4), 외형·콘텐츠가 바뀌면 클라이언트 콘텐츠 버전을 올린다(`SharedProtocol/ClientBuild.cs`, 현재 1.3.1). MemoryPack 객체에 필드를 추가하면 구버전이 읽지 못하므로 서버와 클라이언트를 함께 배포한다. LoginServer의 `ClientAccess:MinimumClientVersion`(현재 `1.3.1`)을 같은 값으로 맞추고, 환경변수로 재정의한다면 그것도 맞춘다. `ClientUpdateUrl`의 예제 주소는 실제 배포 주소로 바꾼다. 패킷 규약은 [네트워크 프로토콜](../mmorpg-server-architecture-book.html#ch03)을 본다.
 
 배포 시 서버와 클라이언트의 맵·PNG·마스터를 같은 릴리스로 반영한다. 새 아이템이나 머리 코드가 저장된 뒤에는 이전 마스터나 구버전 바이너리만으로 되돌리지 않는다. 구버전은 새 코드를 처리하지 못하므로 변환 마이그레이션이나 Master/Game의 일관된 복구 계획이 필요하다.
 

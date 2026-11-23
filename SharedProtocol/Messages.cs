@@ -8,7 +8,7 @@ namespace SharedProtocol;
 // 그래서 모든 DTO의 모든 멤버에 번호를 명시한다. 상속받은 타입은 PacketBase의 0~2 다음인 3부터 센다.
 //
 // 규약: 새 필드는 항상 끝 번호로만 추가한다. 번호를 바꾸거나 지운 번호를 재사용하지 않는다.
-// 자세한 것은 book/part2-network/ch04-packets.md.
+// 자세한 것은 mmorpg-server-architecture-book.html#ch03.
 
 [MemoryPackable]
 public partial class PacketBase

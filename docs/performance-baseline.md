@@ -16,7 +16,7 @@
 
 여기 적힌 수치는 앞으로의 모든 최적화(AOI·delta·직렬화, 맵당 부하 목표, 할당 최적화)가 **개선폭을 비교할 대상**이다. 측정 도구는 `tests/LoadClient`다.
 
-서버 구성은 [서버 아키텍처](../book/part1-start/ch03-architecture.md)를, 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다.
+서버 구성은 [서버 아키텍처](../mmorpg-server-architecture-book.html#ch02)를, 실행법은 [프로젝트 사용 안내](usage.md)를 참고한다.
 
 ---
 
@@ -507,7 +507,7 @@ Field는 `InvalidRequest`를, 클라이언트는 `FieldEntryRejected`(1102)를 �
 
 이 문서는 AOI 구현에서 **무엇을 만들었고, 그것이 숫자로 얼마나 달라졌는지**를 남긴다.
 
-`book/part1-start/ch03-architecture.md`에는 섹터 기반 AOI 설계가 그림까지 그려져 있었지만 그 문서 스스로 "구현 완료를 의미하지 않는다"고 적어 두고 있었다. 실제 코드는 같은 맵의 **전체 상태**를 100ms마다 모든 사람에게 보냈다. 이 문서는 그 설계를 실제로 구현한 결과다.
+초기 아키텍처 설계 문서에는 섹터 기반 AOI 설계가 그림까지 그려져 있었지만 그 문서 스스로 "구현 완료를 의미하지 않는다"고 적어 두고 있었다. 실제 코드는 같은 맵의 **전체 상태**를 100ms마다 모든 사람에게 보냈다. 이 문서는 그 설계를 실제로 구현한 결과다([시야(AOI) 해설](../mmorpg-server-architecture-book.html#ch10)).
 
 비교 대상은 [부하 측정 기준선]()이다. 측정 조건과 도구는 그 문서와 같다.
 
@@ -624,7 +624,7 @@ Field는 `InvalidRequest`를, 클라이언트는 `FieldEntryRejected`(1102)를 �
 
 #### 1.6 하지 않은 것과 그 이유
 
-- **`ArrayPool`/`IBufferWriter`로 패킷 버퍼를 풀링하지 않았다.** 기준선의 메트릭 실측에서 GC는 이미 용의자가 아니었고(할당 2.76 MB/s, 일시정지 32ms/100초), AOI 적용 후 200명에서도 2.35 MB/s다(3절). 버퍼를 스레드 사이로 돌려주는 수명 관리를 들이는 값이 지금 얻는 것보다 크다. 프로파일러가 이 자리를 지목하면 그때 한다([할당과 측정](../book/part7-operations/ch31-scale-out.md) 4절).
+- **`ArrayPool`/`IBufferWriter`로 패킷 버퍼를 풀링하지 않았다.** 기준선의 메트릭 실측에서 GC는 이미 용의자가 아니었고(할당 2.76 MB/s, 일시정지 32ms/100초), AOI 적용 후 200명에서도 2.35 MB/s다(3절). 버퍼를 스레드 사이로 돌려주는 수명 관리를 들이는 값이 지금 얻는 것보다 크다. 프로파일러가 이 자리를 지목하면 그때 한다([Zero-Alloc 버퍼와 풀링](../mmorpg-server-architecture-book.html#ch03)).
 - **엔티티 ID를 세션별 짧은 핸들로 줄이지 않았다.** delta 15바이트 중 8바이트가 `CharacterId`다. 절반을 더 줄일 수 있지만 세션마다 ID 매핑표를 유지해야 한다. 상용 서버는 대개 이렇게 한다 — 여기서는 대역폭이 아직 병목이 아니므로 하지 않았다.
 - **커스텀 비트 스트림 직렬화기를 만들지 않았다.** 애초에 정한 범위 밖이다.
 
@@ -809,5 +809,5 @@ MemoryPack은 **컴파일 시점의 타입으로** 직렬화한다. 여기서 �
 ### 6. 관련 문서
 
 - [부하 측정 기준선]() — 비교 대상이 된 기준선
-- [패킷 규약](../book/part2-network/ch04-packets.md) — Enter/Delta/Leave의 배치와 호환성 규칙
-- [서버 아키텍처](../book/part1-start/ch03-architecture.md) — AOI 설계 원본
+- [패킷 규약](../mmorpg-server-architecture-book.html#ch03) — Enter/Delta/Leave의 배치와 호환성 규칙
+- [시야(AOI)와 Delta 동기화](../mmorpg-server-architecture-book.html#ch10) — AOI 설계와 구현

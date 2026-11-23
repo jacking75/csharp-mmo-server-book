@@ -30,7 +30,7 @@ var queuePushCheck = args.Contains("--queue-push", StringComparer.Ordinal);
 // Gateway 무중단 교체. 스크립트가 이 파일을 보고 Gateway 를 내린다.
 var handoverReadyFile = GetArgument(args, "--handover-ready-file", string.Empty);
 // Gateway 가 "입장을 다른 Gateway 에게 넘겼다"고 알리는 값. 열거형은 Gateway 내부에 있으므로
-// 여기서는 규약으로 값을 고정한다 — book/part2-network/ch04-packets.md 참고.
+// 여기서는 규약으로 값을 고정한다 — mmorpg-server-architecture-book.html#ch03 참고.
 const short GatewayHandoverResult = 1012;
 
 using var http = PinnedHttpClient.Create(loginUrl, loginThumbprint, TimeSpan.FromSeconds(10));

@@ -1,7 +1,7 @@
 # Gateway 서버 — 아키텍처
 
 이 문서는 게이트웨이 서버의 **스레딩·동시성 모델**, **데이터 흐름**, **방어 로직**, **수명주기**,
-**확장점**을 설명한다. 개요와 사용법은 [`README.md`](README.md)를, 전체 학습 순서는 [학습 경로](../book/appendix/d-reading-map.md)를 참고한다.
+**확장점**을 설명한다. 개요와 사용법은 [`README.md`](README.md)를, 전체 학습 순서는 [코드 탐색 지도](../mmorpg-server-architecture-book.html#appendix-c)를 참고한다.
 
 ---
 
@@ -308,7 +308,7 @@ StopAsync :  authTimeout.Stop → 네트워크 Stop → redis.Stop → fieldAdmi
 `ProtocolVersionMismatch=1008`, `ResumeRejected=1009`, `ServerShuttingDown=1010`, `KickedByOperator=1011`,
 `GatewayHandover=1012`, 그리고 Field 입장 실패 계열 `FieldUnavailable=1101` ~ `FieldLeaseLost=1104`.
 
-패킷 번호 할당표와 호환성 규칙 전체는 [패킷 규약](../book/part2-network/ch04-packets.md)에 있다.
+패킷 번호 할당표와 호환성 규칙 전체는 [패킷 규약](../mmorpg-server-architecture-book.html#ch03)과 [부록 A 패킷 레퍼런스](../mmorpg-server-architecture-book.html#appendix-a)에 있다.
 
 **Redis 계약(로그인 서버와 일치 필수)**: 로그인 서버가 `field-ticket:{ticket 해시}`(ticket 본문)와
 `login-generation:{accountId}`(최신 로그인 세대)를 쓰고(`LoginServer/Infrastructure/Redis/RedisKeys.cs`),

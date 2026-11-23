@@ -32,4 +32,4 @@ dotnet run --project FieldServer/FieldServer.csproj
 ### 단독 실행에 필요한 환경변수
 
 Field가 읽는 환경변수는 `Field__DbWorkerInternalKey`, `Field__InternalKeys__gateway`, `Field__InternalKeys__ops`, `Field__Redis`, `Discovery__Redis`다. 채널·맵을 여럿 띄울 때 프로세스마다 달라지는 값(`Urls`, `ServiceIdentity__*`, `Field__ChannelId`, `Field__GameTcpPort` 등)은 `tools/deploy/deployment.json`의 `Processes`와 `Start-Servers.ps1`에 있다. `Urls`의 기본값은 `http://127.0.0.1:25218`이다. 공통 절차(기본 키에서 쌍별 키를 유도해 환경변수로 넣는 방법)는 [LoginServer 단독 실행 환경변수](../LoginServer/README.md#단독-실행에-필요한-환경변수)를 따른다.
- 다중 맵 구성은 [프로젝트 사용 안내](../docs/usage.md)를, 전투·성장 규칙은 [전투와 성장 시스템](../book/part5-content/ch19-combat-growth.md)을 따른다.
+ 다중 맵 구성은 [프로젝트 사용 안내](../docs/usage.md)를, 전투·성장 규칙은 [전투와 성장 시스템](../mmorpg-server-architecture-book.html#ch13)을 따른다.

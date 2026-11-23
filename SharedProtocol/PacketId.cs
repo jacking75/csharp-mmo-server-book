@@ -1,7 +1,7 @@
 ﻿namespace SharedProtocol;
 
 /// <summary>
-/// 클라이언트와 서버가 주고받는 패킷의 번호다. 할당 규칙과 폐기 이력은 book/part2-network/ch04-packets.md에 있다.
+/// 클라이언트와 서버가 주고받는 패킷의 번호다. 할당 규칙과 폐기 이력은 mmorpg-server-architecture-book.html#ch03·#appendix-a에 있다.
 ///
 /// 규칙 두 가지만 지키면 된다.
 ///   1. 한 번 쓴 번호는 다시 쓰지 않는다. 폐기한 번호는 아래에 주석으로 남긴다.

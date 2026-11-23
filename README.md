@@ -8,16 +8,16 @@
 
 ## 이 저장소에서 배울 수 있는 것
 
-- **서버 권위 게임 루프** — 50ms 고정 틱, 단일 스레드 액터형 명령 처리, 이동·전투 검증 ([게임 루프](book/part4-field/ch12-tick-loop.md))
-- **세션 수명** — 로그인 토큰, 일회용 입장 티켓, 중복 접속 차단, 재접속 재개, Gateway 무중단 교체 ([세션 수명](book/part3-entry/ch11-session-lifecycle.md))
-- **단일 writer와 일관성** — lease·epoch·version, 멱등 영수증, 트랜잭션으로 아이템 복사를 막는 법 ([단일 writer와 일관성](book/part6-concurrency/ch27-single-writer-lease-epoch.md))
+- **서버 권위 게임 루프** — 50ms 고정 틱, 단일 스레드 액터형 명령 처리, 이동·전투 검증 ([게임 루프](mmorpg-server-architecture-book.html#ch08))
+- **세션 수명** — 로그인 토큰, 일회용 입장 티켓, 중복 접속 차단, 재접속 재개, Gateway 무중단 교체 ([세션 수명](mmorpg-server-architecture-book.html#ch07))
+- **단일 writer와 일관성** — lease·epoch·version, 멱등 영수증, 트랜잭션으로 아이템 복사를 막는 법 ([단일 writer와 일관성](mmorpg-server-architecture-book.html#ch16))
 - **시야(AOI) 동기화** — 공간 격자와 delta 전송 ([AOI 구현](docs/performance-baseline.md#aoi-measurements))
-- **네트워크** — 패킷 규약과 호환성, ECDHE + AES-GCM 암호화 링크 ([패킷 규약](book/part2-network/ch04-packets.md), [보안](book/part7-operations/ch34-security-cheat.md))
-- **수평 확장** — 월드 샤드, 맵·채널 분할, 서비스 디스커버리, 접속 대기열 ([확장](book/part7-operations/ch31-scale-out.md))
+- **네트워크** — 패킷 규약과 호환성, ECDHE + AES-GCM 암호화 링크 ([패킷 규약](mmorpg-server-architecture-book.html#ch03), [보안](mmorpg-server-architecture-book.html#ch04))
+- **수평 확장** — 월드 샤드, 맵·채널 분할, 서비스 디스커버리, 접속 대기열 ([확장](mmorpg-server-architecture-book.html#ch18))
 - **운영** — 정상 종료(drain), 마이그레이션, 백업·복구 훈련, 운영 API, 로그·메트릭·추적 ([운영 런북](docs/operations-runbook.md), [관측](docs/operations-runbook.md#observability))
-- **정직한 경계** — 상용 서버와 아직 다른 점과 그 이유([상용과의 차이](docs/production-gap.md)), 만들면서 틀렸던 것과 원인([겪은 실패와 그 원인](book/part7-operations/ch36-failures-vs-production.md))
+- **정직한 경계** — 상용 서버와 아직 다른 점과 그 이유([상용과의 차이](docs/production-gap.md)), 만들면서 틀렸던 것과 원인([겪은 실패와 상용과의 경계](mmorpg-server-architecture-book.html#ch20))
 
-코드와 설계를 이해하려면 아래 [문서 읽는 순서](#문서-읽는-순서)를 따라가면 된다. 낯선 용어는 [용어집](book/appendix/a-glossary.md)에서 찾는다.
+코드와 설계를 이해하려면 아래 [문서 읽는 순서](#문서-읽는-순서)를 따라가면 된다. 낯선 용어는 [용어 사전](mmorpg-server-architecture-book.html#appendix-b)에서 찾는다.
 
 ## 빠르게 실행해 보기
 
@@ -129,7 +129,7 @@ flowchart TB
 | DBWorkerServer | 월드별 Game DB와 함께 반복되는 월드 샤드 경계다. | 현재는 **월드당 활성 1대**를 전제로 하며, 같은 월드의 active-active나 캐릭터 단위 샤딩은 구현하지 않았다. |
 | CharacterInfoServer | 모든 월드의 캐릭터 API를 중계하는 전역 서비스다. | Redis 캐시를 사용하고 월드별 DBWorker를 기동 시 발견한다. 현재 배포 토폴로지는 단일 인스턴스다. |
 
-Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, 히스테리시스와 쿨다운으로 계산한다. 실제 프로세스 생성·종료는 오케스트레이터의 책임이며, 이 저장소에서는 `tools/ops/Invoke-AutoScale.ps1`이 로컬 구현을 담당한다. 서비스 등록소만 여러 Redis에 함께 기록하며, 게임 상태를 가진 Redis 자체는 아직 단일 장애 지점이다. 자세한 동작과 검증 결과는 [확장 설계](book/part7-operations/ch31-scale-out.md)에 있다.
+Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, 히스테리시스와 쿨다운으로 계산한다. 실제 프로세스 생성·종료는 오케스트레이터의 책임이며, 이 저장소에서는 `tools/ops/Invoke-AutoScale.ps1`이 로컬 구현을 담당한다. 서비스 등록소만 여러 Redis에 함께 기록하며, 게임 상태를 가진 Redis 자체는 아직 단일 장애 지점이다. 자세한 동작과 검증 결과는 [확장 설계](mmorpg-server-architecture-book.html#ch18)에 있다.
 
 ## 저장소 지도
 
@@ -147,12 +147,12 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 | `tools/` | DB 마이그레이션·기획 자료 파이프라인·백업 도구, 로컬 실행·배포·운영 스크립트 |
 | `database/migrations/` | SQLite·MySQL·PostgreSQL 마이그레이션 원본(올리기·내리기 쌍) |
 | `data/` | 기획 자료 원본(CSV)과 맵(JSON) |
-| `book/` | 서버 개발 학습서와 용어·패킷·설정·코드 지도 |
+| `mmorpg-server-architecture-book.html` | 단일 HTML 인터랙티브 서버 아키텍처·코드 해설서 (21장 · 16 시뮬레이터 · 부록 A~D) |
 | `docs/` | 실행·운영 절차와 측정 기록 5개 |
 
 ## 문서 읽는 순서
 
-학습 설명은 [책 목차](book/README.md) 한곳에서 관리한다. 처음에는 [1장](book/part1-start/ch01-welcome.md)부터 읽고, 필요한 주제를 찾아볼 때는 [부록 D 코드 읽기 지도](book/appendix/d-reading-map.md)를 이용한다. 용어는 [부록 A](book/appendix/a-glossary.md), 패킷 번호와 설정은 [부록 B](book/appendix/b-packet-ids.md)와 [부록 C](book/appendix/c-config-reference.md)에서 찾는다.
+학습 설명과 아키텍처·코드 해설은 단일 인터랙티브 해설서([`mmorpg-server-architecture-book.html`](mmorpg-server-architecture-book.html)) 한곳에서 관리한다. 브라우저로 바로 열어 [서문과 1장](mmorpg-server-architecture-book.html#preface)부터 읽고, 필요한 주제를 찾아볼 때는 [부록 C 코드 탐색 지도](mmorpg-server-architecture-book.html#appendix-c)를 이용한다. 패킷 ID는 [부록 A](mmorpg-server-architecture-book.html#appendix-a), 용어는 [부록 B](mmorpg-server-architecture-book.html#appendix-b), 서버 설정과 환경변수는 [부록 D](mmorpg-server-architecture-book.html#appendix-d)에서 바로 검색할 수 있다.
 
 `docs`에는 실행·운영 때 펼칠 절차와 측정 기록만 남긴다.
 
@@ -206,7 +206,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 - HP가 0이 되면 사망 상태가 되어 입력이 막히고 그 즉시 저장된다. 부활은 대기 시간이 지난 뒤 클라이언트 요청으로 처리한다.
 - NPC를 처치하면 경험치·레벨·골드·드롭이 DBWorker의 한 트랜잭션으로 반영된다. 처치마다 정해지는 멱등 키를 써서 같은 처치의 보상이 두 번 들어가지 않는다.
 - 인벤토리에는 칸 상한과 스택 수량이 있고, 가득 찬 상태의 드롭은 버려지며 그 사실을 클라이언트에 알린다.
-- 자세한 내용은 [전투와 성장 시스템](book/part5-content/ch19-combat-growth.md)에 있다.
+- 자세한 내용은 [전투와 성장 시스템](mmorpg-server-architecture-book.html#ch13)에 있다.
 
 ### 스킬과 버프
 
@@ -260,7 +260,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 
 ## 현재 범위의 경계
 
-전투와 성장 루프는 닫혔지만 폭이 좁다. NPC는 선공·추적하지 않고 맞았을 때만 반격하며, 드롭은 마지막 타격을 넣은 한 명이 전부 가져간다(파티 기여도 없음). 크리티컬·명중·회피·속성 저항은 없고 공격과 방어 두 축만 쓴다. 활성 맵 NPC의 위치·HP와 플레이어의 버프·스킬 쿨다운은 저장하지 않아 재시작·재접속 뒤 초기화된다. 그렇게 정한 이유는 [전투와 성장 시스템](book/part5-content/ch19-combat-growth.md)에 남겼다.
+전투와 성장 루프는 닫혔지만 폭이 좁다. NPC는 선공·추적하지 않고 맞았을 때만 반격하며, 드롭은 마지막 타격을 넣은 한 명이 전부 가져간다(파티 기여도 없음). 크리티컬·명중·회피·속성 저항은 없고 공격과 방어 두 축만 쓴다. 활성 맵 NPC의 위치·HP와 플레이어의 버프·스킬 쿨다운은 저장하지 않아 재시작·재접속 뒤 초기화된다. 그렇게 정한 이유는 [전투와 성장 시스템](mmorpg-server-architecture-book.html#ch13)에 남겼다.
 
 관심 영역(AOI) 기반 delta 동기화와 세션 재개, 채팅·파티·친구·길드·상점·우편·거래·퀘스트·랭킹, 채널·인스턴스 던전, 서비스 디스커버리와 동적 라우팅, 읽기 복제, 접속 대기열은 구현되어 있다.
 

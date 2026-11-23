@@ -430,7 +430,7 @@ tools\ops\Invoke-RecoveryDrill.ps1
 | POST | `/ops/item/restore` | 잃은 아이템 복구. 게임 로그의 "잃음" 한 줄이 근거다 |
 | POST | `/ops/character/transfer` | 계정 이관. 접속 중이면 거절된다 |
 
-**상태를 바꾸는 호출의 성공·실패, 검증에 걸려 거절한 호출, 조회, 인증 실패(401)가 모두 `OpsAuditLog`에 한 줄을 남긴다**(행위자는 키 이름이고, 인증 실패는 `(unauthenticated)`다. 자세한 것은 `book/part7-operations/ch34-security-cheat.md` 6절). "왜 안 됐냐"는 문의에 답하려면
+**상태를 바꾸는 호출의 성공·실패, 검증에 걸려 거절한 호출, 조회, 인증 실패(401)가 모두 `OpsAuditLog`에 한 줄을 남긴다**(행위자는 키 이름이고, 인증 실패는 `(unauthenticated)`다. 자세한 것은 [운영·보안·치팅 대응](../mmorpg-server-architecture-book.html#ch19)). "왜 안 됐냐"는 문의에 답하려면
 성공만큼 실패가 중요하다.
 
 **호출 준비.** Login은 https 전용이고 자체 서명 인증서라 지문을 고정해야 호출된다. 아래 5.2~5.6의 예시는
@@ -774,7 +774,7 @@ FROM OpsAuditLog WHERE TargetCharacterId = ? ORDER BY OccurredAtUnixMs DESC;
 
 이 문서는 6종 서버(로컬 기본 배치 15프로세스)가 **자기 상태를 밖으로 어떻게 말하는가**를 정리한다. 로그·메트릭·헬스체크·추적 네 가지 신호의 규약, 로컬에서 보는 법, 그리고 **장애가 났을 때 무엇을 어떤 순서로 보는가**가 담겨 있다.
 
-- 서버 구성은 [서버 아키텍처](../book/part1-start/ch03-architecture.md), 실행법은 [프로젝트 사용 안내](usage.md), 측정 기준선은 [부하 측정 기준선](performance-baseline.md)을 참고한다.
+- 서버 구성은 [서버 아키텍처](../mmorpg-server-architecture-book.html#ch02), 실행법은 [프로젝트 사용 안내](usage.md), 측정 기준선은 [부하 측정 기준선](performance-baseline.md)을 참고한다.
 
 ---
 
@@ -957,7 +957,7 @@ M01은 처음에 자체 헤더 `X-Request-Id`와 전용 `DelegatingHandler`를 �
 | **장비 변경 · 스킬 사용** | ❌ **끊긴다.** Gateway→Field 구간이 HTTP가 아니라 TCP(`ForwardPublicAsync`)이고, 상관 ID를 실으려면 `SharedProtocol` 패킷 봉투를 바꿔야 한다. 수신 처리도 틱 루프 안이라 서버 span이 없다. 이 경로는 "Field가 DBWorker를 부르는 client span"이 루트인 별도 트레이스로 시작한다 |
 | **DB 구간** | ⚠️ MySQL/PostgreSQL은 드라이버 계측(`MySqlConnector`/`Npgsql`)이 span을 만든다. **로컬 SQLite는 드라이버에 계측이 없어** DBWorker의 서버 span이 마지막 단계가 된다 |
 
-TCP 봉투에 상관 ID를 싣는 것은 **프로토콜 버저닝·패킷 무결성 쪽의 몫**이다([패킷 규약](../book/part2-network/ch04-packets.md)). 억지로 잇지 않았다. 이 구간은 여전히 끊긴다.
+TCP 봉투에 상관 ID를 싣는 것은 **프로토콜 버저닝·패킷 무결성 쪽의 몫**이다([패킷 규약](../mmorpg-server-architecture-book.html#ch03)). 억지로 잇지 않았다. 이 구간은 여전히 끊긴다.
 
 **요청이 없는 배경 루프는 이어 붙였다.** 게임 로그 전송(`GameLogClient`)·게임 로그 적재(`GameLogWriter`)·Field의 표 읽기 재시도는 일을 한 번 할 때마다 `BackgroundActivity.Start`로 새 루트 span을 연다(`ActivitySource` `MMORPG.Background`). 그 안의 로그와 나가는 HTTP 호출(`traceparent`)이 같은 ID를 공유하므로, 예를 들어 표 읽기 실패 때 Field의 `Catalog load failed` 로그와 DBWorker의 DB 오류 로그가 한 ID로 묶인다. 이전에는 이 로그들의 상관 ID가 비어 있었고 DBWorker는 매번 새 ID를 만들었다. 50ms 틱 루프 안에서는 쓰지 않는다.
 
@@ -1340,7 +1340,7 @@ app.MapGameServerHealthChecks();
 ### 10. 관련 문서
 
 - [부하 측정 기준선](performance-baseline.md) — 이 관측 수단으로 얻은 첫 수치와 병목 분석
-- [서버 아키텍처](../book/part1-start/ch03-architecture.md) — 프로세스 구성과 포트
+- [서버 아키텍처](../mmorpg-server-architecture-book.html#ch02) — 프로세스 구성과 포트
 
 ---
 

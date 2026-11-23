@@ -4128,10 +4128,121 @@ await transaction.CommitAsync(token);</code></pre>
           <td><strong>4. 파티 동시 수락 시 정원 초과</strong></td>
           <td>두 유저가 동시에 파티 수락 시 <code>GET → Count 체크 → SET</code> 비원자적 경합</td>
           <td>최대 정원보다 많은 인원이 한 파티에 들어감</td>
-          <td><code>PartyStore</code> Redis 원자 연산 + <code>VerifyPartyConcurrentJoinAsync</code> 구현 검사로 고정</td>
+          <td><code>PartyStore</code> Redis Lua 비교-후-쓰기(CAS) + <code>VerifyPartyConcurrentJoinAsync</code> 구현 검사로 고정</td>
         </tr>
       </tbody>
     </table>
+  </div>
+
+  <h3>16.4 커밋 이력으로 해부하는 실전 동시성 버그 5선 · 26항목 리뷰 체크리스트 · 6대 재현 기법</h3>
+  <p>
+    실제 공개 준비 리뷰 커밋(<code>a568a9d</code>, <code>b0c0135</code>)에서 포착·수정된 5건의 실전 결함은 대부분 <em>"테스트가 실패해서"</em>가 아니라 <strong>코드를 읽고 암묵적 가정을 의심하다가</strong> 발견되었습니다. 아래 표는 증상·원인·해결 방식을 한눈에 정리한 것입니다.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>커밋 · 사례</th><th>깨진 가정 (원인)</th><th>핵심 수정 방식</th><th>핵심 교훈</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong><code>b0c0135</code><br>전이 중 Lease 갱신 경쟁</strong></td>
+          <td>출발 Field <code>commit</code> 뒤 도착 Field <code>activate</code> 전 틈에 Gateway 5초 갱신 타이머가 출발 Field에 <code>renew</code> → <code>Missing</code> 응답을 "세션 유실"로 오인해 연결 강제 종료</td>
+          <td><code>_transferring</code> 집합 추가 + <code>_active.TryRemove(KeyValuePair)</code>로 키·값이 모두 일치할 때만 제거</td>
+          <td>"없음(Missing)" 응답은 "잃었다"와 "이동 중이다" 두 뜻이 있다. 상태 표시와 원자 조건 제거로 틈을 닫는다.</td>
+        </tr>
+        <tr>
+          <td><strong><code>a568a9d → b0c0135</code><br>귀속 아이템 규칙과 검사 회귀</strong></td>
+          <td>거래 정산에 귀속(<code>Tradable=0</code>) 차단을 추가하자 DB 계약 검사의 거래 경합 준비 데이터(아이템 2102)가 귀속이라 두 거래 모두 <code>NotFound</code>로 회귀</td>
+          <td>준비 데이터(2101, 2102)를 거래 가능으로 맞추고 귀속 아이템(2103) 거절 계약을 별도 단언으로 추가</td>
+          <td>동시성 시험은 준비 데이터와 도메인 규칙에 이중 결합돼 있다. 검증이 깨지면 테스트 자체의 낡음도 함께 점검한다.</td>
+        </tr>
+        <tr>
+          <td><strong><code>a568a9d</code><br>HTTP 스레드의 월드 수정</strong></td>
+          <td>Kestrel HTTP 스레드에서 불리는 <code>AdmissionRegistry.Renew</code>가 앞머리에서 <code>RemoveExpiredUnsafe()</code>를 호출해 게임 루프 전용 <code>FieldWorld</code> Dictionary를 직접 수정</td>
+          <td><code>Renew</code>는 만료 여부만 보고 <code>Missing</code>으로 답하고, 공개 <code>RemoveExpired()</code> 메서드 자체를 삭제(루프 안 <code>TakeExpired</code>로 단일화)</td>
+          <td>스레드 경계를 지키는 가장 강한 방법은 주석이 아니라 <strong>경계를 넘는 호출 경로(메서드) 자체를 없애는 것</strong>이다.</td>
+        </tr>
+        <tr>
+          <td><strong><code>a568a9d</code><br>갱신 오류 번짐 &amp; 타이머 재진입</strong></td>
+          <td>200명 묶음(<code>group</code>) 중 한 Field가 실패하면 <code>Close(group)</code>으로 다른 맵 접속자까지 차단 + 5초 <code>System.Threading.Timer</code> 콜백이 이전 실행과 중첩</td>
+          <td><code>Close(routeGroup)</code>으로 오류 격리 단위를 Field별로 축소 + <code>Interlocked.Exchange(ref _renewing, 1)</code>로 재진입 차단</td>
+          <td>일괄 처리의 오류 격리 단위는 배치 크기가 아니라 <strong>장애 대상(Field) 단위</strong>여야 하며, 모든 <code>Timer</code> 콜백은 재진입을 방어해야 한다.</td>
+        </tr>
+        <tr>
+          <td><strong><code>a568a9d</code><br>거래 확정 중복 정산</strong></td>
+          <td>두 유저가 확정한 직후 <code>await</code> 정산 중 <code>Confirm</code>이 재도착해 <code>BothConfirmed</code> 분기에 두 번 진입</td>
+          <td>루프 안에서 <code>Settling</code> 상태 표시를 원자적으로 켜고, 멱등 키도 호출마다 새 GUID 대신 거래 세션의 <code>TradeId</code>로 고정</td>
+          <td><code>await</code> 앞뒤로 Check-Then-Act가 걸치면 반드시 "처리 중" 상태 표시와 고정 멱등 키를 함께 둔다.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>신입·실무자를 위한 동시성 코드 리뷰 체크리스트 26항목</h4>
+  <p>
+    동시성 코드 리뷰에서 찾는 것은 버그가 아니라 <strong>코드에 숨어 있는 암묵적 가정</strong>입니다. 26개를 다 외울 필요 없이 <em>① 이 코드가 공유 상태를 바꾸는가? → ② 어느 스레드/프로세스에서 도는가? → ③ <code>await</code>·재시도·취소·실패 경로에 반쯤 끝난 상태가 남는가?</em> 3단계 질문으로 걸러 내세요.
+  </p>
+  <div class="filter-bar">
+    <input type="search" data-filter-table="tblConcurrencyChecklist" placeholder="체크리스트 필터링 (예: await, Timer, TryAdd, FOR UPDATE, 큐, 시계)...">
+  </div>
+  <div class="table-wrap">
+    <table id="tblConcurrencyChecklist">
+      <thead><tr><th>#</th><th>코드에서 이 모양을 보면</th><th>반드시 던질 질문</th><th>이 저장소의 실제 예</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><code>if (...) { ... }</code> 사이에 <code>await</code></td><td><code>await</code> 앞에서 확인한 조건이 뒤에서도 여전히 참인가?</td><td>거래 <code>BothConfirmed</code> → <code>Settling</code></td></tr>
+        <tr><td>2</td><td>루프 일감 A가 끝나고 다른 일감 B에서 이어받는 상태</td><td>A와 B 사이에 "처리 중" 상태 표시가 있는가?</td><td><code>Settling</code>, <code>_transferring</code></td></tr>
+        <tr><td>3</td><td><code>ContainsKey</code> / <code>TryGetValue</code> 뒤에 쓰기</td><td><code>TryAdd</code>·<code>GetOrAdd</code> 한 번의 원자 연산으로 줄일 수 있나?</td><td><code>_transferring.TryAdd</code></td></tr>
+        <tr><td>4</td><td>이벤트 핸들러 둘이 같은 컬렉션을 수정</td><td>접속/해제 순서가 뒤집히면 유령 항목이 남지 않는가?</td><td><code>ClientConnectionRegistry</code></td></tr>
+        <tr><td>5</td><td>스레드 풀에서 오는 비동기 이벤트</td><td>순서가 보장된다는 근거가 프레임워크 문서에 있는가?</td><td>SuperSocketLite 접속·해제</td></tr>
+        <tr><td>6</td><td><code>Read → 수정 → Set/Save</code></td><td>쓸 때 읽은 원본이 그대로인지 CAS/조건부 쓰기로 검증하는가?</td><td><code>PartyStore.Join</code> Lua CAS</td></tr>
+        <tr><td>7</td><td>재화·카운터를 <code>+=</code> 증분으로 사본 갱신</td><td>두 번 불려도 안전한가? 원본(DB) 응답으로 덮어쓸 수 있나?</td><td>거래 정산 뒤 DB 골드 재조회</td></tr>
+        <tr><td>8</td><td>외부 호출의 <code>RequestId/CommandId = Guid.NewGuid()</code></td><td>응답 유실 뒤 재시도할 때 같은 번호를 재사용하는가?</td><td><code>UnconfirmedSave</code>, <code>TradeId</code></td></tr>
+        <tr><td>9</td><td>오류 번호(<code>int</code>)를 다른 계층으로 그대로 전달</td><td>받는 쪽이 정확히 같은 <code>enum</code> 표로 해석하는가?</td><td><code>CharacterServiceResult</code> vs <code>EconomyResult</code></td></tr>
+        <tr><td>10</td><td>"불확실하면 재전송" 멱등 설계</td><td>재전송 요청의 <code>PayloadHash</code>(예: <code>OwnerEpoch</code> 포함)가 같은가?</td><td><code>OperationReceipt.PayloadHash</code></td></tr>
+        <tr><td>11</td><td>속도 한도·시각을 두 계층에서 각각 검사</td><td>상위 계층 한도 ≤ 하위 계층 한도이며 창 방식이 맞는가?</td><td>Gateway 30 ≤ Field 30 (단위 시험 고정)</td></tr>
+        <tr><td>12</td><td>고정 창(<code>>= 1초</code>)으로 횟수 계산</td><td>창 경계 2배 버스트 문제가 없나? 토큰 버킷이 낫지 않나?</td><td><code>PlayerState.SetInput</code> vs <code>SessionRateLimiter</code></td></tr>
+        <tr><td>13</td><td>만료·시한 비교(<code>&gt;=</code> vs <code>&gt;</code>)</td><td>정확히 만료 경계 시각에서 어느 쪽이 살아남는지 <code>FakeTimeProvider</code>로 검증했나?</td><td><code>AdmissionRegistry.IsExpired</code></td></tr>
+        <tr><td>14</td><td>주석의 "~스레드에서만 호출"</td><td><code>grep</code>으로 <code>await</code> 뒤·HTTP·타이머에서 부르는 곳이 정말 0건인가?</td><td><code>AnomalyWatch</code>, <code>FieldWorld</code></td></tr>
+        <tr><td>15</td><td>HTTP 핸들러·타이머 콜백에서 공유 상태 접근</td><td>게임 루프 밖에서 월드를 직접 만지지 않고 <code>OnLoopAsync</code>로 넘겼나?</td><td><code>AdmissionRegistry.Renew</code> 수정</td></tr>
+        <tr><td>16</td><td><code>System.Threading.Timer</code> 콜백</td><td>앞 호출이 끝나기 전 재진입을 막고, 미처리 예외를 <code>catch</code>하는가?</td><td><code>RenewOnce</code>(<code>Interlocked</code>), <code>AuthTimeoutMonitor</code></td></tr>
+        <tr><td>17</td><td>연관된 두 필드를 따로 대입</td><td>읽는 스레드가 두 대입 사이에 끼어들지 않도록 불변 객체 참조 하나로 교체할 수 있나?</td><td><code>FieldRouteTable</code> 불변 교체</td></tr>
+        <tr><td>18</td><td>상태 플래그 켜기(<code>Transferring</code>, <code>Settling</code>)</td><td>모든 <code>return</code>·<code>throw</code>·취소 경로에서 <code>try/finally</code>로 반드시 해제되는가?</td><td><code>FieldAdmissionProcessor._transferring</code></td></tr>
+        <tr><td>19</td><td>2단계 리소스 획득(DB Lease → 메모리 등록)</td><td>2단계가 실패·취소될 때 1단계를 보상 반납하는가?</td><td><code>FieldRuntime.JoinAsync</code></td></tr>
+        <tr><td>20</td><td>유한 큐 <code>TryWrite</code> / <code>Enqueue</code></td><td>가득 차면 <code>false</code>를 돌려주고 버린 수를 실제 메트릭으로 세는가?</td><td><code>GameLogWriter</code> (<code>FullMode.Wait</code> 수정)</td></tr>
+        <tr><td>21</td><td>요청과 응답/긴급 작업이 같은 큐 상한 공유</td><td>저우선 폭주가 고우선(입장·퇴장)을 굶기지 않도록 레인을 분리했는가?</td><td><code>DbOperationProcessor</code> 3-Lane</td></tr>
+        <tr><td>22</td><td>같은 상태가 두 곳(Field 메모리 vs DB/Redis)에 존재</td><td>어느 쪽이 Single Source of Truth인가? 사본은 원본 응답으로만 갱신하나?</td><td>파티(Redis), 골드(DB), 시야(<code>SessionVision</code>)</td></tr>
+        <tr><td>23</td><td><code>catch</code> 없는 <code>while (await ...)</code> 루프</td><td>예외 한 번으로 백그라운드 루프가 침묵사하지 않고 감지·복구되는가?</td><td><code>FieldGameServer.SendOutboundAsync</code></td></tr>
+        <tr><td>24</td><td><code>CancellationToken</code> 취소 이후</td><td>월드에서는 빠졌는데 최종 저장·Lease 반납이 빠진 "부분 완료"가 남지 않나?</td><td><code>LeaveAsync</code>, <code>ServiceDrainService</code></td></tr>
+        <tr><td>25</td><td>일괄 <code>foreach</code> 안의 외부 호출</td><td>한 건(한 Field)의 실패가 전체 묶음을 건너뛰거나 닫지 않도록 격리했나?</td><td><code>RenewActive</code>의 <code>routeGroup</code>별 <code>try/catch</code></td></tr>
+        <tr><td>26</td><td>두 개 이상의 행/자물쇠 동시 획득</td><td>항상 일관된 전역 순서(예: <code>CharacterId</code> 오름차순)로 잠가 데드락을 원천 차단했나?</td><td><code>EconomyRepository.TradeSettleAsync</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>드문 동시성 버그를 100% 결정적으로 재현하는 6대 기법</h4>
+  <div class="card-grid">
+    <div class="card">
+      <h4>1. 결정적 시계 (<code>FakeTimeProvider</code>)</h4>
+      <p>15초 Lease 만료를 기다리지 않고 <code>time.Advance(14s)</code>·<code>Advance(1s)</code>로 경계 조건을 밀리초 단위로 정확히 타격합니다.</p>
+    </div>
+    <div class="card">
+      <h4>2. 지연 주입 (<code>TaskCompletionSource</code>)</h4>
+      <p><code>FakeDbWorkerHandler</code>의 <code>HoldSaves</code>/<code>AllowSave</code>처럼 저장이나 거래 정산의 한가운데서 응답을 붙잡아 "정확히 겹치는 순간"을 매번 결정적으로 만듭니다.</p>
+    </div>
+    <div class="card">
+      <h4>3. 가짜 외부 서버 (Fake Handler)</h4>
+      <p>n번째 저장만 실패(<code>FailSaveNumber</code>)시키거나 타임아웃을 주입해 <code>UnconfirmedSave</code> 재전송과 실패 롤백 경로를 검증합니다.</p>
+    </div>
+    <div class="card">
+      <h4>4. 프로세스 일시 정지 (Suspend/Pause)</h4>
+      <p>DBWorker를 잠시 멈추거나 Redis <code>CLIENT PAUSE</code>를 걸어 백프레셔, 큐 포화, Lease 만료 후 좀비 writer 거절을 실측합니다.</p>
+    </div>
+    <div class="card">
+      <h4>5. 실제 3종 DB 동시 세션 경합</h4>
+      <p><code>Task.WhenAll</code>로 SQLite·MySQL 8·PostgreSQL에 동시 <code>Acquire</code>·상점 구매·거래 정산을 던져 격리 수준과 잠금 계약을 증명합니다.</p>
+    </div>
+    <div class="card">
+      <h4>6. 스트레스 반복 &amp; 정적 스캔</h4>
+      <p>경합 실험을 30~250라운드 반복해 확률을 100%로 끌어올리고, <code>git grep</code>으로 <code>Guid.NewGuid()</code>·<code>new Timer(</code>·빈 <code>catch</code>를 사전 선별합니다.</p>
+    </div>
   </div>
 </section>
 
@@ -4475,6 +4586,71 @@ await transaction.CommitAsync(token);</code></pre>
     </svg>
     <div class="figcaption">그림 19-1. 의존성의 역순으로 프로세스를 내리는 Stop-Deployment.ps1 종료 시퀀스.</div>
   </div>
+
+  <h3>19.5 신뢰 경계 6선, STRIDE 위협 모델과 치팅 대응 3분류 매트릭스</h3>
+  <p>
+    보안 설계는 "암호화를 켰다"로 끝나지 않고, <strong>어느 선을 믿고 어느 선을 믿지 않는가(신뢰 경계)</strong>와 <strong>치팅을 구조로 막는 영역 vs 탐지만 하는 영역 vs 막지 못하는 영역</strong>을 정직하게 구분할 때 완성됩니다.
+  </p>
+
+  <h4>이 저장소의 6대 신뢰 경계 (Trust Boundaries)</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>신뢰 경계</th><th>믿는 것</th><th>검증·보호 수단</th></tr></thead>
+      <tbody>
+        <tr><td><strong>① 클라이언트 → Login (HTTP)</strong></td><td>아무것도 믿지 않음</td><td>이메일·비밀번호(PBKDF2 60만회 + 잠금), <code>accountId + authToken</code>(Redis SHA-256 해시), HTTPS + 인증서 지문 고정</td></tr>
+        <tr><td><strong>② 클라이언트 → Gateway (TCP)</strong></td><td>아무것도 믿지 않음</td><td>ECDHE(P-256) + AES-256-GCM 봉인(방향별 순번 AAD/Nonce), 일회용 티켓(Lua), 재개 토큰, 4종 토큰 버킷</td></tr>
+        <tr><td><strong>③ Gateway → Field (TCP 링크)</strong></td><td>Gateway가 가진 키</td><td>지문 고정 TLS + <code>GatewayHello</code> 내부 키 검증 + <code>ForwardableToClient</code> 21개 패킷 허용 목록</td></tr>
+        <tr><td><strong>④ 서버 → 서버 (내부 HTTP)</strong></td><td>호출자 역할 + 쌍별 키</td><td><code>X-Internal-Caller</code> + <code>X-Internal-Key</code>, <code>CryptographicOperations.FixedTimeEquals</code> 상수 시간 비교</td></tr>
+        <tr><td><strong>⑤ 서버 → Redis / DB</strong></td><td>네트워크 접근 + 값 서명</td><td>상용은 접속 문자열 인증 필수. 추가로 Redis 티켓·운영 명령·채팅·파티 방송은 <code>MessageSigner</code> HMAC-SHA256 서명 검증</td></tr>
+        <tr><td><strong>⑥ 운영 도구 → Login <code>/ops/*</code></strong></td><td><code>X-Ops-Key</code> 보유자</td><td>운영 API 키 + <code>X-Ops-Actor</code>, 성공·실패·거절·401 모두 <code>OpsAuditLog</code> 기록</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>STRIDE 위협 모델 요약표</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>위협</th><th>MMORPG에서의 공격 시나리오</th><th>이 저장소의 방어선</th><th>남은 한계 (상용 과제)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>S (위장)</strong></td><td>타인 계정 로그인, 티켓 탈취, 내부 API 사칭</td><td>PBKDF2+잠금, 토큰 SHA-256 해시 저장·로그아웃, 일회용 티켓, 쌍별·서비스별 키 분리</td><td>로그인 토큰은 베어러(고정 만료), 요청별 HMAC 서명 없음</td></tr>
+        <tr><td><strong>T (변조)</strong></td><td>패킷 바이트 조작, 속도/가격 위조, Redis 변조</td><td>AES-GCM AEAD 태그, 서버 권위 계산, <code>SkillBuffLimits</code>·<code>MovementLimits</code> 상한, Redis HMAC 서명</td><td>암호화 옵션을 비운 개발 배치는 평문, 서명 미적용 Redis 키 일부 잔존</td></tr>
+        <tr><td><strong>R (부인)</strong></td><td>운영자·유저의 행위 부인</td><td><code>OpsAuditLog</code> 감사 로그, 7종 비동기 게임 로그</td><td>운영자 이름은 헤더 자기 신고, 상점 판매·거래의 <code>item_loss</code> 로그 미비</td></tr>
+        <tr><td><strong>I (정보 노출)</strong></td><td>트래픽 도청, Redis 덤프·로그 유출</td><td>클라이언트 구간 암호화, 토큰/티켓 해시 키, 이메일·토큰 지문 마스킹 로그</td><td>서버 간 내부 HTTP는 평문(상용은 사내 CA mTLS 필요)</td></tr>
+        <tr><td><strong>D (서비스 거부)</strong></td><td>패킷 폭주, 연결 점유, 로그인 해시 폭주</td><td>IP별 연결(20)/손교환(60/분) 제한, 4종 토큰 버킷, 3-Lane DB 큐, 비용 순서 로그인 파이프라인</td><td>IP별 상한은 단일 프로세스 메모리 기준(상용은 앞단 L4/WAF 연동)</td></tr>
+        <tr><td><strong>E (권한 상승)</strong></td><td>일반 유저의 운영 접근, 침해 서버의 횡이동</td><td>운영 키 분리, <code>deployment.json</code> 서비스별 최소 키 주입, DBWorker 호출자 역할 검사</td><td><code>DBWorker</code>의 <code>ops</code> 역할은 모든 경로 허용(단 키는 DBWorker 전용 격리)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>치팅 유형별 대응 3분류 매트릭스</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>대응 등급</th><th>치팅 유형</th><th>구현 원리 및 근거</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>구조적 차단</strong><br>(가장 강한 방어)</td>
+          <td>스피드핵 · 순간이동 · 포털 강제 이동 · 가격/데미지 위조 · 아이템 복사 · 패킷 리플레이</td>
+          <td>
+            <ul>
+              <li><code>MoveInput</code>에 좌표/속도 필드 자체가 없고, 포털도 서버 틱이 직접 판정. 속도·버프는 <code>MovementLimits(640)</code>·<code>SkillBuffLimits</code>로 CSV 검증 + 런타임 Clamp 이중 방어.</li>
+              <li>상점·보상·거래는 6중 복제 방어(<code>CommandId</code> 멱등 영수증, <code>FOR UPDATE</code>+Serializable, <code>OwnerEpoch</code>, 서버 가격표, <code>Status</code>/소유자 변경, 단일 트랜잭션).</li>
+              <li>리플레이 3계층 차단: ① AES-GCM 암묵 순번 카운터 → ② 일회용 티켓(Lua)·재개 토큰 → ③ <code>MoveInput.Sequence</code> 단조 증가·<code>CommandId</code> 영수증.</li>
+            </ul>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>탐지만 수행</strong><br>(사람이 검토)</td>
+          <td>자동 사냥 봇 · 일정 간격 매크로 · 비정상 파밍 속도</td>
+          <td>규칙 범위 안의 정상 입력은 구조로 막을 수 없으므로 <code>AnomalyWatch</code>가 입력 간격 편차·처치 속도·거절 빈도를 관찰해 <code>/ops/anomaly</code> 검토 목록에 올리고 운영자가 제재 결정.</td>
+        </tr>
+        <tr>
+          <td><strong>구조상 미차단</strong><br>(상용 별도 영역)</td>
+          <td>클라이언트 메모리 변조/ESP · 다계정 작업장 · 채팅 도배/우회 광고</td>
+          <td>클라이언트 안티치트(무결성 검사), 이메일/본인 인증, 다계정 연관 분석, 채팅 뮤트·신고·채팅 로그·우회 금칙어 필터는 학습 범위 밖으로 미구현.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </section>
 
 <!-- CHAPTER 20 -->
@@ -4553,6 +4729,93 @@ await transaction.CommitAsync(token);</code></pre>
     <li><strong>외부 L4/L7 로드밸런서 &amp; 오케스트레이터</strong>: Login(HTTPS)과 Gateway(TCP) 앞단 분산기, 그리고 <code>ScalingAdvisor</code>의 판단을 받아 실제 VM/Pod를 띄울 Kubernetes/오케스트레이터 연동.</li>
     <li><strong>비밀 저장소(Vault/KMS) &amp; 멀티 머신 장시간(72시간+) 소크 테스트</strong>: 현재 비밀 키는 환경변수 주입, 부하 테스트는 1머신 20분 Debug/SQLite 기준이므로, 상용 전 실제 분산 네트워크 환경에서 Release + MySQL/PostgreSQL 장시간 메모리 누수 검증이 필요합니다.</li>
   </ul>
+
+  <h3>20.4 겪은 실패의 6대 뿌리, 62건 품질 감사 결과와 상용 게임사 실무 패턴 비교</h3>
+  <p>
+    이 저장소를 개발하고 전체 코드를 줄 단위로 감사하면서 발견된 62건의 약점은 겉모습은 제각각이었지만, 뿌리를 따라가면 <strong>단 6가지 반복 패턴</strong>으로 수렴했습니다. 이 62건은 이후 저장소 개선을 거쳐 <strong>47건 완전 해결 · 15건 부분 개선(설계 한계 명시)</strong> 상태로 정리되었습니다.
+  </p>
+
+  <h4>반복되는 실패의 6대 뿌리 (Root Cause Map)</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>실패 뿌리</th><th>왜 위험한가?</th><th>이 저장소의 대표 사례와 해결</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>1. 조용한 실패</strong><br>(Silent Failure)</td>
+          <td>예외·경고 없이 실패가 성공처럼 지나가거나, 버렸는데 지표로 세지 않아 아무도 모른다.</td>
+          <td><code>GameLogWriter</code>가 <code>BoundedChannelFullMode.DropWrite</code>라 큐가 넘쳐도 <code>TryWrite</code>가 <code>true</code>를 반환해 <code>Dropped=0</code>이던 결함 → <code>FullMode.Wait</code>로 수정. <code>SendOutboundAsync</code> <code>try/catch</code> 누락 → 경고 로그 + 링크 종료로 수정.</td>
+        </tr>
+        <tr>
+          <td><strong>2. 응답 유실과 재시도</strong></td>
+          <td>DB가 멱등 영수증을 완벽히 구현해도, 호출자가 응답 유실 뒤 새 <code>RequestId</code>로 보내면 무력화된다.</td>
+          <td>주기 저장 응답 유실 시 새 ID로 재시도하면 영구 <code>VersionConflict</code> → <code>UnconfirmedSave</code> 동일 ID 재전송으로 해결. 거래 정산 <code>commandId</code>도 <code>TradeId</code>로 고정.</td>
+        </tr>
+        <tr>
+          <td><strong>3. 시간·시계 가정</strong></td>
+          <td>벽시계, 호스트 종료 시한, 큐 대기 시한, Windows 타이머 해상도(15.6ms)가 어긋나면 장애가 난다.</td>
+          <td>주석은 "기본 종료 시한 5초"였으나 .NET 10 기본은 30초. Lease 만료 판정은 DB 시계로 통일해 해결했고, 틱 지연 SLO는 측정 환경 조건과 함께 기록.</td>
+        </tr>
+        <tr>
+          <td><strong>4. 순서 가정</strong></td>
+          <td>"A 다음 B"를 스레드나 프로세스 사이에서 코드로 강제하지 않고 우연에 맡기면 깨진다.</td>
+          <td><code>Stop-Deployment.ps1</code>이 종료 요청만 순서대로 보내고 대기는 한꺼번에 해 DBWorker가 먼저 내려가던 문제 → 프로세스별 <code>WaitForExit</code> 직렬 대기 + 실패 시 <code>ExitCode=2</code> 반환으로 해결.</td>
+        </tr>
+        <tr>
+          <td><strong>5. 한 규칙의 두 사본</strong></td>
+          <td>같은 상수·목록·규칙이 두 곳에 있으면 한쪽만 바뀌어 어긋나고, 개별 단위 테스트는 둘 다 통과한다.</td>
+          <td>Gateway 이동 한도(40) &gt; Field 입력 한도(30) 충돌 → 둘 다 30으로 통일 + 부등식 단위 시험 추가. <code>QuestRepository.SqlIdentifiers</code>에 <code>LevelExp</code>·<code>NeedExp</code> 누락으로 PostgreSQL만 실패 → 추가 수정.</td>
+        </tr>
+        <tr>
+          <td><strong>6. 검증이 못 보는 곳</strong></td>
+          <td>테스트가 통과해도 방어가 살아 있다는 보증은 아니다(가짜가 너무 관대하거나, 방어가 겹쳐 변이를 못 잡음).</td>
+          <td>변이(Mutation) 실험에서 <code>OwnerEpoch</code> 조건·<code>RecordInput</code> 제거를 못 잡던 공백을 보강하고, <code>FakeDbWorkerHandler</code>가 실제처럼 epoch/시한을 검사하도록 고도화.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>실패에서 뽑아낸 6대 엔지니어링 처방</h4>
+  <div class="card-grid">
+    <div class="card">
+      <h4>1. 측정을 먼저 한다</h4>
+      <p>32봇 붕괴 때 CPU·GC·큐는 모두 결백했고 병목은 <code>QueueMove await</code> 구조였다. 지표 없이 짐작하면 엉뚱한 곳을 고친다.</p>
+    </div>
+    <div class="card">
+      <h4>2. 상태의 주인을 먼저 정한다</h4>
+      <p>파티는 Redis, 거래 협상은 Field 메모리, 경제 정산은 DBWorker처럼 Single Source of Truth를 코드 작성 전에 못 박는다.</p>
+    </div>
+    <div class="card">
+      <h4>3. 기본값은 기존 행에 의미를 부여한다</h4>
+      <p><code>Hp DEFAULT 0</code>은 기존 모든 캐릭터를 사망 상태로 만든다. 마이그레이션 기본값과 <code>down</code> 스크립트의 데이터 손실을 항상 점검한다.</p>
+    </div>
+    <div class="card">
+      <h4>4. "할 일 없음"과 "고장"을 가른다</h4>
+      <p>담당 맵이 0개인 NPCServer가 <code>Faulted</code>로 readiness를 막았던 교훈. 정상적인 빈 상태와 실제 장애를 구분한다.</p>
+    </div>
+    <div class="card">
+      <h4>5. 최적화는 실측 후에만 한다</h4>
+      <p><code>ArrayPool</code>을 포기했던 이유(MemoryPack 전체 배열 직렬화)를 기록해 둔 덕에, 나중에 <code>ForwardPublicFrame(2011)</code> 손코딩으로 깔끔히 해결했다.</p>
+    </div>
+    <div class="card">
+      <h4>6. 측정 도구가 재는 것을 의심한다</h4>
+      <p><code>psql</code> 프로세스 기동 시간 190ms를 복제 지연으로 오인했던 사례. 측정 대상 자신이 보고하는 값(<code>pg_stat_replication</code>)을 읽는다.</p>
+    </div>
+  </div>
+
+  <h4>이 저장소 vs 상용 게임사 실무 패턴 비교</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>영역</th><th>이 저장소의 구현</th><th>상용 게임사의 일반적 방식</th><th>핵심 차이점</th></tr></thead>
+      <tbody>
+        <tr><td><strong>틱 실행 모델</strong></td><td>스레드 풀 위 <code>PeriodicTimer</code>의 상호 배제 직렬 실행</td><td>존/월드별 전용 스레드 코어 고정(Affinity) 또는 액터 프레임워크</td><td>직렬성 원리는 같고 OS 스케줄링 지터 관리가 다름</td></tr>
+        <tr><td><strong>재화·로그 일관성</strong></td><td>DB 트랜잭션 커밋 뒤 메모리 큐(<code>GameLogWriter</code>) 비동기 배치</td><td><strong>트랜잭션 아웃박스(Outbox)</strong> + <strong>추가 전용 재화 원장(Ledger)</strong></td><td>프로세스 크래시 시 커밋 직후 메모리 큐 로그 유실 방지</td></tr>
+        <tr><td><strong>분산 거래</strong></td><td>단일 월드 Game DB 트랜잭션 (샤딩은 설계 문서)</td><td><strong>사가(Saga) + 멱등 영수증</strong> (2PC는 잠금 장애 때문에 회피)</td><td>캐릭터 샤딩 도입 시 <code>TradeSettle</code>을 사가로 전환</td></tr>
+        <tr><td><strong>배포 전략</strong></td><td>드레인 후 순차 재기동 (Gateway만 무중단 Handover)</td><td><strong>Blue-Green</strong> · <strong>Canary</strong> 자동 지표 판정 롤백</td><td>자동 판정·알림 파이프라인 유무</td></tr>
+        <tr><td><strong>관측과 알림</strong></td><td>Serilog · Prometheus · OTel 계측 제공</td><td>증상 기반 <strong>SLO / Error Budget / Burn-rate</strong> 온콜 알림</td><td>"새벽 2시에 누가 깨어나는가"까지 연결되는 운영 체계</td></tr>
+        <tr><td><strong>장애·품질 검증</strong></td><td>시나리오 기반 복구 스크립트 + <code>Run-Checks.ps1</code></td><td>CI 게이트 + 야간 3종 DB 검사 + <strong>카오스 테스트</strong> + <strong>변이 테스트</strong></td><td>자동화 주기와 무작위 장애 주입 범위</td></tr>
+      </tbody>
+    </table>
+  </div>
 </section>
 
 <!-- CHAPTER 21 -->
@@ -4690,73 +4953,176 @@ await transaction.CommitAsync(token);</code></pre>
       </div>
     </div>
   </div>
+
+  <h3>21.4 다른 서버 코드에도 통하는 10가지 사고방식 &amp; 3단계 실전 학습 과제</h3>
+  <p>
+    특정 파일의 줄 번호는 코드가 바뀌면 낡지만, 코드를 읽고 설계를 검증하는 <strong>사고방식</strong>은 어느 회사·어느 언어의 서버 코드에서도 그대로 통합니다.
+  </p>
+  <div class="callout callout-arch">
+    <div class="callout-title">🧭 서버 코드를 읽을 때 가져갈 10가지 사고방식</div>
+    <ol>
+      <li><strong>실패 경로부터 읽는다</strong> — 정상 경로가 아니라 실패·타임아웃·응답 유실 시 무엇이 어디까지 되돌려지는지를 먼저 본다.</li>
+      <li><strong>불변식(Invariant)을 찾는다</strong> — "항상 참이어야 하는 문장"을 적고, 그것을 지키는 단일 원자 연산이 어디 있는지 찾는다.</li>
+      <li><strong>주석과 문서를 의심한다</strong> — 문서와 주석도 규칙의 사본이라 코드가 바뀌면 낡는다. 의사결정 전 반드시 코드·실행으로 대조한다.</li>
+      <li><strong>숫자는 조건과 함께 기억한다</strong> — "1,000명 p50 112ms"가 아니라 "1머신 루프백·20분·Debug·SQLite" 조건까지 한 묶음으로 기억한다.</li>
+      <li><strong>버려도 되지만 반드시 세어 둔다</strong> — 배압으로 버리는 자리마다 지표 이름이 실제로 올라가는지 일부러 넘치게 해서 확인한다.</li>
+      <li><strong>규칙은 한 곳에 둔다; 두 곳이면 시험으로 묶는다</strong> — 두 계층의 한도(30 vs 30)나 SQL 식별자 목록처럼 중복된 규칙은 통합 테스트로 고정한다.</li>
+      <li><strong>테스트 통과(녹색)를 의심한다</strong> — 핵심 방어선 한 줄을 일부러 지웠을 때(변이 실험) 테스트가 빨개지는지 확인한다.</li>
+      <li><strong>상태의 주인을 먼저 묻는다</strong> — 주인을 늦게 정하면 사본이 두 벌 생겨 반드시 어긋난다.</li>
+      <li><strong>응답은 언제든 사라진다고 가정한다</strong> — 서버에 멱등 장치를 만든 날, 호출자 코드가 재시도 시 같은 키를 쓰는지 같은 날 검증한다.</li>
+      <li><strong>못 한 것과 그 이유를 정직하게 적는다</strong> — 그만둔 이유와 재개 조건을 문서로 남기면 다음 엔지니어의 완벽한 착수 문서가 된다.</li>
+    </ol>
+  </div>
+
+  <h4>이 저장소로 직접 도전해 볼 3단계 실전 학습 과제</h4>
+  <p>코드를 바꾸는 모든 과제는 <strong>먼저 실패하는(빨간) 테스트를 작성한 뒤, 수정하여 녹색으로 만드는 순서</strong>로 진행해 보세요.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>단계</th><th>과제</th><th>무엇을 하고 무엇으로 완료를 판정하는가?</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>초급</strong><br>읽기·대조</td>
+          <td><strong>문서·주석 정합성 감사</strong></td>
+          <td><code>docs/production-gap.md</code>·<code>docs/operations-runbook.md</code>에서 동작 서술 10개를 골라 실제 코드와 <code>git grep</code>으로 대조하고, 어긋난 주석(예: 종료 시한, 워커 순서 보장 등)을 실행 확인 결과에 맞춰 정정한다.</td>
+        </tr>
+        <tr>
+          <td><strong>중급 1</strong><br>회귀 방어</td>
+          <td><strong>SQL 식별자 목록 완전성 자동 테스트</strong></td>
+          <td><code>QuestRepository</code>·<code>CombatRepository</code> 등의 SQL 문자열에서 테이블·컬럼 식별자를 스캔해 <code>SqlIdentifiers</code> 누락을 자동으로 잡는 단위 테스트를 추가한다. 목록에서 이름 하나를 지웠을 때 빨개지면 완료.</td>
+        </tr>
+        <tr>
+          <td><strong>중급 2</strong><br>정책·복구</td>
+          <td><strong><code>MovementBlocked</code> 해제 정책 &amp; 통합 시계 시험</strong></td>
+          <td>이동 입력 폭주로 <code>MovementBlocked</code>가 켜졌을 때 시간 경과 해제 또는 클라이언트 통지 경로를 설계·구현하고, <code>SessionRateLimiter</code>(토큰 버킷)와 <code>PlayerState.SetInput</code>(고정 창)을 같은 <code>FakeTimeProvider</code>로 이어 붙여 시험한다.</td>
+        </tr>
+        <tr>
+          <td><strong>중급 3</strong><br>관측·검증</td>
+          <td><strong>링크 송신 큐 지표 &amp; 회귀 시험</strong></td>
+          <td><code>FieldGameServer.SendOutboundAsync</code>의 예외 복구(링크 닫기 + 수신 루프 동반 취소)를 가짜 링크 단위 시험으로 고정하고, 송신 큐 깊이·거절 메트릭을 추가한다.</td>
+        </tr>
+        <tr>
+          <td><strong>고급 1</strong><br>경제·정합</td>
+          <td><strong>거래 받는 사람 인벤토리 용량 검사</strong></td>
+          <td><code>EconomyRepository.TradeSettleAsync</code>에서 <code>InventoryCapacity(64)</code> 초과 시 거래를 안전하게 거절하는 규칙과 3종 DB 계약 검사를 추가한다.</td>
+        </tr>
+        <tr>
+          <td><strong>고급 2</strong><br>확장·측정</td>
+          <td><strong>캐릭터 샤딩 0번 작업: 단일 월드 DB 한계 곡선 측정</strong></td>
+          <td>"DB가 실제 병목인가?"를 증명하기 위해 캐릭터 수·TPS·응답 시간 곡선 측정 스크립트를 작성한다(연결 풀·시한·제한기 조건 기록). DB가 한계가 아님을 증명해도 완벽한 성공이다.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </section>
 
 
 <!-- ==================== appendix.html ==================== -->
 
 <!-- ==================== APPENDIX ==================== -->
-<div class="part-banner" data-part-label="APPENDIX · 패킷 레퍼런스, 용어 사전, 코드 지도">
-  <div class="part-eyebrow">APPENDICES · QUICK REFERENCE</div>
-  <h2>부록 — 패킷 ID 완전 표 · 게임 서버 용어 사전 · 코드 탐색 지도</h2>
-  <p>실제 코드를 읽거나 직접 MMORPG 서버를 구현할 때 옆에 펼쳐 두고 즉시 검색할 수 있는 인터랙티브 레퍼런스입니다.</p>
+<div class="part-banner" data-part-label="APPENDIX · 패킷 · 용어 · 코드 지도 · 설정 레퍼런스">
+  <div class="part-eyebrow">APPENDICES A–D · COMPLETE REFERENCE</div>
+  <h2>부록 — 패킷 ID 68종 · 실무 용어 사전 · 코드 탐색 지도 · 서버 설정 레퍼런스</h2>
+  <p>실제 코드를 읽거나 직접 MMORPG 서버를 구현·운영할 때 옆에 펼쳐 두고 즉시 검색할 수 있는 인터랙티브 완전 레퍼런스입니다.</p>
 </div>
 
-<section class="chapter" id="appendix-a" data-toc-title="부록 A. 패킷 ID &amp; 프로토콜 레퍼런스">
+<section class="chapter" id="appendix-a" data-toc-title="부록 A. 패킷 ID &amp; 프로토콜 완전 표 (68종)">
   <div class="chapter-header">
     <div class="chapter-meta">
       <span class="pill pill-ch">APPENDIX A</span>
-      <span class="pill pill-file">PacketId.cs · InternalFieldPacketId.cs</span>
+      <span class="pill pill-file">PacketId.cs · InternalFieldPacketId.cs · InternalPacketId.cs</span>
     </div>
-    <h2>부록 A. 패킷 ID &amp; 프로토콜 완전 레퍼런스</h2>
-    <p class="chapter-lead">공개 TCP 프로토콜(<code>PacketId</code>, 1000~2300번대)과 Gateway↔Field 내부 전용 프로토콜(<code>InternalFieldPacketId</code>, 2000번대) 전체 목록입니다.</p>
+    <h2>부록 A. 패킷 ID &amp; 프로토콜 완전 레퍼런스 (전체 68종)</h2>
+    <p class="chapter-lead">공개 TCP 프로토콜(<code>PacketId</code> 56종), Gateway↔Field 링크 내부 프로토콜(<code>InternalFieldPacketId</code> 8종), Gateway 프로세스 내부 패킷(<code>InternalPacketId</code> 4종) 전체 68종과 실측 프레임 크기·속도 한도·허용 목록 규약입니다.</p>
   </div>
+
+  <div class="callout callout-note">
+    <div class="callout-title">📋 패킷 대역 규칙 · 허용 목록(21종) · 위조 차단 규약</div>
+    <ul>
+      <li><strong>결번 원칙</strong>: 한 번 사용한 번호는 재사용하지 않습니다(현재 유일한 폐기 번호: <code>1202 WorldSnapshot</code>). 클라이언트는 모르는 패킷 ID를 무시합니다.</li>
+      <li><strong>대역 주의사항</strong>: <code>2000~2099</code>가 Gateway↔Field 링크 전용(<code>InternalFieldPacketId</code>)이며, <code>2200</code>(퀘스트)·<code>2300</code>(랭킹)은 공개 클라이언트 패킷입니다.</li>
+      <li><strong>Field→Client 허용 목록(<code>FieldGameConnectionManager.ForwardableToClient</code>, 21종)</strong>: Field가 만든 패킷은 반드시 이 허용 목록에 있어야 Gateway가 클라이언트로 내보냅니다(<code>1105 ChannelChangeResponse</code> 포함). 목록에 빠진 응답은 조용히 버려집니다.</li>
+      <li><strong>8000번대 위조 차단</strong>: <code>InternalPacketId</code>(<code>8012~8032</code>)는 Gateway 프로세스 내부 통신 전용이며, 네트워크에서 <code>&gt;= 8000</code>(<code>PacketIdRange.InternalStart</code>)이 들어오면 <code>PacketDispatcher</code>가 위조로 간주하고 즉시 연결을 끊습니다.</li>
+    </ul>
+  </div>
+
   <div class="filter-bar">
-    <input type="search" data-filter-table="tblPackets" placeholder="패킷 번호, 이름, 방향, 설명 필터링 (예: 1211, AOI, Trade)...">
+    <input type="search" data-filter-table="tblPackets" placeholder="패킷 번호, 이름, 방향, DTO, 속도 한도 필터링 (예: 1211, 8012, Action, Trade, 2011)...">
   </div>
   <div class="table-wrap">
     <table id="tblPackets">
       <thead>
-        <tr><th>ID</th><th>이름</th><th>방향</th><th>버킷/계층</th><th>역할 및 핵심 참고사항</th></tr>
+        <tr><th>ID</th><th>이름</th><th>방향</th><th>속도 한도 / 계층</th><th>실측 크기</th><th>DTO · 처리 위치 및 핵심 참고사항</th></tr>
       </thead>
       <tbody>
-        <tr><td><code>1000</code></td><td><code>SecureHandshakeRequest</code></td><td>C → GW</td><td>평문(IO 스레드)</td><td>클라이언트 임시 ECDHE(P-256) 공개키 전송</td></tr>
-        <tr><td><code>1001</code></td><td><code>SecureHandshakeResponse</code></td><td>GW → C</td><td>평문(IO 스레드)</td><td>서버 임시 공개키 + X.509 인증서 + Transcript 서명 반환</td></tr>
-        <tr><td><code>1002</code></td><td><code>LoginRequest</code></td><td>C → GW</td><td>Query</td><td>일회용 <code>enterFieldToken</code> 제출 → Lua <code>ConsumeScript</code> 검증</td></tr>
-        <tr><td><code>1003</code></td><td><code>LoginResponse</code></td><td>GW → C</td><td>응답</td><td>Gateway 인증 결과 반환</td></tr>
-        <tr><td><code>1005</code></td><td><code>ForceClose</code></td><td>GW → C</td><td>시스템</td><td>중복 접속·운영 강퇴·Gateway Handover 재연결 안내</td></tr>
-        <tr><td><code>1006</code></td><td><code>ResumeRequest</code></td><td>C → GW</td><td>Query</td><td>재개 토큰으로 끊긴 세션 재결합 또는 Handover 인계</td></tr>
-        <tr><td><code>1007</code></td><td><code>ResumeResponse</code></td><td>GW → C</td><td>응답</td><td>세션 재개/인계 성공 여부</td></tr>
-        <tr><td><code>1101</code></td><td><code>FieldEnterResponse</code></td><td>GW → C</td><td>응답</td><td>Field 입장 확정(스폰 좌표·MapId·ChannelId·ResumeToken)</td></tr>
-        <tr><td><code>1102</code></td><td><code>LeaveFieldRequest</code></td><td>C → GW</td><td>Query</td><td>정상 퇴장 요청 → DB 최종 저장 및 Lease 반납</td></tr>
-        <tr><td><code>1103</code></td><td><code>LeaveFieldResponse</code></td><td>GW → C</td><td>응답</td><td>정상 퇴장 완료 확인</td></tr>
-        <tr><td><code>1104</code></td><td><code>ChannelChangeRequest</code></td><td>C → GW</td><td>Action</td><td>게임 중 같은 맵의 다른 채널로 이동 요청 (인스턴스 불가)</td></tr>
-        <tr><td><code>1105</code></td><td><code>ChannelChangeResponse</code></td><td>GW → C</td><td>응답</td><td>채널 변경 결과 (성공 시 이어서 <code>MapChanged</code> 도착)</td></tr>
-        <tr><td><code>1201</code></td><td><code>MoveInput</code></td><td>C → GW → F</td><td>Move</td><td>방향 <code>(DirX, DirY)</code> + <code>Sequence</code> (서버 권위 이동 입력)</td></tr>
-        <tr><td><code>1202</code></td><td><em>(폐기됨) WorldSnapshot</em></td><td>-</td><td>영구 결번</td><td>AOI 도입으로 폐기. 하위 호환성 규칙에 따라 재사용 금지</td></tr>
-        <tr><td><code>1203</code></td><td><code>MapChanged</code></td><td>GW → C</td><td>시스템</td><td>맵/채널 전이 완료 통지(새 <code>RouteEpoch</code>, <code>MapDataVersion</code>)</td></tr>
-        <tr><td><code>1210</code></td><td><code>EntityEnter</code></td><td>F → GW → C</td><td>AOI</td><td>시야에 새로 진입한 플레이어/NPC 전체 상태 (최대 20/100명 분할)</td></tr>
-        <tr><td><code>1211</code></td><td><code>EntityDelta</code></td><td>F → GW → C</td><td>AOI</td><td>계속 보이는 엔티티 변경분(15B/인) + 본인 확정 좌표·<code>LastProcessedInputSequence</code></td></tr>
-        <tr><td><code>1212</code></td><td><code>EntityLeave</code></td><td>F → GW → C</td><td>AOI</td><td>시야에서 사라진 엔티티 ID 목록 (항상 Enter/Delta보다 먼저 전송)</td></tr>
-        <tr><td><code>1301/1302</code></td><td><code>EquipmentInventoryReq/Res</code></td><td>C ↔ F</td><td>Query</td><td>인벤토리 및 7슬롯 장착 장비 조회</td></tr>
-        <tr><td><code>1303/1304</code></td><td><code>ChangeEquipmentReq/Res</code></td><td>C ↔ F</td><td>Action</td><td><code>CommandId</code> 멱등 장비 착탈(소유권·슬롯·레벨·Version 검증)</td></tr>
-        <tr><td><code>1305</code></td><td><code>AppearanceChanged</code></td><td>F → C(시야)</td><td>브로드캐스트</td><td>외형 변경 시 같은 시야의 모든 클라이언트에 즉시 전파</td></tr>
-        <tr><td><code>1401</code></td><td><code>AttackNpcRequest</code></td><td>C → F</td><td>Action</td><td>NPC 기본 공격 요청 (쿨다운·사거리·생존 서버 검증)</td></tr>
-        <tr><td><code>1402/1403</code></td><td><code>SkillListReq/Res</code></td><td>C ↔ F</td><td>Query</td><td>습득한 스킬 목록 조회</td></tr>
-        <tr><td><code>1404/1405</code></td><td><code>UseSkillReq / SkillUsed</code></td><td>C ↔ F</td><td>Action</td><td>피해·회복·버프 스킬 사용 및 시야 전파</td></tr>
-        <tr><td><code>1406/1407/1408</code></td><td><code>PlayerDied / ReviveReq / Revived</code></td><td>C ↔ F</td><td>전투/Action</td><td>사망 통지(즉시 긴급 저장), 대기 시간 후 부활 처리</td></tr>
-        <tr><td><code>1409/1410</code></td><td><code>CharacterProgress / NpcKilled</code></td><td>F → C</td><td>전투</td><td>레벨·경험치·골드·스탯 갱신 및 NPC 처치 보상 알림</td></tr>
-        <tr><td><code>1411/1412</code></td><td><code>DiscardItemReq/Res</code></td><td>C ↔ F</td><td>Action</td><td>아이템 버리기 (<code>Status=2</code> 소프트 삭제, 장착 중 불가)</td></tr>
-        <tr><td><code>1501</code></td><td><code>ServerNotice</code></td><td>Login → GW → C</td><td>운영</td><td>Redis Pub/Sub 운영 공지 방송</td></tr>
-        <tr><td><code>1601/1602</code></td><td><code>ChatRequest / ChatMessage</code></td><td>C ↔ GW</td><td>Chat</td><td>전체·맵·귓속말 채팅 (금칙어 마스킹 + Redis Pub/Sub)</td></tr>
-        <tr><td><code>1701/1702/1703</code></td><td><code>PartyCommand / State / Invite</code></td><td>C ↔ GW</td><td>Action</td><td>파티 초대·수락·탈퇴·추방·해산 (Redis 소유 → Field 푸시)</td></tr>
-        <tr><td><code>1801/1802</code></td><td><code>SocialCommand / StateRes</code></td><td>C ↔ GW</td><td>Action</td><td>친구·길드 관리 (Game DB 원본 + Redis 온라인 상태 결합)</td></tr>
-        <tr><td><code>1901~1906</code></td><td><code>Shop / Mail Req &amp; Res</code></td><td>C ↔ F</td><td>Action/Query</td><td>상점 구매·판매, 우편 목록·수령 (모두 <code>CommandId</code> 멱등)</td></tr>
-        <tr><td><code>1910/1911</code></td><td><code>TradeCommand / StateNotice</code></td><td>C ↔ F</td><td>Action</td><td>2단계 확인 대면 거래 (메모리 협상 + DBWorker 단일 트랜잭션 정산)</td></tr>
-        <tr><td><code>1999</code></td><td><code>SecureFrame</code></td><td>C ↔ GW</td><td>암호 겉봉투</td><td>AES-256-GCM 암호문 + 16B 태그 + 6B AAD 헤더</td></tr>
-        <tr><td><code>2001~2030</code></td><td><code>InternalFieldPacketId</code></td><td>GW ↔ F</td><td><strong>내부 전용</strong></td><td><code>GatewayHello(2001)</code>, <code>FieldHello(2002)</code>, <code>ForwardMoveInput(2010)</code>, <code>ForwardPublicPacket(2011)</code>, <code>ForwardClientPacket(2012)</code>, <code>LinkPing/Pong(2020/2021)</code>, <code>FieldTransferRequest(2030)</code></td></tr>
-        <tr><td><code>2201~2203</code></td><td><code>QuestCommand / List / Res</code></td><td>C ↔ F</td><td>Action/Query</td><td>퀘스트 조회·수락·완료 (처치 진행도는 보상 트랜잭션에 통합)</td></tr>
-        <tr><td><code>2301/2302</code></td><td><code>RankingRequest / Response</code></td><td>C ↔ GW</td><td>Query</td><td>레벨·처치 수 랭킹 (Redis Sorted Set)</td></tr>
+        <tr><td><code>1000</code></td><td><code>SecureHandshakeRequest</code></td><td>C → G</td><td>평문 (IO 스레드)</td><td>—</td><td><code>Messages.cs</code> · <code>GatewayNetworkServer</code> → <code>ClientLinkHandshake</code> (클라이언트 임시 ECDHE P-256 공개키)</td></tr>
+        <tr><td><code>1001</code></td><td><code>SecureHandshakeResponse</code></td><td>G → C</td><td>평문 (IO 스레드)</td><td>—</td><td><code>Messages.cs</code> · <code>ClientLinkHandshake</code> (서버 임시 공개키 + X.509 인증서 + Transcript 서명)</td></tr>
+        <tr><td><code>1002</code></td><td><code>LoginRequest</code></td><td>C → G</td><td><code>Query</code></td><td>25B / 65B</td><td><code>Messages.cs</code> · <code>LoginHandler.HandleLoginRequest</code> (계정 ID + 일회용 <code>enterFieldToken</code> → Lua <code>ConsumeScript</code>)</td></tr>
+        <tr><td><code>1003</code></td><td><code>LoginResponse</code></td><td>G → C</td><td>응답</td><td>8B</td><td><code>Messages.cs</code> · <code>LoginHandler</code> (Gateway 인증 결과 반환)</td></tr>
+        <tr><td><code>1005</code></td><td><code>ForceClose</code></td><td>G → C</td><td>시스템</td><td>—</td><td><code>ForceCloseNotification</code> · 정원 초과·버전 불일치·Drain·운영 강퇴·Gateway Handover(<code>1012</code>) 통지</td></tr>
+        <tr><td><code>1006</code></td><td><code>ResumeRequest</code></td><td>C → G</td><td><code>Query</code></td><td>—</td><td><code>Messages.cs</code> · <code>LoginHandler.HandleResumeRequest</code> (재개 토큰으로 끊긴 세션 복구 또는 Handover 인계)</td></tr>
+        <tr><td><code>1007</code></td><td><code>ResumeResponse</code></td><td>G → C</td><td>응답</td><td>—</td><td><code>Messages.cs</code> · <code>LoginHandler</code> (재개·인계 성공 여부 반환)</td></tr>
+        <tr><td><code>1101</code></td><td><code>FieldEnterResponse</code></td><td>G → C</td><td>응답</td><td>53B</td><td><code>Messages.cs</code> · <code>FieldAdmissionHandler</code> (스폰 좌표·<code>MapId</code>·<code>ChannelId</code>·<code>MapDataVersion</code>·<code>ResumeToken</code>)</td></tr>
+        <tr><td><code>1102</code></td><td><code>LeaveFieldRequest</code></td><td>C → G</td><td><code>Query</code></td><td>6B</td><td><code>Messages.cs</code> · <code>LeaveFieldHandler</code> (본문 없음. 정상 퇴장 → 최종 DB 저장 및 Lease 반납)</td></tr>
+        <tr><td><code>1103</code></td><td><code>LeaveFieldResponse</code></td><td>G → C</td><td>응답</td><td>—</td><td><code>Messages.cs</code> · <code>LeaveFieldHandler</code> (정상 퇴장 완료 확인)</td></tr>
+        <tr><td><code>1104</code></td><td><code>ChannelChangeRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>Messages.cs</code> · <code>FieldRequestHandler</code> → <code>FieldRuntime.ChangeChannelAsync</code> (인스턴스 맵 불가)</td></tr>
+        <tr><td><code>1105</code></td><td><code>ChannelChangeResponse</code></td><td>G/F → C</td><td>허용 목록</td><td>—</td><td><code>Messages.cs</code> · 성공은 Gateway, 거절(<code>Busy</code>·<code>NotAllowedHere</code>)은 Field 발신(허용 목록 포함)</td></tr>
+        <tr><td><code>1201</code></td><td><code>MoveInput</code></td><td>C → G → F</td><td><code>Move</code> (30/s)</td><td>12B (봉인 34B)</td><td><code>Messages.cs</code> · <code>MoveInputHandler</code> → <code>ForwardMoveInput(2010)</code> → <code>FieldRuntime.QueueMove</code> (방향+순번만)</td></tr>
+        <tr><td><code>1202</code></td><td><em>(폐기) WorldSnapshot</em></td><td>—</td><td>영구 결번</td><td>317+88(N-1)B</td><td>AOI 도입으로 영구 폐기. 하위 호환성 규칙상 재사용 금지</td></tr>
+        <tr><td><code>1203</code></td><td><code>MapChanged</code></td><td>G → C</td><td>시스템</td><td>—</td><td><code>Messages.cs</code> · <code>FieldAdmissionProcessor</code> (맵/채널 전이 완료, 새 <code>RouteEpoch</code>·<code>MapDataVersion</code>)</td></tr>
+        <tr><td><code>1210</code></td><td><code>EntityEnter</code></td><td>F → G → C</td><td>AOI (허용 목록)</td><td>126B (1명)</td><td><code>AoiPackets.cs</code> · <code>AoiPublisher</code> (시야 진입 엔티티 전체 상태+외형, 최대 20/100명 분할)</td></tr>
+        <tr><td><code>1211</code></td><td><code>EntityDelta</code></td><td>F → G → C</td><td>AOI (허용 목록)</td><td>46B / 61B</td><td><code>AoiPackets.cs</code> · <code>AoiPublisher</code> (변경분 15B/인 + 본인 좌표·<code>LastProcessedInputSequence</code>·<code>SelfMoveSpeed</code>, 매 주기 발송)</td></tr>
+        <tr><td><code>1212</code></td><td><code>EntityLeave</code></td><td>F → G → C</td><td>AOI (허용 목록)</td><td>42B (1명)</td><td><code>AoiPackets.cs</code> · <code>AoiPublisher</code> (시야 이탈 ID 목록, 항상 Leave → Enter → Delta 순서로 선행 발송)</td></tr>
+        <tr><td><code>1301</code></td><td><code>EquipmentInventoryRequest</code></td><td>C → G → F</td><td><code>Query</code></td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>EquipmentHandler</code> → Field (인벤토리 및 7슬롯 장착 장비 조회)</td></tr>
+        <tr><td><code>1302</code></td><td><code>EquipmentInventoryResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime</code> (인벤토리·장비 목록 응답)</td></tr>
+        <tr><td><code>1303</code></td><td><code>ChangeEquipmentRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime.ChangeEquipmentAsync</code> (<code>CommandId</code> 멱등, 소유권·슬롯·레벨·Version 검증)</td></tr>
+        <tr><td><code>1304</code></td><td><code>ChangeEquipmentResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime</code> (장비 변경 결과 및 갱신된 슬롯 버전)</td></tr>
+        <tr><td><code>1305</code></td><td><code>AppearanceChanged</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime</code> (외형 변경 시 같은 시야의 모든 클라이언트에 즉시 브로드캐스트)</td></tr>
+        <tr><td><code>1401</code></td><td><code>AttackNpcRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>Messages.cs</code> · <code>FieldRuntime.AttackNpcAsync</code> (NPC 기본 공격, 쿨다운·사거리·생존 서버 검증)</td></tr>
+        <tr><td><code>1402</code></td><td><code>SkillListRequest</code></td><td>C → G → F</td><td><code>Query</code></td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime.QueueSkillList</code> (습득 스킬 목록 조회)</td></tr>
+        <tr><td><code>1403</code></td><td><code>SkillListResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime</code> (습득 스킬 목록 반환)</td></tr>
+        <tr><td><code>1404</code></td><td><code>UseSkillRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime.UseSkillAsync</code> (피해·회복·버프 스킬 사용 6중 검증)</td></tr>
+        <tr><td><code>1405</code></td><td><code>SkillUsed</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime</code> (스킬 시전 결과 및 시야 전파)</td></tr>
+        <tr><td><code>1406</code></td><td><code>PlayerDied</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (사망 통지, 즉시 긴급 DB 저장 트리거)</td></tr>
+        <tr><td><code>1407</code></td><td><code>ReviveRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime.ReviveAsync</code> (<code>ReviveWaitSeconds</code> 대기 후 부활 요청)</td></tr>
+        <tr><td><code>1408</code></td><td><code>PlayerRevived</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (부활 완료 및 HP 복구 통지)</td></tr>
+        <tr><td><code>1409</code></td><td><code>CharacterProgress</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (레벨·경험치·골드·스탯 갱신 통지)</td></tr>
+        <tr><td><code>1410</code></td><td><code>NpcKilled</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (NPC 처치 및 드롭/보상 결과 알림)</td></tr>
+        <tr><td><code>1411</code></td><td><code>DiscardItemRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime.DiscardItemAsync</code> (아이템 버리기, <code>Status=2</code> 소프트 삭제)</td></tr>
+        <tr><td><code>1412</code></td><td><code>DiscardItemResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (아이템 버리기 결과)</td></tr>
+        <tr><td><code>1501</code></td><td><code>ServerNotice</code></td><td>G → C</td><td>운영 방송</td><td>—</td><td><code>Messages.cs</code> · <code>OpsSubscriber</code> (Login <code>/ops</code> → Redis Pub/Sub 서명 공지 방송)</td></tr>
+        <tr><td><code>1601</code></td><td><code>ChatRequest</code></td><td>C → G</td><td><code>Chat</code> (2/s)</td><td>—</td><td><code>Messages.cs</code> · <code>ChatHandler</code> (전체·맵·귓속말 채팅 + 금칙어 필터 + Redis Pub/Sub)</td></tr>
+        <tr><td><code>1602</code></td><td><code>ChatMessage</code></td><td>G → C</td><td>채팅</td><td>—</td><td><code>Messages.cs</code> · <code>ChatHandler</code> / <code>ChatSubscriber</code> (다중 Gateway 간 채팅 전달)</td></tr>
+        <tr><td><code>1701</code></td><td><code>PartyCommandRequest</code></td><td>C → G</td><td><code>Action</code></td><td>—</td><td><code>Messages.cs</code> · <code>PartyHandler</code> (파티 초대·수락·탈퇴·추방·해산, Redis Lua CAS)</td></tr>
+        <tr><td><code>1702</code></td><td><code>PartyStateNotice</code></td><td>G → C</td><td>파티</td><td>—</td><td><code>Messages.cs</code> · <code>PartyHandler</code> / <code>PartySubscriber</code> (파티원 상태 동기화 + Field 푸시)</td></tr>
+        <tr><td><code>1703</code></td><td><code>PartyInviteNotice</code></td><td>G → C</td><td>파티</td><td>—</td><td><code>Messages.cs</code> · <code>PartySubscriber</code> (파티 초대 도착 알림)</td></tr>
+        <tr><td><code>1801</code></td><td><code>SocialCommandRequest</code></td><td>C → G</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>SocialHandler.HandleSocial</code> (친구·길드 관리 → DBWorker)</td></tr>
+        <tr><td><code>1802</code></td><td><code>SocialStateResponse</code></td><td>G → C</td><td>소셜</td><td>—</td><td><code>ContentMessages.cs</code> · <code>SocialHandler</code> (Game DB 원본 + Redis 온라인 상태 결합)</td></tr>
+        <tr><td><code>1901</code></td><td><code>ShopCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.ShopAsync</code> (상점 구매·판매, <code>CommandId</code> 멱등, 서버 가격표)</td></tr>
+        <tr><td><code>1902</code></td><td><code>ShopCommandResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (상점 처리 결과)</td></tr>
+        <tr><td><code>1903</code></td><td><code>MailListRequest</code></td><td>C → G → F</td><td><code>Query</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.MailListAsync</code> (우편 목록 조회)</td></tr>
+        <tr><td><code>1904</code></td><td><code>MailListResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (우편 목록 응답)</td></tr>
+        <tr><td><code>1905</code></td><td><code>MailClaimRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.MailClaimAsync</code> (우편 첨부 수령, <code>CommandId</code> 멱등)</td></tr>
+        <tr><td><code>1906</code></td><td><code>MailClaimResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (우편 수령 결과)</td></tr>
+        <tr><td><code>1910</code></td><td><code>TradeCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.TradeAsync</code> (2단계 확인 대면 거래 협상·확정)</td></tr>
+        <tr><td><code>1911</code></td><td><code>TradeStateNotice</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (양쪽 플레이어 거래 상태·정산 통지)</td></tr>
+        <tr><td><code>1999</code></td><td><code>SecureFrame</code></td><td>C ↔ G</td><td>암호 겉봉투</td><td>최대 8,214B</td><td><code>ClientLinkSecurity.cs</code> · AES-256-GCM 암호문 + 16B 태그 + 6B AAD 헤더(수신 즉시 복호화해 재디스패치)</td></tr>
+        <tr><td><code>2001</code></td><td><code>GatewayHello</code></td><td>G → F</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · <code>FieldGameConnectionManager</code> → <code>FieldGameServer</code> (내부 키·링크 버전 인증)</td></tr>
+        <tr><td><code>2002</code></td><td><code>FieldHello</code></td><td>F → G</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · <code>FieldGameServer</code> → Gateway (<code>MapDataVersion</code>·담당 맵 확인)</td></tr>
+        <tr><td><code>2010</code></td><td><code>ForwardMoveInput</code></td><td>G → F</td><td><strong>링크 내부</strong></td><td>110B</td><td><code>InternalFieldPacketId</code> · 세션 ID + 입장 ID + <code>RouteEpoch</code> + 이동 입력 전달</td></tr>
+        <tr><td><code>2011</code></td><td><code>ForwardPublicPacket</code></td><td>F → G</td><td><strong>링크 내부</strong></td><td>113B (기준)</td><td><code>ForwardPublicFrame.cs</code> · <strong>손코딩 고정 배치(31B + SessionId + 패킷)</strong>로 <code>ArrayPool</code> Zero-Alloc 지원</td></tr>
+        <tr><td><code>2012</code></td><td><code>ForwardClientPacket</code></td><td>G → F</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · 이동 외 모든 C→F 공개 패킷을 Field로 전달</td></tr>
+        <tr><td><code>2020</code></td><td><code>LinkPing</code></td><td>G → F</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · 5초 주기 링크 생존 확인</td></tr>
+        <tr><td><code>2021</code></td><td><code>LinkPong</code></td><td>F → G</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · 핑 순번 응답(타임아웃 시 링크 재연결)</td></tr>
+        <tr><td><code>2030</code></td><td><code>FieldTransferRequest</code></td><td>F → G</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · 포털/채널 변경 감지 시 Field가 Gateway에 3단계 전이 개시 요청</td></tr>
+        <tr><td><code>2201</code></td><td><code>QuestCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.QuestAsync</code> (퀘스트 목록·수락·완료)</td></tr>
+        <tr><td><code>2202</code></td><td><code>QuestListResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (퀘스트 목록·진행도 응답)</td></tr>
+        <tr><td><code>2203</code></td><td><code>QuestCommandResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (수락·완료 보상 응답, 보스 확정 보상 보호)</td></tr>
+        <tr><td><code>2301</code></td><td><code>RankingRequest</code></td><td>C → G</td><td><code>Query</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>SocialHandler.HandleRanking</code> (레벨·처치 수 랭킹 조회)</td></tr>
+        <tr><td><code>2302</code></td><td><code>RankingResponse</code></td><td>G → C</td><td>랭킹</td><td>—</td><td><code>ContentMessages.cs</code> · <code>SocialHandler</code> (Redis Sorted Set 실시간 순위 응답)</td></tr>
+        <tr><td><code>8012</code></td><td><code>ClientDisconnected</code></td><td>GW 내부</td><td><strong>프로세스 내부</strong></td><td>6B</td><td><code>InternalPacketId</code> · 소켓 해제 통지를 세션 샤드 큐로 직렬 전달(네트워크 유입 시 즉시 끊음)</td></tr>
+        <tr><td><code>8021</code></td><td><code>TokenLookupResult</code></td><td>GW 내부</td><td><strong>프로세스 내부</strong></td><td>—</td><td><code>InternalPacketId</code> · <code>RedisProcessor</code> → <code>LoginHandler</code> (Lua 티켓 검증 결과 회신)</td></tr>
+        <tr><td><code>8031</code></td><td><code>FieldAdmissionResult</code></td><td>GW 내부</td><td><strong>프로세스 내부</strong></td><td>—</td><td><code>InternalPacketId</code> · <code>FieldAdmissionProcessor</code> → <code>FieldAdmissionHandler</code> (입장 확정 결과)</td></tr>
+        <tr><td><code>8032</code></td><td><code>FieldLeaveResult</code></td><td>GW 내부</td><td><strong>프로세스 내부</strong></td><td>—</td><td><code>InternalPacketId</code> · <code>FieldAdmissionProcessor</code> → <code>LeaveFieldHandler</code> (정상 퇴장 완료 결과)</td></tr>
       </tbody>
     </table>
   </div>
@@ -4766,69 +5132,246 @@ await transaction.CommitAsync(token);</code></pre>
   <div class="chapter-header">
     <div class="chapter-meta"><span class="pill pill-ch">APPENDIX B</span></div>
     <h2>부록 B. 신입 게임 서버 개발자를 위한 핵심 용어 사전</h2>
+    <p class="chapter-lead">코드 심볼과 실무에서 흔히 오해하는 함정까지 함께 정리한 검색 가능 용어 사전입니다.</p>
   </div>
+
+  <h4>흔히 혼동되는 7가지 용어 바로잡기</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>용어</th><th>흔한 오해</th><th>이 저장소의 정확한 정의</th></tr></thead>
+      <tbody>
+        <tr><td><strong><code>RouteEpoch</code> vs <code>OwnerEpoch</code></strong></td><td>둘 다 비슷한 세대 번호라고 혼동</td><td><code>RouteEpoch</code>는 Gateway가 입장·전이마다 올려 낡은 패킷을 거르는 번호, <code>OwnerEpoch</code>는 DB가 Lease 획득마다 올려 좀비 writer를 막는 펜싱 토큰.</td></tr>
+        <tr><td><strong>게임 루프 스레드 모델</strong></td><td>"전용 OS 스레드 1개에 고정"</td><td><strong>상호 배제된 직렬 실행</strong>. <code>PeriodicTimer</code> 틱마다 스레드 풀의 다른 스레드가 돌 수 있으나 동시에 둘이 돌지 않는다.</td></tr>
+        <tr><td><strong><code>SnapshotVersion</code> vs <code>StateVersion</code></strong></td><td>같은 버전 번호라고 혼동</td><td><code>SnapshotVersion</code>은 메모리 AOI Delta용(HP·버프 등 상태 변경 시 증가), <code>StateVersion</code>은 DB 행의 낙관적 잠금 번호.</td></tr>
+        <tr><td><strong><code>NPC:ActiveMapIds</code></strong></td><td>"NPCServer가 활성화할 맵 목록"</td><td>정반대! <strong>Field가 담당하므로 NPCServer는 건드리지 않는 맵</strong> 목록이다. 기본값 <code>[1,2,3,4]</code>면 NPCServer 담당 맵이 0개.</td></tr>
+        <tr><td><strong><code>OperationReceipt</code> 기본키</strong></td><td><code>(Operation, RequestId)</code> 복합키</td><td>실제 기본키는 <code>RequestId</code> 하나다. 재전송 시 <code>PayloadHash</code>로 같은 내용인지 검증한다.</td></tr>
+        <tr><td><strong><code>Admission</code> vs <code>Reservation</code></strong></td><td>입장에도 예약 단계가 있다</td><td>일반 입장(<code>AdmissionRegistry</code>)은 예약 없이 즉시 확정, 10초짜리 예약(<code>_transferReservations</code>)은 3단계 맵 전이의 <code>prepare</code> 단계 전용이다.</td></tr>
+        <tr><td><strong><code>NPCServer</code> Lease 단위</strong></td><td>월드당 1행(<code>NpcWorldLease</code>)</td><td>맵당 1행(<code>NpcMapLease</code>)으로 진화해 여러 NPCServer가 미점유 맵을 나눠 맡고 장애 시 해당 맵만 인계한다.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
   <div class="filter-bar">
-    <input type="search" data-filter-table="tblGlossary" placeholder="용어 검색 (예: AOI, Fencing, Drain, Lease, Saga, AAD)...">
+    <input type="search" data-filter-table="tblGlossary" placeholder="용어·심볼 검색 (예: AOI, Fencing, Drain, Lease, Saga, AAD, 샤드, 영수증, 터널링)...">
   </div>
   <div class="table-wrap">
     <table id="tblGlossary">
-      <thead><tr><th>용어</th><th>쉬운 정의 및 이 저장소에서의 구현</th></tr></thead>
+      <thead><tr><th>용어</th><th>핵심 코드 심볼</th><th>정의 및 오해하기 쉬운 점</th></tr></thead>
       <tbody>
-        <tr><td><strong>Server Authority (서버 권위)</strong></td><td>게임의 진실(좌표·HP·피해·가격)을 오직 서버만 계산하고 클라이언트는 의도(Input)만 보내는 원칙.</td></tr>
-        <tr><td><strong>Fixed Tick (고정 틱)</strong></td><td>가변 프레임 시간 대신 일정한 주기(<code>50ms = 20Hz</code>)로 월드를 한 칸씩 전진시키는 시뮬레이션 방식.</td></tr>
-        <tr><td><strong>Actor Loop (액터형 루프)</strong></td><td>상태를 오직 단일 스레드만 수정하고 외부 스레드는 명령 큐(<code>_commands</code>)로만 작업을 넘겨 락을 없애는 모델.</td></tr>
-        <tr><td><strong>AOI (Area of Interest)</strong></td><td>맵 전체가 아니라 플레이어 주변 관심 섹터(<code>512px</code> 격자)의 엔티티만 추려 동기화하는 공간 최적화 기법.</td></tr>
-        <tr><td><strong>Delta Synchronization</strong></td><td>전체 스냅샷 대신 이전 주기와 달라진 필드(좌표·방향·변경된 상태 버전)만 압축 전송하는 기법 (88B → 15B).</td></tr>
-        <tr><td><strong>Client Prediction &amp; Reconciliation</strong></td><td>클라이언트가 입력 즉시 로컬 이동을 예측하고, 서버 <code>EntityDelta</code>의 <code>LastProcessedInputSequence</code>로 오차를 보정하는 기법.</td></tr>
-        <tr><td><strong>Tunneling (터널링)</strong></td><td>이동 속도가 너무 빠르거나 틱 간격이 길어 한 번의 이동 거리가 벽 두께(64px)를 넘어 벽을 통과해 버리는 물리 버그.</td></tr>
-        <tr><td><strong>Single Writer &amp; Lease</strong></td><td>한 캐릭터의 DB 쓰기 권한을 만료 시각(TTL)이 붙은 임대로 오직 1개 프로세스에만 부여하는 패턴.</td></tr>
-        <tr><td><strong>Fencing Token (<code>OwnerEpoch</code>)</strong></td><td>Lease를 획득할 때마다 단조 증가하는 세대 번호. 네트워크 지연으로 뒤늦게 도착한 좀비 프로세스의 쓰기를 DB가 거부하게 함.</td></tr>
-        <tr><td><strong>Optimistic Concurrency (<code>StateVersion</code>)</strong></td><td><code>WHERE StateVersion=@expected</code>로 내가 읽은 이후 누군가 먼저 수정하지 않았는지 확인하는 낙관적 잠금.</td></tr>
-        <tr><td><strong>Idempotency (멱등성)</strong></td><td>같은 요청(<code>RequestId / CommandId</code>)을 네트워크 재시도로 여러 번 보내도 DB에는 정확히 한 번만 반영되고 같은 응답을 재생하는 성질.</td></tr>
-        <tr><td><strong>Backpressure (배압)</strong></td><td>처리 능력 이상으로 유입이 몰릴 때 무제한 큐로 OOM을 맞는 대신, 유한 큐와 토큰 버킷으로 초과분을 앞단에서 차단하는 방어 전략.</td></tr>
-        <tr><td><strong>Graceful Drain (정상 종료)</strong></td><td><code>readiness=503</code>으로 신규 유입을 먼저 막고, 기존 접속자 데이터를 전부 저장·인계한 뒤 프로세스를 종료하는 절차(<code>StoppingAsync</code>).</td></tr>
-        <tr><td><strong>Handover (무중단 인계)</strong></td><td>내려가는 Gateway가 Redis(12초 TTL, <code>GETDEL</code>)에 입장 기록을 남겨 다른 Gateway가 로그인 없이 세션을 이어받는 메커니즘.</td></tr>
-        <tr><td><strong>Hysteresis (히스테리시스)</strong></td><td>오토스케일링에서 증설 기준(80%)과 축소 기준(25%)을 크게 벌려 경계값 진동(Flapping)을 막는 제어 원리.</td></tr>
-        <tr><td><strong>Expand-Contract Migration</strong></td><td>무중단 배포를 위해 스키마를 먼저 확장(Expand)하고, 구버전 프로세스가 모두 내려간 뒤에야 축소(Contract)하는 DB 변경 패턴.</td></tr>
-        <tr><td><strong>AAD (Additional Authenticated Data)</strong></td><td>AES-GCM 암호화 시 평문으로 두되 위조 여부(인증 태그) 검증에는 포함시키는 헤더 데이터(<code>SecureFrame</code> 6바이트 헤더).</td></tr>
-        <tr><td><strong>PITR (Point-In-Time Recovery)</strong></td><td>기준 백업과 WAL(Write-Ahead Log)을 재생해 사고가 터지기 정확히 1초 전 시점으로 DB를 되돌리는 복구 기법.</td></tr>
+        <tr><td><strong>Server Authority (서버 권위)</strong></td><td><code>MoveInput</code>, <code>FieldRuntime</code></td><td>좌표·HP·피해·가격의 진실을 오직 서버만 계산하고 클라이언트는 의도(Input)만 보내는 원칙. 클라이언트 예측은 권위가 아니라 사본이다.</td></tr>
+        <tr><td><strong>Fixed Tick (고정 틱) / 틱 예산</strong></td><td><code>FieldWorld.TickPeriod</code>(50ms), <code>PeriodicTimer</code></td><td>일정 주기(20Hz)로 월드를 전진시키는 방식. <code>PeriodicTimer</code>는 놓친 틱을 쌓지 않으며, duration(일한 시간)과 delay(시작 밀림)를 따로 잰다.</td></tr>
+        <tr><td><strong>상호 배제된 직렬 실행 (Actor Loop)</strong></td><td><code>FieldRuntime._commands</code>, <code>OnLoopAsync</code></td><td>어느 순간에도 월드 상태를 만지는 실행이 단 하나뿐인 성질. 외부 스레드는 람다를 메일박스(<code>_commands</code>)로 마샬링한다.</td></tr>
+        <tr><td><strong>루프 안 / 루프 밖</strong></td><td><code>RunTick</code>, <code>OnLoopAsync</code></td><td><code>RunTick</code>과 명령 람다 내부가 "루프 안", <code>await</code> 뒤의 연속 실행(Continuation)·HTTP·DB 워커는 모두 "루프 밖"이다.</td></tr>
+        <tr><td><strong>AOI (관심 영역) / 섹터</strong></td><td><code>SpatialGrid</code>, <code>AoiPublisher</code>, <code>SectorSize</code>(512px)</td><td>플레이어 주변 3×3 섹터 엔티티만 동기화하는 기법. 맵 ID가 섹터 키에 포함돼 다른 맵이 섞이지 않으며, 플레이어·NPC는 격자를 따로 쓴다.</td></tr>
+        <tr><td><strong>Enter / Delta / Leave</strong></td><td><code>EntityEnter(1210)</code>, <code>EntityDelta(1211)</code>, <code>EntityLeave(1212)</code></td><td>항상 Leave → Enter → Delta 순 전송. <code>EntityDelta</code>는 바뀐 엔티티가 없어도 예측 ack를 위해 매 주기(46B) 발송된다.</td></tr>
+        <tr><td><strong>양자화 (Quantization)</strong></td><td><code>WorldCoordinate</code></td><td><code>float</code>(4B×2) 좌표를 <code>ushort</code>(2B×2, 1픽셀 눈금)로 압축하고 방향을 1B(256등분)로 줄여 대역폭을 절감.</td></tr>
+        <tr><td><strong>Client Prediction · 보정 · 보간</strong></td><td><code>FieldScene.Reconcile</code>, <code>OnlineVision.Interpolate</code></td><td>예측(로컬 선적용) · 보정(서버 ack <code>LastProcessedInputSequence</code> 기준 재적용, 2px 허용 오차) · 보간(타 엔티티 부드럽게 잇기).</td></tr>
+        <tr><td><strong>대기 입력 (Pending Input)</strong></td><td><code>FieldScene._pendingInputs</code></td><td>클라이언트가 보냈지만 서버 ack를 아직 받지 못한 이동 입력 큐. <code>Sequence</code>는 시각이 아니라 단조 증가 번호가 기준이다.</td></tr>
+        <tr><td><strong>터널링 (Tunneling)</strong></td><td><code>FieldWorld.ApplyMove</code>, <code>MovementLimits</code>(640)</td><td>한 틱 이동 거리가 벽 두께(64px)를 넘어 벽을 통과하는 버그. 최대 속도·버프 상한(<code>SkillBuffLimits</code>)으로 원천 차단.</td></tr>
+        <tr><td><strong>타일 / 통행 격자</strong></td><td><code>MapDefinition.TileSize</code>(64), <code>Blocked</code></td><td>지형과 오브젝트를 미리 합쳐 구운 <code>bool</code> 통행 배열. <code>tileX = floor(x / 64)</code>.</td></tr>
+        <tr><td><strong><code>MapDataVersion</code></strong></td><td><code>MapCatalog.MapDataVersion</code></td><td><code>data/maps/*.json</code> 내용에서 계산한 해시. 링크 hello·입장·시야에 실려 맵 파일이 어긋난 프로세스 혼용을 차단.</td></tr>
+        <tr><td><strong>단일 Writer &amp; 3종 Lease</strong></td><td><code>online-account:*</code>, <code>CharacterRuntime</code>, <code>NpcMapLease</code></td><td>만료 시각(TTL)이 붙은 배타 소유권. 계정 Lease(Redis/Gateway), 캐릭터 Writer Lease(DB/Field), 맵 Lease(DB/NPC) 세 층으로 구분.</td></tr>
+        <tr><td><strong>Fencing Token (<code>OwnerEpoch</code>)</strong></td><td><code>CharacterRuntime.OwnerEpoch</code></td><td>Lease 획득마다 단조 증가하는 세대 번호. 네트워크 지연 후 깨어난 좀비 writer의 쓰기를 DB <code>WHERE</code> 조건에서 거절.</td></tr>
+        <tr><td><strong>낙관적 잠금 / 비관적 잠금</strong></td><td><code>StateVersion</code> / <code>FOR UPDATE</code></td><td>충돌이 드문 주기 저장은 <code>StateVersion</code> 낙관적 잠금, 재화 경합이 치열한 상점·거래는 오름차순 <code>FOR UPDATE</code> 비관적 잠금.</td></tr>
+        <tr><td><strong>격리 수준 (Isolation Level)</strong></td><td><code>BeginWriteTransactionAsync</code> (SERIALIZABLE)</td><td>보상·거래·장비·버리기 쓰기 트랜잭션은 SERIALIZABLE에 의존하며, <code>READ COMMITTED</code>로 낮추면 동시 갱신이 조용히 깨질 수 있다.</td></tr>
+        <tr><td><strong>멱등성 · 멱등 영수증 · <code>PayloadHash</code></strong></td><td><code>OperationReceipt</code>, <code>RequestId</code>, <code>CommandId</code></td><td>같은 키 재요청 시 첫 결과를 재생하고, 본문 SHA-256 지문(<code>PayloadHash</code>)이 다르면 <code>RequestConflict</code>로 거절. 14일 보관 후 배치 정리.</td></tr>
+        <tr><td><strong>갱신 손실 (Lost Update)</strong></td><td><code>StateVersion</code>, Lua CAS</td><td>둘이 같은 값을 읽고 덮어써 앞선 변경이 사라지는 현상. DB뿐 아니라 Redis(<code>PartyStore.Join</code>)에서도 발생해 Lua 비교-후-쓰기로 방어.</td></tr>
+        <tr><td><strong>교착 (Deadlock)</strong></td><td>MySQL 1213, PostgreSQL <code>40001</code></td><td>서로가 쥔 잠금을 순환 대기하는 상태. 거래 정산에서 두 캐릭터를 <code>CharacterId</code> 오름차순 <code>FOR UPDATE</code>로 잠가 예방.</td></tr>
+        <tr><td><strong>Check-Then-Act / 끼어들기</strong></td><td><code>TryAdd</code>, <code>Interlocked.Exchange</code></td><td>조건 확인과 변경이 원자 연산으로 묶이지 않아 사이에 다른 스레드가 끼어드는 경쟁 조건.</td></tr>
+        <tr><td><strong>배압 (Backpressure) / 소프트 한도</strong></td><td><code>MaxPendingCommands</code>(8192), <code>PacketQueueSoftLimit</code></td><td>처리 한계 초과 시 무제한 OOM 대신 유한 큐 거절·토큰 버킷·주기 건너뜀으로 앞단에서 제어.</td></tr>
+        <tr><td><strong>레인 (Lane) / Head-of-Line Blocking</strong></td><td><code>DbLane</code> (Admission / Save / Content)</td><td>성격이 다른 DB 작업을 별도 유한 <code>Channel</code>로 격리해 5초 주기 저장 폭주가 입장·퇴장을 막지 않도록 분리.</td></tr>
+        <tr><td><strong>토큰 버킷 (Token Bucket)</strong></td><td><code>SessionRateLimiter</code></td><td>Move(30/s)·Action(20/s)·Query(5/s)·Chat(2/s) 4종 버킷으로 세션당 패킷 폭주를 제한.</td></tr>
+        <tr><td><strong>샤드 (Shard) — 2가지 뜻</strong></td><td><code>PacketDispatcher</code> 샤드 / 월드별 Game DB</td><td>① Gateway 세션 ID 해시로 나눈 전용 스레드+큐 쌍, ② 월드 단위로 분리된 Game DB+DBWorker 데이터 샤드.</td></tr>
+        <tr><td><strong>전용 스레드 (Dedicated Thread)</strong></td><td><code>new Thread</code> (Packet / Redis / Admission)</td><td>Gateway에만 3종 전용 스레드가 있다. <code>RedisProcessor</code>는 단일 스레드가 아니라 기본 2개 전용 스레드가 큐를 소비.</td></tr>
+        <tr><td><strong>협력적 취소 · Task 관측</strong></td><td><code>CancellationToken</code>, <code>ObservedTaskExtensions.Observe</code></td><td>취소는 작업이 토큰을 확인해야 멈추며 부분 완료를 남길 수 있다. fire-and-forget Task 예외는 반드시 관측해야 침묵사를 막는다.</td></tr>
+        <tr><td><strong>정상 종료 (Drain) · <code>ShutdownTimeout</code></strong></td><td><code>ServiceDrainService</code>, <code>StoppingAsync</code></td><td><code>readiness=503</code>으로 신규 유입을 막고 접속자 저장·반납 후 종료. .NET 10 기본 호스트 시한은 30초이며 실패 시 <code>ExitCode=2</code>.</td></tr>
+        <tr><td><strong>재접속 (Resume) vs 인계 (Handover)</strong></td><td><code>ResumeToken</code>, <code>HandoverStore</code>(12초 TTL, <code>GETDEL</code>)</td><td>Resume은 같은 Gateway 재결합(60초 유예), Handover는 내려가는 Gateway에서 다른 Gateway로 로그인 없이 입장을 넘기는 절차.</td></tr>
+        <tr><td><strong>3단계 맵 전이 (Transfer)</strong></td><td><code>prepare</code> · <code>commit</code> · <code>activate</code> (실패 시 <code>cancel</code>)</td><td>도착 Field 예약 → 출발 Field 저장·Lease 반납 → 도착 Field 새 <code>OwnerEpoch</code> 활성화. 포털과 채널 변경이 같은 프로토콜을 공유.</td></tr>
+        <tr><td><strong>인스턴스 맵 (Instanced Map)</strong></td><td><code>MapCatalog.IsInstanced</code>, <code>instance-slot:*</code></td><td>파티 단위로 빈 채널을 배정받는 맵. 마지막 1명이 퇴장할 때 Lua로 슬롯을 즉시 반납(60초 TTL은 비정상 종료 안전망).</td></tr>
+        <tr><td><strong>채널 (Channel) / 점유율 (Occupancy)</strong></td><td><code>Field:ChannelId</code>, <code>Characters / MaxCharacters</code></td><td>같은 맵을 여러 Field 프로세스로 분할한 증설 단위(채널 간 플레이어·시야·NPC 비공유).</td></tr>
+        <tr><td><strong>히스테리시스 (Hysteresis) / 워터마크</strong></td><td><code>ScalingPolicy</code> (고수위 0.8 / 저수위 0.25)</td><td>증설·축소 임계값을 벌리고 연속 표본(3회)·쿨다운(300초)을 둬 경계값 진동(Flapping)을 차단.</td></tr>
+        <tr><td><strong>서비스 등록소 / 심장 박동</strong></td><td><code>ServiceRegistry</code>, <code>ServiceHeartbeat</code></td><td>다중 Redis에 프로세스 주소·점유율을 TTL(15초)과 함께 주기 기록해 Gateway가 Field 라우트를 동적 발견.</td></tr>
+        <tr><td><strong>세션 / 유령 세션 (Ghost Session)</strong></td><td><code>ClientSession</code>, <code>ClientConnectionRegistry</code></td><td>TCP 연결 1개의 객체(재접속 시 SessionID는 바뀌지만 AdmissionId는 유지 가능). 접속·해제 이벤트 역전 시 닫힌 세션이 남는 현상이 유령 세션.</td></tr>
+        <tr><td><strong>손교환 · 봉인 레코드 · AEAD · AAD</strong></td><td><code>ClientLinkHandshake</code>, <code>ClientLinkCipher</code>, <code>SecureFrame(1999)</code></td><td>ECDHE(P-256)+HKDF+AES-256-GCM 암호화. 6B 겉 헤더를 AAD로 인증하고 방향별 암묵 순번을 nonce에 섞어 리플레이 차단.</td></tr>
+        <tr><td><strong>인증서 지문 고정 (Pinning)</strong></td><td><code>CertificatePin</code>, <code>InternalTls:Thumbprint</code></td><td>사설 CA 없이 미리 합의한 SHA-1 지문과 일치하는 인증서만 신뢰. 지문 설정 클라이언트는 평문 다운그레이드를 거부.</td></tr>
+        <tr><td><strong>쌍별 내부 키 (Pairwise Key)</strong></td><td><code>InternalKeyRing</code>, <code>*:InternalKeys:{role}</code></td><td>서버 쌍마다 별도 키를 두고, 수신 측에 쉼표로 구/신 키를 겹쳐 넣어 무중단 3단계 키 회전을 지원.</td></tr>
+        <tr><td><strong>Generation (2가지 뜻)</strong></td><td><code>login-generation:{account}</code> / <code>_cacheGenerations</code></td><td>① 로그인마다 갱신해 이전 로그인 티켓을 무효화하는 값, ② CharacterInfoServer에서 캐시 삭제 경합을 막는 단조 번호.</td></tr>
+        <tr><td><strong>논리 DB / 방언 (Dialect)</strong></td><td><code>IDatabaseDialect</code> (Account·Master·Game·Log)</td><td>SQLite·MySQL 8·PostgreSQL 간 식별자 인용·DB 시계·트랜잭션·오류 코드 차이를 단일 인터페이스 뒤로 추상화.</td></tr>
+        <tr><td><strong>Expand-Contract 마이그레이션</strong></td><td><code>MigrationRunner</code>, <code>--allow-contract</code></td><td>확장(컬럼 추가)을 먼저 배포하고 구버전 프로세스 종료 후 축소(<code>DROP/RENAME</code>)를 적용하는 무중단 스키마 변경 패턴.</td></tr>
+        <tr><td><strong>Write-Behind vs 즉시 저장</strong></td><td><code>SaveIntervalSeconds</code>(5초) vs <code>RequestUrgentSave</code></td><td>이동 위치·HP는 5초 주기 Write-Behind, 사망·부활은 긴급 저장, 전투 보상·경제 거래는 즉시 트랜잭션 반영.</td></tr>
+        <tr><td><strong>Dirty 플래그 (2가지)</strong></td><td><code>PlayerState._statsDirty</code> vs <code>PlayerState.Dirty</code></td><td><code>_statsDirty</code>는 장비·레벨·버프 변경 시 능력치 지연 재계산용. (주의: <code>NpcState.Dirty</code>는 미사용이라 정지 NPC도 주기 저장됨)</td></tr>
+        <tr><td><strong>소프트 삭제 (Soft Delete)</strong></td><td><code>Character.IsDelete</code>, <code>CharacterItem.Status</code></td><td>행을 <code>DELETE</code>하지 않고 상태 코드로 표시해 감사 추적과 CS 복구 근거를 보존.</td></tr>
+        <tr><td><strong>UPSERT / 핫 리로드</strong></td><td><code>GameDataImporter.UpsertAsync</code></td><td><code>UPDATE → 0행이면 INSERT</code>로 3종 DB 공통 반영. 핫 리로드는 의도적으로 미구현(배포 재기동으로 일관 반영).</td></tr>
+        <tr><td><strong>구조화 로그 · 상관 ID · 카디널리티</strong></td><td>Serilog, <code>CorrelationId</code>(W3C <code>traceparent</code>), <code>Meter</code></td><td>메시지 템플릿과 속성을 분리해 기록하고 <code>Activity.Current.TraceId</code>로 서버 간 로그를 연결. 고카디널리티 ID는 메트릭 라벨 금지.</td></tr>
+        <tr><td><strong>Liveness / Readiness</strong></td><td><code>/health/live</code>, <code>/health/ready</code></td><td>Liveness는 프로세스 생존, Readiness는 신규 트래픽 수용 가능 여부(Drain 시작 시 즉시 503).</td></tr>
+        <tr><td><strong>계약 검사 · 종단 검사 · 변이 실험</strong></td><td><code>DatabaseContractVerification</code>, <code>EndToEndChecks</code></td><td>계약 검사(3종 DB 동일 계약 검증), 종단 검사(15개 프로세스 전 구간), 변이 실험(방어선 1줄 제거 시 테스트 실패 확인).</td></tr>
+        <tr><td><strong>아웃박스 · 재화 원장 · 사가 · RPO/RTO</strong></td><td><code>Invoke-PitrDrill.ps1</code>, <code>production-gap.md</code></td><td>아웃박스(트랜잭션 내 이벤트 행), 재화 원장(추가 전용 장부), 사가(보상 트랜잭션), RPO(허용 데이터 손실 시간)/RTO(복구 목표 시간).</td></tr>
       </tbody>
     </table>
   </div>
 </section>
 
-<section class="chapter" id="appendix-c" data-toc-title="부록 C. 핵심 소스 코드 탐색 지도">
+<section class="chapter" id="appendix-c" data-toc-title="부록 C. 코드 탐색 지도 · 학습 경로 · 큰 파일 읽기">
   <div class="chapter-header">
     <div class="chapter-meta"><span class="pill pill-ch">APPENDIX C</span></div>
-    <h2>부록 C. 저장소 핵심 소스 코드 탐색 지도</h2>
-    <p class="chapter-lead">특정 기능을 IDE에서 바로 열어보고 싶을 때 사용하는 빠른 색인표입니다.</p>
+    <h2>부록 C. 저장소 핵심 소스 코드 탐색 지도 &amp; 큰 파일 읽는 순서</h2>
+    <p class="chapter-lead">시간별 학습 경로(30분·반나절·1주), 35개 주제별 소스+테스트 색인표, 그리고 저장소에서 가장 큰 두 핵심 파일의 메서드 탐색 지도입니다.</p>
   </div>
+
+  <h4>처음 읽는 사람을 위한 시간별 코드 탐색 경로</h4>
+  <div class="card-grid">
+    <div class="card">
+      <h4>⏱️ 30분 핵심 4파일 경로</h4>
+      <p>① <code>SharedProtocol/PacketHeader.cs</code>(6B 헤더) → ② <code>GatewayServer/Handlers/FieldAdmissionProcessor.cs</code>(<code>Begin</code>) → ③ <code>FieldServer/World/FieldRuntime.cs</code>(<code>RunTick</code>) → ④ <code>DBWorkerServer/CharacterRepository.cs</code>(<code>OwnerEpoch</code> 거절 조건)</p>
+    </div>
+    <div class="card">
+      <h4>🌓 반나절 플레이 여정 경로</h4>
+      <p>환경 기동(<code>Start-Servers.ps1</code>) → 핸드셰이크(<code>ClientLinkSecurity</code>) → 입장 성공·<code>catch</code> 롤백(<code>FieldAdmissionProcessor</code>) → 50ms 루프·AOI(<code>FieldRuntime</code>, <code>AoiPublisher</code>) → 단일 Writer 펜싱(<code>CharacterRepository</code>)</p>
+    </div>
+    <div class="card">
+      <h4>📅 1주 7-Part 정복 경로</h4>
+      <p>Day 1(구조·기동) · Day 2(프로토콜·암호화) · Day 3(로그인·Redis·세션) · Day 4(틱·이동·AOI·전이) · Day 5(전투·경제·데이터 파이프라인) · Day 6(스레드·배압·일관성) · Day 7(DB·확장·관측·배포·복구)</p>
+    </div>
+  </div>
+
+  <h4>주제별 소스 코드 &amp; 자동 검증 완전 색인표</h4>
   <div class="filter-bar">
-    <input type="search" data-filter-table="tblCodeMap" placeholder="기능, 파일명, 클래스명 검색 (예: FieldRuntime, Lua, Trade, Drain)...">
+    <input type="search" data-filter-table="tblCodeMap" placeholder="기능, 파일명, 클래스명, 테스트명 검색 (예: FieldRuntime, Lua, Trade, Drain, PITR)...">
   </div>
   <div class="table-wrap">
     <table id="tblCodeMap">
-      <thead><tr><th>주제</th><th>먼저 열어볼 핵심 파일</th><th>관련 자동 테스트</th></tr></thead>
+      <thead><tr><th>영역 · 주제</th><th>먼저 열어볼 핵심 파일</th><th>관련 자동 테스트 / 검증 스크립트</th></tr></thead>
       <tbody>
-        <tr><td>6바이트 패킷 헤더 &amp; 프레이밍</td><td><code>SharedProtocol/PacketHeader.cs</code>, <code>GatewayServer/Networking/PacketReceiveFilter.cs</code></td><td><code>PacketHeaderTests</code>, <code>ProtocolCompatibilityTests</code></td></tr>
-        <tr><td>Zero-Alloc 버퍼</td><td><code>SharedProtocol/PacketFrameBuffer.cs</code></td><td><code>LinkFrameBenchmark</code></td></tr>
-        <tr><td>클라이언트 ECDHE + AES-GCM</td><td><code>SharedProtocol/ClientLinkSecurity.cs</code>, <code>GatewayServer/Networking/ClientLinkHandshake.cs</code></td><td><code>ClientLinkSecurityTests</code></td></tr>
-        <tr><td>쌍별 키 회전 &amp; Redis 서명</td><td><code>SharedProtocol/InternalKeyRing.cs</code>, <code>SharedProtocol/MessageSigner.cs</code></td><td><code>InternalKeyRingTests</code>, <code>MessageSignerTests</code></td></tr>
-        <tr><td>로그인 보안 &amp; SSE 대기열</td><td><code>LoginServer/Application/Services/LoginService.cs</code>, <code>EnterFieldQueueController.cs</code></td><td><code>LoginLockoutTests</code>, <code>EnterFieldQueueControllerTests</code></td></tr>
-        <tr><td>Redis Lua 티켓 &amp; 계정 Lease</td><td><code>LoginServer/Infrastructure/Redis/RedisStore.cs</code>, <code>GatewayServer/Redis/RedisTokenStore.cs</code></td><td><code>ClientAccessTests</code>, 종단 검사</td></tr>
-        <tr><td>세션 샤딩 &amp; 토큰 버킷</td><td><code>GatewayServer/Networking/PacketDispatcher.cs</code>, <code>SessionRateLimiter.cs</code></td><td><code>SessionRateLimiterTests</code></td></tr>
-        <tr><td>입장 · 재접속 · Handover · 전이</td><td><code>GatewayServer/Handlers/FieldAdmissionProcessor.cs</code>, <code>GatewayServer/Redis/HandoverStore.cs</code></td><td><code>FieldAdmissionTests</code>, <code>GatewayLifecycleTests</code></td></tr>
-        <tr><td>50ms 틱 루프 &amp; 액터 모델</td><td><code>FieldServer/World/FieldRuntime.cs</code>, <code>FieldServer/World/FieldWorld.cs</code></td><td><code>FieldWorldTickTests</code>, <code>FieldRuntimeResilienceTests</code></td></tr>
-        <tr><td>플레이어 상태 &amp; 이동/충돌</td><td><code>FieldServer/World/PlayerState.cs</code>, <code>SharedWorld/MovementLimits.cs</code></td><td><code>PlayerInputTests</code>, <code>MapCatalogTests</code></td></tr>
-        <tr><td>AOI 공간 격자 &amp; Delta</td><td><code>FieldServer/World/SpatialGrid.cs</code>, <code>FieldServer/World/AoiPublisher.cs</code></td><td><code>AoiTests</code></td></tr>
-        <tr><td>NPC (활성 Field / 비활성 Lease)</td><td><code>FieldServer/World/FieldNpc.cs</code>, <code>NPCServer/Simulation/NpcLoop.cs</code></td><td><code>FieldNpcTests</code></td></tr>
-        <tr><td>전투 · 스킬 · 버프 · 보상</td><td><code>FieldServer/World/CombatFormula.cs</code>, <code>DBWorkerServer/CombatRepository.cs</code></td><td><code>CombatStatTests</code>, <code>PlayerSkillTests</code>, <code>PartyRewardTests</code></td></tr>
-        <tr><td>상점 · 우편 · 대면 거래</td><td><code>DBWorkerServer/EconomyRepository.cs</code>, <code>FieldServer/World/FieldRuntime.cs</code></td><td><code>TradeSettlementTests</code>, <code>ContentExpansionTests</code></td></tr>
-        <tr><td>3-Lane DB 배압 큐</td><td><code>FieldServer/Infrastructure/DbOperationProcessor.cs</code></td><td><code>DbOperationProcessorTests</code></td></tr>
-        <tr><td>단일 Writer &amp; 멱등 영수증</td><td><code>DBWorkerServer/CharacterRepository.cs</code>, <code>OperationReceiptCleanup.cs</code></td><td><code>DatabaseContractVerification.cs</code></td></tr>
-        <tr><td>다중 DB 방언 &amp; 마이그레이션</td><td><code>SharedPersistence/IDatabaseDialect.cs</code>, <code>tools/DatabaseMigrator/MigrationRunner.cs</code></td><td><code>RelationalDatabaseOptionsTests</code>, <code>MigrationRunnerStepTests</code></td></tr>
-        <tr><td>서비스 등록소 &amp; 오토스케일</td><td><code>SharedDiscovery/ServiceRegistry.cs</code>, <code>ScalingAdvisor.cs</code>, <code>FieldRouteTable.cs</code></td><td><code>FieldRouteTableTests</code>, <code>ScalingAdvisorTests</code></td></tr>
-        <tr><td>정상 종료(Drain) &amp; 치팅 관찰</td><td><code>SharedObservability/ServiceDrain.cs</code>, <code>FieldServer/World/AnomalyWatch.cs</code></td><td><code>ServiceDrainOrderTests</code>, <code>AnomalyWatchTests</code></td></tr>
+        <tr><td>프로젝트 기동 · 전체 조립</td><td><code>tools/local/Start-Servers.ps1</code>, 각 서버 <code>Program.cs</code>, <code>MMORPG.slnx</code></td><td><code>tools/local/Run-Checks.ps1</code>, <code>VerifyServerConfigurationContracts</code></td></tr>
+        <tr><td>6바이트 패킷 헤더 · 프레이밍</td><td><code>SharedProtocol/PacketHeader.cs</code>, <code>GatewayServer/Networking/PacketReceiveFilter.cs</code></td><td><code>PacketHeaderTests</code>, <code>ProtocolCompatibilityTests</code>, <code>VerifySharedProtocol</code></td></tr>
+        <tr><td>패킷 ID · 허용 목록 · Zero-Alloc</td><td><code>SharedProtocol/PacketId.cs</code>, <code>PacketFrameBuffer.cs</code>, <code>ForwardPublicFrame.cs</code>, <code>FieldGameConnectionManager.cs</code></td><td><code>ForwardAllowlistTests</code>, <code>LinkFrameBenchmark</code></td></tr>
+        <tr><td>클라이언트 ECDHE + AES-GCM</td><td><code>SharedProtocol/ClientLinkSecurity.cs</code>, <code>ClientLinkClient.cs</code>, <code>GatewayServer/Networking/ClientLinkHandshake.cs</code></td><td><code>ClientLinkSecurityTests</code></td></tr>
+        <tr><td>서버 간 TLS 고정 · 쌍별 키 · Redis 서명</td><td><code>SharedProtocol/InternalSecurity.cs</code>, <code>InternalKeyRing.cs</code>, <code>PinnedHttpClient.cs</code>, <code>MessageSigner.cs</code></td><td><code>InternalSecurityTests</code>, <code>InternalKeyRingTests</code>, <code>PinnedHttpClientTests</code>, <code>VerifyRedisValueSigning</code></td></tr>
+        <tr><td>계정 생성 · 로그인 · 비밀번호</td><td><code>LoginServer/Api/Controllers/LoginController.cs</code>, <code>LoginService.cs</code>, <code>Domain/Security.cs</code>, <code>CheckAuthenticatedUser.cs</code></td><td><code>LoginInputValidationTests</code>, <code>LoginLockoutTests</code>, <code>PasswordHashTests</code>, <code>CheckAuthenticatedUserTests</code></td></tr>
+        <tr><td>월드 · 캐릭터 생성 · 세대 캐시</td><td><code>LoginServer/Application/Services/CreateCharacterService.cs</code>, <code>CharacterInfoServer/CharacterInfoService.cs</code></td><td><code>VerifyCharacterCacheFailureAndRaceAsync</code>, <code>VerifyDbWorkerReplayAndOwnershipAsync</code></td></tr>
+        <tr><td>Redis Lua 티켓 · 계정 Lease · SSE 대기열</td><td><code>LoginServer/Infrastructure/Redis/RedisStore.cs</code>, <code>GatewayServer/Redis/RedisTokenStore.cs</code>, <code>EnterFieldQueueController.cs</code></td><td><code>ClientAccessTests</code>, <code>EnterFieldQueueControllerTests</code>, 종단 검사 <code>VerifySingleTicketConsumptionAsync</code></td></tr>
+        <tr><td>세션 샤딩 · 토큰 버킷</td><td><code>GatewayServer/Networking/PacketDispatcher.cs</code>, <code>SessionRateLimiter.cs</code>, <code>GatewayServer/Redis/RedisProcessor.cs</code></td><td><code>SessionRateLimiterTests</code></td></tr>
+        <tr><td>Gateway 입장 · 재접속 · Handover</td><td><code>GatewayServer/Handlers/FieldAdmissionProcessor.cs</code>, <code>HandoverStore.cs</code>, <code>GatewayDrainService.cs</code></td><td><code>FieldAdmissionTests</code>, <code>GatewayLifecycleTests</code>, <code>Invoke-GatewayHandoverCheck.ps1</code></td></tr>
+        <tr><td>50ms 고정 틱 · 액터 루프</td><td><code>FieldServer/World/FieldRuntime.cs</code> (<code>RunTick</code>, <code>OnLoopAsync</code>), <code>FieldWorld.cs</code></td><td><code>FieldWorldTickTests</code>, <code>FieldRuntimeResilienceTests</code></td></tr>
+        <tr><td>플레이어 상태 · 맵 · 이동 · 충돌</td><td><code>FieldServer/World/PlayerState.cs</code>, <code>SharedWorld/MapCatalog.cs</code>, <code>MovementLimits.cs</code>, <code>data/maps/1-village.json</code></td><td><code>PlayerInputTests</code>, <code>PlayerDeathTests</code>, <code>FieldWorldSaveScheduleTests</code>, <code>MapCatalogTests</code></td></tr>
+        <tr><td>클라이언트 예측 · 보정 · 보간</td><td><code>TestClient/Scenes/FieldScene.cs</code> (<code>Reconcile</code>), <code>TestClient/Networking/OnlineVision.cs</code> (<code>Interpolate</code>)</td><td><code>tests/EndToEndChecks</code> (단위 테스트 없음)</td></tr>
+        <tr><td>AOI 공간 격자 · Delta 동기화</td><td><code>FieldServer/World/SpatialGrid.cs</code>, <code>AoiPublisher.cs</code>, <code>SessionVision.cs</code>, <code>SharedProtocol/AoiPackets.cs</code></td><td><code>AoiTests</code></td></tr>
+        <tr><td>NPC (활성 Field / 비활성 맵 Lease)</td><td><code>FieldServer/World/FieldNpc.cs</code>, <code>NpcTypeCatalog.cs</code>, <code>NPCServer/Simulation/NpcLoop.cs</code>, <code>NpcState.cs</code></td><td><code>FieldNpcTests</code>, <code>NpcVisualProtocolTests</code></td></tr>
+        <tr><td>3단계 맵 전이 · 채널 변경 · 퇴장 저장</td><td><code>FieldAdmissionProcessor.cs</code> (<code>TransferAsync</code>), <code>FieldRuntime.cs</code> (<code>PrepareTransferAsync</code>, <code>LeaveAsync</code>)</td><td><code>FieldRuntimeLeaveTests</code>, <code>FieldRuntimeUrgentSaveTests</code>, <code>VerifyBoundedQueuesAndTransferCancellationAsync</code></td></tr>
+        <tr><td>전투 · 성장 · 스킬 · 버프</td><td><code>CombatFormula.cs</code>, <code>StatCatalog.cs</code>, <code>SkillCatalog.cs</code>, <code>SharedWorld/SkillBuffLimits.cs</code>, <code>DBWorkerServer/CombatRepository.cs</code></td><td><code>CombatStatTests</code>, <code>ProgressionTests</code>, <code>PartyRewardTests</code>, <code>SkillCatalogTests</code>, <code>PlayerSkillTests</code></td></tr>
+        <tr><td>아이템 · 장비 · 상점 · 우편 · 거래</td><td><code>DBWorkerServer/EconomyRepository.cs</code>, <code>FieldRuntime.cs</code> (<code>ShopAsync</code>, <code>TradeAsync</code>), <code>SharedProtocol/EquipmentDtos.cs</code></td><td><code>EquipmentAbundanceTests</code>, <code>TradeSettlementTests</code>, <code>ContentExpansionTests</code></td></tr>
+        <tr><td>퀘스트 · 파티 · 채팅 · 소셜 · 랭킹</td><td><code>DBWorkerServer/QuestRepository.cs</code>, <code>GatewayServer/Handlers/PartyHandler.cs</code>, <code>ChatHandler.cs</code>, <code>PartyStore.cs</code></td><td><code>ContentExpansionTests</code>, <code>VerifyPartyConcurrentJoinAsync</code></td></tr>
+        <tr><td>기획 데이터 파이프라인</td><td><code>tools/DataPipeline/Program.cs</code>, <code>GameDataSet.cs</code> (<code>Validate</code>), <code>GameDataImporter.cs</code>, <code>data/master/*.csv</code></td><td><code>AssetIntegrationTests</code>, <code>ContentExpansionTests</code></td></tr>
+        <tr><td>3-Lane DB 배압 큐</td><td><code>FieldServer/Infrastructure/DbOperationProcessor.cs</code>, <code>DbLane.cs</code></td><td><code>DbOperationProcessorTests</code></td></tr>
+        <tr><td>단일 Writer · 멱등 영수증 · 정리</td><td><code>DBWorkerServer/CharacterRepository.cs</code>, <code>NpcRepository.cs</code>, <code>OperationReceiptCleanup.cs</code></td><td><code>DatabaseContractVerification.cs</code>, <code>VerifyOperationReceiptRetentionAsync</code></td></tr>
+        <tr><td>다중 DB 방언 · 무중단 마이그레이션</td><td><code>SharedPersistence/IDatabaseDialect.cs</code>, <code>RelationalDatabaseOptions.cs</code>, <code>tools/DatabaseMigrator/MigrationRunner.cs</code></td><td><code>RelationalDatabaseOptionsTests</code>, <code>SqlIdentifierQuoterTests</code>, <code>MigrationRunnerStepTests</code>, <code>Invoke-DatabaseProviderChecks.ps1</code></td></tr>
+        <tr><td>서비스 등록소 · 오토스케일 · 인스턴스</td><td><code>SharedDiscovery/ServiceRegistry.cs</code>, <code>ScalingAdvisor.cs</code>, <code>FieldRouteTable.cs</code>, <code>GatewayServer/Redis/InstanceStore.cs</code></td><td><code>FieldRouteTableTests</code>, <code>ScalingAdvisorTests</code>, <code>VerifyServiceRegistryRedundancy</code>, <code>VerifyInstanceSlotLifecycle</code></td></tr>
+        <tr><td>관측 · 게임 로그 · 정상 종료(Drain)</td><td><code>SharedObservability/GameServerLogging.cs</code>, <code>GameServerMetrics.cs</code>, <code>ServiceDrain.cs</code>, <code>DBWorkerServer/GameLogWriter.cs</code></td><td><code>ServiceDrainOrderTests</code>, <code>ServiceDrainFailureTests</code>, <code>GameLogQueueTests</code></td></tr>
+        <tr><td>배포 · 백업 · PITR 복구 · 치팅 관찰</td><td><code>tools/deploy/deployment.json</code>, <code>Stop-Deployment.ps1</code>, <code>tools/ops/Invoke-PitrDrill.ps1</code>, <code>FieldServer/World/AnomalyWatch.cs</code></td><td><code>OpsRestoreTests</code>, <code>AnomalyWatchTests</code>, <code>Invoke-FailureRecoveryChecks.ps1</code>, <code>Invoke-LoadTest.ps1</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>큰 핵심 파일 2종 읽는 순서 지도</h4>
+  <div class="card-grid">
+    <div class="card">
+      <h4>📄 <code>FieldServer/World/FieldRuntime.cs</code> (~1,500줄)</h4>
+      <p><strong>읽기 열쇠</strong>: 상태를 바꾸는 코드는 모두 <code>OnLoopAsync</code>로 루프 안에 넘기고, DB 왕복은 그 바깥에서 <code>await</code>합니다.</p>
+      <ol>
+        <li><strong>입장·입력</strong>: <code>JoinAsync</code> → <code>QueueMove</code> → <code>QueueClientPacketAsync</code></li>
+        <li><strong>콘텐츠</strong>: <code>AttackNpcAsync</code> → <code>ShopAsync</code> → <code>TradeAsync</code> → <code>UseSkillAsync</code></li>
+        <li><strong>수명·전이</strong>: <code>PrepareTransferAsync</code> → <code>HandoverAsync</code> → <code>ResumeAsync</code> → <code>LeaveAsync</code></li>
+        <li><strong>엔진 심장</strong>: <code>ExecuteAsync</code> → <code>RunTick</code> → <code>OnLoopAsync</code> → <code>PublishVision</code></li>
+      </ol>
+    </div>
+    <div class="card">
+      <h4>📄 <code>GatewayServer/Handlers/FieldAdmissionProcessor.cs</code> (~920줄)</h4>
+      <p><strong>읽기 열쇠</strong>: 정상 성공 경로 4개 메서드를 먼저 따라간 뒤, 각 <code>catch</code>가 계정 Lease·Field 자리·세션을 어떻게 반납하는지 확인합니다.</p>
+      <ol>
+        <li><code>Begin</code> — 입장 요청을 전용 워커 큐에 적재</li>
+        <li><code>Join</code> — Field <code>/internal/field/join</code> 호출 및 <code>_active</code> 등록</li>
+        <li><code>TransferAsync</code> — <code>_transferring</code> 가드 + <code>prepare → commit → activate</code></li>
+        <li><code>Disconnected</code> / <code>RenewOnce</code> — 60초 유예 <code>_detached</code> 관리 및 5초 갱신 타이머</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="appendix-d" data-toc-title="부록 D. 서버 설정 · 환경변수 · 배포 레퍼런스">
+  <div class="chapter-header">
+    <div class="chapter-meta">
+      <span class="pill pill-ch">APPENDIX D</span>
+      <span class="pill pill-file">*Options.cs · appsettings.json · deployment.json</span>
+    </div>
+    <h2>부록 D. 서버 설정 항목 · 환경변수 · 배포 매니페스트 완전 레퍼런스</h2>
+    <p class="chapter-lead">6종 서버의 옵션 클래스(<code>Validate()</code> 기동 검증 포함), 공용 설정 키, <code>MMORPG_*</code> 환경변수, 그리고 <code>tools/deploy/deployment.json</code>의 3계층 최소 권한 주입 규칙을 한눈에 검색할 수 있습니다. (.NET 규칙상 환경변수는 <code>:</code> 대신 <code>__</code>를 쓰며 <code>appsettings.json</code>을 덮어씁니다.)</p>
+  </div>
+
+  <h4>D.1 6종 서버 옵션 클래스 &amp; 핵심 공용 설정 키</h4>
+  <div class="filter-bar">
+    <input type="search" data-filter-table="tblConfig" placeholder="설정 키, 서버, 기본값, 검증 규칙 검색 (예: Gateway, Field, SaveWorkers, Replica, Scaling, Key)...">
+  </div>
+  <div class="table-wrap">
+    <table id="tblConfig">
+      <thead><tr><th>서버</th><th>설정 키</th><th>기본값 / 설정값</th><th>역할 및 기동 시 <code>Validate()</code> 검증 규칙</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:Port</code></td><td><code>25215</code></td><td>클라이언트 TCP 포트(1~65535). 관리 포트(<code>/metrics</code>·<code>/health</code>)는 <code>Port + 1000</code></td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:MaxConnectionNumber</code></td><td><code>2000</code></td><td>SuperSocketLite 및 <code>UserManager</code> 동시 접속 상한</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:MaxConnectionsPerAddress</code></td><td><code>20</code></td><td>동일 IP당 동시 TCP 연결 상한 (DoS 연결 점유 방어)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:MaxHandshakesPerAddressPerMinute</code></td><td><code>60</code></td><td>동일 IP당 분당 ECDHE 손교환 허용 상한</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:MaxRequestLength</code></td><td><code>8192</code></td><td>게임 프레임 최대 바이트(봉인 오버헤드 22B를 더해 SuperSocketLite에 전달)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:PacketThreadCount</code> / <code>RedisThreadCount</code></td><td><code>4</code> / <code>2</code></td><td>패킷 샤드 전용 스레드 수(≤0이면 CPU 코어 수) / Redis 조회 전용 스레드 수</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:AuthTimeoutSeconds</code></td><td><code>10</code></td><td>접속 후 미인증 세션 강제 종료 시한(초)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:PacketQueueSoftLimit</code></td><td><code>10000</code></td><td>샤드 큐 소프트 상한(초과 시 유입 세션 종료)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:FieldAdmissionQueueCapacity</code> / <code>WorkerCount</code></td><td><code>10000</code> / <code>2</code></td><td>Field 입장 명령 큐 상한 / 입장 전용 워커 스레드 수</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:FieldAdmissionTimeoutSeconds</code> / <code>RenewIntervalSeconds</code></td><td><code>3</code> / <code>5</code></td><td>Field 입장 HTTP 타임아웃(1~30초) / Field·계정 Lease 갱신 주기(초)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:AccountLeaseSeconds</code> / <code>HandoverWaitSeconds</code> / <code>ResumeGraceSeconds</code></td><td><code>20</code> / <code>8</code> / <code>60</code></td><td>계정 Lease TTL(5~120초) / Drain 인계 대기(0~30초) / 끊긴 세션 재개 유예(0~600초)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:MoveInput / Action / Query / ChatRatePerSecond</code></td><td><code>30</code> / <code>20</code> / <code>5</code> / <code>2</code></td><td>4종 토큰 버킷 초당 한도. <code>MoveInputRatePerSecond</code>는 반드시 <code>PlayerState.MaxInputsPerSecond(30)</code> 이하 유지</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:RateLimitViolationsBeforeClose</code> / <code>WindowSeconds</code></td><td><code>200</code> / <code>60</code></td><td>60초 창 내 200회 위반 시 세션 강제 종료</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:BannedWords</code></td><td><code>[]</code></td><td>채팅 금칙어 목록(대소문자 무시, <code>*</code> 마스킹)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:FieldDiscoveryIntervalSeconds</code></td><td><code>3</code></td><td>Redis 서비스 등록소에서 Field 라우트 테이블 갱신 주기(1~60초)</td></tr>
+        <tr><td><strong>Gateway</strong></td><td><code>Gateway:TicketSigningKey</code> / <code>OpsBusKey</code> / <code>GatewayBusKey</code></td><td>환경변수 필수</td><td>티켓·운영 명령·채팅/파티 Pub/Sub HMAC-SHA256 서명 키(비면 기동 실패)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:WorldId</code> / <code>ChannelId</code> / <code>MapId</code> / <code>ServedMapIds</code></td><td><code>1</code> / <code>1</code> / <code>1</code> / <code>[1]</code></td><td>담당 월드·채널·기본 맵·서빙 맵 목록(<code>MapId</code> 포함 및 <code>ServiceIdentity:WorldId</code> 일치 필수)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:MaxCharacters</code></td><td><code>200</code></td><td>채널당 최대 수용 캐릭터 수(1~500 <code>MaxCharactersCeiling</code> 범위 검증)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:LeaseSeconds</code> / <code>CleanupIntervalSeconds</code></td><td><code>15</code> / <code>1</code></td><td>입장 기록 갱신 만료 시한 / 만료 정리 주기(초)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:SaveIntervalSeconds</code> / <code>SaveWorkers</code></td><td><code>5</code> / <code>2</code></td><td>캐릭터별 주기 저장·Lease 갱신 주기(1~30초) / Save 레인 동시 소비자 수(1~8)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:GameTcpPort</code> / <code>AdvertiseHost</code></td><td><code>25219</code> / <code>127.0.0.1</code></td><td>Gateway 내부 게임 링크 TCP 포트 / 등록소 광고 호스트</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:ReviveWaitSeconds</code> / <code>DeferredItemLifetimeMs</code></td><td><code>5</code> / <code>5000</code></td><td>사망 후 부활 대기(0~300초) / Gateway 미수신 패킷 보관 수명(1~60,000ms)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:SectorSize</code> / <code>AoiRadius</code> / <code>NearRadius</code></td><td><code>512</code> / <code>1</code> / <code>640</code></td><td>AOI 공간 격자 크기(64~8192px) / 시야 반경(1=3×3 섹터) / 근거리 반경(px)</td></tr>
+        <tr><td><strong>Field</strong></td><td><code>Field:AoiIntervalTicks</code> / <code>FarUpdateIntervalCycles</code> / <code>MaxPendingAoiPacketsPerSession</code></td><td><code>2</code> / <code>5</code> / <code>24</code></td><td>AOI 발행 주기(2틱=100ms) / 원거리 주기 배수(500ms) / 세션별 시야 배압 상한(3~1000)</td></tr>
+        <tr><td><strong>DBWorker</strong></td><td><code>DBWorker:WriterLeaseSeconds</code> / <code>InventoryCapacity</code></td><td><code>20</code> / <code>64</code></td><td>DB 시계 기준 캐릭터 Writer Lease(5~120초) / 인벤토리 칸 상한(1~1000)</td></tr>
+        <tr><td><strong>DBWorker</strong></td><td><code>DBWorker:OperationReceiptRetentionDays</code> / <code>CleanupIntervalMinutes</code></td><td><code>14</code> / <code>60</code></td><td>멱등 영수증 보관 일수(≤0이면 정리 끔, ≤3650) / 배치 정리 주기(1~1440분)</td></tr>
+        <tr><td><strong>NPC</strong></td><td><code>NPC:ActiveMapIds</code></td><td><code>[1, 2, 3, 4]</code></td><td><strong>Field가 맡은 맵 목록</strong>(NPCServer는 전체 맵에서 이 목록을 뺀 비활성 맵만 맵 Lease 경쟁)</td></tr>
+        <tr><td><strong>CharInfo</strong></td><td><code>CharacterInfo:CacheSeconds</code> / <code>Worlds</code></td><td><code>3</code> / 월드 목록</td><td>캐릭터 목록 Redis 캐시 TTL(1~10초) / 월드별 DBWorker URL 및 내부 키</td></tr>
+        <tr><td><strong>Login</strong></td><td><code>ClientAccess:WorldCapacity</code> / <code>MinimumClientVersion</code></td><td><code>0</code> / <code>"1.3.1"</code></td><td>월드 동시 정원(≤0이면 대기열 미사용) / 최소 허용 클라이언트 버전</td></tr>
+        <tr><td><strong>Login</strong></td><td><code>RateLimit:AuthPermitPerMinute</code> / <code>Global</code> / <code>QueueStreamsPerIp</code></td><td><code>30</code> / <code>600</code> / <code>3</code></td><td>IP별 인증 분당 한도 / 전체 분당 한도 / SSE 대기열 동시 스트림 한도(1~100)</td></tr>
+        <tr><td><strong>Login</strong></td><td><code>Scaling:HighWatermark</code> / <code>LowWatermark</code> / <code>SamplesToAct</code> / <code>CooldownSeconds</code> / <code>IntervalSeconds</code></td><td><code>0.8</code> / <code>0.25</code> / <code>3</code> / <code>300</code> / <code>15</code></td><td>오토스케일 판단기 히스테리시스 정책(고수위 &gt; 저수위 검증 필수)</td></tr>
+        <tr><td><strong>Login·DBW</strong></td><td><code>RelationalDatabase:Provider</code> / <code>Connections:*</code> / <code>ReadReplicas:*</code> / <code>MaxPoolSize</code></td><td><code>Sqlite</code> / 논리 DB별 / <code>0</code></td><td><code>Sqlite</code>·<code>MySql</code>·<code>PostgreSql</code> 선택. <code>ReadReplicas</code>는 코드 허용 목록상 <code>Master</code>만 허용(Game/Account 설정 시 예외)</td></tr>
+        <tr><td><strong>보안·TLS</strong></td><td><code>LoginTls:*</code> / <code>ClientLink:*</code> / <code>InternalTls:*</code> / <code>*:InternalKeys:{role}</code></td><td>환경변수 필수</td><td>인증서 PFX·비밀번호·지문 고정 및 서버별 호출자 역할 키(쉼표 2개로 무중단 회전)</td></tr>
+        <tr><td><strong>공통</strong></td><td><code>ServiceIdentity:ServiceId</code>·<code>Role</code>·<code>WorldId</code> / <code>Discovery:Redis</code></td><td>서버별 필수</td><td>인스턴스 식별·역할 일치 검증 / 등록소 전용 Redis(쉼표로 다중 Redis 이중 쓰기)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>D.2 주요 환경변수(<code>MMORPG_*</code>)와 <code>deployment.json</code> 3계층 최소 권한 주입</h4>
+  <p>
+    <code>tools/deploy/deployment.json</code>은 12-Factor 원칙에 따라 비밀 값을 파일에 쓰지 않고 <code>${VAR}</code> 치환을 사용합니다.
+    <strong>공통 <code>Environment</code>(8개, 비밀 키 없음) → 서비스별 <code>Environment</code>(26개, 해당 서비스에 필요한 키만 최소 주입) → 프로세스별 <code>Environment</code>(9개 프로세스 포트·맵·채널)</strong> 순서로 덮어써, 한 프로세스가 침해돼도 타 서비스의 종료·DB 키가 노출되지 않도록 격리합니다.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>환경변수</th><th>구분</th><th>용도 및 주입 대상</th></tr></thead>
+      <tbody>
+        <tr><td><code>MMORPG_REDIS</code> / <code>MMORPG_DISCOVERY_REDIS</code></td><td>배포</td><td>게임 Redis 주소 / 다중 서비스 등록소 Redis 주소(쉼표 구분, 빈 값 기동 거절)</td></tr>
+        <tr><td><code>MMORPG_DATA_DIR</code> / <code>MMORPG_MAP_DIR</code></td><td>배포·코드</td><td>SQLite 데이터 디렉터리 / 맵 JSON 디렉터리(기본 <code>data/maps</code>)</td></tr>
+        <tr><td><code>MMORPG_KEY_{CALLER}_TO_{TARGET}</code> (6종)</td><td>배포</td><td>쌍별 내부 통신 키(<code>LOGIN_TO_CHARACTER_INFO</code>, <code>CHARACTER_INFO_TO_DB_WORKER</code>, <code>FIELD_TO_DB_WORKER</code>, <code>GATEWAY_TO_DB_WORKER</code>, <code>GATEWAY_TO_FIELD</code>, <code>NPC_TO_DB_WORKER</code>)</td></tr>
+        <tr><td><code>MMORPG_SHUTDOWN_KEY_{SERVICE}</code> (6종)</td><td>배포</td><td>서비스별 전용 정상 종료(<code>ops</code>) 키 — 각 서비스에만 개별 주입, <code>Stop-Deployment.ps1</code>이 서비스별로 호출</td></tr>
+        <tr><td><code>MMORPG_KEY_TICKET_SIGNING</code> / <code>OPS_BUS</code> / <code>GATEWAY_BUS</code></td><td>배포</td><td>Redis 티켓(Login↔GW), 운영 명령(Login↔GW), 채팅·파티(GW↔GW) HMAC-SHA256 서명 키</td></tr>
+        <tr><td><code>MMORPG_OPS_KEY</code></td><td>배포</td><td>LoginServer 운영 API(<code>X-Ops-Key</code>) 인증 키</td></tr>
+        <tr><td><code>MMORPG_LOGIN_CERT</code> / <code>MMORPG_CLIENT_LINK_CERT</code> (+ <code>_PASSWORD</code>)</td><td>배포</td><td>Login HTTPS 및 Gateway 클라이언트 구간 암호화 PFX 인증서 경로와 비밀번호</td></tr>
+        <tr><td><code>MMORPG_LOGIN_THUMBPRINT</code> / <code>MMORPG_GATEWAY_THUMBPRINT</code></td><td>코드·배포</td><td>TestClient 및 배포 Readiness 확인용 서버 인증서 SHA-1 지문 고정 값</td></tr>
+        <tr><td><code>MMORPG_INTERNAL_KEY</code></td><td>로컬 전용</td><td>로컬 <code>Start-Servers.ps1</code> 전용 기준 키(<code>Get-InternalKeyEnvironment.ps1</code>이 쌍별·서명 키 유도. 배포에서는 미사용)</td></tr>
+        <tr><td><code>MMORPG_POSTGRESQL_BIN</code> / <code>MMORPG_DB03_*</code></td><td>검증 스크립트</td><td>3종 DB 계약 검사(<code>Invoke-DatabaseProviderChecks.ps1</code>) 및 PITR 복구 훈련용 경로·연결 문자열</td></tr>
       </tbody>
     </table>
   </div>
@@ -4836,7 +5379,7 @@ await transaction.CommitAsync(token);</code></pre>
 
       <footer class="book-footer">
         <p><strong>C# MMORPG 서버 아키텍처 &amp; 주요 코드 완전 정복</strong> — .NET 10 · ASP.NET Core · SuperSocketLite2 · Redis · MySQL/PostgreSQL/SQLite</p>
-        <p>이 단일 HTML 문서는 외부 CDN 없이 오프라인 환경에서도 모든 SVG 다이어그램과 16개의 인터랙티브 시뮬레이터가 완벽하게 동작하도록 설계되었습니다.</p>
+        <p>이 단일 HTML 문서는 외부 CDN 없이 오프라인 환경에서도 모든 SVG 다이어그램, 16개의 인터랙티브 시뮬레이터, 4개의 검색형 완전 레퍼런스 부록이 완벽하게 동작하도록 설계되었습니다.</p>
       </footer>
     </article>
   </main>

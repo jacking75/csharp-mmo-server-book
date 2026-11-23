@@ -446,8 +446,5 @@ docs/public-release-review-*.md
 .claude/settings.local.json
 .playwright-cli/
 
-# 집필 중 내부 작업 메모(공개하지 않는다)
-book/review-notes.md
-
 # 수정 작업용 문서(git으로 관리하지 않는다)
 docs_working/

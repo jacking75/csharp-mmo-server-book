@@ -54,7 +54,7 @@ DB에서 값을 직접 고쳐도 서버는 그 값을 읽는다. 다만 다음 �
 | `NpcType` (`npc_type.csv`) | NPC 종류별 HP, 공격, 방어, 경험치·골드 보상, 리스폰 시간, 반격 쿨다운 |
 | `NpcDrop` (`npc_drop.csv`) | NPC 종류별 드롭 아이템과 확률(천분율) |
 
-`NpcSpawn.NpcTypeId`가 배치된 NPC와 `NpcType`을 잇는다. 자세한 내용은 [전투와 성장 시스템](../book/part5-content/ch19-combat-growth.md)에 있다.
+`NpcSpawn.NpcTypeId`가 배치된 NPC와 `NpcType`을 잇는다. 자세한 내용은 [전투와 성장 시스템](../mmorpg-server-architecture-book.html#ch13)에 있다.
 
 ### 스킬 값 조정
 
@@ -205,7 +205,7 @@ tools\ops\Invoke-RecoveryDrill.ps1        # 백업 -> 손상 -> 복구 -> 검증
 
 ## 관련 자료
 
-- 설계와 코드 설명은 [책 목차](../book/README.md)에서 찾는다.
+- 설계와 코드 설명은 [아키텍처·코드 해설서](../mmorpg-server-architecture-book.html)에서 찾는다.
 - 배포·장애 대응·관측·게임 로그 질의는 [운영 런북](operations-runbook.md)을 따른다.
 - 그래픽 제작과 재생성은 [클라이언트 어셋 규약](client-asset-production.md)을 따른다.
 
@@ -431,7 +431,7 @@ NPC 임대 행은 파이프라인이 만들지 않는다 — 임대가 맵 단�
 
 `data/maps/*.json`의 `services[].stock`에 등록된 코드만 해당 NPC가 판매한다. NPC ID·위치·상호작용 반경·대화도 맵 데이터에 포함되어 맵 버전으로 보호된다. 판매는 기존대로 스택 전체 가격 합계의 50%를 내림한다. 장착품·귀속품은 매입하지 않는다.
 
-가격·재고·참조 검증을 통과한 데이터만 배포한다. 예전 CSV에는 `Price` 열이 없으므로 새 수입 도구로 읽기 전에 열을 추가해야 한다. 상세 규칙은 [콘텐츠 확장 설계](../book/part5-content/ch22-quest-trade-party-chat.md)를 따른다.
+가격·재고·참조 검증을 통과한 데이터만 배포한다. 예전 CSV에는 `Price` 열이 없으므로 새 수입 도구로 읽기 전에 열을 추가해야 한다. 상세 규칙은 [경제·사회 시스템과 기획 파이프라인](../mmorpg-server-architecture-book.html#ch14)을 따른다.
 
 ---
 
