@@ -30,9 +30,9 @@ try
     builder.AddGameServerMetrics(identity.ServiceId, FieldMetrics.MeterName);
     // 추적은 입장·전이 같은 요청-응답 경로만 본다.
     builder.AddGameServerTracing(identity.ServiceId, []);
-    // 50ms 루프가 이만큼 한 번도 돌지 않았다면 프로세스는 살아 있어도 게임은 멈춘 것이다.
+    // 50ms 틱이 이만큼 한 번도 돌지 않았다면 프로세스는 살아 있어도 게임은 멈춘 것이다.
     var tickTolerance = TimeSpan.FromSeconds(5);
-    // liveness는 게임 루프만, readiness는 거기에 DBWorker까지 본다.
+    // liveness는 로직 스레드의 틱만, readiness는 거기에 DBWorker까지 본다.
     // 첫 틱은 기동 후 50ms 안에 돌므로 "아직 틱이 없음"(SinceLastTick이 null)에 유예를 따로 두지 않는다.
     builder.Services.AddServiceDrain();
     builder.Services.AddHealthChecks()
@@ -105,14 +105,15 @@ try
         services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GameLogClient)),
         services.GetRequiredService<GameLogOptions>(),
         services.GetRequiredService<ILogger<GameLogClient>>()));
+    // 로직 스레드의 일감 줄. 로직 스레드(FieldRuntime)와 DB 스레드(DbOperationProcessor)가 함께 쓴다.
+    builder.Services.AddSingleton<LogicQueue>();
     builder.Services.AddSingleton<FieldRuntime>();
     builder.Services.AddSingleton<DbOperationProcessor>();
     builder.Services.AddHostedService(services => services.GetRequiredService<GameLogClient>());
     builder.Services.AddHostedService(services => services.GetRequiredService<DbOperationProcessor>());
     builder.Services.AddHostedService(services => services.GetRequiredService<FieldRuntime>());
-    builder.Services.AddHostedService<AdmissionCleanupService>();
     builder.Services.AddHostedService<FieldGameServer>();
-    // 마지막에 등록해야 가장 먼저 멈춘다 — 게임 루프와 DB 큐가 아직 살아 있을 때 저장해야 하기 때문이다.
+    // 마지막에 등록해야 가장 먼저 멈춘다 — 로직 스레드와 DB 스레드가 아직 살아 있을 때 저장해야 하기 때문이다.
     builder.Services.AddServiceDrainHandler(
         host => host.GetRequiredService<FieldRuntime>().DrainAsync,
         // Gateway가 renew 응답으로 이 Field의 이탈을 알아차릴 틈을 준다(FieldRenewIntervalSeconds보다 짧게).

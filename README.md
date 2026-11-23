@@ -8,7 +8,7 @@
 
 ## 이 저장소에서 배울 수 있는 것
 
-- **서버 권위 게임 루프** — 50ms 고정 틱, 단일 스레드 액터형 명령 처리, 이동·전투 검증 ([게임 루프](mmorpg-server-architecture-book.html#ch08))
+- **서버 권위 게임 루프** — 전용 로직 스레드가 패킷을 도착 즉시 처리하고 50ms 고정 틱으로 이동·NPC·시야를 갱신한다. DB 작업은 DB 스레드에 맡기고 결과를 큐로 받아 이어서 처리한다(async/await 없음). 이동·전투 검증 ([게임 루프](mmorpg-server-architecture-book.html#ch08))
 - **세션 수명** — 로그인 토큰, 일회용 입장 티켓, 중복 접속 차단, 재접속 재개, Gateway 무중단 교체 ([세션 수명](mmorpg-server-architecture-book.html#ch07))
 - **단일 writer와 일관성** — lease·epoch·version, 멱등 영수증, 트랜잭션으로 아이템 복사를 막는 법 ([단일 writer와 일관성](mmorpg-server-architecture-book.html#ch16))
 - **시야(AOI) 동기화** — 공간 격자와 delta 전송 ([AOI 구현](mmorpg-server-architecture-book.html#ch10))
@@ -137,7 +137,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 | --- | --- |
 | `LoginServer/` | 계정·월드·캐릭터 HTTP API, 입장 대기열(SSE), 운영 API. ASP.NET Core |
 | `GatewayServer/` | 클라이언트 TCP 접속점. 암호화 링크, 인증, 유입 제한, Field 라우팅. SuperSocketLite2 |
-| `FieldServer/` | 맵·채널 단위 50ms 권위 루프. 이동·전투·스킬·AOI·콘텐츠 |
+| `FieldServer/` | 맵·채널 단위 권위 로직 스레드(패킷 즉시 처리 + 50ms 틱)와 DB 스레드. 이동·전투·스킬·AOI·콘텐츠 |
 | `NPCServer/` | Field가 맡지 않은 맵의 NPC 순찰·저장. 맵 lease로 분할·인계 |
 | `DBWorkerServer/` | 월드별 DB 접근 전담. 트랜잭션·멱등 영수증·writer lease |
 | `CharacterInfoServer/` | 월드를 가로지르는 캐릭터 조회 중계와 Redis 캐시 |
@@ -193,7 +193,7 @@ Field 증설·축소 판단은 LoginServer가 채널 점유율, 연속 표본, �
 - 맵 지형과 오브젝트 배치의 원본은 `data/maps/*.json` 파일이며, 클라이언트·Field·NPC가 같은 자료로 충돌을 판정한다. `MapDataVersion`은 파일 내용 해시라 자료를 고치면 반드시 달라진다.
 - Map 1과 Map 2 사이의 prepare·commit·cancel·activate 전이와 위치 저장·재입장을 지원한다.
 - 활성 맵의 NPC는 그 맵을 맡은 FieldServer가 소유한다. 이동·HP·사망·리스폰·반격이 모두 50ms 틱 안에서 끝나 공격 한 번에 서버 간 왕복이 없다.
-- NPCServer는 맵 단위 owner lease를 유지하며 Field가 맡지 않은 맵의 순찰과 위치 저장만 담당한다.
+- NPCServer는 맵 단위 owner lease를 유지하며 Field가 맡지 않은 맵의 순찰과 위치 저장만 담당한다. Field와 같이 로직 스레드(100ms 순찰)와 DB 스레드로 나뉘어, 저장이 DBWorker를 기다리는 동안에도 순찰이 멈추지 않는다.
 - 같은 맵을 여러 채널로 나눠 띄운다. 게임 안에서 채널을 바꿀 수 있고, 인스턴스 맵의 자리는 마지막 한 명이 나갈 때 반납된다.
 - 서비스 등록소를 여러 Redis에 함께 쓴다. 한 대가 죽어도 새 Gateway가 라우트를 배우고 증설이 멈추지 않는다.
 

@@ -5,14 +5,14 @@ using SharedProtocol;
 namespace FieldServer.Infrastructure;
 
 /// <summary>
-/// Field 서버의 게임 지표. 50ms 루프 안에서 호출되므로 계측이 측정 대상을 왜곡하지 않도록 할당을 만들지 않는다.
+/// Field 서버의 게임 지표. 로직 스레드가 틱과 일감마다 호출하므로 계측이 측정 대상을 왜곡하지 않도록 할당을 만들지 않는다.
 /// 태그는 값 타입인 <see cref="TagList"/>로 넘기고 태그 문자열은 호출자가 상수로 갖는다.
 /// </summary>
 public sealed class FieldMetrics
 {
     public const string MeterName = "MMORPG.Field";
 
-    // 50ms 루프를 재는 히스토그램이라 기본 버킷(ms 기준 0~1000)이 전혀 맞지 않는다. 경계를 직접 준다.
+    // 50ms 틱을 재는 히스토그램이라 기본 버킷(ms 기준 0~1000)이 전혀 맞지 않는다. 경계를 직접 준다.
     // 0.5ms부터 500ms까지 — 정상 틱(수 ms)과 완전히 밀린 틱(수백 ms)이 같은 그래프에서 보여야 한다.
     private static readonly InstrumentAdvice<double> TickSecondsAdvice = new()
     {
@@ -53,11 +53,11 @@ public sealed class FieldMetrics
     public FieldMetrics()
     {
         _tickDuration = _meter.CreateHistogram<double>("field.tick.duration", "s",
-            "한 틱이 실제로 일한 시간(커맨드 처리 + 월드 갱신 + 저장 시작).", advice: TickSecondsAdvice);
+            "한 틱이 실제로 일한 시간(월드 갱신·시야·저장 시작). 패킷·DB 결과는 틱을 기다리지 않고 틱 사이에 처리된다.", advice: TickSecondsAdvice);
         _tickDelay = _meter.CreateHistogram<double>("field.tick.delay", "s",
             "틱이 예정보다 늦게 시작한 정도. 플레이어가 체감하는 밀림이다.", advice: TickSecondsAdvice);
         _tickCommands = _meter.CreateHistogram<int>("field.tick.commands", "{command}",
-            "한 틱에서 처리한 커맨드 수.", advice: CommandCountAdvice);
+            "직전 틱 이후 로직 스레드가 처리한 일감(패킷·DB 결과·내부 요청) 수.", advice: CommandCountAdvice);
         _snapshotSent = _meter.CreateCounter<long>("field.snapshot.sent", "By",
             "Gateway로 내보낸 월드 스냅샷 바이트. 초당 대역폭은 rate()로 본다.");
         _queueDropped = _meter.CreateCounter<long>("field.queue.dropped", "{item}",
@@ -71,9 +71,9 @@ public sealed class FieldMetrics
         _leaveSaveFailed = _meter.CreateCounter<long>("field.leave.save_failed", "{character}",
             "퇴장 마지막 저장 실패 수. lease는 이 실패와 관계없이 반납한다.");
         _commandFailed = _meter.CreateCounter<long>("field.command.failed", "{command}",
-            "게임 루프 커맨드 예외 수. 하나의 실패가 루프 전체를 멈추면 안 된다.");
+            "로직 스레드 일감 예외 수. 하나의 실패가 루프 전체를 멈추면 안 된다.");
         _tickFailed = _meter.CreateCounter<long>("field.tick.failed", "{tick}",
-            "틱 본문(월드 갱신·포털·시야·저장 시작)이 예외로 끝난 횟수. 루프는 죽지 않고 다음 틱으로 계속 돈다. 0이 아니면 사람이 로그를 본다.");
+            "로직 스레드 루프 본문(틱·일감 꺼내기)이 예외로 끝난 횟수. 스레드는 죽지 않고 계속 돈다. 0이 아니면 사람이 로그를 본다.");
         _rewardRetried = _meter.CreateCounter<long>("field.reward.retried", "{attempt}",
             "첫 시도가 실패한 처치 보상을 같은 RequestId로 다시 보낸 횟수. 오르는 동안은 DBWorker가 보상을 받지 못하고 있다.");
         _rewardLost = _meter.CreateCounter<long>("field.reward.lost", "{reward}",
@@ -95,8 +95,8 @@ public sealed class FieldMetrics
 
     /// <summary>
     /// 한 틱에서 "실제로 일한 시간"과 "예정보다 늦게 시작한 정도"를 나눠 잰다.
-    /// duration이 짧은데 delay만 크면 원인은 이 루프 바깥(GC 일시정지·ThreadPool 기아·타이머 정밀도)이고,
-    /// 둘이 함께 커지면 루프가 들어오는 일을 감당하지 못하는 것이다. 원인이 다르면 대응도 다르므로 따로 잰다.
+    /// duration이 짧은데 delay만 크면 원인은 틱 바깥(틱 사이 일감 처리가 길어짐·GC 일시정지)이고,
+    /// 둘이 함께 커지면 로직 스레드가 들어오는 일을 감당하지 못하는 것이다. 원인이 다르면 대응도 다르므로 따로 잰다.
     /// </summary>
     public void RecordTick(TimeSpan duration, TimeSpan delay, int commands)
     {
@@ -120,7 +120,7 @@ public sealed class FieldMetrics
             new Measurement<int>(commands(), new TagList { { "queue", "command" } }),
             new Measurement<int>(publicPackets(), new TagList { { "queue", "public packet" } }),
             new Measurement<int>(transferRequests(), new TagList { { "queue", "transfer request" } }),
-        }, "{item}", "큐에 쌓여 있는 항목 수. 읽는 순간의 값이라 게임 루프가 멈춰도 낡지 않는다.");
+        }, "{item}", "큐에 쌓여 있는 항목 수. 읽는 순간의 값이라 로직 스레드가 멈춰도 낡지 않는다.");
         _meter.CreateObservableGauge("field.tick.age", () => sinceLastTick()?.TotalSeconds ?? 0, "s",
             "마지막 틱이 시작된 뒤로 지난 시간. 정상이면 틱 주기(0.05) 안팎이고, 루프가 멈추면 계속 오른다.");
     }

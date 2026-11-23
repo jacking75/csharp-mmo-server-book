@@ -63,6 +63,10 @@ internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSe
         return state;
     }
 
+    // Field의 DB 스레드는 동기 Send를 쓴다. 흉내는 비동기 쪽 하나로 둔다.
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken token)
+        => SendAsync(request, token).GetAwaiter().GetResult();
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         var path = request.RequestUri!.AbsolutePath;

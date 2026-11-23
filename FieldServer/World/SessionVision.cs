@@ -8,7 +8,7 @@ namespace FieldServer.World;
 /// 통째로 건너뛰어도 다음 주기가 알아서 밀린 차이를 한 번에 담는다 — 느린 세션의 위치 delta 병합이
 /// 따로 구현할 것 없이 여기서 나온다.
 ///
-/// Field 게임 루프 스레드에서만 만진다.
+/// Field 로직 스레드에서만 만진다.
 /// </summary>
 public sealed class SessionVision
 {

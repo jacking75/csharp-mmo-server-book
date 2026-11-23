@@ -348,7 +348,7 @@ public sealed class PlayerState(FieldJoinRequest admission, RuntimeData runtime,
     /// </summary>
     public static string OwnerIdOf(string admissionId) => $"field:{admissionId}";
 
-    /// <summary>월드 상태를 한 묶음으로 읽으므로 게임 루프 스레드에서만 부른다.</summary>
+    /// <summary>월드 상태를 한 묶음으로 읽으므로 로직 스레드에서만 부른다.</summary>
     public PlayerSave CreateSave(int mapId, float x, float y) => new(Admission.WorldId, Admission.CharacterId, OwnerIdOf(Admission.AdmissionId), OwnerEpoch, StateVersion, mapId, x, y, Hp, DeadAtUnixMs, Guid.NewGuid().ToString("N"));
     public PlayerSave CreateSave() => CreateSave(MapId, X, Y);
 

@@ -13,7 +13,7 @@ namespace FieldServer.World;
 ///   * 거절당한 공격 — 정상 클라이언트는 사거리 밖이나 쿨다운 중에 공격을 보내지 않는다.
 ///     자기 화면 없이 좌표만 보고 쏘는 쪽은 이 값이 크다.
 ///
-/// Field 게임 루프 스레드에서만 만진다.
+/// Field 로직 스레드에서만 만진다.
 /// </summary>
 public sealed class AnomalyWatch(TimeProvider time)
 {

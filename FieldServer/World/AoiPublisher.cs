@@ -3,7 +3,7 @@ using SharedProtocol;
 namespace FieldServer.World;
 
 /// <summary>
-/// AOI 패킷을 받아 세션 큐에 넣어 주는 쪽. Field 루프가 구현한다.
+/// AOI 패킷을 받아 세션 큐에 넣어 주는 쪽. Field 로직 스레드(FieldRuntime)가 구현한다.
 ///
 /// 반드시 제네릭이어야 한다. MemoryPack은 컴파일 시점의 타입 <typeparamref name="T"/>로 직렬화하므로,
 /// 여기를 <c>PacketBase</c>로 받으면 파생 타입의 필드가 통째로 빠진 6바이트짜리 껍데기가 나간다.
@@ -29,7 +29,7 @@ public interface IAoiPacketSink
 /// 그릇(<see cref="PlayerEnterData"/> 등)은 주기마다 새로 만들지 않고 여기서 재사용한다.
 /// 32명이면 주기마다 1,000개가 넘는 객체가 생기던 자리다.
 ///
-/// Field 게임 루프 스레드에서만 호출한다.
+/// Field 로직 스레드에서만 호출한다.
 /// </summary>
 public sealed class AoiPublisher(FieldWorld world, FieldOptions options)
 {

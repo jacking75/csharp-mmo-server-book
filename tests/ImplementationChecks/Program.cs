@@ -217,7 +217,7 @@ try
         await StepAsync(nameof(VerifyDbWorkerReplayAndOwnershipAsync), () => VerifyDbWorkerReplayAndOwnershipAsync(developmentDirectory));
         await StepAsync(nameof(VerifyOperationReceiptRetentionAsync), () => VerifyOperationReceiptRetentionAsync(developmentDirectory));
         await StepAsync(nameof(VerifyCharacterCacheFailureAndRaceAsync), VerifyCharacterCacheFailureAndRaceAsync);
-        await StepAsync(nameof(VerifyDbWorkerTimeoutAsync), VerifyDbWorkerTimeoutAsync);
+        Step(nameof(VerifyDbWorkerTimeout), VerifyDbWorkerTimeout);
     }
     finally
     {
@@ -912,11 +912,11 @@ static async Task VerifyCharacterCacheFailureAndRaceAsync()
         throw new InvalidOperationException("Character cache generation race verification failed.");
 }
 
-static async Task VerifyDbWorkerTimeoutAsync()
+static void VerifyDbWorkerTimeout()
 {
     using var client = new HttpClient(new NeverCompletingHttpHandler()) { BaseAddress = new Uri("http://worker.test/"), Timeout = TimeSpan.FromMilliseconds(100) };
     var worker = new FieldServer.Infrastructure.DbWorkerClient(client, new FieldOptions { DbWorkerInternalKey = "test-key" });
-    var result = await worker.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = 1 }, "field:timeout", CancellationToken.None);
+    var result = worker.Acquire(new FieldJoinRequest { WorldId = 1, CharacterId = 1 }, "field:timeout", CancellationToken.None);
     if (result.Result != (int)CharacterServiceResult.DatabaseFailure)
         throw new InvalidOperationException("DBWorker timeout failure verification failed.");
 }
@@ -1032,41 +1032,40 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         GameTcpPort = 33451,
     };
     using var http = new HttpClient(new DelayedHttpHandler()) { BaseAddress = new Uri(options.DbWorkerUrl) };
-    var processor = new FieldServer.Infrastructure.DbOperationProcessor(new FieldServer.Infrastructure.DbWorkerClient(http, options), options, NullLogger<FieldServer.Infrastructure.DbOperationProcessor>.Instance);
-    using var pendingCancellation = new CancellationTokenSource();
-    var pendingAdmission = Enumerable.Range(0, 64)
-        .Select(index => processor.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = index + 1 }, $"queue:{index}", pendingCancellation.Token))
-        .ToArray();
-    var overloadedAdmission = await processor.AcquireAsync(
-        new FieldJoinRequest { WorldId = 1, CharacterId = 999 },
-        "queue:overflow",
-        CancellationToken.None);
-    if (overloadedAdmission.Result != (int)CharacterServiceResult.Overloaded)
+    // DB 스레드는 결과를 로직 큐에 넣는다. 여기서는 로직 스레드 대신 검사가 큐를 직접 비운다.
+    var logic = new FieldServer.Infrastructure.LogicQueue();
+    void DrainLogic() { while (logic.TryTake(out var work)) work(); }
+    var processor = new FieldServer.Infrastructure.DbOperationProcessor(new FieldServer.Infrastructure.DbWorkerClient(http, options), logic, options, NullLogger<FieldServer.Infrastructure.DbOperationProcessor>.Instance);
+    var overflow = new Dictionary<string, int>();
+    for (var index = 0; index < 64; index++)
+        processor.Acquire(new FieldJoinRequest { WorldId = 1, CharacterId = index + 1 }, $"queue:{index}", _ => { });
+    processor.Acquire(new FieldJoinRequest { WorldId = 1, CharacterId = 999 }, "queue:overflow", response => overflow["admission"] = response.Result);
+    for (var index = 0; index < 256; index++)
+        processor.Save(new PlayerSave(1, index + 1, $"save:{index}", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N")), FieldServer.Infrastructure.DbLane.Save, _ => { });
+    processor.Save(new PlayerSave(1, 999, "save:overflow", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N")), FieldServer.Infrastructure.DbLane.Save, response => overflow["save"] = response.Result);
+    for (var index = 0; index < 128; index++)
+        processor.LoadEquipment(1, index + 1, _ => { });
+    processor.LoadEquipment(1, 999, response => overflow["content"] = response.Result);
+    // 가득 찬 줄은 맡기지 않고 그 자리에서 "결과 모름"을 큐에 넣는다. DB 스레드를 시작하기 전이라 다른 결과는 아직 없다.
+    DrainLogic();
+    foreach (var lane in new[] { "admission", "save", "content" })
     {
-        throw new InvalidOperationException("Field admission lane overflow was not rejected immediately.");
+        if (overflow.GetValueOrDefault(lane) != (int)CharacterServiceResult.Overloaded)
+            throw new InvalidOperationException($"Field {lane} lane overflow was not rejected immediately.");
     }
-    var pendingSave = Enumerable.Range(0, 256)
-        .Select(index => processor.SaveAsync(new PlayerSave(1, index + 1, $"save:{index}", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N")), FieldServer.Infrastructure.DbLane.Save, pendingCancellation.Token))
-        .ToArray();
-    var overloadedSave = await processor.SaveAsync(new PlayerSave(1, 999, "save:overflow", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N")), FieldServer.Infrastructure.DbLane.Save, CancellationToken.None);
-    if (overloadedSave.Result != (int)CharacterServiceResult.Overloaded)
-        throw new InvalidOperationException("Field save lane overflow was not rejected immediately.");
-    var pendingContent = Enumerable.Range(0, 128)
-        .Select(index => processor.LoadEquipmentAsync(1, index + 1, pendingCancellation.Token))
-        .ToArray();
-    var overloadedContent = await processor.LoadEquipmentAsync(1, 999, CancellationToken.None);
-    if (overloadedContent.Result != (int)CharacterServiceResult.Overloaded)
-        throw new InvalidOperationException("Field content lane overflow was not rejected immediately.");
 
     await processor.StartAsync(CancellationToken.None);
-    var admissionPassed = processor.AcquireAsync(new FieldJoinRequest { WorldId = 1, CharacterId = 1000 }, "queue:admission", CancellationToken.None);
-    if (await Task.WhenAny(admissionPassed, Task.Delay(TimeSpan.FromSeconds(1))) != admissionPassed)
-        throw new InvalidOperationException("Field admission did not pass while the save lane was full.");
-    pendingCancellation.Cancel();
-    foreach (var task in pendingAdmission.Cast<Task>().Concat(pendingSave).Concat(pendingContent))
+    var admitted = false;
+    processor.Acquire(new FieldJoinRequest { WorldId = 1, CharacterId = 1000 }, "queue:admission", _ => admitted = true);
+    var admissionDeadline = DateTime.UtcNow.AddSeconds(1);
+    while (!admitted && DateTime.UtcNow < admissionDeadline)
     {
-        try { await task; } catch (OperationCanceledException) { }
+        DrainLogic();
+        await Task.Delay(10);
     }
+    if (!admitted)
+        throw new InvalidOperationException("Field admission did not pass while the save lane was full.");
+    // 멈추면 붙잡혀 있던 저장·콘텐츠 요청이 취소되고 DB 스레드가 끝난다.
     await processor.StopAsync(CancellationToken.None);
 
     // 큐 항목 수명은 실전 기본값(5초) 그대로 두고, 기다리는 대신 시계를 민다.
@@ -1093,7 +1092,10 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         throw new InvalidOperationException("Transfer cancellation setup failed.");
     }
 
-    var runtime = new FieldRuntime(registry, world, new AoiPublisher(world, options), new SkillCatalog(), new StatCatalog(), new NpcTypeCatalog(), processor, options, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
+    // 로직 스레드를 실제로 띄운다. DB 스레드는 띄우지 않는다 — 이 검사는 DB 왕복이 없는 경로만 본다.
+    var runtimeLogic = new FieldServer.Infrastructure.LogicQueue();
+    var runtimeProcessor = new FieldServer.Infrastructure.DbOperationProcessor(new FieldServer.Infrastructure.DbWorkerClient(http, options), runtimeLogic, options, NullLogger<FieldServer.Infrastructure.DbOperationProcessor>.Instance);
+    var runtime = new FieldRuntime(registry, world, new AoiPublisher(world, options), new SkillCatalog(), new StatCatalog(), new NpcTypeCatalog(), runtimeProcessor, runtimeLogic, options, time, Microsoft.Extensions.Logging.Abstractions.NullLogger<FieldRuntime>.Instance);
     await runtime.StartAsync(CancellationToken.None);
     try
     {
@@ -1114,12 +1116,12 @@ static async Task VerifyBoundedQueuesAndTransferCancellationAsync()
         // 게임 루프가 매 주기 시야 패킷도 함께 만들어 두므로, 여기서는 응답 패킷만 골라 센다.
         var inventoryRequest = MemoryPackSerializer.Serialize(new EquipmentInventoryRequest());
         PacketHeader.Write(inventoryRequest, PacketId.EquipmentInventoryRequest);
-        await runtime.QueueClientPacketAsync(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest, CancellationToken.None);
+        runtime.QueueClientPacket(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest);
         if (CountResponses(await runtime.TakeOutboundAsync(admission.GatewayInstanceId, CancellationToken.None)) != 1)
             throw new InvalidOperationException("주인 Gateway가 자기 패킷을 가져가지 못했다.");
 
         var departedGateway = Guid.NewGuid().ToString("N");
-        await runtime.QueueClientPacketAsync(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest, CancellationToken.None);
+        runtime.QueueClientPacket(admission.GatewayInstanceId, admission.SessionId, admission.AdmissionId, admission.RouteEpoch, inventoryRequest);
         if (CountResponses(await runtime.TakeOutboundAsync(departedGateway, CancellationToken.None)) != 0)
             throw new InvalidOperationException("다른 Gateway가 남의 패킷을 가져갔다.");
         var droppedBefore = runtime.DroppedQueueItems;
@@ -1230,6 +1232,10 @@ sealed class CharacterInfoHandler(bool deferList = false) : HttpMessageHandler
 
 sealed class DelayedHttpHandler : HttpMessageHandler
 {
+    // Field·NPC의 DB 스레드는 동기 Send를 쓴다.
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        => SendAsync(request, cancellationToken).GetAwaiter().GetResult();
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.RequestUri?.AbsolutePath.EndsWith("/acquire", StringComparison.OrdinalIgnoreCase) == true)
@@ -1240,6 +1246,9 @@ sealed class DelayedHttpHandler : HttpMessageHandler
 
 sealed class NeverCompletingHttpHandler : HttpMessageHandler
 {
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        => SendAsync(request, cancellationToken).GetAwaiter().GetResult();
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);

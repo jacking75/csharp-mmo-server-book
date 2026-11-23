@@ -14,12 +14,21 @@ public class TradeSettlementTests
         AccountId = 2, CharacterId = 2, NickName = "Partner", WorldId = 1, ChannelId = 1, MapId = 1,
     };
 
-    private static Task SendAsync(FieldRuntimeFixture fixture, FieldJoinRequest from, TradeCommand command, string target = "")
+    private static void Send(FieldRuntimeFixture fixture, FieldJoinRequest from, TradeCommand command, string target = "")
     {
         var packet = MemoryPackSerializer.Serialize(new TradeCommandRequest { Command = (byte)command, Target = target });
         PacketHeader.Write(packet, PacketId.TradeCommandRequest);
         fixture.World.TryGet(from.AdmissionId, out var player);
-        return fixture.Runtime.QueueClientPacketAsync(from.GatewayInstanceId, from.SessionId, from.AdmissionId, player!.RouteEpoch, packet, CancellationToken.None);
+        fixture.Runtime.QueueClientPacket(from.GatewayInstanceId, from.SessionId, from.AdmissionId, player!.RouteEpoch, packet);
+    }
+
+    private static async Task PumpTicksAsync(FieldRuntimeFixture fixture, int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
+            await Task.Delay(1);
+        }
     }
 
     [Fact]
@@ -29,30 +38,24 @@ public class TradeSettlementTests
         var partner = PartnerAdmission();
         await fixture.JoinAsync();
         await fixture.JoinAsync(partner);
-        await fixture.PumpAsync(SendAsync(fixture, fixture.Admission, TradeCommand.Request, partner.NickName));
-        await fixture.PumpAsync(SendAsync(fixture, partner, TradeCommand.Accept));
-        await fixture.PumpAsync(SendAsync(fixture, fixture.Admission, TradeCommand.Offer));
-        await fixture.PumpAsync(SendAsync(fixture, fixture.Admission, TradeCommand.Confirm));
+        Send(fixture, fixture.Admission, TradeCommand.Request, partner.NickName);
+        Send(fixture, partner, TradeCommand.Accept);
+        Send(fixture, fixture.Admission, TradeCommand.Offer);
+        Send(fixture, fixture.Admission, TradeCommand.Confirm);
 
         fixture.Handler.HoldTradeSettle = true;
-        var settling = SendAsync(fixture, partner, TradeCommand.Confirm);
-        while (!fixture.Handler.TradeSettleStarted.Task.IsCompleted)
-        {
-            fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
-            await Task.Delay(1);
-        }
+        Send(fixture, partner, TradeCommand.Confirm);
+        for (var attempt = 0; !fixture.Handler.TradeSettleStarted.Task.IsCompleted && attempt < 100; attempt++) await PumpTicksAsync(fixture, 1);
+        Assert.True(fixture.Handler.TradeSettleStarted.Task.IsCompleted);
 
         // 정산 응답을 기다리는 동안 양쪽이 확정을 다시 보낸다(재전송·연타). 정산이 붙잡혀 있어도 두 번째 정산이 나갔는지는 바로 드러난다.
-        var resent = new[] { SendAsync(fixture, fixture.Admission, TradeCommand.Confirm), SendAsync(fixture, partner, TradeCommand.Confirm) };
-        for (var tick = 0; tick < 20; tick++)
-        {
-            fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
-            await Task.Delay(1);
-        }
+        Send(fixture, fixture.Admission, TradeCommand.Confirm);
+        Send(fixture, partner, TradeCommand.Confirm);
+        await PumpTicksAsync(fixture, 20);
         var settleCountWhileSettling = fixture.Handler.TradeSettleCount;
 
         fixture.Handler.AllowTradeSettle.SetResult(true);
-        await fixture.PumpAsync(Task.WhenAll(resent.Append(settling)).WaitAsync(TimeSpan.FromSeconds(5)));
+        await PumpTicksAsync(fixture, 20);
 
         Assert.Equal(1, settleCountWhileSettling);
         Assert.Equal(1, fixture.Handler.TradeSettleCount);

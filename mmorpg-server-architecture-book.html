@@ -606,9 +606,9 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transpar
     <ol>
       <li><strong>멀티 프로세스 분산 토폴로지 설계 역량</strong>: 왜 서버를 Login·Gateway·Field·NPC·DBWorker·CharacterInfo로 쪼개야 하며, 각 경계의 데이터 소유권과 장애 격리 반경을 어떻게 긋는지 설명하고 설계할 수 있습니다.</li>
       <li><strong>고성능 바이너리 네트워크 &amp; 종단 암호화 구현 역량</strong>: TCP 스트림 프레이밍(6바이트 헤더), MemoryPack + Zero-Allocation 버퍼, ECDHE(P-256) + AES-256-GCM 암호화 링크, 무중단 키 회전을 직접 구현할 수 있습니다.</li>
-      <li><strong>서버 권위 50ms 고정 틱 게임 루프 &amp; AOI 엔진 구현 역량</strong>: 단일 스레드 액터형 루프, <code>OnLoopAsync</code>로 I/O와 게임 로직 분리하기, 축 분리 충돌·터널링 방지, 512px 공간 격자 AOI 및 Leave/Enter/Delta 차등 동기화를 작성할 수 있습니다.</li>
+      <li><strong>서버 권위 50ms 고정 틱 게임 루프 &amp; AOI 엔진 구현 역량</strong>: 전용 로직 스레드 + DB 스레드 + 결과 큐로 I/O와 게임 로직 분리하기(async/await 없이 패킷을 도착 즉시 처리), 축 분리 충돌·터널링 방지, 512px 공간 격자 AOI 및 Leave/Enter/Delta 차등 동기화를 작성할 수 있습니다.</li>
       <li><strong>아이템 복사·데이터 유실을 막는 동시성 &amp; 영속성 설계 역량</strong>: 단일 Writer Lease, <code>OwnerEpoch</code> 펜싱 토큰, 낙관적 잠금(<code>StateVersion</code>), <code>OperationReceipt</code> 멱등 영수증, <code>CharacterId</code> 오름차순 <code>FOR UPDATE</code> 데드락 방지 기법을 구현할 수 있습니다.</li>
-      <li><strong>다중 계층 배압(Backpressure)과 무중단 확장 역량</strong>: 세션별 4종 토큰 버킷, 3-Lane <code>Channel</code> DB 큐 격리, 다중 Redis 서비스 디스커버리, 히스테리시스 기반 오토스케일링 판단기, Gateway 무중단 Handover를 설계할 수 있습니다.</li>
+      <li><strong>다중 계층 배압(Backpressure)과 무중단 확장 역량</strong>: 세션별 4종 토큰 버킷, 3-Lane DB 스레드 큐 격리, 다중 Redis 서비스 디스커버리, 히스테리시스 기반 오토스케일링 판단기, Gateway 무중단 Handover를 설계할 수 있습니다.</li>
       <li><strong>상용 운영·관측·검증 엔지니어링 역량</strong>: Expand-Contract 무중단 마이그레이션, 읽기 복제본 안전 경계, <code>StoppingAsync</code> 정상 종료(Drain), 7종 비동기 게임 로그, 헤드리스 봇 부하 테스트로 병목을 숫자로 증명하는 방법을 익힙니다.</li>
     </ol>
   </div>
@@ -839,7 +839,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-soft) 45%, transpar
     </div>
     <div class="card">
       <h4>함정 2. 루프 안의 동기/비동기 I/O 대기</h4>
-      <p>50ms 틱 루프 안에서 <code>await httpClient.PostAsync(...)</code>를 직접 기다리면, DB가 300ms만 느려져도 맵 위의 모든 플레이어가 0.3초 동안 얼어붙습니다. 해결책: <code>OnLoopAsync</code>와 배경 DB 레인 분리.</p>
+      <p>로직 스레드에서 DB 응답을 직접 기다리면, DB가 300ms만 느려져도 맵 위의 모든 플레이어가 0.3초 동안 얼어붙습니다. 해결책: DB 작업은 전용 DB 스레드에 맡기고, 결과를 로직 큐로 돌려받아 이어서 처리합니다.</p>
     </div>
     <div class="card">
       <h4>함정 3. N² 브로드캐스트 폭탄</h4>
@@ -1594,7 +1594,7 @@ $env:MMORPG_INTERNAL_KEY = [Guid]::NewGuid().ToString("N")
   <div class="code-explain">
     <h5>🔍 Zero-Allocation 패턴의 전제 조건</h5>
     <ul>
-      <li><code>PacketFrameBuffer</code>는 스레드 안전하지 않습니다. 대신 <strong>단일 스레드(Field 게임 루프)</strong>나 <strong>락으로 직렬화된 송신 경로</strong>, <strong>단일 수신 루프</strong>에서만 1개씩 전용으로 들고 씁니다.</li>
+      <li><code>PacketFrameBuffer</code>는 스레드 안전하지 않습니다. 대신 <strong>단일 스레드(Field 로직 스레드)</strong>나 <strong>락으로 직렬화된 송신 경로</strong>, <strong>단일 수신 루프</strong>에서만 1개씩 전용으로 들고 씁니다.</li>
       <li><code>Frame</code>이 반환하는 <code>ReadOnlyMemory&lt;byte&gt;</code>는 <strong>다음 <code>TryWrite</code>나 <code>ReadFrameAsync</code>가 불리기 전까지만 유효</strong>합니다. 패킷을 큐에 오래 보관해야 한다면 그때만 복사하거나 <code>ArrayPool</code>에서 빌려야 합니다.</li>
     </ul>
   </div>
@@ -2579,123 +2579,199 @@ private int ShardOf(string sessionId)
 </div>
 
 <!-- CHAPTER 8 -->
-<section class="chapter" id="ch08" data-toc-title="08장. 50ms 고정 틱 게임 루프와 액터 모델">
+<section class="chapter" id="ch08" data-toc-title="08장. 로직 스레드·DB 스레드와 50ms 틱">
   <div class="chapter-header">
     <div class="chapter-meta">
       <span class="pill pill-ch">CHAPTER 08</span>
       <span class="pill pill-page">pp. 225–254</span>
       <span class="pill pill-diff">엔진 핵심</span>
-      <span class="pill pill-file">FieldRuntime.cs · FieldWorld.cs</span>
+      <span class="pill pill-file">FieldRuntime.cs · LogicQueue.cs · DbOperationProcessor.cs</span>
     </div>
-    <h2>8장. 50ms 고정 틱 게임 루프와 액터형 단일 스레드 모델</h2>
+    <h2>8장. 로직 스레드와 DB 스레드 — async/await 없이 짜는 게임 서버 스레드 모델</h2>
     <p class="chapter-lead">
-      게임 월드에는 플레이어 수백 명과 NPC 수십 마리가 매 0.05초마다 이동하고, 서로 공격하고, 버프가 만료되고, 포털을 밟습니다. 이 수많은 상태 변경에 <code>lock</code>을 덕지덕지 바르지 않고도 완벽한 스레드 안전성과 초고속 성능을 얻는 비결이 바로 <strong>단일 스레드 액터 루프(Single-Threaded Actor Loop)</strong>입니다.
+      게임 월드에서는 플레이어 수백 명과 NPC 수십 마리가 쉬지 않고 움직이고, 공격하고, 버프가 만료되고, 포털을 밟습니다. 이 수많은 상태 변경에 <code>lock</code>을 바르지 않고도 스레드 안전성과 속도를 함께 얻는 방법은 전통적인 게임 서버의 스레드 모델입니다. <strong>월드를 만지는 로직 스레드는 하나뿐이고, DB 작업은 DB 스레드에 맡기며, 결과는 큐로 돌려받아 이어서 처리합니다.</strong>
     </p>
   </div>
 
-  <h3>8.1 왜 월드 상태에는 락(lock)이 단 하나도 없는가?</h3>
+  <h3>8.1 왜 월드 상태에는 락(lock)이 하나도 없는가?</h3>
   <p>
     <code>FieldWorld</code>, <code>PlayerState</code>, <code>FieldNpc</code>, <code>SpatialGrid</code>, <code>AoiPublisher</code>, <code>TradeSession</code> 코드를 아무리 뒤져봐도 <code>lock</code>이나 <code>ConcurrentDictionary</code>가 보이지 않습니다.
-    그 이유는 철칙 하나를 100% 지키기 때문입니다:
+    철칙 하나를 지키기 때문입니다.
   </p>
   <blockquote>
-    <strong>"월드 메모리 상태를 읽고 쓰는 스레드는 오직 <code>FieldRuntime.ExecuteAsync</code>가 돌리는 50ms 게임 루프 단 하나뿐이다."</strong>
+    <strong>"월드 메모리 상태를 읽고 쓰는 스레드는 <code>FieldRuntime</code>이 직접 만든 로직 스레드(<code>field-logic</code>) 하나뿐이다."</strong>
   </blockquote>
   <p>
-    HTTP 요청 스레드(입장·전이·인계)나 내부 TCP 수신 스레드(이동·공격·스킬·거래)는 월드 객체를 직접 만지지 않습니다.
-    대신 <strong>실행할 람다(<code>Action</code>)를 <code>ConcurrentQueue&lt;Action&gt; _commands</code>에 던져 넣거나(<code>QueueMove</code>), <code>OnLoopAsync</code>로 결과를 기다립니다.</strong>
-    50ms마다 깨어난 루프 스레드가 큐에 쌓인 명령들을 한꺼번에 순서대로 꺼내 실행하므로, 데드락(Deadlock)이나 Race Condition 자체가 구조적으로 불가능합니다!
+    TCP 수신 스레드(이동·공격·스킬·거래), HTTP 요청 스레드(입장·전이·인계), DB 스레드는 월드 객체를 직접 만지지 않습니다.
+    대신 <strong>실행할 일감(<code>Action</code>)을 <code>LogicQueue</code>에 넣습니다.</strong> 로직 스레드가 그것을 하나씩 꺼내 실행하므로 데드락이나 경쟁 상태(Race Condition)가 구조적으로 생기지 않습니다.
+    한 플레이어의 패킷은 큐 하나와 스레드 하나를 지나므로 <strong>들어온 순서대로</strong> 처리된다는 보너스도 따라옵니다.
   </p>
 
-  <h3>8.2 FieldRuntime.RunTick — 50ms 한 틱의 완벽한 해부</h3>
+  <h3>8.2 스레드 지도</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>스레드</th><th>개수</th><th>하는 일</th><th>월드를 만지는가</th></tr></thead>
+      <tbody>
+        <tr><td><strong>로직 스레드</strong> (<code>FieldRuntime.RunLoop</code>)</td><td>1</td><td>큐에 들어온 일감을 도착 즉시 처리하고, 50ms마다 틱(이동·NPC·버프 만료·시야·주기 저장)을 돈다</td><td>✅ 유일하게</td></tr>
+        <tr><td><strong>DB 스레드</strong> (<code>DbOperationProcessor</code>)</td><td>레인별 <code>AdmissionWorkers</code>·<code>SaveWorkers</code>·<code>ContentWorkers</code></td><td>로직 스레드가 맡긴 DBWorker 호출을 <strong>동기</strong>로 처리하고 결과를 로직 큐에 넣는다</td><td>❌</td></tr>
+        <tr><td>링크 수신·송신 (<code>FieldGameServer</code>)</td><td>링크마다</td><td>Gateway TCP I/O. 받은 패킷은 큐에 넣기만 하고, 보낼 것은 신호를 받는 즉시 가져가 보낸다</td><td>❌</td></tr>
+        <tr><td>HTTP 요청 (Kestrel)</td><td>스레드 풀</td><td>입장·퇴장·전이 요청을 로직 스레드에 맡기고 결과를 기다린다</td><td>❌</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>8.3 RunLoop — 패킷은 도착 즉시, 시간 일은 50ms 틱에서</h3>
   <p>
-    <code>FieldServer/World/FieldRuntime.cs</code>의 <code>ExecuteAsync</code>와 <code>RunTick</code>은 이 저장소 전체의 심장박동입니다. 한 줄도 놓치지 말고 따라가 봅시다.
+    패킷을 처리하는 데 다음 틱까지 기다릴 이유는 없습니다. 기다리게 하면 요청 하나에 평균 25ms, 최대 50ms가 그냥 더해집니다.
+    반대로 이동 적분·NPC 순찰·버프 만료·시야 갱신·주기 저장처럼 <strong>시간이 흘러야 하는 일</strong>은 고정 주기가 필요합니다. 그래서 로직 스레드의 본체는 둘을 나눕니다.
   </p>
 
   <div class="code-box">
     <div class="code-header">
-      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — ExecuteAsync &amp; RunTick</span>
+      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — RunLoop &amp; ProcessCommands</span>
       <button class="copy-btn" type="button">복사</button>
     </div>
-    <pre><code data-lang="csharp">protected override async Task ExecuteAsync(CancellationToken token)
+    <pre><code data-lang="csharp">public Task StartAsync(CancellationToken cancellationToken)
 {
-    LoadCatalogsAsync(token).Observe(_logger, "catalog load");
-    _metrics.ObserveLoop(() =&gt; _commands.Count, () =&gt; _publicPackets.Count, () =&gt; _transferRequests.Count, () =&gt; SinceLastTick);
-    using var timer = new PeriodicTimer(TickPeriod); // 50ms (20Hz)
-    _runtimeCancellationToken = token;
+    _thread = new Thread(RunLoop) { IsBackground = true, Name = "field-logic" };
+    _thread.Start();
+    return Task.CompletedTask;
+}
 
-    while (await timer.WaitForNextTickAsync(token))
+private void RunLoop()
+{
+    LoadCatalogs();
+    var tickPeriod = (long)(TickPeriod.TotalSeconds * _time.TimestampFrequency);
+    var nextTickAt = _time.GetTimestamp();
+    while (!_stopping.IsCancellationRequested)
     {
-        // 예외 격리: 한 틱의 버그로 루프 자체가 죽으면 DrainAsync(종료 저장)도 멈춘다!
-        try { RunTick(_time.GetTimestamp()); }
-        catch (Exception exception)
+        try
         {
-            _metrics.TickFailed();
-            _logger.LogError(exception, "Field tick failed. The loop continues with the next tick.");
+            ProcessCommands();                       // 1. 큐에 들어온 일감(패킷·DB 결과·내부 요청)을 바로 처리
+            var now = _time.GetTimestamp();
+            if (now &gt;= nextTickAt)
+            {
+                RunTick(now);                        // 2. 틱 시각이 됐으면 틱
+                nextTickAt += tickPeriod;            //    밀렸으면 몰아서 따라잡지 않는다
+                if (nextTickAt &lt;= now) nextTickAt = now + tickPeriod;
+            }
+            SignalOutbound();                        // 3. 보낼 것이 생겼으면 링크를 깨운다
         }
+        catch (Exception exception) { /* 지표와 로그를 남기고 계속 돈다 */ }
+
+        // 4. 할 일이 없을 때만, 다음 틱까지 남은 시간만큼 기다린다. 일감이 들어오면 즉시 깨어난다.
+        var untilNextTick = _time.GetElapsedTime(_time.GetTimestamp(), nextTickAt);
+        if (untilNextTick &gt; TimeSpan.Zero) _logic.WaitForWork(untilNextTick);
     }
 }
 
-internal void RunTick(long tickStart)
+// 지금 큐에 있는 만큼만 처리한다. 일감이 끊임없이 들어와도 틱이 밀리지 않게.
+private void ProcessCommands()
 {
-    // 1. 틱 밀림(Jitter/Delay) 측정 및 헬스체크용 심장박동 갱신
-    var delay = _previousTickStart == 0 ? TimeSpan.Zero : _time.GetElapsedTime(_previousTickStart, tickStart) - TickPeriod;
-    _previousTickStart = tickStart;
-    Interlocked.Exchange(ref _lastTickAt, tickStart);
-    _metrics.RecordCharacters(_world.Players.Count);
-
-    // 2. 외부 스레드들이 밀어 넣은 명령 큐(_commands)를 전부 비워 실행
-    var processedCommands = 0;
-    while (_commands.TryDequeue(out var command)) { RunCommand(command); processedCommands++; }
-
-    // 3. 시뮬레이션 전진 (NPC 순찰/리스폰, 플레이어 버프 만료·이동·충돌, SpatialGrid 갱신)
-    _world.Tick(_time.GetTimestamp());
-
-    // 4. 포털 진입 검사 → 전이 요청 큐에 적재 (상한 초과 시 전이 시작 안 함)
-    foreach (var player in _world.Players)
+    for (var remaining = _logic.Count; remaining &gt; 0 &amp;&amp; _logic.TryTake(out var command); remaining--)
     {
-        if (player.Transferring || player.Dead || tickStart &lt; player.PortalRetryNotBefore
-            || !MapCatalog.TryGetPortal(player.MapId, player.X, player.Y, out var portal)) continue;
-        if (_transferRequests.Count &gt;= MaxPendingTransferRequests) { ReportRejected("transfer request"); continue; }
-        if (!player.BeginTransfer()) continue;
-        _transferRequests.Enqueue((new FieldTransferRequest { /* ... */ }, _time.GetTimestamp()));
+        RunCommand(command);
+        _commandsSinceTick++;
     }
-
-    // 5. AOI 시야 계산 및 EntityLeave/Enter/Delta 패킷 직렬화 (기본 2틱 = 100ms마다)
-    Interlocked.Increment(ref _tick);
-    if (_tick % _options.AoiIntervalTicks == 0) PublishVision();
-
-    // 6. 치팅 이상 신호 비동기 보고 (DB 큐를 거치지 않고 별도 경로로 발송)
-    ReportAnomalies();
-
-    // 7. 이번 틱에 5초 저장 주기가 도래한 캐릭터들만 모아 비동기 저장 시작 (루프 블로킹 없음!)
-    _dueSaves.Clear();
-    _world.CollectDueSaves(tickStart, _dueSaves);
-    foreach (var (player, save) in _dueSaves) BeginPeriodicSave(player, save, _runtimeCancellationToken);
-
-    _metrics.RecordTick(_time.GetElapsedTime(tickStart), delay &gt; TimeSpan.Zero ? delay : TimeSpan.Zero, processedCommands);
 }</code></pre>
   </div>
-
-  <h3>8.3 비동기 I/O를 루프 밖으로 빼는 "샌드위치 패턴" (OnLoopAsync)</h3>
   <p>
-    신입 개발자들이 액터 모델에서 가장 어려워하는 부분이 바로 <em>"단일 스레드 루프를 유지하면서, DB 저장이나 처치 보상 같은 비동기 HTTP I/O는 어떻게 처리하나요?"</em>입니다.
-    <code>FieldRuntime.AttackNpcAsync</code>와 <code>ChangeEquipmentAsync</code>를 보면 모든 비동기 작업이 정확히 <strong>3단계 샌드위치 패턴</strong>을 따릅니다:
+    <code>LogicQueue</code>는 <code>ConcurrentQueue&lt;Action&gt;</code>와 <code>AutoResetEvent</code> 하나로 된 작은 클래스입니다. 넣는 쪽은 넣은 뒤 신호를 켜고, 로직 스레드는 <code>WaitOne(남은 시간)</code>으로 기다립니다.
+    <strong>고정된 <code>Sleep</code>이 아니라 "신호 또는 시간 만료"를 기다리므로</strong>, 할 일이 없을 때는 CPU를 쓰지 않으면서도 일감이 들어오면 마이크로초 단위로 깨어납니다.
+    신호가 이미 켜진 채로 <code>WaitOne</code>에 들어가면 곧바로 돌아오므로, 처리하는 사이에 들어온 일감도 놓치지 않습니다.
   </p>
+  <p>
+    <code>RunTick</code>은 예전 50ms 루프의 본문과 같습니다. 월드 전진(<code>_world.Tick</code>), 포털 검사, 2틱(100ms)마다 시야 직렬화(<code>PublishVision</code>), 이상 신호 보고, 5초 주기 저장 시작에 더해, <strong>다음 틱에 다시 볼 일(<code>OnNextTick</code>)</strong>과 <strong>시각이 된 예약(<code>Schedule</code>: 보상·정산 재시도, 표 다시 읽기)</strong>, 만료된 입장 정리도 여기서 돕니다. 별도의 배경 작업이 없습니다.
+  </p>
+
+  <h3>8.4 DB 스레드에 맡기고, 결과를 받아 이어 간다</h3>
+  <p>
+    <em>"로직 스레드가 하나뿐인데, DB 저장이나 처치 보상처럼 수~수십 ms 걸리는 작업은 어떻게 하나요?"</em> — 로직 스레드는 DB 응답을 <strong>기다리지 않습니다</strong>.
+    NPC를 처치하는 공격 패킷 하나를 따라가 봅시다.
+  </p>
+  <div class="code-box">
+    <div class="code-header">
+      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — AttackNpc → GrantKillReward → OnKillReward</span>
+      <button class="copy-btn" type="button">복사</button>
+    </div>
+    <pre><code data-lang="csharp">// ① 로직 스레드: 검증하고 피해를 넣는다. 처치했으면 보상 요청을 DB 스레드에 맡긴다.
+private void AttackNpc(string admissionId, PlayerState player, long npcId)
+{
+    /* 쿨다운·대상·사거리 검증 */
+    player.StartAttackCooldown(now);
+    var kill = Strike(player, npc, player.Attack, now);
+    if (kill is not null) GrantKillReward(admissionId, player, kill);
+}
+
+private void GrantKillReward(string admissionId, PlayerState player, Kill kill)
+{
+    var request = new CombatRewardRequest { /* 처치마다 하나로 정해지는 RequestId, 드롭, 파티원 */ };
+    _dbWorker.Reward(request, reward =&gt; OnKillReward(admissionId, player, kill, request, reward, retries: 0));
+    // 여기서 바로 돌아간다. 로직 스레드는 다음 일감(다른 플레이어의 이동·공격)을 처리한다.
+}
+
+// ③ 로직 스레드: DB 스레드가 결과를 큐에 넣으면 여기서 이어진다.
+private void OnKillReward(string admissionId, PlayerState player, Kill kill, CombatRewardRequest request,
+    CharacterServiceResponse&lt;CombatRewardData&gt; reward, int retries)
+{
+    if (reward.Result == 0 &amp;&amp; reward.Data is not null) { ApplyKillReward(admissionId, player, kill, reward.Data); return; }
+    /* 결과를 모르는 실패면 Schedule(1s, 2s, 4s…)로 같은 RequestId를 다시 맡긴다 */
+}</code></pre>
+  </div>
+  <div class="code-box">
+    <div class="code-header">
+      <span class="code-path"><span class="code-lang">C#</span> FieldServer/Infrastructure/DbOperationProcessor.cs — ② DB 스레드</span>
+      <button class="copy-btn" type="button">복사</button>
+    </div>
+    <pre><code data-lang="csharp">private void Enqueue&lt;T&gt;(DbLane lane, long characterId, Func&lt;CancellationToken, T&gt; call, T unavailable, Action&lt;T&gt; done)
+{
+    var caller = Activity.Current;                     // 추적 문맥을 DB 스레드로 넘긴다
+    if (LaneOf(lane).TryAdd(characterId, () =&gt;
+        {
+            var result = Run(call, unavailable, caller); // DB 스레드에서 동기 HTTP 호출(HttpClient.Send)
+            _logic.Post(() =&gt; done(result));             // 결과는 로직 큐로 돌려준다
+        }))
+        return;
+
+    _metrics.DbQueueRejected(lane);
+    _logic.Post(() =&gt; done(unavailable));              // 줄이 가득 차면 "결과 모름"을 곧바로 돌려준다
+}</code></pre>
+  </div>
   <ol>
-    <li><strong>1단계 (루프 안 — <code>await OnLoopAsync(...)</code>)</strong>: 0.01ms 만에 월드 메모리 상태를 검증·변경합니다(예: NPC HP 감소, 처치 판정, <code>Kill</code> 불변 스냅샷 반환).</li>
-    <li><strong>2단계 (루프 밖 — <code>await _dbWorker.RewardAsync(...)</code>)</strong>: 게임 루프를 즉시 놓아주고, ThreadPool/DB 레인에서 수~수십 ms 걸리는 DBWorker HTTP 왕복을 기다립니다. 그동안 게임 루프는 멈추지 않고 맵 위 모든 플레이어의 이동과 전투를 계속 처리합니다!</li>
-    <li><strong>3단계 (다시 루프 안 — <code>await OnLoopAsync(...)</code>)</strong>: DB 결과가 돌아오면 다시 커맨드 큐를 통해 루프 스레드로 복귀합니다. <strong>반드시 캐릭터가 아직 접속 중인지·RouteEpoch가 같은지 재검증</strong>한 뒤 메모리(<code>ApplyReward</code>, <code>ChangeEquipment</code>)를 갱신하고 패킷을 큐에 넣습니다.</li>
+    <li><strong>① 로직 스레드</strong>: 0.01ms 만에 월드 상태를 검증·변경하고(NPC HP 감소, 처치 판정), DB 요청을 DB 스레드의 줄에 넣은 뒤 곧바로 다음 일감으로 넘어갑니다.</li>
+    <li><strong>② DB 스레드</strong>: DBWorker HTTP를 동기로 호출하고 응답을 기다립니다. 그동안 로직 스레드는 맵 위 모든 플레이어의 이동과 전투를 계속 처리합니다. 결과는 <code>LogicQueue</code>에 일감으로 넣습니다. 같은 캐릭터의 요청은 캐릭터 ID로 고른 같은 스레드의 줄에 서므로 순서가 지켜집니다.</li>
+    <li><strong>③ 다시 로직 스레드</strong>: 결과 일감을 꺼내 맡겼던 처리를 이어 갑니다. <strong>반드시 캐릭터가 아직 접속 중인지(<code>IsCurrent</code>)·RouteEpoch가 같은지 다시 확인</strong>한 뒤 메모리(<code>ApplyReward</code>, <code>ChangeEquipment</code>)를 갱신하고 패킷을 큐에 넣습니다.</li>
   </ol>
+  <p>
+    인벤토리를 다시 읽는 것처럼 DB 왕복이 두 번 필요한 처리는 결과 콜백 안에서 다음 요청을 맡기면 됩니다(<code>ReloadEquipmentIf</code>). 거래 정산은 정산 → 왼쪽 인벤토리 → 오른쪽 인벤토리를 이렇게 차례로 잇습니다.
+  </p>
+
+  <div class="callout callout-note">
+    <div class="callout-title">🤔 async/await로 같은 일을 하면 안 되나요?</div>
+    <p>
+      예전 버전은 그렇게 했습니다. 패킷마다 async 작업을 띄우고, 월드를 만질 때만 <code>await OnLoopAsync(...)</code>로 로직 루프에 들어갔다가 나와서 DB를 <code>await</code>하고, 다시 <code>await OnLoopAsync(...)</code>로 들어갔습니다. 측정해 보니 전통적인 방식보다 나은 점이 없었습니다.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>예전: async/await + OnLoopAsync</th><th>지금: 로직 스레드 + DB 스레드</th></tr></thead>
+        <tbody>
+          <tr><td>요청 처리의 주인</td><td>스레드 풀의 async 상태 머신. 로직 루프를 여러 번 드나든다</td><td>로직 스레드. DB만 DB 스레드에 맡긴다</td></tr>
+          <tr><td>지연</td><td>루프를 한 번 드나들 때마다 다음 틱까지 최대 50ms. 상점 요청은 다섯 번 드나들었다</td><td>도착 즉시 처리. 더해지는 것은 DB 왕복뿐</td></tr>
+          <tr><td>한 플레이어의 패킷 순서</td><td>패킷마다 작업이 따로 돌아 두 번째 단계를 넣는 순서가 스레드 풀 경쟁으로 정해졌다</td><td>큐 하나·스레드 하나라 들어온 순서 그대로</td></tr>
+          <tr><td>단계 사이의 상태</td><td>루프 밖으로 가져간 <code>PlayerState</code>를 스레드 풀에서 읽었다</td><td>월드 객체는 로직 스레드에서만 읽는다</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 
   <div class="callout callout-danger">
-    <div class="callout-title">📉 실측 장애 사례: QueueMove 하나를 await했을 뿐인데 맵 전체가 초당 19건으로 붕괴!</div>
+    <div class="callout-title">📉 실측 장애 사례: 이동 입력 하나를 기다렸을 뿐인데 맵 전체가 초당 19건으로 붕괴!</div>
     <p>
-      부하 측정에서 실제로 겪은 일입니다. 초기 버전에서는 TCP 수신 루프가 이동 입력 1개를 받을 때마다 <code>await OnLoopAsync(() =&gt; ApplyMove(...))</code>로 다음 틱(50ms)까지 기다렸습니다.
+      부하 측정에서 실제로 겪은 일입니다. 초기 버전에서는 TCP 수신 루프가 이동 입력 1개를 받을 때마다 로직 루프가 처리해 줄 때까지(다음 50ms 틱까지) 기다렸습니다.
       그 결과 <strong>1초(1,000ms) / 50ms = 최대 20건/초(실측 19건/초)</strong>가 맵 전체의 처리 상한이 되어 버렸습니다! 봇이 2명만 들어와도 RTT가 66초까지 치솟았고, 19명째(T+18초)에 링크 Ping 타임아웃으로 전원이 튕겼습니다.
     </p>
     <p>
-      해결책은 <code>FieldRuntime.QueueMove</code>처럼 <strong>응답이 필요 없는 입력은 기다리지 않고(Fire-and-Forget) 수신 시점 타임스탬프와 함께 <code>_commands.Enqueue</code>만 하고 즉시 리턴</strong>하는 것이었습니다. 이 변경과 AOI 도입만으로 이동 처리량은 <strong>초당 19건 → 약 2,400건(126배!)</strong>으로 폭증했고, 부하 측정(20.2절)에서도 50ms 틱 예산의 단 <strong>0.8%(0.4ms)</strong>만 사용하게 되었습니다!
+      해결책은 <strong>수신 스레드는 결과를 기다리지 않고 일감을 큐에 넣기만 하고 즉시 다음 패킷을 읽는 것</strong>이었습니다(<code>QueueMove</code>, <code>QueueClientPacket</code>). 이 변경과 AOI 도입만으로 이동 처리량은 <strong>초당 19건 → 약 2,400건(126배!)</strong>이 되었고, 부하 측정(20.2절)에서도 50ms 틱 예산의 <strong>0.8%(0.4ms)</strong>만 사용했습니다. 지금은 한 걸음 더 나아가 로직 스레드가 다음 틱을 기다리지 않고 도착 즉시 처리합니다.
     </p>
   </div>
 
@@ -2706,12 +2782,12 @@ internal void RunTick(long tickStart)
     </div>
     <div class="lab-body">
       <p style="font-size:14px; color:var(--text-secondary); margin-bottom:12px;">
-        실시간으로 돌아가는 50ms 틱 예산을 관찰해 보세요. <strong>[정상: OnLoopAsync 샌드위치 DB 호출]</strong>과 <strong>[금기: 틱 내부에서 180ms 동기 DB 블로킹]</strong>을 눌렀을 때 틱 밀림(Delay)과 명령 큐 깊이가 어떻게 변하는지 확인하세요.
+        실시간으로 돌아가는 50ms 틱 예산을 관찰해 보세요. <strong>[정상: DB 스레드에 맡기고 결과를 큐로 받기]</strong>와 <strong>[금기: 로직 스레드에서 180ms DB 응답을 직접 기다리기]</strong>를 눌렀을 때 틱 밀림(Delay)이 어떻게 변하는지 확인하세요.
       </p>
       <div class="lab-controls">
         <button class="lab-btn primary" id="lab7Burst">⚡ 이동 입력 80건 폭주</button>
-        <button class="lab-btn" id="lab7AsyncDb">✅ 비동기 샌드위치 DB 보상 (180ms)</button>
-        <button class="lab-btn danger" id="lab7SyncBlock">☠️ 틱 내부 동기 DB 블로킹 (180ms)</button>
+        <button class="lab-btn" id="lab7AsyncDb">✅ DB 스레드에 맡긴 보상 (180ms)</button>
+        <button class="lab-btn danger" id="lab7SyncBlock">☠️ 로직 스레드에서 DB 대기 (180ms)</button>
         <button class="lab-btn" id="lab7Pause">⏸ 일시정지/재개</button>
       </div>
       <div class="lab-stage">
@@ -2728,55 +2804,87 @@ internal void RunTick(long tickStart)
   </div>
 
 
-<h3>8.4 스레드 경계의 진실: FieldRuntime 내부의 OnLoopAsync 구현 원리</h3>
+<h3>8.5 기다려야 하는 처리: 다음 틱에 다시 보기</h3>
   <p>
-    신입 개발자들이 가장 궁금해하는 코드가 바로 <em>"도대체 <code>OnLoopAsync</code>는 어떻게 외부 HTTP/TCP 스레드에서 호출했는데 50ms 게임 루프 스레드 안에서 실행되고 그 반환값을 <code>await</code>로 받아오는가?"</em>입니다.
-    원리는 <code>ConcurrentQueue&lt;Action&gt;</code>과 <code>TaskCompletionSource&lt;T&gt;</code>의 완벽한 조합입니다.
+    로직 스레드는 절대 멈춰 서서 기다리지 않습니다. 그런데 퇴장처럼 <em>"진행 중인 주기 저장이 끝난 뒤에 마지막 저장을 보내야 하는"</em> 처리는 어떻게 할까요?
+    답은 <strong>지금 할 수 없으면 다음 틱에 다시 본다</strong>입니다.
   </p>
   <div class="code-box">
     <div class="code-header">
-      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — OnLoopAsync 패턴 원리</span>
+      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — SaveAndRelease</span>
       <button class="copy-btn" type="button">복사</button>
     </div>
-    <pre><code data-lang="csharp">// 외부 스레드(HTTP / TCP 수신)가 월드 상태를 안전하게 읽고 쓰기 위해 루프에 일을 맡기는 관문!
-private Task&lt;T&gt; OnLoopAsync&lt;T&gt;(Func&lt;T&gt; work, CancellationToken token)
+    <pre><code data-lang="csharp">private void SaveAndRelease(PlayerState player, Action&lt;bool&gt; done, long startedAt)
 {
-    // 중요: RunContinuationsAsynchronously 를 반드시 지정한다!
-    // 지정하지 않으면 await 뒤의 후속 코드(예: 무거운 JSON 직렬화나 동기 로직)가
-    // 게임 루프 스레드에 얹혀 실행되어 50ms 틱 루프를 직접 블로킹해 버린다!
-    var completion = new TaskCompletionSource&lt;T&gt;(TaskCreationOptions.RunContinuationsAsynchronously);
+    // 진행 중인 저장이 있거나, 재시도 중인 처치 보상이 있으면(최대 10초) 다음 틱에 다시 본다.
+    var waitingForReward = _rewardRetries.ContainsValue(player.Admission.CharacterId)
+        &amp;&amp; _time.GetElapsedTime(startedAt) &lt; RewardRetryLeaveWait;
+    if (player.Saving || waitingForReward) { OnNextTick(() =&gt; SaveAndRelease(player, done, startedAt)); return; }
 
-    if (_commands.Count &gt;= MaxPendingCommands)
+    var save = player.CreateSave();
+    Persist(player, save, DbLane.Admission, saved =&gt;
     {
-        ReportRejected("command");
-        completion.TrySetException(new InvalidOperationException("Field command queue is full."));
-        return completion.Task;
-    }
-
-    _commands.Enqueue(() =&gt;
-    {
-        try { completion.TrySetResult(work()); }
-        catch (Exception ex) { completion.TrySetException(ex); }
+        if (!saved) { /* 지표·오류 로그: 마지막 저장 이후의 진행을 잃었다 */ }
+        _dbWorker.Release(save, released =&gt; done(released.Result == 0));   // 저장이 실패해도 lease는 반드시 반납
     });
+}</code></pre>
+  </div>
+  <p>
+    <code>OnNextTick</code>은 "틱 수로" 세고, <code>Schedule</code>은 "시각으로" 셉니다. 재시도 간격(보상 1·2·4…초, 정산 200·400ms, 표 읽기 1~30초)은 <code>Schedule</code>로 맡기고, 틱이 시각이 된 것을 꺼내 실행합니다. 둘 다 로직 스레드 안의 자료구조라 잠금이 없습니다.
+  </p>
+
+  <h3>8.6 스레드 경계: HTTP 요청이 로직 스레드에 일을 맡기는 OnLoopAsync</h3>
+  <p>
+    Gateway가 부르는 내부 HTTP API(입장·퇴장·전이·인계)와 정상 종료(<code>DrainAsync</code>)는 결과를 돌려줘야 합니다. 이때 <strong>기다리는 쪽은 HTTP 스레드이고 로직 스레드는 기다리지 않습니다.</strong>
+    <code>OnLoopAsync</code>는 로직 스레드에서 돌 일과 "끝나면 결과를 넘길 함수"를 함께 넣습니다. 입장처럼 DB 왕복을 거치는 일은 DB 결과 콜백에서 그 함수를 부릅니다.
+  </p>
+  <div class="code-box">
+    <div class="code-header">
+      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — OnLoopAsync</span>
+      <button class="copy-btn" type="button">복사</button>
+    </div>
+    <pre><code data-lang="csharp">public Task&lt;FieldJoinResponse&gt; JoinAsync(FieldJoinRequest request, CancellationToken token)
+    =&gt; OnLoopAsync&lt;FieldJoinResponse&gt;(done =&gt; Join(request, done), token);   // Join은 Acquire 결과 콜백에서 done을 부른다
+
+private Task&lt;T&gt; OnLoopAsync&lt;T&gt;(Action&lt;Action&lt;T&gt;&gt; start, CancellationToken token)
+{
+    // RunContinuationsAsynchronously: 결과를 넣는 순간 HTTP 쪽 후속 코드가 로직 스레드에 얹혀 실행되지 않게 한다.
+    var completion = new TaskCompletionSource&lt;T&gt;(TaskCreationOptions.RunContinuationsAsynchronously);
+    var caller = Activity.Current;   // 부른 쪽의 추적 문맥을 로직 스레드로 넘긴다
+    var posted = TryPost(() =&gt;
+    {
+        var previous = Activity.Current;
+        Activity.Current = caller;
+        try { start(result =&gt; completion.TrySetResult(result)); }
+        catch (Exception exception) { completion.TrySetException(exception); }
+        finally { Activity.Current = previous; }
+    });
+    if (!posted) completion.SetException(new InvalidOperationException("Field logic queue is full."));
     return completion.Task.WaitAsync(token);
 }</code></pre>
   </div>
   <div class="callout callout-danger">
-    <div class="callout-title">🔥 시니어급 핵심 포인트: TaskCreationOptions.RunContinuationsAsynchronously 를 빼먹으면 벌어지는 참사!</div>
+    <div class="callout-title">🔥 핵심 포인트: TaskCreationOptions.RunContinuationsAsynchronously 를 빼먹으면 벌어지는 일</div>
     <p>
-      C#에서 <code>new TaskCompletionSource&lt;T&gt;()</code>를 옵션 없이 생성하면, 루프 스레드가 <code>completion.TrySetResult(value)</code>를 호출하는 그 순간 <strong><code>await OnLoopAsync(...)</code> 바로 아래에 있던 호출자 코드가 ThreadPool로 넘어가지 않고 현재 스레드(즉, 50ms 게임 루프 스레드!)에서 인라인으로 실행</strong>되어 버립니다!
-      만약 호출자가 그 아래에서 무거운 직렬화나 <code>lock</code>이나 동기 I/O를 하면 50ms 게임 루프가 그대로 얼어붙습니다.
-      <code>RunContinuationsAsynchronously</code> 옵션 하나가 게임 루프 스레드와 외부 워커 스레드의 경계를 완벽하게 지켜줍니다.
+      옵션 없이 만든 <code>TaskCompletionSource</code>는 로직 스레드가 <code>TrySetResult</code>를 호출하는 그 순간 <strong><code>await</code> 아래에 있던 HTTP 쪽 코드(응답 JSON 직렬화 등)를 로직 스레드에서 그대로 이어 실행</strong>해 버립니다.
+      그러면 로직 스레드가 남의 일을 하느라 맵 전체가 멈춥니다. 이 옵션 하나가 로직 스레드와 바깥 스레드의 경계를 지킵니다. Gateway 링크의 송신 신호(<code>OutboundReady</code>)도 같은 이유로 이 옵션을 씁니다.
     </p>
   </div>
 
   <div class="quiz-box">
     <h4>🧠 8장 핵심 이해도 자가 점검</h4>
     <div class="quiz-item">
-      <div class="quiz-q">Q1. FieldRuntime.ExecuteAsync에서 RunTick() 전체를 try-catch로 감싸 예외를 삼키고 다음 틱을 계속 도는 이유는 무엇인가요?</div>
+      <div class="quiz-q">Q1. RunLoop가 한 바퀴의 본문 전체를 try-catch로 감싸 예외를 삼키고 계속 도는 이유는 무엇인가요?</div>
       <button class="quiz-toggle" type="button">정답 및 해설 보기 ▼</button>
       <div class="quiz-a">
-        특정 틱에서 예상치 못한 버그 예외가 한 번 터졌을 때 <code>ExecuteAsync</code>가 그대로 종료되어 게임 루프가 죽어 버리면, 이어지는 정상 종료(<code>DrainAsync</code>)가 접속 중인 모든 캐릭터를 저장하기 위해 호출하는 <code>OnLoopAsync</code>를 처리해 줄 루프가 사라집니다! 결국 접속자 전원의 저장과 Lease 반납이 타임아웃으로 실패하게 되므로, 예외를 로그·메트릭(<code>TickFailed</code>)으로 기록하고 루프의 생존을 지킵니다.
+        예상치 못한 버그 예외 한 번으로 로직 스레드가 끝나 버리면, 이어지는 정상 종료(<code>DrainAsync</code>)가 접속 중인 모든 캐릭터를 저장하려고 넣는 일감을 처리해 줄 스레드가 사라집니다. 결국 접속자 전원의 저장과 Lease 반납이 시한에 걸려 실패하므로, 예외를 로그·메트릭(<code>TickFailed</code>)으로 남기고 스레드의 생존을 지킵니다. 일감 하나의 예외도 같은 이유로 <code>RunCommand</code>가 따로 감쌉니다.
+      </div>
+    </div>
+    <div class="quiz-item">
+      <div class="quiz-q">Q2. 패킷은 도착 즉시 처리하면서 이동·버프 만료·시야는 왜 50ms 틱에서 처리하나요?</div>
+      <button class="quiz-toggle" type="button">정답 및 해설 보기 ▼</button>
+      <div class="quiz-a">
+        패킷 처리는 "할 일이 생긴 순간"이 정해져 있어 기다릴수록 지연만 늘어납니다. 반면 이동 적분·NPC 순찰·버프 만료·시야 갱신·주기 저장은 <strong>시간이 흐른 만큼</strong> 해야 하는 일이라 고정된 주기가 있어야 결과가 일정합니다. 그래서 로직 스레드는 일감을 바로 처리하되, 틱 시각이 되면 틱을 돌고, 둘 다 없을 때만 다음 틱까지 기다립니다. 이동 입력도 도착 즉시 <code>SetInput</code>으로 기록하지만, 실제로 걸어가는 계산은 틱에서 합니다.
       </div>
     </div>
   </div>
@@ -3188,7 +3296,7 @@ if (!EmitDeltas(viewer, tick, sink))
     원래는 <code>NpcWorldLease(Id = 1)</code> 행 하나를 두고 월드당 1대의 NPCServer만 뛸 수 있었습니다. 현재 코드(<code>NPCServer/Simulation/NpcLoop.cs</code> + 마이그레이션 <code>0009_npc_map_lease.sql</code>)는 <strong>임대 단위를 월드에서 맵으로 세분화</strong>했습니다.
   </p>
   <ul>
-    <li><code>NPCServer</code>를 2대 이상 띄우면 각 인스턴스가 <code>OwnableMaps</code> 목록의 맵마다 독립 Task(<code>RunMapAsync</code>)를 띄워 DB Lease를 경쟁합니다.</li>
+    <li><code>NPCServer</code>를 2대 이상 띄우면 각 인스턴스가 <code>OwnableMaps</code> 목록의 맵마다 DB Lease를 경쟁합니다. 맵마다 상태(대기·획득 중·순찰 중)를 <strong>로직 스레드(<code>npc-logic</code>) 하나</strong>가 들고 100ms마다 순찰을 돌리고, Lease 획득·적재·저장·갱신은 <strong>DB 스레드(<code>npc-db</code>)</strong>에 맡겨 결과를 큐로 돌려받습니다. FieldServer와 같은 방식이라 async/await가 없고, 저장이 DBWorker를 기다리는 동안에도 순찰이 멈추지 않습니다.</li>
     <li>이미 다른 인스턴스가 선점한 맵은 <code>Busy</code>를 받고 <code>Standby</code> 상태로 대기합니다.</li>
     <li>특정 맵을 맡던 NPCServer가 크래시되면, Lease 만료 직후 살아 있는 다른 인스턴스가 <strong>그 맵만 자동으로 인계</strong>해 <code>Running</code> 상태로 순찰과 16마리 단위 배치 저장(<code>npcs.Chunk(16)</code>)을 이어갑니다!</li>
   </ul>
@@ -3267,7 +3375,7 @@ public bool TryBeginAttack(long timestamp)
       <rect x="424" y="46" width="372" height="142" rx="9" fill="#172554" stroke="#60a5fa" stroke-width="1.8"/>
       <text x="610" y="70" text-anchor="middle" fill="#93c5fd" font-size="12.5" font-weight="800">비활성 맵 (Field 미배치 맵) → NPCServer ×N 소유</text>
       <text x="440" y="96" fill="#eff6ff" font-size="11">• 맵별 독립 DB Lease(NpcMapLease) 경쟁으로 분할 소유</text>
-      <text x="440" y="116" fill="#eff6ff" font-size="11">• 100ms PeriodicTimer 순찰 + 5초마다 16마리 배치 저장</text>
+      <text x="440" y="116" fill="#eff6ff" font-size="11">• 로직 스레드 100ms 순찰 + 5초마다 DB 스레드로 16마리 배치 저장</text>
       <text x="440" y="136" fill="#eff6ff" font-size="11">• 한 인스턴스 사망 시 Lease 만료 후 생존 인스턴스가 인계</text>
       <text x="440" y="158" fill="#bfdbfe" font-size="10.5">• ActiveMapIds에 등록된 맵은 OwnableMaps에서 자동 제외</text>
     </svg>
@@ -3377,7 +3485,7 @@ public PlayerSave? UnconfirmedSave { get; private set; }</code></pre>
 <h3>12.4 주기 저장 응답 유실(UnconfirmedSave) 복구 상태 기계</h3>
   <p>
     실제 상용 환경에서 가장 골치 아픈 분산 저장 버그 중 하나가 "저장 응답 타임아웃 뒤 영구 <code>VersionConflict</code> 늪에 빠지는 현상"입니다.
-    <code>FieldRuntime.PersistAsync</code>와 <code>PlayerState.UnconfirmedSave</code>가 이 문제를 어떻게 해결하는지 흐름도로 완전히 이해해 둡시다.
+    <code>FieldRuntime.Persist</code>와 <code>PlayerState.UnconfirmedSave</code>가 이 문제를 어떻게 해결하는지 흐름도로 완전히 이해해 둡시다.
   </p>
   <div class="figure">
     <svg viewBox="0 0 820 220" xmlns="http://www.w3.org/2000/svg">
@@ -3451,7 +3559,7 @@ public PlayerSave? UnconfirmedSave { get; private set; }</code></pre>
     최소 피해 1을 보장해 방어력이 높아져도 전투가 무한 교착 상태에 빠지지 않도록 합니다.
   </p>
   <p>
-    <code>FieldRuntime.AttackNpcAsync</code>에서 공격이 들어오면 <code>OnLoopAsync</code> 안에서 ① 생존·비전이 상태, ② <code>AttackReady(now)</code> 쿨다운, ③ 같은 맵·생존 NPC 여부, ④ 제곱 거리 비교(<code>dx*dx + dy*dy &lt;= AttackRange²</code> — 느린 <code>MathF.Sqrt</code> 회피!)를 검증합니다.
+    <code>FieldRuntime.AttackNpc</code>에서 공격이 들어오면 로직 스레드가 도착 즉시 ① 생존·비전이 상태, ② <code>AttackReady(now)</code> 쿨다운, ③ 같은 맵·생존 NPC 여부, ④ 제곱 거리 비교(<code>dx*dx + dy*dy &lt;= AttackRange²</code> — 느린 <code>MathF.Sqrt</code> 회피!)를 검증합니다.
     검증에 실패하면 <code>player.Anomalies.RecordRejectedAttack(now)</code>로 기록해 봇/치트 관찰 근거로 남깁니다.
   </p>
   <p>
@@ -3527,28 +3635,24 @@ ranking?.Record(request.CharacterId, level, killDelta: 1);</code></pre>
   </p>
   <div class="code-box">
     <div class="code-header">
-      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — AttackNpcAsync &amp; AcceptSkill</span>
+      <span class="code-path"><span class="code-lang">C#</span> FieldServer/World/FieldRuntime.cs — AttackNpc &amp; AcceptSkill</span>
       <button class="copy-btn" type="button">복사</button>
     </div>
-    <pre><code data-lang="csharp">private async Task AttackNpcAsync(string admissionId, PlayerState player, long npcId, CancellationToken token)
+    <pre><code data-lang="csharp">// 로직 스레드에서 도착 즉시 실행된다. 0.01ms 메모리 검증·피해·반격·처치 판정
+private void AttackNpc(string admissionId, PlayerState player, long npcId)
 {
-    // 1단계(루프 안): 0.01ms 메모리 검증·피해·반격·처치 판정
-    var kill = await OnLoopAsync(() =&gt;
-    {
-        if (!_world.TryGet(admissionId, out var current) || current != player || player.Dead || player.Transferring) return null;
-        var now = _time.GetTimestamp();
-        // 정상 클라이언트는 사거리 밖·쿨다운 중 공격을 보내지 않는다 → 거절 횟수를 치팅 관찰기에 기록!
-        if (!player.AttackReady(now)) { player.Anomalies.RecordRejectedAttack(now); return null; }
-        if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) { player.Anomalies.RecordRejectedAttack(now); return null; }
-        var dx = npc.X - player.X; var dy = npc.Y - player.Y;
-        if (dx * dx + dy * dy &gt; player.AttackRange * player.AttackRange) { player.Anomalies.RecordRejectedAttack(now); return null; }
+    if (player.Dead || player.Transferring) return;
+    var now = _time.GetTimestamp();
+    // 정상 클라이언트는 사거리 밖·쿨다운 중 공격을 보내지 않는다 → 거절 횟수를 치팅 관찰기에 기록!
+    if (!player.AttackReady(now)) { player.Anomalies.RecordRejectedAttack(now); return; }
+    if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) { player.Anomalies.RecordRejectedAttack(now); return; }
+    var dx = npc.X - player.X; var dy = npc.Y - player.Y;
+    if (dx * dx + dy * dy &gt; player.AttackRange * player.AttackRange) { player.Anomalies.RecordRejectedAttack(now); return; }
 
-        player.StartAttackCooldown(now);
-        return Strike(player, npc, player.Attack, now);
-    }, token);
-
-    // 2단계(루프 밖): 몬스터가 죽었을 때만 DBWorker 보상 트랜잭션 호출!
-    if (kill is not null) await GrantKillRewardAsync(admissionId, player, kill, token);
+    player.StartAttackCooldown(now);
+    var kill = Strike(player, npc, player.Attack, now);
+    // 몬스터가 죽었을 때만 보상 트랜잭션을 DB 스레드에 맡긴다. 결과는 로직 큐로 돌아와 OnKillReward에서 이어진다.
+    if (kill is not null) GrantKillReward(admissionId, player, kill);
 }
 
 private (SkillUseResult Result, SkillData? Skill, int Power) AcceptSkill(string admissionId, PlayerState player, UseSkillRequest request)
@@ -3655,8 +3759,8 @@ else
   <div class="code-explain">
     <h5>🔍 거래 정산 후 Field 메모리 동기화의 철칙</h5>
     <p>
-      <code>FieldRuntime.TradeAsync</code>를 보면 거래 정산이 끝난 뒤(성공이든, 실패든, 타임아웃 불확실이든!) <code>Field</code>는 절대 메모리 골드에 <code>+100 / -100</code>을 직접 더하거나 빼지 않습니다.
-      대신 <strong>양쪽 캐릭터의 장비·인벤토리·골드를 <code>_dbWorker.LoadEquipmentAsync</code>로 DB에서 통째로 다시 읽어와 메모리를 덮어씁니다.</strong>
+      <code>FieldRuntime.Trade</code>를 보면 거래 정산이 끝난 뒤(성공이든, 실패든, 타임아웃 불확실이든!) <code>Field</code>는 절대 메모리 골드에 <code>+100 / -100</code>을 직접 더하거나 빼지 않습니다.
+      대신 <strong>양쪽 캐릭터의 장비·인벤토리·골드를 <code>_dbWorker.LoadEquipment</code>로 DB 스레드에서 통째로 다시 읽어와 메모리를 덮어씁니다.</strong>
       응답이 유실됐을 때 추측으로 계산하면 DB와 메모리가 영원히 어긋나기 때문입니다. 또한 한쪽이 거래 도중 접속을 끊거나 퇴장(<code>LeaveAsync</code>)하면 즉시 <code>CancelTrade</code>로 거래를 깨뜨려 상대방이 무한 대기에 빠지지 않게 합니다.
     </p>
   </div>
@@ -3788,13 +3892,13 @@ else
         </tr>
         <tr>
           <td><strong>FieldServer</strong></td>
-          <td>① <strong><code>FieldRuntime.ExecuteAsync</code> 단일 게임 루프</strong> (50ms <code>PeriodicTimer</code>)<br>② Kestrel HTTP 스레드 (입장·전이·인계·갱신)<br>③ 내부 TCP 송수신 루프<br>④ <code>DbOperationProcessor</code> 3-Lane <code>Channel</code> 소비자</td>
-          <td>월드 상태(<code>FieldWorld</code>, <code>SpatialGrid</code>, <code>AoiPublisher</code>, <code>TradeSession</code>)는 게임 루프 단독 소유(무잠금). <code>AdmissionRegistry</code>만 짧은 <code>_gate</code> 락</td>
+          <td>① <strong><code>field-logic</code> 로직 스레드 1개</strong> (<code>FieldRuntime</code>이 직접 생성. 일감은 도착 즉시, 50ms 틱)<br>② <code>field-db-*</code> DB 스레드 (3-Lane, 레인별 설정 수, <code>BlockingCollection</code> + 동기 HTTP)<br>③ Kestrel HTTP 스레드 (입장·전이·인계·갱신 → 로직 큐에 맡기고 대기)<br>④ 내부 TCP 송수신 루프 (받은 패킷은 큐에 넣기만, 송신은 신호를 받는 즉시)</td>
+          <td>월드 상태(<code>FieldWorld</code>, <code>SpatialGrid</code>, <code>AoiPublisher</code>, <code>TradeSession</code>)는 로직 스레드 단독 소유(무잠금). 다른 스레드는 <code>LogicQueue</code>에 일감을 넣는다. <code>AdmissionRegistry</code>만 짧은 <code>_gate</code> 락</td>
         </tr>
         <tr>
           <td><strong>NPCServer</strong></td>
-          <td>비활성 맵마다 독립 <code>Task</code> (<code>RunMapAsync</code>, 100ms <code>PeriodicTimer</code>)</td>
-          <td>맵별 독립 <code>List&lt;NpcState&gt;</code>; 프로세스 요약 상태만 <code>_statusGate</code> 락</td>
+          <td>① <code>npc-logic</code> 로직 스레드 1개 (모든 비활성 맵의 상태와 100ms 순찰)<br>② <code>npc-db</code> DB 스레드 1개 (Lease 획득·적재·저장·갱신을 동기 처리하고 결과를 로직 큐로)</td>
+          <td>맵 상태는 로직 스레드 단독 소유(무잠금). 헬스체크가 읽는 프로세스 요약 상태만 <code>volatile</code></td>
         </tr>
         <tr>
           <td><strong>DBWorkerServer</strong></td>
@@ -3808,7 +3912,7 @@ else
   <h3>15.2 async/await 실무 3대 함정과 이 저장소의 해법</h3>
   <ul>
     <li><strong>함정 1: Fire-and-Forget(<code>_ = FooAsync()</code>)의 조용한 예외 증발</strong> — 백그라운드 작업에서 예외가 나면 아무 로그도 남지 않고 사라집니다. 이 저장소는 <code>SharedObservability/ObservedTaskExtensions.cs</code>의 <code>.Observe(_logger, "작업명")</code> 확장 메서드로 모든 관찰되지 않는 Task의 예외를 반드시 로깅합니다.</li>
-    <li><strong>함정 2: <code>Channel</code>을 건널 때 끊기는 OpenTelemetry <code>Activity.Current</code></strong> — <code>DbOperationProcessor.EnqueueAsync</code>는 큐에 람다를 넣기 직전에 <code>var caller = Activity.Current;</code>를 캡처하고, 소비자 스레드에서 실행할 때 <code>Activity.Current = caller;</code>로 복원합니다. 이 4줄 덕분에 분산 추적이 <code>Gateway → Field → DB 큐 → DBWorker</code>까지 끊기지 않고 한 줄로 이어집니다!</li>
+    <li><strong>함정 2: 스레드를 건널 때 끊기는 OpenTelemetry <code>Activity.Current</code></strong> — <code>Activity.Current</code>는 실행 흐름에 붙어 다니므로 큐에 일감을 넣고 다른 스레드가 꺼내면 끊깁니다. Field는 두 번 건넙니다. HTTP 요청을 로직 큐에 넣을 때(<code>OnLoopAsync</code>)와 DB 요청을 DB 스레드 줄에 넣을 때(<code>DbOperationProcessor.Enqueue</code>) 모두 넣기 직전에 <code>var caller = Activity.Current;</code>를 캡처하고, 건너편 스레드에서 실행할 때 <code>Activity.Current = caller;</code>로 복원합니다. 덕분에 분산 추적이 <code>Gateway → Field 로직 스레드 → DB 스레드 → DBWorker</code>까지 끊기지 않고 한 줄로 이어집니다!</li>
     <li><strong>함정 3: <code>Timer</code> 콜백 중첩(Re-entrancy)</strong> — <code>FieldAdmissionProcessor._renewTimer</code>는 5초마다 불리지만 네트워크가 6초 지연되면 이전 콜백과 새 콜백이 겹쳐 같은 세션을 두 번 정리할 수 있습니다. <code>if (Interlocked.Exchange(ref _renewing, 1) == 1) return;</code> 한 줄로 중첩 실행을 원천 차단합니다.</li>
   </ul>
 
@@ -3822,19 +3926,20 @@ else
       이동은 초당 수십 번이 정상이지만 채팅이나 상점 조회를 같은 버킷에 섞으면 창을 몇 번 여는 것만으로 거래 확정이 버려집니다. 순간 초과분은 조용히 버리되, <code>RateLimitViolationWindowSeconds</code> 안에 <code>RateLimitViolationsBeforeClose</code>회 이상 지속 위반하는 봇 세션은 가차 없이 연결을 끊습니다.</li>
     <li><strong>2차 방벽 — <code>FieldRuntime</code> 유한 큐 상한</strong>:
       <code>MaxPendingCommands = 8,192</code>, <code>MaxPendingPublicPackets = 16,384</code>, <code>MaxPendingTransferRequests = 256</code>, 그리고 세션당 시야 패킷 상한(<code>MaxPendingAoiPacketsPerSession</code>)을 두어 느린 클라이언트 한 명 때문에 서버 메모리가 터지지 않게 합니다.</li>
-    <li><strong>3차 방벽 — <code>FieldServer/Infrastructure/DbOperationProcessor.cs</code> (3-Lane <code>Channel</code> 격리)</strong>:
+    <li><strong>3차 방벽 — <code>FieldServer/Infrastructure/DbOperationProcessor.cs</code> (3-Lane DB 스레드 격리)</strong>:
       맵 하나를 채널 5개로 나눈 1,000명 부하 테스트에서 찾은 결정적 교훈의 산물입니다!
       원래 모든 DB 요청이 64칸 단일 큐에 줄을 섰더니, 5초마다 채널 접속자 전원분이 한꺼번에 몰리는 주기 저장이 큐를 가득 채워 <strong>신규 유저의 입장(Acquire)까지 막아 버렸습니다.</strong>
-      그래서 급한 일과 덜 급한 일을 3개의 독립된 레인으로 분리했습니다. 레인마다 소비자를 설정한 수만큼 두고, 소비자마다 유한 <code>Channel</code>을 하나씩 붙입니다:
+      그래서 급한 일과 덜 급한 일을 3개의 독립된 레인으로 분리했습니다. 레인마다 DB 스레드를 설정한 수만큼 직접 만들고, 스레드마다 유한 줄(<code>BlockingCollection</code>)을 하나씩 붙입니다:
       <ul>
-        <li><code>DbLane.Admission (소비자 AdmissionWorkers명, 소비자당 64칸)</code> — 입장(Acquire), 퇴장/전이 저장, Lease 반납. <strong>주기 저장에 절대 밀리지 않음!</strong></li>
-        <li><code>DbLane.Save (소비자 SaveWorkers명, 소비자당 128칸)</code> — 5초 주기 저장. 실패해도 다음 주기에 재시도 가능.</li>
-        <li><code>DbLane.Content (소비자 ContentWorkers명, 소비자당 128칸)</code> — 처치 보상, 장비 변경, 상점, 우편, 거래, 퀘스트.</li>
+        <li><code>DbLane.Admission (스레드 AdmissionWorkers개, 스레드당 64칸)</code> — 입장(Acquire), 퇴장/전이 저장, Lease 반납. <strong>주기 저장에 절대 밀리지 않음!</strong></li>
+        <li><code>DbLane.Save (스레드 SaveWorkers개, 스레드당 128칸)</code> — 5초 주기 저장. 실패해도 다음 주기에 재시도 가능.</li>
+        <li><code>DbLane.Content (스레드 ContentWorkers개, 스레드당 128칸)</code> — 처치 보상, 장비 변경, 상점, 우편, 거래, 퀘스트.</li>
       </ul>
-      요청은 <strong>캐릭터 ID로 소비자를 고릅니다</strong>(<code>characterId % 소비자 수</code>). 같은 캐릭터의 요청(입장 → 반납, 보상 → 상점)은 언제나 같은 줄에 서서 들어온 순서대로 처리되고, 다른 캐릭터끼리는 서로를 기다리지 않습니다.
-      소비자를 하나만 두면 순서는 쉽게 지켜지지만 맵의 모든 처치 보상·상점·거래가 한 줄로 직렬화되어 인원이 늘수록 이 줄이 병목이 됩니다.
-      소비자 수는 머신과 DB 성능에 따라 다르므로 운영하는 쪽이 부하를 재서 정합니다. 단, 세 값의 합(× 월드의 Field 수)이 DBWorker의 동시 요청 제한(<code>RelationalDatabase:MaxPoolSize</code>)을 넘으면 초과분은 DBWorker가 <code>Overloaded</code>로 거절합니다.
-      그리고 치팅 관찰 보고(<code>ReportAnomalyAsync</code>)는 캐릭터 상태 순서와 무관하므로 <strong>이 3개 레인 자체를 거치지 않고 별도 비동기 HTTP로 직행</strong>합니다!
+      요청은 <strong>캐릭터 ID로 스레드를 고릅니다</strong>(<code>characterId % 스레드 수</code>). 같은 캐릭터의 요청(입장 → 반납, 보상 → 상점)은 언제나 같은 줄에 서서 들어온 순서대로 처리되고, 다른 캐릭터끼리는 서로를 기다리지 않습니다.
+      스레드를 하나만 두면 순서는 쉽게 지켜지지만 맵의 모든 처치 보상·상점·거래가 한 줄로 직렬화되어 인원이 늘수록 이 줄이 병목이 됩니다.
+      스레드 수는 머신과 DB 성능에 따라 다르므로 운영하는 쪽이 부하를 재서 정합니다. 단, 세 값의 합(× 월드의 Field 수)이 DBWorker의 동시 요청 제한(<code>RelationalDatabase:MaxPoolSize</code>)을 넘으면 초과분은 DBWorker가 <code>Overloaded</code>로 거절합니다.
+      DB 스레드는 HTTP를 동기로 호출하고 응답을 기다립니다. 그동안 로직 스레드는 다른 일을 하므로 맵이 멈추지 않습니다. 결과는 성공이든 실패든 반드시 로직 큐로 돌아갑니다 — 돌아가지 않으면 그 결과를 기다리던 퇴장·전이·거래가 영영 끝나지 않기 때문입니다.
+      그리고 치팅 관찰 보고(<code>ReportAnomaly</code>)는 캐릭터 상태 순서와 무관하므로 <strong>이 3개 레인 자체를 거치지 않고 스레드 풀에서 따로 보냅니다</strong>(로직 스레드는 결과를 기다리지 않습니다)!
     </li>
   </ol>
 
@@ -3896,37 +4001,42 @@ else
       <span class="code-path"><span class="code-lang">C#</span> FieldServer/Infrastructure/DbOperationProcessor.cs — 캐릭터별 줄을 가진 3-Lane &amp; Trace 전파</span>
       <button class="copy-btn" type="button">복사</button>
     </div>
-    <pre><code data-lang="csharp">// 칸 수는 소비자 하나당이다. 소비자를 늘리면 레인 전체의 칸도 함께 늘어난다.
-private readonly Lane _admission = new(options.AdmissionWorkers, AdmissionCapacityPerWorker); // 64
-private readonly Lane _save      = new(options.SaveWorkers, 128);
-private readonly Lane _content   = new(options.ContentWorkers, 128);
+    <pre><code data-lang="csharp">// 칸 수는 스레드 하나당이다. 스레드를 늘리면 레인 전체의 칸도 함께 늘어난다.
+private readonly Lane _admission = new(DbLane.Admission, options.AdmissionWorkers, AdmissionCapacityPerWorker); // 64
+private readonly Lane _save      = new(DbLane.Save, options.SaveWorkers, 128);
+private readonly Lane _content   = new(DbLane.Content, options.ContentWorkers, 128);
 
-private async Task&lt;T&gt; EnqueueAsync&lt;T&gt;(DbLane lane, long characterId, Func&lt;CancellationToken, Task&lt;T&gt;&gt; operation, T overloaded, CancellationToken token)
+// 로직 스레드가 부른다. 맡기기만 하고 기다리지 않는다.
+public void Reward(CombatRewardRequest request, Action&lt;CharacterServiceResponse&lt;CombatRewardData&gt;&gt; done)
+    =&gt; Enqueue(DbLane.Content, request.CharacterId, token =&gt; _client.Reward(request, token), Unavailable&lt;CombatRewardData&gt;(), done);
+
+private void Enqueue&lt;T&gt;(DbLane lane, long characterId, Func&lt;CancellationToken, T&gt; call, T unavailable, Action&lt;T&gt; done)
 {
-    // 큐를 건너면 AsyncLocal(Activity.Current)이 끊긴다! 여기서 캡처해 소비자 루프에서 되살린다.
+    // 줄을 건너면 Activity.Current가 끊긴다! 여기서 캡처해 DB 스레드에서 되살린다.
     var caller = Activity.Current;
-    var completion = new TaskCompletionSource&lt;T&gt;(TaskCreationOptions.RunContinuationsAsynchronously);
+    if (LaneOf(lane).TryAdd(characterId, () =&gt;            // 캐릭터 ID로 스레드(줄)를 고른다
+        {
+            var result = Run(call, unavailable, caller);  // DB 스레드: 동기 HTTP 호출, 예외는 "결과 모름"으로
+            _logic.Post(() =&gt; done(result));              // 결과는 로직 큐로 → 로직 스레드가 이어서 처리
+        }))
+        return;
 
-    if (!LaneOf(lane).TryWrite(characterId, async stop =&gt; // 캐릭터 ID로 소비자(줄)를 고른다
-    {
-        var previous = Activity.Current;
-        Activity.Current = caller;
-        try { completion.TrySetResult(await operation(stop)); }
-        catch (Exception exception) { completion.TrySetException(exception); }
-        finally { Activity.Current = previous; }
-    }))
-    {
-        _metrics.DbQueueRejected(lane); // 큐 포화 시 기다리지 않고 즉시 Overloaded 반환(Fail-Fast 배압!)
-        return overloaded;
-    }
-    return await completion.Task.WaitAsync(token);
+    _metrics.DbQueueRejected(lane);                       // 줄 포화 시 맡기지 않고 즉시 Overloaded(Fail-Fast 배압!)
+    _logic.Post(() =&gt; done(unavailable));
+}
+
+// DB 스레드 하나의 본체. 줄에서 꺼내 차례로 실행한다.
+private void Consume(BlockingCollection&lt;Action&gt; queue)
+{
+    try { foreach (var job in queue.GetConsumingEnumerable(_stopping.Token)) job(); }
+    catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { }
 }</code></pre>
   </div>
 
   <div class="quiz-box">
     <h4>🧠 15장 핵심 이해도 자가 점검</h4>
     <div class="quiz-item">
-      <div class="quiz-q">Q1. DbOperationProcessor.ReportAnomalyAsync(치팅 관찰 보고)가 왜 3개의 DB 레인(Admission/Save/Content)을 거치지 않고 곧바로 _client.ReportAnomalyAsync를 호출하나요?</div>
+      <div class="quiz-q">Q1. DbOperationProcessor.ReportAnomaly(치팅 관찰 보고)가 왜 3개의 DB 레인(Admission/Save/Content)을 거치지 않고 곧바로 _client.ReportAnomaly를 호출하나요?</div>
       <button class="quiz-toggle" type="button">정답 및 해설 보기 ▼</button>
       <div class="quiz-a">
         3개 레인은 캐릭터 상태 변경의 순서를 지키고 DB 부하를 제어하는 핵심 경로입니다. 치팅 관찰 기록은 캐릭터 상태 순서와 무관한 부가 적재이므로, 이를 핵심 레인에 끼워 넣으면 봇이 몰릴 때 관찰 보고가 정상 유저의 저장·보상·입장 레인을 가로막는 역효과가 생깁니다.
@@ -4128,7 +4238,7 @@ await transaction.CommitAsync(token);</code></pre>
           <td><strong>3. 5초 저장 폭주가 입장을 차단</strong></td>
           <td>주기 저장과 입장(<code>Acquire</code>)이 64칸 단일 DB 큐를 공유함</td>
           <td>1,000명 테스트 중 174,776건 Overloaded &amp; 2명 입장 실패</td>
-          <td><code>DbOperationProcessor</code>를 Admission/Save/Content 3-Lane으로 격리하고, 레인마다 캐릭터 ID로 고르는 소비자를 여럿 둔다</td>
+          <td><code>DbOperationProcessor</code>를 Admission/Save/Content 3-Lane으로 격리하고, 레인마다 캐릭터 ID로 고르는 DB 스레드를 여럿 둔다</td>
         </tr>
         <tr>
           <td><strong>4. 파티 동시 수락 시 정원 초과</strong></td>
@@ -4162,7 +4272,7 @@ await transaction.CommitAsync(token);</code></pre>
         </tr>
         <tr>
           <td><strong><code>a568a9d</code><br>HTTP 스레드의 월드 수정</strong></td>
-          <td>Kestrel HTTP 스레드에서 불리는 <code>AdmissionRegistry.Renew</code>가 앞머리에서 <code>RemoveExpiredUnsafe()</code>를 호출해 게임 루프 전용 <code>FieldWorld</code> Dictionary를 직접 수정</td>
+          <td>Kestrel HTTP 스레드에서 불리는 <code>AdmissionRegistry.Renew</code>가 앞머리에서 <code>RemoveExpiredUnsafe()</code>를 호출해 로직 스레드 전용 <code>FieldWorld</code> Dictionary를 직접 수정</td>
           <td><code>Renew</code>는 만료 여부만 보고 <code>Missing</code>으로 답하고, 공개 <code>RemoveExpired()</code> 메서드 자체를 삭제(루프 안 <code>TakeExpired</code>로 단일화)</td>
           <td>스레드 경계를 지키는 가장 강한 방법은 주석이 아니라 <strong>경계를 넘는 호출 경로(메서드) 자체를 없애는 것</strong>이다.</td>
         </tr>
@@ -4207,7 +4317,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td>12</td><td>고정 창(<code>>= 1초</code>)으로 횟수 계산</td><td>창 경계 2배 버스트 문제가 없나? 토큰 버킷이 낫지 않나?</td><td><code>PlayerState.SetInput</code> vs <code>SessionRateLimiter</code></td></tr>
         <tr><td>13</td><td>만료·시한 비교(<code>&gt;=</code> vs <code>&gt;</code>)</td><td>정확히 만료 경계 시각에서 어느 쪽이 살아남는지 <code>FakeTimeProvider</code>로 검증했나?</td><td><code>AdmissionRegistry.IsExpired</code></td></tr>
         <tr><td>14</td><td>주석의 "~스레드에서만 호출"</td><td><code>grep</code>으로 <code>await</code> 뒤·HTTP·타이머에서 부르는 곳이 정말 0건인가?</td><td><code>AnomalyWatch</code>, <code>FieldWorld</code></td></tr>
-        <tr><td>15</td><td>HTTP 핸들러·타이머 콜백에서 공유 상태 접근</td><td>게임 루프 밖에서 월드를 직접 만지지 않고 <code>OnLoopAsync</code>로 넘겼나?</td><td><code>AdmissionRegistry.Renew</code> 수정</td></tr>
+        <tr><td>15</td><td>HTTP 핸들러·타이머 콜백에서 공유 상태 접근</td><td>로직 스레드 밖에서 월드를 직접 만지지 않고 <code>LogicQueue</code>에 일감으로 넘겼나?</td><td><code>AdmissionRegistry.Renew</code> 수정</td></tr>
         <tr><td>16</td><td><code>System.Threading.Timer</code> 콜백</td><td>앞 호출이 끝나기 전 재진입을 막고, 미처리 예외를 <code>catch</code>하는가?</td><td><code>RenewOnce</code>(<code>Interlocked</code>), <code>AuthTimeoutMonitor</code></td></tr>
         <tr><td>17</td><td>연관된 두 필드를 따로 대입</td><td>읽는 스레드가 두 대입 사이에 끼어들지 않도록 불변 객체 참조 하나로 교체할 수 있나?</td><td><code>FieldRouteTable</code> 불변 교체</td></tr>
         <tr><td>18</td><td>상태 플래그 켜기(<code>Transferring</code>, <code>Settling</code>)</td><td>모든 <code>return</code>·<code>throw</code>·취소 경로에서 <code>try/finally</code>로 반드시 해제되는가?</td><td><code>FieldAdmissionProcessor._transferring</code></td></tr>
@@ -4517,7 +4627,7 @@ await transaction.CommitAsync(token);</code></pre>
   </p>
   <ul>
     <li><strong>구조화 로그 + <code>LogThrottle</code></strong>: DB가 10초 끊겼을 때 초당 5,000줄씩 같은 에러 로그가 디스크를 채워 2차 장애를 일으키지 않도록 <code>LogThrottle.Shared.TryPass</code>로 동일 키 에러 로그를 자동 억제하며 억제 건수(<code>Suppressed</code>)를 함께 출력합니다.</li>
-    <li><strong>Prometheus 메트릭(<code>/metrics</code>) &amp; OpenTelemetry 분산 추적</strong>: 틱 소요 시간, 틱 밀림(Delay), 명령/DB/샤드 큐 깊이, Rate Limit 차단 횟수, 트랜잭션 재시도 횟수를 실시간 노출합니다. Gateway TCP 입장 시 시작된 <code>TraceId</code>가 HTTP <code>traceparent</code>와 <code>DbOperationProcessor</code>의 <code>Activity.Current</code> 복원을 거쳐 DBWorker SQL 로그까지 하나로 묶입니다.</li>
+    <li><strong>Prometheus 메트릭(<code>/metrics</code>) &amp; OpenTelemetry 분산 추적</strong>: 틱 소요 시간, 틱 밀림(Delay), 명령/DB/샤드 큐 깊이, Rate Limit 차단 횟수, 트랜잭션 재시도 횟수를 실시간 노출합니다. Gateway TCP 입장 시 시작된 <code>TraceId</code>가 HTTP <code>traceparent</code>와 Field 로직 스레드·DB 스레드의 <code>Activity.Current</code> 복원을 거쳐 DBWorker SQL 로그까지 하나로 묶입니다.</li>
     <li><strong>7종 게임 이벤트 로그 (<code>GameLogClient → DBWorker GameLogWriter → Log DB</code>)</strong>: 접속, 레벨업, 아이템 획득/소실, 재화 증감, 처치, 스킬 사용, 사망 7종 이벤트를 별도 <code>Log DB</code>에 비동기 배치로 적재합니다. 이 로그는 추후 <strong>CS 아이템 복구의 법적·기술적 근거</strong>가 됩니다!</li>
   </ul>
 
@@ -4536,7 +4646,7 @@ await transaction.CommitAsync(token);</code></pre>
     try
     {
         if (readinessGrace &gt; TimeSpan.Zero) await Task.Delay(readinessGrace, token); // 2. LB가 인스턴스를 뺄 유예 시간
-        if (drain is not null) await drain(token); // 3. 핵심: Kestrel·게임 루프·DB 큐가 아직 모두 살아 있는 상태에서 전량 저장/인계!
+        if (drain is not null) await drain(token); // 3. 핵심: Kestrel·로직 스레드·DB 스레드가 아직 모두 살아 있는 상태에서 전량 저장/인계!
     }
     catch (OperationCanceledException)
     {
@@ -4549,8 +4659,8 @@ await transaction.CommitAsync(token);</code></pre>
     <h5>🔍 왜 <code>StopAsync</code>에서 저장하면 데이터가 날아가나요?</h5>
     <p>
       .NET 호스트는 종료 시 모든 서비스의 <code>StoppingAsync</code>를 먼저 끝낸 뒤 각 서비스의 <code>StopAsync</code>를 부릅니다.
-      만약 <code>StopAsync</code>에서 접속자 저장을 시도하면 이미 Kestrel 웹 서버나 <code>FieldRuntime</code> 루프, <code>DbOperationProcessor</code>가 닫혀 버려 저장이 실패하고 오케스트레이터는 liveness 실패로 판단해 프로세스를 강제 킬(SIGKILL)합니다.
-      접속자 저장은 한 명씩 하지 않고 여럿을 함께 진행합니다(<code>FieldRuntime.DrainAsync</code>의 <code>Parallel.ForEachAsync</code>). 한 명씩 하면 1인당 게임 루프 왕복(틱 대기) 두 번과 DB 왕복 두 번이 그대로 더해져, 인원이 늘면 종료 시한을 넘기기 때문입니다. 함께 진행하면 틱 대기는 겹치고 DB 왕복은 입장 레인 소비자 수만큼 병렬로 돕니다. 그래도 걸리는 시간은 인원·DB 왕복 시간에 비례하므로 종료 시한(<code>Field:ShutdownTimeoutSeconds</code>)은 운영 환경에서 재서 정합니다.
+      만약 <code>StopAsync</code>에서 접속자 저장을 시도하면 이미 Kestrel 웹 서버나 <code>FieldRuntime</code> 로직 스레드, <code>DbOperationProcessor</code> DB 스레드가 닫혀 버려 저장이 실패하고 오케스트레이터는 liveness 실패로 판단해 프로세스를 강제 킬(SIGKILL)합니다.
+      접속자 저장은 한 명씩 하지 않고 여럿을 함께 진행합니다(<code>FieldRuntime.SaveAndReleaseAll</code>, 동시 최대 32명). 한 명씩 하면 1인당 DB 왕복 두 번(저장·반납)이 그대로 더해져, 인원이 늘면 종료 시한을 넘기기 때문입니다. 로직 스레드가 저장 요청을 한꺼번에 DB 스레드에 맡기고 결과가 돌아오는 대로 다음 사람을 시작하므로, DB 왕복은 입장 레인 DB 스레드 수만큼 병렬로 돕니다. 그래도 걸리는 시간은 인원·DB 왕복 시간에 비례하므로 종료 시한(<code>Field:ShutdownTimeoutSeconds</code>)은 운영 환경에서 재서 정합니다.
       <code>StoppingAsync</code>에서 처리하면 드레인 내내 <strong>liveness = 200, readiness = 503</strong>을 유지하면서 완벽히 저장과 Gateway Handover를 마칠 수 있습니다! 또한 배포 스크립트(<code>Stop-Deployment.ps1</code>)는 <strong>Gateway → Field → NPC → CharacterInfo → DBWorker → Login</strong> 순서로 <code>ops</code> 전용 키로 <code>POST /internal/shutdown</code>을 호출합니다.
     </p>
   </div>
@@ -4818,7 +4928,7 @@ await transaction.CommitAsync(token);</code></pre>
     <table>
       <thead><tr><th>영역</th><th>이 저장소의 구현</th><th>상용 게임사의 일반적 방식</th><th>핵심 차이점</th></tr></thead>
       <tbody>
-        <tr><td><strong>틱 실행 모델</strong></td><td>스레드 풀 위 <code>PeriodicTimer</code>의 상호 배제 직렬 실행</td><td>존/월드별 전용 스레드 코어 고정(Affinity) 또는 액터 프레임워크</td><td>직렬성 원리는 같고 OS 스케줄링 지터 관리가 다름</td></tr>
+        <tr><td><strong>틱 실행 모델</strong></td><td>직접 만든 전용 로직 스레드 1개(일감은 도착 즉시, 틱은 50ms) + 전용 DB 스레드</td><td>존/월드별 전용 스레드 코어 고정(Affinity) 또는 액터 프레임워크</td><td>직렬성 원리는 같고 OS 스케줄링 지터 관리가 다름</td></tr>
         <tr><td><strong>재화·로그 일관성</strong></td><td>DB 트랜잭션 커밋 뒤 메모리 큐(<code>GameLogWriter</code>) 비동기 배치</td><td><strong>트랜잭션 아웃박스(Outbox)</strong> + <strong>추가 전용 재화 원장(Ledger)</strong></td><td>프로세스 크래시 시 커밋 직후 메모리 큐 로그 유실 방지</td></tr>
         <tr><td><strong>분산 거래</strong></td><td>단일 월드 Game DB 트랜잭션 (샤딩은 설계 문서)</td><td><strong>사가(Saga) + 멱등 영수증</strong> (2PC는 잠금 장애 때문에 회피)</td><td>캐릭터 샤딩 도입 시 <code>TradeSettle</code>을 사가로 전환</td></tr>
         <tr><td><strong>배포 전략</strong></td><td>드레인 후 순차 재기동 (Gateway만 무중단 Handover)</td><td><strong>Blue-Green</strong> · <strong>Canary</strong> 자동 지표 판정 롤백</td><td>자동 판정·알림 파이프라인 유무</td></tr>
@@ -4856,7 +4966,7 @@ await transaction.CommitAsync(token);</code></pre>
     </div>
     <div class="card">
       <h4>Step 3. 50ms 단일 스레드 필드 루프</h4>
-      <p><code>PeriodicTimer(50ms)</code> + <code>ConcurrentQueue</code> 액터 루프 + <code>OnLoopAsync</code> 샌드위치 패턴. 대각선 정규화·축 분리 충돌·터널링 상한을 넣고 <code>FakeTimeProvider</code>로 틱 테스트를 작성합니다.</p>
+      <p>전용 로직 스레드 + <code>LogicQueue</code>(도착 즉시 처리, 50ms 틱) + DB 스레드에 맡기고 결과를 큐로 받아 이어 가는 패턴. 대각선 정규화·축 분리 충돌·터널링 상한을 넣고 <code>FakeTimeProvider</code>로 틱 테스트를 작성합니다.</p>
     </div>
     <div class="card">
       <h4>Step 4. AOI 공간 격자 &amp; Zero-Alloc</h4>
@@ -4881,7 +4991,7 @@ await transaction.CommitAsync(token);</code></pre>
     <li><strong>네트워크</strong>: TCP 프레이밍에서 헤더 길이가 비정상(&lt; 헤더 또는 &gt; 봉인 최대 크기)일 때 버퍼를 계속 읽지 않고 즉시 연결을 닫는가?</li>
     <li><strong>보안</strong>: 키·토큰 비교는 <code>CryptographicOperations.FixedTimeEquals</code>를 쓰며, 암호화 설정 누락 시 조용히 평문으로 뜨지 않고 기동을 거부하는가?</li>
     <li><strong>동시성</strong>: 분산 락 해제/연장 시 반드시 "내가 쥔 소유자 토큰이 맞는지" 확인하는 Lua 스크립트를 쓰는가?</li>
-    <li><strong>게임 루프</strong>: 50ms 틱 루프 안에서 어떤 네트워크·디스크 I/O도 직접 <code>await</code>하지 않고 <code>OnLoopAsync</code> 샌드위치로 분리했는가?</li>
+    <li><strong>게임 루프</strong>: 로직 스레드가 어떤 네트워크·디스크 I/O도 직접 기다리지 않고 DB 스레드에 맡긴 뒤 결과를 큐로 받아 이어 가는가? 패킷을 다음 틱까지 붙잡아 두지 않는가?</li>
     <li><strong>시간</strong>: 쿨다운·버프·유입 제한처럼 경과 시간을 재는 곳에 벽시계(<code>DateTime.UtcNow</code>)가 아니라 단조 시계(<code>GetTimestamp</code>)를 썼는가?</li>
     <li><strong>물리</strong>: 최대 이동 속도 × 최대 이속 버프 × 틱 주기가 타일/벽 두께보다 작아 터널링이 원천 불가능한가?</li>
     <li><strong>AOI</strong>: 배압으로 시야 패킷이 버려졌을 때 서버의 <code>SessionVision</code> 기억을 롤백해 다음 주기에 재전송하는가?</li>
@@ -4932,7 +5042,7 @@ await transaction.CommitAsync(token);</code></pre>
       <div class="quiz-q">Q2. "한 맵에 수백 명이 모였을 때 CPU는 1%밖에 안 쓰는데 심각한 렉과 연결 끊김이 발생합니다. 어디부터 의심하시겠습니까?"</div>
       <button class="quiz-toggle" type="button">정답 및 해설 보기 ▼</button>
       <div class="quiz-a">
-        이 저장소의 부하 측정에서 실제로 겪은 그대로입니다! CPU가 낮은데 렉이 걸린다면 <strong>동기/직렬 대기 병목</strong>이 1순위 용의자입니다. ① 게임 루프(50ms) 안이나 TCP 수신 루프에서 HTTP/DB/타 서버 응답을 직렬로 <code>await</code>하고 있지 않은지, ② <code>TaskCompletionSource</code>에 <code>RunContinuationsAsynchronously</code>가 빠져 후속 작업이 루프 스레드를 점유하지 않는지, ③ N² 브로드캐스트로 패킷 크기 상한(8KB)이나 소켓 송신 버퍼가 터지고 있지 않은지 <strong>틱 소요 시간, 틱 밀림(Delay), 큐 깊이 메트릭</strong>으로 즉시 증명해야 합니다.
+        이 저장소의 부하 측정에서 실제로 겪은 그대로입니다! CPU가 낮은데 렉이 걸린다면 <strong>동기/직렬 대기 병목</strong>이 1순위 용의자입니다. ① 로직 스레드나 TCP 수신 루프에서 HTTP/DB/타 서버 응답을 직렬로 기다리고 있지 않은지, ② <code>TaskCompletionSource</code>에 <code>RunContinuationsAsynchronously</code>가 빠져 후속 작업이 루프 스레드를 점유하지 않는지, ③ N² 브로드캐스트로 패킷 크기 상한(8KB)이나 소켓 송신 버퍼가 터지고 있지 않은지 <strong>틱 소요 시간, 틱 밀림(Delay), 큐 깊이 메트릭</strong>으로 즉시 증명해야 합니다.
       </div>
     </div>
     <div class="quiz-item">
@@ -5075,7 +5185,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td><code>1101</code></td><td><code>FieldEnterResponse</code></td><td>G → C</td><td>응답</td><td>53B</td><td><code>Messages.cs</code> · <code>FieldAdmissionHandler</code> (스폰 좌표·<code>MapId</code>·<code>ChannelId</code>·<code>MapDataVersion</code>·<code>ResumeToken</code>)</td></tr>
         <tr><td><code>1102</code></td><td><code>LeaveFieldRequest</code></td><td>C → G</td><td><code>Query</code></td><td>6B</td><td><code>Messages.cs</code> · <code>LeaveFieldHandler</code> (본문 없음. 정상 퇴장 → 최종 DB 저장 및 Lease 반납)</td></tr>
         <tr><td><code>1103</code></td><td><code>LeaveFieldResponse</code></td><td>G → C</td><td>응답</td><td>—</td><td><code>Messages.cs</code> · <code>LeaveFieldHandler</code> (정상 퇴장 완료 확인)</td></tr>
-        <tr><td><code>1104</code></td><td><code>ChannelChangeRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>Messages.cs</code> · <code>FieldRequestHandler</code> → <code>FieldRuntime.ChangeChannelAsync</code> (인스턴스 맵 불가)</td></tr>
+        <tr><td><code>1104</code></td><td><code>ChannelChangeRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>Messages.cs</code> · <code>FieldRequestHandler</code> → <code>FieldRuntime.ChangeChannel</code> (인스턴스 맵 불가)</td></tr>
         <tr><td><code>1105</code></td><td><code>ChannelChangeResponse</code></td><td>G/F → C</td><td>허용 목록</td><td>—</td><td><code>Messages.cs</code> · 성공은 Gateway, 거절(<code>Busy</code>·<code>NotAllowedHere</code>)은 Field 발신(허용 목록 포함)</td></tr>
         <tr><td><code>1201</code></td><td><code>MoveInput</code></td><td>C → G → F</td><td><code>Move</code> (30/s)</td><td>12B (봉인 34B)</td><td><code>Messages.cs</code> · <code>MoveInputHandler</code> → <code>ForwardMoveInput(2010)</code> → <code>FieldRuntime.QueueMove</code> (방향+순번만)</td></tr>
         <tr><td><code>1202</code></td><td><em>(폐기) WorldSnapshot</em></td><td>—</td><td>영구 결번</td><td>317+88(N-1)B</td><td>AOI 도입으로 영구 폐기. 하위 호환성 규칙상 재사용 금지</td></tr>
@@ -5085,20 +5195,20 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td><code>1212</code></td><td><code>EntityLeave</code></td><td>F → G → C</td><td>AOI (허용 목록)</td><td>42B (1명)</td><td><code>AoiPackets.cs</code> · <code>AoiPublisher</code> (시야 이탈 ID 목록, 항상 Leave → Enter → Delta 순서로 선행 발송)</td></tr>
         <tr><td><code>1301</code></td><td><code>EquipmentInventoryRequest</code></td><td>C → G → F</td><td><code>Query</code></td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>EquipmentHandler</code> → Field (인벤토리 및 7슬롯 장착 장비 조회)</td></tr>
         <tr><td><code>1302</code></td><td><code>EquipmentInventoryResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime</code> (인벤토리·장비 목록 응답)</td></tr>
-        <tr><td><code>1303</code></td><td><code>ChangeEquipmentRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime.ChangeEquipmentAsync</code> (<code>CommandId</code> 멱등, 소유권·슬롯·레벨·Version 검증)</td></tr>
+        <tr><td><code>1303</code></td><td><code>ChangeEquipmentRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime.ChangeEquipment</code> (<code>CommandId</code> 멱등, 소유권·슬롯·레벨·Version 검증)</td></tr>
         <tr><td><code>1304</code></td><td><code>ChangeEquipmentResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime</code> (장비 변경 결과 및 갱신된 슬롯 버전)</td></tr>
         <tr><td><code>1305</code></td><td><code>AppearanceChanged</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>EquipmentDtos.cs</code> · <code>FieldRuntime</code> (외형 변경 시 같은 시야의 모든 클라이언트에 즉시 브로드캐스트)</td></tr>
-        <tr><td><code>1401</code></td><td><code>AttackNpcRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>Messages.cs</code> · <code>FieldRuntime.AttackNpcAsync</code> (NPC 기본 공격, 쿨다운·사거리·생존 서버 검증)</td></tr>
+        <tr><td><code>1401</code></td><td><code>AttackNpcRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>Messages.cs</code> · <code>FieldRuntime.AttackNpc</code> (NPC 기본 공격, 쿨다운·사거리·생존 서버 검증)</td></tr>
         <tr><td><code>1402</code></td><td><code>SkillListRequest</code></td><td>C → G → F</td><td><code>Query</code></td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime.QueueSkillList</code> (습득 스킬 목록 조회)</td></tr>
         <tr><td><code>1403</code></td><td><code>SkillListResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime</code> (습득 스킬 목록 반환)</td></tr>
-        <tr><td><code>1404</code></td><td><code>UseSkillRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime.UseSkillAsync</code> (피해·회복·버프 스킬 사용 6중 검증)</td></tr>
+        <tr><td><code>1404</code></td><td><code>UseSkillRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime.UseSkill</code> (피해·회복·버프 스킬 사용 6중 검증)</td></tr>
         <tr><td><code>1405</code></td><td><code>SkillUsed</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>SkillDtos.cs</code> · <code>FieldRuntime</code> (스킬 시전 결과 및 시야 전파)</td></tr>
         <tr><td><code>1406</code></td><td><code>PlayerDied</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (사망 통지, 즉시 긴급 DB 저장 트리거)</td></tr>
-        <tr><td><code>1407</code></td><td><code>ReviveRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime.ReviveAsync</code> (<code>ReviveWaitSeconds</code> 대기 후 부활 요청)</td></tr>
+        <tr><td><code>1407</code></td><td><code>ReviveRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime.Revive</code> (<code>ReviveWaitSeconds</code> 대기 후 부활 요청)</td></tr>
         <tr><td><code>1408</code></td><td><code>PlayerRevived</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (부활 완료 및 HP 복구 통지)</td></tr>
         <tr><td><code>1409</code></td><td><code>CharacterProgress</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (레벨·경험치·골드·스탯 갱신 통지)</td></tr>
         <tr><td><code>1410</code></td><td><code>NpcKilled</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (NPC 처치 및 드롭/보상 결과 알림)</td></tr>
-        <tr><td><code>1411</code></td><td><code>DiscardItemRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime.DiscardItemAsync</code> (아이템 버리기, <code>Status=2</code> 소프트 삭제)</td></tr>
+        <tr><td><code>1411</code></td><td><code>DiscardItemRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime.DiscardItem</code> (아이템 버리기, <code>Status=2</code> 소프트 삭제)</td></tr>
         <tr><td><code>1412</code></td><td><code>DiscardItemResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>CombatPackets.cs</code> · <code>FieldRuntime</code> (아이템 버리기 결과)</td></tr>
         <tr><td><code>1501</code></td><td><code>ServerNotice</code></td><td>G → C</td><td>운영 방송</td><td>—</td><td><code>Messages.cs</code> · <code>OpsSubscriber</code> (Login <code>/ops</code> → Redis Pub/Sub 서명 공지 방송)</td></tr>
         <tr><td><code>1601</code></td><td><code>ChatRequest</code></td><td>C → G</td><td><code>Chat</code> (2/s)</td><td>—</td><td><code>Messages.cs</code> · <code>ChatHandler</code> (전체·맵·귓속말 채팅 + 금칙어 필터 + Redis Pub/Sub)</td></tr>
@@ -5108,13 +5218,13 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td><code>1703</code></td><td><code>PartyInviteNotice</code></td><td>G → C</td><td>파티</td><td>—</td><td><code>Messages.cs</code> · <code>PartySubscriber</code> (파티 초대 도착 알림)</td></tr>
         <tr><td><code>1801</code></td><td><code>SocialCommandRequest</code></td><td>C → G</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>SocialHandler.HandleSocial</code> (친구·길드 관리 → DBWorker)</td></tr>
         <tr><td><code>1802</code></td><td><code>SocialStateResponse</code></td><td>G → C</td><td>소셜</td><td>—</td><td><code>ContentMessages.cs</code> · <code>SocialHandler</code> (Game DB 원본 + Redis 온라인 상태 결합)</td></tr>
-        <tr><td><code>1901</code></td><td><code>ShopCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.ShopAsync</code> (상점 구매·판매, <code>CommandId</code> 멱등, 서버 가격표)</td></tr>
+        <tr><td><code>1901</code></td><td><code>ShopCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.Shop</code> (상점 구매·판매, <code>CommandId</code> 멱등, 서버 가격표)</td></tr>
         <tr><td><code>1902</code></td><td><code>ShopCommandResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (상점 처리 결과)</td></tr>
-        <tr><td><code>1903</code></td><td><code>MailListRequest</code></td><td>C → G → F</td><td><code>Query</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.MailListAsync</code> (우편 목록 조회)</td></tr>
+        <tr><td><code>1903</code></td><td><code>MailListRequest</code></td><td>C → G → F</td><td><code>Query</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.MailList</code> (우편 목록 조회)</td></tr>
         <tr><td><code>1904</code></td><td><code>MailListResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (우편 목록 응답)</td></tr>
-        <tr><td><code>1905</code></td><td><code>MailClaimRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.MailClaimAsync</code> (우편 첨부 수령, <code>CommandId</code> 멱등)</td></tr>
+        <tr><td><code>1905</code></td><td><code>MailClaimRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.MailClaim</code> (우편 첨부 수령, <code>CommandId</code> 멱등)</td></tr>
         <tr><td><code>1906</code></td><td><code>MailClaimResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (우편 수령 결과)</td></tr>
-        <tr><td><code>1910</code></td><td><code>TradeCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.TradeAsync</code> (2단계 확인 대면 거래 협상·확정)</td></tr>
+        <tr><td><code>1910</code></td><td><code>TradeCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.Trade</code> (2단계 확인 대면 거래 협상·확정)</td></tr>
         <tr><td><code>1911</code></td><td><code>TradeStateNotice</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (양쪽 플레이어 거래 상태·정산 통지)</td></tr>
         <tr><td><code>1999</code></td><td><code>SecureFrame</code></td><td>C ↔ G</td><td>암호 겉봉투</td><td>최대 8,214B</td><td><code>ClientLinkSecurity.cs</code> · AES-256-GCM 암호문 + 16B 태그 + 6B AAD 헤더(수신 즉시 복호화해 재디스패치)</td></tr>
         <tr><td><code>2001</code></td><td><code>GatewayHello</code></td><td>G → F</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · <code>FieldGameConnectionManager</code> → <code>FieldGameServer</code> (내부 키·링크 버전 인증)</td></tr>
@@ -5125,7 +5235,7 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td><code>2020</code></td><td><code>LinkPing</code></td><td>G → F</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · 5초 주기 링크 생존 확인</td></tr>
         <tr><td><code>2021</code></td><td><code>LinkPong</code></td><td>F → G</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · 핑 순번 응답(타임아웃 시 링크 재연결)</td></tr>
         <tr><td><code>2030</code></td><td><code>FieldTransferRequest</code></td><td>F → G</td><td><strong>링크 내부</strong></td><td>—</td><td><code>InternalFieldPacketId</code> · 포털/채널 변경 감지 시 Field가 Gateway에 3단계 전이 개시 요청</td></tr>
-        <tr><td><code>2201</code></td><td><code>QuestCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.QuestAsync</code> (퀘스트 목록·수락·완료)</td></tr>
+        <tr><td><code>2201</code></td><td><code>QuestCommandRequest</code></td><td>C → G → F</td><td><code>Action</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime.Quest</code> (퀘스트 목록·수락·완료)</td></tr>
         <tr><td><code>2202</code></td><td><code>QuestListResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (퀘스트 목록·진행도 응답)</td></tr>
         <tr><td><code>2203</code></td><td><code>QuestCommandResponse</code></td><td>F → G → C</td><td>허용 목록</td><td>—</td><td><code>ContentMessages.cs</code> · <code>FieldRuntime</code> (수락·완료 보상 응답, 보스 확정 보상 보호)</td></tr>
         <tr><td><code>2301</code></td><td><code>RankingRequest</code></td><td>C → G</td><td><code>Query</code></td><td>—</td><td><code>ContentMessages.cs</code> · <code>SocialHandler.HandleRanking</code> (레벨·처치 수 랭킹 조회)</td></tr>
@@ -5152,7 +5262,7 @@ await transaction.CommitAsync(token);</code></pre>
       <thead><tr><th>용어</th><th>흔한 오해</th><th>이 저장소의 정확한 정의</th></tr></thead>
       <tbody>
         <tr><td><strong><code>RouteEpoch</code> vs <code>OwnerEpoch</code></strong></td><td>둘 다 비슷한 세대 번호라고 혼동</td><td><code>RouteEpoch</code>는 Gateway가 입장·전이마다 올려 낡은 패킷을 거르는 번호, <code>OwnerEpoch</code>는 DB가 Lease 획득마다 올려 좀비 writer를 막는 펜싱 토큰.</td></tr>
-        <tr><td><strong>게임 루프 스레드 모델</strong></td><td>"전용 OS 스레드 1개에 고정"</td><td><strong>상호 배제된 직렬 실행</strong>. <code>PeriodicTimer</code> 틱마다 스레드 풀의 다른 스레드가 돌 수 있으나 동시에 둘이 돌지 않는다.</td></tr>
+        <tr><td><strong>게임 루프 스레드 모델</strong></td><td>"50ms마다 큐를 비운다"</td><td><strong>전용 로직 스레드 1개</strong>가 일감을 도착 즉시 처리하고, 틱(50ms)은 시간이 흘러야 하는 일(이동·NPC·버프·시야·저장)에만 쓴다. 할 일이 없을 때만 다음 틱까지 기다린다.</td></tr>
         <tr><td><strong><code>SnapshotVersion</code> vs <code>StateVersion</code></strong></td><td>같은 버전 번호라고 혼동</td><td><code>SnapshotVersion</code>은 메모리 AOI Delta용(HP·버프 등 상태 변경 시 증가), <code>StateVersion</code>은 DB 행의 낙관적 잠금 번호.</td></tr>
         <tr><td><strong><code>NPC:ActiveMapIds</code></strong></td><td>"NPCServer가 활성화할 맵 목록"</td><td>정반대! <strong>Field가 담당하므로 NPCServer는 건드리지 않는 맵</strong> 목록이다. 기본값 <code>[1,2,3,4]</code>면 NPCServer 담당 맵이 0개.</td></tr>
         <tr><td><strong><code>OperationReceipt</code> 기본키</strong></td><td><code>(Operation, RequestId)</code> 복합키</td><td>실제 기본키는 <code>RequestId</code> 하나다. 재전송 시 <code>PayloadHash</code>로 같은 내용인지 검증한다.</td></tr>
@@ -5170,9 +5280,9 @@ await transaction.CommitAsync(token);</code></pre>
       <thead><tr><th>용어</th><th>핵심 코드 심볼</th><th>정의 및 오해하기 쉬운 점</th></tr></thead>
       <tbody>
         <tr><td><strong>Server Authority (서버 권위)</strong></td><td><code>MoveInput</code>, <code>FieldRuntime</code></td><td>좌표·HP·피해·가격의 진실을 오직 서버만 계산하고 클라이언트는 의도(Input)만 보내는 원칙. 클라이언트 예측은 권위가 아니라 사본이다.</td></tr>
-        <tr><td><strong>Fixed Tick (고정 틱) / 틱 예산</strong></td><td><code>FieldWorld.TickPeriod</code>(50ms), <code>PeriodicTimer</code></td><td>일정 주기(20Hz)로 월드를 전진시키는 방식. <code>PeriodicTimer</code>는 놓친 틱을 쌓지 않으며, duration(일한 시간)과 delay(시작 밀림)를 따로 잰다.</td></tr>
-        <tr><td><strong>상호 배제된 직렬 실행 (Actor Loop)</strong></td><td><code>FieldRuntime._commands</code>, <code>OnLoopAsync</code></td><td>어느 순간에도 월드 상태를 만지는 실행이 단 하나뿐인 성질. 외부 스레드는 람다를 메일박스(<code>_commands</code>)로 마샬링한다.</td></tr>
-        <tr><td><strong>루프 안 / 루프 밖</strong></td><td><code>RunTick</code>, <code>OnLoopAsync</code></td><td><code>RunTick</code>과 명령 람다 내부가 "루프 안", <code>await</code> 뒤의 연속 실행(Continuation)·HTTP·DB 워커는 모두 "루프 밖"이다.</td></tr>
+        <tr><td><strong>Fixed Tick (고정 틱) / 틱 예산</strong></td><td><code>FieldWorld.TickPeriod</code>(50ms), <code>FieldRuntime.RunLoop</code></td><td>일정 주기(20Hz)로 월드를 전진시키는 방식. 로직 스레드는 밀린 틱을 몰아서 따라잡지 않으며, duration(일한 시간)과 delay(시작 밀림)를 따로 잰다.</td></tr>
+        <tr><td><strong>단일 로직 스레드 (Actor Loop)</strong></td><td><code>LogicQueue</code>, <code>FieldRuntime.RunLoop</code></td><td>월드 상태를 만지는 스레드가 하나뿐인 성질. 다른 스레드(수신·HTTP·DB)는 람다를 메일박스(<code>LogicQueue</code>)에 넣는다.</td></tr>
+        <tr><td><strong>로직 스레드 / DB 스레드</strong></td><td><code>FieldRuntime</code>, <code>DbOperationProcessor</code></td><td>검증·상태 변경·패킷 생성은 로직 스레드, DBWorker 호출은 DB 스레드가 한다. DB 결과는 로직 큐로 돌아와 로직 스레드에서 이어진다. async/await를 쓰지 않는다.</td></tr>
         <tr><td><strong>AOI (관심 영역) / 섹터</strong></td><td><code>SpatialGrid</code>, <code>AoiPublisher</code>, <code>SectorSize</code>(512px)</td><td>플레이어 주변 3×3 섹터 엔티티만 동기화하는 기법. 맵 ID가 섹터 키에 포함돼 다른 맵이 섞이지 않으며, 플레이어·NPC는 격자를 따로 쓴다.</td></tr>
         <tr><td><strong>Enter / Delta / Leave</strong></td><td><code>EntityEnter(1210)</code>, <code>EntityDelta(1211)</code>, <code>EntityLeave(1212)</code></td><td>항상 Leave → Enter → Delta 순 전송. <code>EntityDelta</code>는 바뀐 엔티티가 없어도 예측 ack를 위해 매 주기(46B) 발송된다.</td></tr>
         <tr><td><strong>양자화 (Quantization)</strong></td><td><code>WorldCoordinate</code></td><td><code>float</code>(4B×2) 좌표를 <code>ushort</code>(2B×2, 1픽셀 눈금)로 압축하고 방향을 1B(256등분)로 줄여 대역폭을 절감.</td></tr>
@@ -5263,17 +5373,17 @@ await transaction.CommitAsync(token);</code></pre>
         <tr><td>Redis Lua 티켓 · 계정 Lease · SSE 대기열</td><td><code>LoginServer/Infrastructure/Redis/RedisStore.cs</code>, <code>GatewayServer/Redis/RedisTokenStore.cs</code>, <code>EnterFieldQueueController.cs</code></td><td><code>ClientAccessTests</code>, <code>EnterFieldQueueControllerTests</code>, 종단 검사 <code>VerifySingleTicketConsumptionAsync</code></td></tr>
         <tr><td>세션 샤딩 · 토큰 버킷</td><td><code>GatewayServer/Networking/PacketDispatcher.cs</code>, <code>SessionRateLimiter.cs</code>, <code>GatewayServer/Redis/RedisProcessor.cs</code></td><td><code>SessionRateLimiterTests</code></td></tr>
         <tr><td>Gateway 입장 · 재접속 · Handover</td><td><code>GatewayServer/Handlers/FieldAdmissionProcessor.cs</code>, <code>HandoverStore.cs</code>, <code>GatewayDrainService.cs</code></td><td><code>FieldAdmissionTests</code>, <code>GatewayLifecycleTests</code>, <code>Invoke-GatewayHandoverCheck.ps1</code></td></tr>
-        <tr><td>50ms 고정 틱 · 액터 루프</td><td><code>FieldServer/World/FieldRuntime.cs</code> (<code>RunTick</code>, <code>OnLoopAsync</code>), <code>FieldWorld.cs</code></td><td><code>FieldWorldTickTests</code>, <code>FieldRuntimeResilienceTests</code></td></tr>
+        <tr><td>로직 스레드 · 50ms 고정 틱</td><td><code>FieldServer/World/FieldRuntime.cs</code> (<code>RunLoop</code>, <code>RunTick</code>), <code>Infrastructure/LogicQueue.cs</code>, <code>FieldWorld.cs</code></td><td><code>FieldWorldTickTests</code>, <code>FieldRuntimeResilienceTests</code></td></tr>
         <tr><td>플레이어 상태 · 맵 · 이동 · 충돌</td><td><code>FieldServer/World/PlayerState.cs</code>, <code>SharedWorld/MapCatalog.cs</code>, <code>MovementLimits.cs</code>, <code>data/maps/1-village.json</code></td><td><code>PlayerInputTests</code>, <code>PlayerDeathTests</code>, <code>FieldWorldSaveScheduleTests</code>, <code>MapCatalogTests</code></td></tr>
         <tr><td>클라이언트 예측 · 보정 · 보간</td><td><code>TestClient/Scenes/FieldScene.cs</code> (<code>Reconcile</code>), <code>TestClient/Networking/OnlineVision.cs</code> (<code>Interpolate</code>)</td><td><code>tests/EndToEndChecks</code> (단위 테스트 없음)</td></tr>
         <tr><td>AOI 공간 격자 · Delta 동기화</td><td><code>FieldServer/World/SpatialGrid.cs</code>, <code>AoiPublisher.cs</code>, <code>SessionVision.cs</code>, <code>SharedProtocol/AoiPackets.cs</code></td><td><code>AoiTests</code></td></tr>
         <tr><td>NPC (활성 Field / 비활성 맵 Lease)</td><td><code>FieldServer/World/FieldNpc.cs</code>, <code>NpcTypeCatalog.cs</code>, <code>NPCServer/Simulation/NpcLoop.cs</code>, <code>NpcState.cs</code></td><td><code>FieldNpcTests</code>, <code>NpcVisualProtocolTests</code></td></tr>
         <tr><td>3단계 맵 전이 · 채널 변경 · 퇴장 저장</td><td><code>FieldAdmissionProcessor.cs</code> (<code>TransferAsync</code>), <code>FieldRuntime.cs</code> (<code>PrepareTransferAsync</code>, <code>LeaveAsync</code>)</td><td><code>FieldRuntimeLeaveTests</code>, <code>FieldRuntimeUrgentSaveTests</code>, <code>VerifyBoundedQueuesAndTransferCancellationAsync</code></td></tr>
         <tr><td>전투 · 성장 · 스킬 · 버프</td><td><code>CombatFormula.cs</code>, <code>StatCatalog.cs</code>, <code>SkillCatalog.cs</code>, <code>SharedWorld/SkillBuffLimits.cs</code>, <code>DBWorkerServer/CombatRepository.cs</code></td><td><code>CombatStatTests</code>, <code>ProgressionTests</code>, <code>PartyRewardTests</code>, <code>SkillCatalogTests</code>, <code>PlayerSkillTests</code></td></tr>
-        <tr><td>아이템 · 장비 · 상점 · 우편 · 거래</td><td><code>DBWorkerServer/EconomyRepository.cs</code>, <code>FieldRuntime.cs</code> (<code>ShopAsync</code>, <code>TradeAsync</code>), <code>SharedProtocol/EquipmentDtos.cs</code></td><td><code>EquipmentAbundanceTests</code>, <code>TradeSettlementTests</code>, <code>ContentExpansionTests</code></td></tr>
+        <tr><td>아이템 · 장비 · 상점 · 우편 · 거래</td><td><code>DBWorkerServer/EconomyRepository.cs</code>, <code>FieldRuntime.cs</code> (<code>Shop</code>, <code>Trade</code>), <code>SharedProtocol/EquipmentDtos.cs</code></td><td><code>EquipmentAbundanceTests</code>, <code>TradeSettlementTests</code>, <code>ContentExpansionTests</code></td></tr>
         <tr><td>퀘스트 · 파티 · 채팅 · 소셜 · 랭킹</td><td><code>DBWorkerServer/QuestRepository.cs</code>, <code>GatewayServer/Handlers/PartyHandler.cs</code>, <code>ChatHandler.cs</code>, <code>PartyStore.cs</code></td><td><code>ContentExpansionTests</code>, <code>VerifyPartyConcurrentJoinAsync</code></td></tr>
         <tr><td>기획 데이터 파이프라인</td><td><code>tools/DataPipeline/Program.cs</code>, <code>GameDataSet.cs</code> (<code>Validate</code>), <code>GameDataImporter.cs</code>, <code>data/master/*.csv</code></td><td><code>AssetIntegrationTests</code>, <code>ContentExpansionTests</code></td></tr>
-        <tr><td>3-Lane DB 배압 큐</td><td><code>FieldServer/Infrastructure/DbOperationProcessor.cs</code>, <code>DbLane.cs</code></td><td><code>DbOperationProcessorTests</code></td></tr>
+        <tr><td>3-Lane DB 스레드</td><td><code>FieldServer/Infrastructure/DbOperationProcessor.cs</code>, <code>DbLane.cs</code></td><td><code>DbOperationProcessorTests</code></td></tr>
         <tr><td>단일 Writer · 멱등 영수증 · 정리</td><td><code>DBWorkerServer/CharacterRepository.cs</code>, <code>NpcRepository.cs</code>, <code>OperationReceiptCleanup.cs</code></td><td><code>DatabaseContractVerification.cs</code>, <code>VerifyOperationReceiptRetentionAsync</code></td></tr>
         <tr><td>다중 DB 방언 · 무중단 마이그레이션</td><td><code>SharedPersistence/IDatabaseDialect.cs</code>, <code>RelationalDatabaseOptions.cs</code>, <code>tools/DatabaseMigrator/MigrationRunner.cs</code></td><td><code>RelationalDatabaseOptionsTests</code>, <code>SqlIdentifierQuoterTests</code>, <code>MigrationRunnerStepTests</code>, <code>Invoke-DatabaseProviderChecks.ps1</code></td></tr>
         <tr><td>서비스 등록소 · 오토스케일 · 인스턴스</td><td><code>SharedDiscovery/ServiceRegistry.cs</code>, <code>ScalingAdvisor.cs</code>, <code>FieldRouteTable.cs</code>, <code>GatewayServer/Redis/InstanceStore.cs</code></td><td><code>FieldRouteTableTests</code>, <code>ScalingAdvisorTests</code>, <code>VerifyServiceRegistryRedundancy</code>, <code>VerifyInstanceSlotLifecycle</code></td></tr>
@@ -5287,12 +5397,12 @@ await transaction.CommitAsync(token);</code></pre>
   <div class="card-grid">
     <div class="card">
       <h4>📄 <code>FieldServer/World/FieldRuntime.cs</code> (~1,500줄)</h4>
-      <p><strong>읽기 열쇠</strong>: 상태를 바꾸는 코드는 모두 <code>OnLoopAsync</code>로 루프 안에 넘기고, DB 왕복은 그 바깥에서 <code>await</code>합니다.</p>
+      <p><strong>읽기 열쇠</strong>: 상태를 바꾸는 코드는 모두 로직 스레드에서 돌고, DB 왕복은 DB 스레드에 맡긴 뒤 결과 콜백에서 이어집니다.</p>
       <ol>
-        <li><strong>입장·입력</strong>: <code>JoinAsync</code> → <code>QueueMove</code> → <code>QueueClientPacketAsync</code></li>
-        <li><strong>콘텐츠</strong>: <code>AttackNpcAsync</code> → <code>ShopAsync</code> → <code>TradeAsync</code> → <code>UseSkillAsync</code></li>
+        <li><strong>입장·입력</strong>: <code>JoinAsync</code> → <code>QueueMove</code> → <code>QueueClientPacket</code> → <code>HandleClientPacket</code></li>
+        <li><strong>콘텐츠</strong>: <code>HandleClientPacket</code> → <code>AttackNpc</code> → <code>Shop</code> → <code>Trade</code> → <code>UseSkill</code></li>
         <li><strong>수명·전이</strong>: <code>PrepareTransferAsync</code> → <code>HandoverAsync</code> → <code>ResumeAsync</code> → <code>LeaveAsync</code></li>
-        <li><strong>엔진 심장</strong>: <code>ExecuteAsync</code> → <code>RunTick</code> → <code>OnLoopAsync</code> → <code>PublishVision</code></li>
+        <li><strong>엔진 심장</strong>: <code>RunLoop</code> → <code>ProcessCommands</code> → <code>RunTick</code> → <code>PublishVision</code></li>
       </ol>
     </div>
     <div class="card">
@@ -5682,7 +5792,7 @@ await transaction.CommitAsync(token);</code></pre>
         desc: 'AttackNpc(1401) → Field 메모리 즉시 판정(0ms) → 처치 시 DBWorker 단일 보상 트랜잭션 + 7종 게임 로그',
         steps: [
           '1) TestClient → Gateway #1 → FieldServer: AttackNpcRequest(NpcId) 전달 (Action 버킷 검증)',
-          '2) FieldServer(OnLoopAsync): 쿨다운·사거리·생존 확인 후 FieldNpc HP 감소(서버 간 왕복 0회!)',
+          '2) FieldServer(로직 스레드): 도착 즉시 쿨다운·사거리·생존 확인 후 FieldNpc HP 감소(서버 간 왕복 0회!)',
           '3) 처치 시 FieldServer(DbLane.Content) → DBWorker: 단일 Serializable 트랜잭션으로 파티 경험치·레벨업·드롭·퀘스트·스킬 + 멱등 영수증 커밋',
           '4) DBWorker: 커밋 직후 Redis 랭킹 갱신 및 Log DB 비동기 배치 적재 → Field 메모리 반영 후 CharacterProgress 방송'
         ]
@@ -6049,15 +6159,15 @@ await transaction.CommitAsync(token);</code></pre>
 
     $('lab7Burst').addEventListener('click', () => {
       pendingBurst += 80;
-      $('lab7Log').innerHTML = `⚡ 이동 입력 80건이 _commands 큐에 비동기 적재됨 → 다음 50ms 틱에서 단 2.1ms 만에 일괄 처리!`;
+      $('lab7Log').innerHTML = `⚡ 이동 입력 80건이 LogicQueue에 들어옴 → 로직 스레드가 도착 즉시 깨어나 2.1ms 만에 처리!`;
     });
     $('lab7AsyncDb').addEventListener('click', () => {
       asyncPending = 4;
-      $('lab7Log').innerHTML = `✅ [OnLoopAsync 샌드위치] DB 보상(180ms)이 DbLane.Content에서 배경 실행 중 — 50ms 틱 루프는 전혀 멈추지 않습니다!`;
+      $('lab7Log').innerHTML = `✅ [DB 스레드] 보상 요청(180ms)을 Content 레인 DB 스레드가 처리 중 — 로직 스레드와 50ms 틱은 전혀 멈추지 않습니다! 결과는 큐로 돌아와 이어서 처리됩니다.`;
     });
     $('lab7SyncBlock').addEventListener('click', () => {
       syncBlockMs = 180;
-      $('lab7Log').innerHTML = `<span style="color:var(--rose);">☠️ [금기 재현] 틱 루프 내부에서 180ms 동기 DB 호출! 50ms 예산 360% 초과 → 3개 틱 밀림(Delay +130ms) &amp; 전 플레이어 렉 발생!</span>`;
+      $('lab7Log').innerHTML = `<span style="color:var(--rose);">☠️ [금기 재현] 로직 스레드가 180ms DB 응답을 직접 기다림! 50ms 예산 360% 초과 → 3개 틱 밀림(Delay +130ms) &amp; 전 플레이어 렉 발생!</span>`;
     });
     $('lab7Pause').addEventListener('click', () => { paused = !paused; });
 

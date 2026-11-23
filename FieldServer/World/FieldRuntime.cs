@@ -4,22 +4,30 @@ using SharedProtocol;
 using SharedWorld;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using MemoryPack;
 
 namespace FieldServer.World;
 
-public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, AoiPublisher aoi, SkillCatalog skills, StatCatalog stats, NpcTypeCatalog npcTypes, DbOperationProcessor dbWorker, FieldOptions options, TimeProvider time, ILogger<FieldRuntime> logger, FieldMetrics? metrics = null, ServiceDrainState? drain = null, GameLogClient? gameLog = null) : BackgroundService, IAoiPacketSink
+/// <summary>
+/// Field의 로직 스레드. 월드 상태를 만지는 유일한 스레드라 잠금이 없다.
+///
+/// 이 스레드는 <see cref="LogicQueue"/>에 들어온 일감(클라이언트 패킷·DB 결과·내부 HTTP 요청)을 들어오는 즉시 처리하고,
+/// 50ms마다 한 번 틱(이동·NPC·버프 만료·시야·주기 저장)을 돈다. 할 일이 없을 때만 다음 틱까지 남은 시간만큼 기다린다.
+///
+/// DB가 필요한 처리는 요청을 DB 스레드(<see cref="DbOperationProcessor"/>)에 맡기고 곧바로 다음 일감으로 넘어간다.
+/// DB 스레드가 결과를 큐에 넣으면 이 스레드가 그것을 꺼내 맡겼던 처리를 이어 간다. async/await를 쓰지 않는다.
+/// </summary>
+public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, AoiPublisher aoi, SkillCatalog skills, StatCatalog stats, NpcTypeCatalog npcTypes, DbOperationProcessor dbWorker, LogicQueue logic, FieldOptions options, TimeProvider time, ILogger<FieldRuntime> logger, FieldMetrics? metrics = null, ServiceDrainState? drain = null, GameLogClient? gameLog = null) : IHostedService, IDisposable, IAoiPacketSink
 {
     private static readonly TimeSpan TickPeriod = FieldWorld.TickPeriod;
 
-    // 루프가 50ms마다 큐를 비우므로 이보다 쌓였다면 이미 감당하지 못하는 상태다. 더 받지 않고 거절한다.
-    private const int MaxPendingCommands = 8192;
     // 세션마다 상한이 따로 있으므로(FieldOptions.MaxPendingAoiPacketsPerSession) 이 값은 전체 안전망이다.
     private const int MaxPendingPublicPackets = 16384;
     private const int MaxPendingTransferRequests = 256;
-    // 퇴장 하나는 입장 레인에 한 번에 요청 하나만 세운다. 동시에 띄우는 퇴장이 소비자 하나의 칸 수보다 적으면
+    // 퇴장 하나는 입장 레인에 한 번에 요청 하나만 세운다. 동시에 띄우는 퇴장이 DB 스레드 하나의 칸 수보다 적으면
     // 모두 한 줄로 몰려도 종료 절차 자체가 레인을 채워 거절당하는 일이 없고, 그 사이 들어오는 다른 퇴장에도 자리가 남는다.
     private const int DrainParallelism = DbOperationProcessor.AdmissionCapacityPerWorker / 2;
 
@@ -48,37 +56,45 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private readonly StatCatalog _stats = stats;
     private readonly NpcTypeCatalog _npcTypes = npcTypes;
     private readonly DbOperationProcessor _dbWorker = dbWorker;
+    private readonly LogicQueue _logic = logic;
     private readonly FieldOptions _options = options;
     private readonly TimeProvider _time = time;
     private readonly ILogger<FieldRuntime> _logger = logger;
     private readonly FieldMetrics _metrics = metrics ?? new FieldMetrics();
     private readonly ServiceDrainState _drain = drain ?? new ServiceDrainState();
-    private readonly ConcurrentQueue<Action> _commands = new();
+    private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentQueue<(FieldTransferRequest Request, long EnqueuedAt)> _transferRequests = new();
     private readonly ConcurrentQueue<RoutedPublicPacket> _publicPackets = new();
-    // 클라이언트 패킷을 만드는 자리. 게임 루프 스레드만 쓰므로 하나를 계속 되쓴다.
+    // 클라이언트 패킷을 만드는 자리. 로직 스레드만 쓰므로 하나를 계속 되쓴다.
     private readonly PacketFrameBuffer _publicFrame = new();
     private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
     // 진행 중인 거래. 캐릭터 번호 -> 세션. 두 사람이 같은 세션을 가리킨다.
     private readonly Dictionary<long, TradeSession> _trades = [];
-    // 첫 시도가 실패해 재시도 중인 처치 보상. RequestId -> (캐릭터, 끝났음을 알리는 Task). 재시도 Task와 퇴장 경로가 함께 보므로 동시 사전이다.
-    private readonly ConcurrentDictionary<string, (long CharacterId, Task Done)> _rewardRetries = new();
+    // 첫 시도가 실패해 재시도 중인 처치 보상. RequestId -> 캐릭터. 퇴장이 이것을 보고 반납을 잠시 미룬다.
+    private readonly Dictionary<string, long> _rewardRetries = [];
     // 세션마다 아직 Gateway가 가져가지 않은 패킷 수. 밀린 세션의 시야 갱신을 건너뛰는 근거다.
     private readonly Dictionary<string, int> _pendingBySession = [];
     private readonly List<(PlayerState Player, PlayerSave Save)> _dueSaves = [];
-    // 등록·해제 모두 게임 루프 커맨드에서 이뤄진다. 같은 캐릭터의 주기 저장과 마지막 저장을 직렬화한다.
-    private readonly Dictionary<string, Task<bool>> _savesInFlight = [];
-    // ViewersAround가 게임 루프에서 재사용하는 그릇.
+    // ViewersAround가 로직 스레드에서 재사용하는 그릇.
     private readonly HashSet<long> _nearbyCharacters = [];
+    // 정해진 시각에 할 일(보상·정산 재시도, 표 다시 읽기). 틱마다 시각이 된 것을 꺼낸다.
+    private readonly PriorityQueue<Action, long> _scheduled = new();
+    // 다음 틱에 다시 볼 일(진행 중인 저장이 끝나길 기다리는 퇴장·전이). 시각이 아니라 틱 수로 센다.
+    private List<Action> _nextTick = [];
+    private Thread? _thread;
+    // Gateway 링크에 "보낼 것이 생겼다"고 알린다. 링크는 가져가기 전에 이 신호를 잡아 두고, 다 보낸 뒤 기다린다.
+    private TaskCompletionSource _outboundReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _outboundQueued;
     private long _aoiCycle;
     private long _tick;
     private long _lastTickAt;
+    private long _nextCleanupAt;
+    private int _commandsSinceTick;
     private long _droppedQueueItems;
     private long _rejectedQueueItems;
     private volatile bool _catalogLoadStarted;
     private volatile bool _npcSpawnsLoaded;
     private long _previousTickStart;
-    private CancellationToken _runtimeCancellationToken;
 
     private TimeSpan DeferredItemLifetime => TimeSpan.FromMilliseconds(_options.DeferredItemLifetimeMs);
     private TimeSpan ReviveWait => TimeSpan.FromSeconds(_options.ReviveWaitSeconds);
@@ -91,7 +107,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     /// <summary>
     /// 마지막 틱이 시작된 뒤로 지난 시간. 아직 첫 틱을 돌지 않았으면 null이다.
-    /// 헬스체크가 게임 루프의 생사를 이 값 하나로 본다. 눈금은 루프가 쓰는 것과 같은 TimeProvider다.
+    /// 헬스체크가 로직 스레드의 생사를 이 값 하나로 본다. 눈금은 루프가 쓰는 것과 같은 TimeProvider다.
     /// </summary>
     public TimeSpan? SinceLastTick
     {
@@ -102,49 +118,56 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }
     }
 
-    public async Task<FieldJoinResponse> JoinAsync(FieldJoinRequest request, CancellationToken token)
+    public Task<FieldJoinResponse> JoinAsync(FieldJoinRequest request, CancellationToken token)
+        => OnLoopAsync<FieldJoinResponse>(done => Join(request, done), token);
+
+    /// <summary>입장. lease를 DB에서 얻은 뒤 월드에 넣는다. 로직 스레드에서만 부른다.</summary>
+    private void Join(FieldJoinRequest request, Action<FieldJoinResponse> done)
     {
         // 종료 중이거나 표를 아직 못 읽은 Field는 새 손님을 받지 않는다. 기본 능력치로 캐릭터를 만들면 읽은 뒤에도 그 값이 남는다.
         // Gateway는 Full을 다른 Field로 옮길 근거로 쓴다.
         if (_drain.IsDraining || !CatalogsReady)
-            return new FieldJoinResponse { Result = (int)FieldAdmissionResult.Full, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId };
-        var existing = await OnLoopAsync(() => _registry.TryGetJoin(request, out var response) ? response : null, token);
-        if (existing is not null) return existing;
-        var owner = PlayerState.OwnerIdOf(request.AdmissionId);
-        var acquired = await _dbWorker.AcquireAsync(request, owner, token);
-        if (acquired.Result != 0 || acquired.Data is null) return new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId };
-        var response = await OnLoopAsync(() => _registry.Join(request, acquired.Data), token);
-        if (response.Result != 0)
         {
-            await _dbWorker.ReleaseAsync(new PlayerSave(request.WorldId, request.CharacterId, owner, acquired.Data.OwnerEpoch, acquired.Data.StateVersion, acquired.Data.MapId, acquired.Data.PositionX, acquired.Data.PositionY, acquired.Data.Hp, acquired.Data.DeadAtUnixMs, string.Empty), token);
-            return response;
+            done(new FieldJoinResponse { Result = (int)FieldAdmissionResult.Full, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId });
+            return;
         }
+        if (_registry.TryGetJoin(request, out var existing)) { done(existing); return; }
 
-        // 입장 직후 레벨·경험치·골드와 합산된 능력치를 한 번 알려 준다. 클라이언트는 이 값으로 상태창을 채운다.
-        await OnLoopAsync(() =>
+        var owner = PlayerState.OwnerIdOf(request.AdmissionId);
+        _dbWorker.Acquire(request, owner, acquired =>
         {
+            if (acquired.Result != 0 || acquired.Data is null)
+            {
+                done(new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest, AdmissionId = request.AdmissionId, GatewayInstanceId = request.GatewayInstanceId });
+                return;
+            }
+
+            var response = _registry.Join(request, acquired.Data);
+            if (response.Result != 0)
+            {
+                var data = acquired.Data;
+                _dbWorker.Release(new PlayerSave(request.WorldId, request.CharacterId, owner, data.OwnerEpoch, data.StateVersion, data.MapId, data.PositionX, data.PositionY, data.Hp, data.DeadAtUnixMs, string.Empty),
+                    _ => done(response));
+                return;
+            }
+
+            // 입장 직후 레벨·경험치·골드와 합산된 능력치를 한 번 알려 준다. 클라이언트는 이 값으로 상태창을 채운다.
             if (_world.TryGet(request.AdmissionId, out var player)) QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
-            return 0;
-        }, token);
-        return response;
+            done(response);
+        });
     }
 
     /// <summary>
-    /// 이동 입력을 게임 루프에 넣고 바로 돌아온다.
+    /// 이동 입력을 로직 큐에 넣고 바로 돌아온다. 이동 입력에는 돌려줄 답이 없으므로 수신 루프가 기다릴 이유가 없다.
     ///
-    /// 예전에는 수신 루프가 입력 하나를 넣고 게임 루프가 처리해 줄 때까지 기다렸다. 그래서 한 틱에
-    /// 입력 하나, 곧 맵 전체가 초당 20건이라는 상한이 생겼다.
-    /// 이동 입력에는 돌려줄 답이 없으므로 기다릴 이유도 없다.
-    ///
-    /// 검증(주인 Gateway·세션·route epoch)은 큐에 넣은 일감 안에서 루프 스레드가 한다.
+    /// 검증(주인 Gateway·세션·route epoch)은 일감 안에서 로직 스레드가 한다.
     /// 시각은 받은 순간의 것을 그대로 들고 들어간다 — 입력 빈도 제한이 처리 시각이 아니라
     /// 도착 시각으로 판정되어야 하기 때문이다.
     /// </summary>
     public void QueueMove(string gatewayInstanceId, string sessionId, string admissionId, long routeEpoch, MoveInput input)
     {
-        if (_commands.Count >= MaxPendingCommands) { ReportRejected("command"); return; }
         var timestamp = _time.GetTimestamp();
-        _commands.Enqueue(() =>
+        TryPost(() =>
         {
             if (!_world.TryGet(admissionId, out var player) || player.Admission.GatewayInstanceId != gatewayInstanceId
                 || player.Admission.SessionId != sessionId || player.RouteEpoch != routeEpoch) return;
@@ -152,86 +175,91 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         });
     }
 
-    public async Task QueueClientPacketAsync(string gatewayInstanceId, string sessionId, string admissionId,
-        long routeEpoch, byte[] publicPacket, CancellationToken token)
+    /// <summary>
+    /// 이동이 아닌 클라이언트 패킷을 로직 큐에 넣고 바로 돌아온다. 처리는 로직 스레드가 들어오는 즉시 한다.
+    /// 한 플레이어의 패킷은 들어온 순서대로 처리된다 — 큐가 하나이고 꺼내는 스레드도 하나다.
+    /// </summary>
+    public void QueueClientPacket(string gatewayInstanceId, string sessionId, string admissionId, long routeEpoch, byte[] publicPacket)
     {
         if (publicPacket.Length < PacketHeader.Size || publicPacket.Length > PacketHeader.MaxFrameSize) return;
-        var player = await OnLoopAsync(() => _world.TryGet(admissionId, out var value)
-            && value.Admission.GatewayInstanceId == gatewayInstanceId && value.Admission.SessionId == sessionId
-            && value.RouteEpoch == routeEpoch ? value : null, token);
-        if (player is null) return;
+        TryPost(() => HandleClientPacket(gatewayInstanceId, sessionId, admissionId, routeEpoch, publicPacket));
+    }
+
+    private void HandleClientPacket(string gatewayInstanceId, string sessionId, string admissionId, long routeEpoch, byte[] publicPacket)
+    {
+        if (!_world.TryGet(admissionId, out var player) || player.Admission.GatewayInstanceId != gatewayInstanceId
+            || player.Admission.SessionId != sessionId || player.RouteEpoch != routeEpoch) return;
 
         switch ((PacketId)PacketHeader.ReadId(publicPacket))
         {
             case PacketId.EquipmentInventoryRequest:
-                await OnLoopAsync(() =>
-                {
-                    QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
-                    return 0;
-                }, token);
+                QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
                 return;
 
             case PacketId.SkillListRequest:
-                await OnLoopAsync(() => { QueueSkillList(player); return 0; }, token);
+                QueueSkillList(player);
                 return;
 
             case PacketId.UseSkillRequest:
                 var useSkill = MemoryPackSerializer.Deserialize<UseSkillRequest>(publicPacket);
-                if (useSkill is not null) await UseSkillAsync(admissionId, player, useSkill, token);
+                if (useSkill is not null) UseSkill(admissionId, player, useSkill);
                 return;
 
             case PacketId.AttackNpcRequest:
                 var attack = MemoryPackSerializer.Deserialize<AttackNpcRequest>(publicPacket);
-                if (attack is not null) await AttackNpcAsync(admissionId, player, attack.NpcId, token);
+                if (attack is not null) AttackNpc(admissionId, player, attack.NpcId);
                 return;
 
             case PacketId.ReviveRequest:
-                await ReviveAsync(admissionId, player, token);
+                Revive(player);
                 return;
 
             case PacketId.DiscardItemRequest:
                 var discard = MemoryPackSerializer.Deserialize<DiscardItemRequest>(publicPacket);
-                if (discard is not null) await DiscardItemAsync(admissionId, player, discard, routeEpoch, token);
+                if (discard is not null) DiscardItem(admissionId, player, discard, routeEpoch);
                 return;
 
             case PacketId.ChangeEquipmentRequest:
                 var change = MemoryPackSerializer.Deserialize<ChangeEquipmentRequest>(publicPacket);
-                if (change is not null) await ChangeEquipmentAsync(admissionId, player, change, routeEpoch, token);
+                if (change is not null) ChangeEquipment(admissionId, player, change, routeEpoch);
                 return;
 
             case PacketId.ShopCommandRequest:
                 var shop = MemoryPackSerializer.Deserialize<ShopCommandRequest>(publicPacket);
-                if (shop is not null) await ShopAsync(admissionId, player, shop, token);
+                if (shop is not null) Shop(admissionId, player, shop);
                 return;
 
             case PacketId.MailListRequest:
-                await MailListAsync(admissionId, player, token);
+                MailList(admissionId, player);
                 return;
 
             case PacketId.MailClaimRequest:
                 var claim = MemoryPackSerializer.Deserialize<MailClaimRequest>(publicPacket);
-                if (claim is not null) await MailClaimAsync(admissionId, player, claim, token);
+                if (claim is not null) MailClaim(admissionId, player, claim);
                 return;
 
             case PacketId.QuestCommandRequest:
                 var quest = MemoryPackSerializer.Deserialize<QuestCommandRequest>(publicPacket);
-                if (quest is not null) await QuestAsync(admissionId, player, quest, token);
+                if (quest is not null) Quest(admissionId, player, quest);
                 return;
 
             case PacketId.TradeCommandRequest:
                 var trade = MemoryPackSerializer.Deserialize<TradeCommandRequest>(publicPacket);
-                if (trade is not null) await TradeAsync(admissionId, player, trade, token);
+                if (trade is not null) Trade(admissionId, player, trade);
                 return;
 
             case PacketId.ChannelChangeRequest:
                 var channel = MemoryPackSerializer.Deserialize<ChannelChangeRequest>(publicPacket);
-                if (channel is not null) await ChangeChannelAsync(player, channel.ChannelId, token);
+                if (channel is not null) ChangeChannel(player, channel.ChannelId);
                 return;
 
             default:
                 return;
         }
     }
+
+    /// <summary>DB 결과가 돌아왔을 때 그 사이 퇴장·재입장으로 다른 사람이 되지 않았는지 본다.</summary>
+    private bool IsCurrent(string admissionId, PlayerState player) => _world.TryGet(admissionId, out var current) && current == player;
 
     /// <summary>
     /// 같은 맵의 다른 채널로 옮긴다. 포털과 똑같은 전이 절차를 타되 도착지 맵이 지금 맵이다.
@@ -243,55 +271,49 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// 어느 채널이 떠 있는지는 여기서 보지 않는다 — 등록소를 읽는 것은 Gateway 다. 여기서는 "옮길 수 있는
     /// 상태인가"만 보고, 없는 채널은 Gateway 가 거절한다.
     /// </summary>
-    private Task ChangeChannelAsync(PlayerState player, int targetChannelId, CancellationToken token)
-        => OnLoopAsync(() =>
+    private void ChangeChannel(PlayerState player, int targetChannelId)
+    {
+        var result = ChannelChangeResult.None;
+        if (MapCatalog.IsInstanced(player.MapId)) result = ChannelChangeResult.NotAllowedHere;
+        else if (targetChannelId <= 0 || targetChannelId == _options.ChannelId) result = ChannelChangeResult.InvalidRequest;
+        else if (player.Dead || player.Transferring) result = ChannelChangeResult.Busy;
+        else if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); result = ChannelChangeResult.Failed; }
+        else if (!player.BeginTransfer()) result = ChannelChangeResult.Busy;
+
+        if (result != ChannelChangeResult.None)
         {
-            var result = ChannelChangeResult.None;
-            if (MapCatalog.IsInstanced(player.MapId)) result = ChannelChangeResult.NotAllowedHere;
-            else if (targetChannelId <= 0 || targetChannelId == _options.ChannelId) result = ChannelChangeResult.InvalidRequest;
-            else if (player.Dead || player.Transferring) result = ChannelChangeResult.Busy;
-            else if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); result = ChannelChangeResult.Failed; }
-            else if (!player.BeginTransfer()) result = ChannelChangeResult.Busy;
+            QueuePublic(player, new ChannelChangeResponse { Result = (short)result, ChannelId = _options.ChannelId }, PacketId.ChannelChangeResponse);
+            return;
+        }
 
-            if (result != ChannelChangeResult.None)
-            {
-                QueuePublic(player, new ChannelChangeResponse { Result = (short)result, ChannelId = _options.ChannelId }, PacketId.ChannelChangeResponse);
-                return 0;
-            }
-
-            _transferRequests.Enqueue((new FieldTransferRequest
-            {
-                TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId,
-                RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = player.MapId,
-                TargetX = player.X, TargetY = player.Y, TargetChannelId = targetChannelId,
-            }, _time.GetTimestamp()));
-            return 0;
-        }, token);
+        QueueTransfer(new FieldTransferRequest
+        {
+            TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId,
+            RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = player.MapId,
+            TargetX = player.X, TargetY = player.Y, TargetChannelId = targetChannelId,
+        });
+    }
 
     // ---- 전투 --------------------------------------------------------------------
     // 피해 계산과 NPC HP는 모두 이 프로세스 안에 있다. 공격 한 번에 서버 간 왕복이 없다.
 
-    private async Task AttackNpcAsync(string admissionId, PlayerState player, long npcId, CancellationToken token)
+    private void AttackNpc(string admissionId, PlayerState player, long npcId)
     {
-        var kill = await OnLoopAsync(() =>
-        {
-            if (!_world.TryGet(admissionId, out var current) || current != player || player.Dead || player.Transferring) return null;
-            var now = _time.GetTimestamp();
-            // 쿨다운·대상·사거리에서 걸린 공격을 세어 둔다. 정상 클라이언트는 이런 요청을 거의 보내지 않는다.
-            if (!player.AttackReady(now)) { player.Anomalies.RecordRejectedAttack(now); return null; }
-            if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) { player.Anomalies.RecordRejectedAttack(now); return null; }
-            var dx = npc.X - player.X;
-            var dy = npc.Y - player.Y;
-            if (dx * dx + dy * dy > player.AttackRange * player.AttackRange) { player.Anomalies.RecordRejectedAttack(now); return null; }
+        if (player.Dead || player.Transferring) return;
+        var now = _time.GetTimestamp();
+        // 쿨다운·대상·사거리에서 걸린 공격을 세어 둔다. 정상 클라이언트는 이런 요청을 거의 보내지 않는다.
+        if (!player.AttackReady(now)) { player.Anomalies.RecordRejectedAttack(now); return; }
+        if (!_world.TryGetNpc(npcId, out var npc) || npc.MapId != player.MapId || !npc.Alive) { player.Anomalies.RecordRejectedAttack(now); return; }
+        var dx = npc.X - player.X;
+        var dy = npc.Y - player.Y;
+        if (dx * dx + dy * dy > player.AttackRange * player.AttackRange) { player.Anomalies.RecordRejectedAttack(now); return; }
 
-            player.StartAttackCooldown(now);
-            return Strike(player, npc, player.Attack, now);
-        }, token);
-
-        if (kill is not null) await GrantKillRewardAsync(admissionId, player, kill, token);
+        player.StartAttackCooldown(now);
+        var kill = Strike(player, npc, player.Attack, now);
+        if (kill is not null) GrantKillReward(admissionId, player, kill);
     }
 
-    /// <summary>Field 루프에서만 호출한다. NPC에 피해를 넣고, 살아 있으면 반격을 받는다. 처치했으면 처치 정보를 돌려준다.</summary>
+    /// <summary>로직 스레드에서만 호출한다. NPC에 피해를 넣고, 살아 있으면 반격을 받는다. 처치했으면 처치 정보를 돌려준다.</summary>
     private Kill? Strike(PlayerState player, FieldNpc npc, int attackPower, long timestamp)
     {
         var dealt = npc.TakeDamage(CombatFormula.Damage(attackPower, npc.Type.Defence), timestamp);
@@ -316,17 +338,16 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _logger.LogInformation("Player died. Character={CharacterId} Npc={NpcId}", player.Admission.CharacterId, killerNpcId);
         gameLog?.Enqueue(GameEventType.Death, player.Admission.AccountId, player.Admission.CharacterId, killerNpcId);
         player.RequestUrgentSave();
-        if (player.TryBeginSave(out var save)) BeginPeriodicSave(player, save, CancellationToken.None);
+        if (player.TryBeginSave(out var save)) Persist(player, save, DbLane.Save);
     }
 
     /// <summary>
     /// 처치 보상은 DBWorker에 한 트랜잭션으로 요청한다. RequestId는 처치마다 하나로 정해지므로
     /// 같은 시체에 대한 두 번째 요청은 영수증이 그대로 재생되어 보상이 두 번 들어가지 않는다.
     /// </summary>
-    private async Task GrantKillRewardAsync(string admissionId, PlayerState player, Kill kill, CancellationToken token)
+    private void GrantKillReward(string admissionId, PlayerState player, Kill kill)
     {
         var drops = _npcTypes.RollDrops(kill.Type.NpcTypeId, Random.Shared);
-        var partyMembers = await OnLoopAsync(() => ExpShareTargets(player), token);
         var request = new CombatRewardRequest
         {
             WorldId = _options.WorldId,
@@ -340,60 +361,48 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             Exp = kill.Type.ExpReward,
             Gold = kill.Type.GoldReward,
             ItemCodes = [.. drops],
-            PartyMemberIds = partyMembers,
+            PartyMemberIds = ExpShareTargets(player),
         };
 
         // 요청은 한 번만 만든다. 굴린 드롭·파티 구성이 바뀌면 같은 RequestId의 내용이 달라져 영수증이 충돌로 거절한다.
-        var reward = await _dbWorker.RewardAsync(request, token);
-        if (reward.Result == 0 && reward.Data is not null) { await ApplyKillRewardAsync(admissionId, player, kill, reward.Data, token); return; }
-        if (!IsOutcomeUnknown(reward.Result)) { LogRewardLost(request, reward.Result.ToString()); return; }
-        KeepRetryingKillReward(admissionId, player, kill, request);
+        _dbWorker.Reward(request, reward => OnKillReward(admissionId, player, kill, request, reward, retries: 0));
+    }
+
+    /// <summary>
+    /// 처치 보상의 결과. 결과를 모르는 실패면 같은 RequestId로 간격을 늘리며 다시 보낸다 — 영수증이 있으므로 첫 시도가 사실은 반영됐어도
+    /// 두 번 들어가지 않는다. 재시도하는 동안은 <see cref="_rewardRetries"/>에 올려 두어 퇴장이 lease 반납을 잠시 미루게 한다.
+    /// 반납한 뒤에는 보상이 소유권 불일치로 영영 거절되기 때문이다.
+    /// </summary>
+    private void OnKillReward(string admissionId, PlayerState player, Kill kill, CombatRewardRequest request, CharacterServiceResponse<CombatRewardData> reward, int retries)
+    {
+        if (reward.Result == 0 && reward.Data is not null)
+        {
+            _rewardRetries.Remove(request.RequestId);
+            ApplyKillReward(admissionId, player, kill, reward.Data);
+            return;
+        }
+
+        var lostReason = !IsOutcomeUnknown(reward.Result) ? reward.Result.ToString()
+            : retries >= RewardRetryDelays.Length ? "retries exhausted" : null;
+        if (lostReason is not null)
+        {
+            _rewardRetries.Remove(request.RequestId);
+            LogRewardLost(request, lostReason);
+            return;
+        }
+
+        _rewardRetries[request.RequestId] = request.CharacterId;
+        Schedule(RewardRetryDelays[retries], () =>
+        {
+            _metrics.RewardRetried();
+            _dbWorker.Reward(request, retried => OnKillReward(admissionId, player, kill, request, retried, retries + 1));
+        });
     }
 
     // DBWorker가 결과를 정해 주지 못한 실패다(DB 오류·경합 소진·큐 가득). 반영됐을 수도 아닐 수도 있으니 같은 RequestId로 다시 보내면 된다.
     // 그 밖의 실패(소유권 상실·잘못된 요청·키 충돌)는 다시 보내도 같다.
     private static bool IsOutcomeUnknown(int result)
         => result is (int)CharacterServiceResult.DatabaseFailure or (int)CharacterServiceResult.Overloaded;
-
-    /// <summary>
-    /// 첫 시도가 실패한 처치 보상을 같은 RequestId로 계속 다시 보낸다(보관). 영수증이 있으므로 첫 시도가 사실은 반영됐어도 두 번 들어가지 않는다.
-    /// 게임 루프도, 이 세션의 다른 명령도 기다리게 하지 않으려고 따로 돈다. 퇴장은 이 재시도가 끝나길 잠시 기다린다(<see cref="WaitForRewardRetriesAsync"/>) —
-    /// lease를 반납하면 보상은 소유권 불일치로 영영 거절되기 때문이다.
-    /// </summary>
-    private void KeepRetryingKillReward(string admissionId, PlayerState player, Kill kill, CombatRewardRequest request)
-    {
-        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _rewardRetries[request.RequestId] = (request.CharacterId, finished.Task);
-        _ = RetryKillRewardAsync(admissionId, player, kill, request, finished);
-    }
-
-    private async Task RetryKillRewardAsync(string admissionId, PlayerState player, Kill kill, CombatRewardRequest request, TaskCompletionSource finished)
-    {
-        try
-        {
-            foreach (var delay in RewardRetryDelays)
-            {
-                await Task.Delay(delay, _time, _runtimeCancellationToken);
-                _metrics.RewardRetried();
-                var reward = await _dbWorker.RewardAsync(request, _runtimeCancellationToken);
-                if (reward.Result == 0 && reward.Data is not null) { await ApplyKillRewardAsync(admissionId, player, kill, reward.Data, _runtimeCancellationToken); return; }
-                if (!IsOutcomeUnknown(reward.Result)) { LogRewardLost(request, reward.Result.ToString()); return; }
-            }
-
-            LogRewardLost(request, "retries exhausted");
-        }
-        catch (OperationCanceledException) { LogRewardLost(request, "shutdown"); }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception, "Kill reward retry failed. RequestId={RequestId}", request.RequestId);
-            LogRewardLost(request, "exception");
-        }
-        finally
-        {
-            _rewardRetries.TryRemove(request.RequestId, out _);
-            finished.SetResult();
-        }
-    }
 
     /// <summary>
     /// 보상을 끝내 못 넣었다. 운영자가 우편으로 보상할 수 있도록 요청 내용 전체를 오류 로그와 지표로 남긴다.
@@ -408,43 +417,25 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             string.Join(',', request.ItemCodes), string.Join(',', request.PartyMemberIds));
     }
 
-    /// <summary>이 캐릭터의 보상 재시도가 끝나길 잠시 기다린다. 퇴장이 lease를 반납하기 전에 부른다.</summary>
-    private async Task WaitForRewardRetriesAsync(long characterId)
-    {
-        var pending = _rewardRetries.Values.Where(retry => retry.CharacterId == characterId).Select(retry => retry.Done).ToArray();
-        if (pending.Length == 0) return;
-        try { await Task.WhenAll(pending).WaitAsync(RewardRetryLeaveWait, _time, _runtimeCancellationToken); }
-        catch (Exception exception) when (exception is TimeoutException or OperationCanceledException) { }
-    }
-
-    private async Task ApplyKillRewardAsync(string admissionId, PlayerState player, Kill kill, CombatRewardData rewardData, CancellationToken token)
+    private void ApplyKillReward(string admissionId, PlayerState player, Kill kill, CombatRewardData rewardData)
     {
         // NPC 종류는 Field만 안다. DBWorker는 자기가 확실히 아는 것(레벨업·아이템·재화)만 남긴다.
         gameLog?.Enqueue(GameEventType.NpcKill, player.Admission.AccountId, player.Admission.CharacterId,
             kill.Type.NpcTypeId, kill.Type.ExpReward, kill.Type.GoldReward);
-        var granted = rewardData.GrantedItemCodes.Count > 0;
         // 아이템이 실제로 들어갔을 때만 인벤토리를 다시 읽는다. 경험치·골드만 얻은 처치는 DB 왕복이 한 번뿐이다.
-        var equipment = granted ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
-
-        await OnLoopAsync(() =>
+        ReloadEquipmentIf(rewardData.GrantedItemCodes.Count > 0, player, equipment =>
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-            // AnomalyWatch는 게임 루프에서만 만진다. 이 보상 태스크는 DB 응답을 기다린 뒤라 루프 밖이므로 여기서 기록한다.
-            current.Anomalies.RecordKill(_time.GetTimestamp());
-            var leveledUp = rewardData.LeveledUp;
-            current.ApplyReward(rewardData);
-            if (equipment is { Result: 0, Data: not null })
-            {
-                current.ChangeEquipment(equipment.Data);
-                QueuePublic(current, new EquipmentInventoryResponse { Result = 0, State = current.Equipment }, PacketId.EquipmentInventoryResponse);
-            }
+            if (!IsCurrent(admissionId, player)) return;
+            player.Anomalies.RecordKill(_time.GetTimestamp());
+            player.ApplyReward(rewardData);
+            ShowReloadedEquipment(player, equipment);
 
-            foreach (var viewer in ViewersOfNpc(kill.NpcId, current))
+            foreach (var viewer in ViewersOfNpc(kill.NpcId, player))
             {
                 QueuePublic(viewer, new NpcKilled
                 {
                     NpcId = kill.NpcId,
-                    KillerCharacterId = current.Admission.CharacterId,
+                    KillerCharacterId = player.Admission.CharacterId,
                     Exp = kill.Type.ExpReward,
                     Gold = kill.Type.GoldReward,
                     ItemCodes = [.. rewardData.GrantedItemCodes],
@@ -453,16 +444,15 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 }, PacketId.NpcKilled);
             }
 
-            QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
+            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
             // 레벨업으로 스킬을 배웠으면 새 목록을 그 자리에서 보낸다. 클라이언트가 다시 물어볼 필요가 없다.
-            if (leveledUp) QueueSkillList(current);
+            if (rewardData.LeveledUp) QueueSkillList(player);
             ApplyPartyRewards(rewardData.PartyRewards);
-            return 0;
-        }, token);
+        });
     }
 
     /// <summary>
-    /// 경험치를 나눌 파티원을 고른다. Field 루프에서만 부른다.
+    /// 경험치를 나눌 파티원을 고른다. 로직 스레드에서만 부른다.
     ///
     /// <b>같은 Field·같은 맵·사거리 안·살아 있음</b>이 조건이다. 이 제약이 있어야 나눠 준 결과를
     /// 그 자리에서 메모리에 반영하고 각자에게 알릴 수 있다. 조건을 풀면 다른 Field가 들고 있는
@@ -485,7 +475,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         return targets;
     }
 
-    /// <summary>DB에 반영된 파티원 몫을 메모리에도 반영하고 각자에게 알린다. Field 루프에서만 부른다.</summary>
+    /// <summary>DB에 반영된 파티원 몫을 메모리에도 반영하고 각자에게 알린다. 로직 스레드에서만 부른다.</summary>
     internal void ApplyPartyRewards(IReadOnlyList<PartyRewardData> rewards)
     {
         foreach (var reward in rewards)
@@ -511,40 +501,27 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     // ---- 사망과 부활 ------------------------------------------------------------------
 
-    private async Task ReviveAsync(string admissionId, PlayerState player, CancellationToken token)
+    private void Revive(PlayerState player)
     {
-        var revived = await OnLoopAsync<(ReviveResult Result, bool Accepted)>(() =>
+        var result = !player.Dead ? ReviveResult.NotDead
+            : !player.ReviveReady(ReviveWait, _time.GetUtcNow().ToUnixTimeMilliseconds()) ? ReviveResult.TooEarly
+            : ReviveResult.None;
+        if (result != ReviveResult.None)
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player || !player.Dead) return (ReviveResult.NotDead, false);
-            var now = _time.GetUtcNow().ToUnixTimeMilliseconds();
-            if (!player.ReviveReady(ReviveWait, now)) return (ReviveResult.TooEarly, false);
-
-            var (x, y) = SpawnOf(player.MapId);
-            player.Revive(x, y);
-            _world.Reposition(player);
-            foreach (var viewer in ViewersOf(player))
-                QueuePublic(viewer, new PlayerRevived { Result = (short)ReviveResult.None, CharacterId = player.Admission.CharacterId, Hp = player.Hp, X = player.X, Y = player.Y }, PacketId.PlayerRevived);
-            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
-            return (ReviveResult.None, true);
-        }, token);
-
-        if (revived.Accepted)
-        {
-            // 부활도 사망과 같이 즉시 저장한다. 그러지 않으면 부활 직후 프로세스가 죽었을 때 다시 시체가 된다.
-            await OnLoopAsync(() =>
-            {
-                player.RequestUrgentSave();
-                if (player.TryBeginSave(out var save)) BeginPeriodicSave(player, save, token);
-                return 0;
-            }, token);
+            QueuePublic(player, new PlayerRevived { Result = (short)result, CharacterId = player.Admission.CharacterId, Hp = player.Hp, X = player.X, Y = player.Y }, PacketId.PlayerRevived);
             return;
         }
 
-        await OnLoopAsync(() =>
-        {
-            QueuePublic(player, new PlayerRevived { Result = (short)revived.Result, CharacterId = player.Admission.CharacterId, Hp = player.Hp, X = player.X, Y = player.Y }, PacketId.PlayerRevived);
-            return 0;
-        }, token);
+        var (x, y) = SpawnOf(player.MapId);
+        player.Revive(x, y);
+        _world.Reposition(player);
+        foreach (var viewer in ViewersOf(player))
+            QueuePublic(viewer, new PlayerRevived { Result = (short)ReviveResult.None, CharacterId = player.Admission.CharacterId, Hp = player.Hp, X = player.X, Y = player.Y }, PacketId.PlayerRevived);
+        QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+
+        // 부활도 사망과 같이 즉시 저장한다. 그러지 않으면 부활 직후 프로세스가 죽었을 때 다시 시체가 된다.
+        player.RequestUrgentSave();
+        if (player.TryBeginSave(out var save)) Persist(player, save, DbLane.Save);
     }
 
     /// <summary>
@@ -578,19 +555,15 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     // ---- 인벤토리 ---------------------------------------------------------------------
 
-    private async Task DiscardItemAsync(string admissionId, PlayerState player, DiscardItemRequest request, long routeEpoch, CancellationToken token)
+    private void DiscardItem(string admissionId, PlayerState player, DiscardItemRequest request, long routeEpoch)
     {
         if (!Guid.TryParseExact(request.CommandId, "N", out _) || request.CharacterItemId <= 0)
         {
-            await OnLoopAsync(() =>
-            {
-                QueuePublic(player, new DiscardItemResponse { Result = (short)CharacterServiceResult.InvalidRequest, CommandId = request.CommandId, State = player.Equipment }, PacketId.DiscardItemResponse);
-                return 0;
-            }, token);
+            QueuePublic(player, new DiscardItemResponse { Result = (short)CharacterServiceResult.InvalidRequest, CommandId = request.CommandId, State = player.Equipment }, PacketId.DiscardItemResponse);
             return;
         }
 
-        var result = await _dbWorker.DiscardItemAsync(new ItemDiscardRequest
+        _dbWorker.DiscardItem(new ItemDiscardRequest
         {
             WorldId = _options.WorldId,
             CommandId = request.CommandId,
@@ -598,16 +571,30 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             OwnerId = player.OwnerId,
             OwnerEpoch = player.OwnerEpoch,
             CharacterItemId = request.CharacterItemId,
-        }, token);
-
-        var equipment = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
-        await OnLoopAsync(() =>
+        }, result => ReloadEquipmentIf(result.Result == 0, player, equipment =>
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player || current.RouteEpoch != routeEpoch) return 0;
-            if (equipment is { Result: 0, Data: not null }) current.ChangeEquipment(equipment.Data);
-            QueuePublic(current, new DiscardItemResponse { Result = (short)result.Result, CommandId = request.CommandId, State = current.Equipment }, PacketId.DiscardItemResponse);
-            return 0;
-        }, token);
+            if (!IsCurrent(admissionId, player) || player.RouteEpoch != routeEpoch) return;
+            if (equipment is { Result: 0, Data: not null }) player.ChangeEquipment(equipment.Data);
+            QueuePublic(player, new DiscardItemResponse { Result = (short)result.Result, CommandId = request.CommandId, State = player.Equipment }, PacketId.DiscardItemResponse);
+        }));
+    }
+
+    /// <summary>
+    /// 바뀌었을 때만 인벤토리를 DB에서 다시 읽고, 결과를 들고 <paramref name="next"/>로 이어 간다. 읽지 않았으면 null을 넘긴다.
+    /// 실패한 요청까지 다시 읽으면 DB 왕복이 두 배가 된다.
+    /// </summary>
+    private void ReloadEquipmentIf(bool changed, PlayerState player, Action<CharacterServiceResponse<EquipmentStateData>?> next)
+    {
+        if (changed) _dbWorker.LoadEquipment(_options.WorldId, player.Admission.CharacterId, equipment => next(equipment));
+        else next(null);
+    }
+
+    /// <summary>다시 읽은 인벤토리를 메모리에 반영하고 클라이언트에 보낸다. 읽지 못했으면 그대로 둔다(추측해서 고치지 않는다).</summary>
+    private void ShowReloadedEquipment(PlayerState player, CharacterServiceResponse<EquipmentStateData>? equipment)
+    {
+        if (equipment is not { Result: 0, Data: not null }) return;
+        player.ChangeEquipment(equipment.Data);
+        QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
     }
 
     // ---- 상점·우편·퀘스트·거래 -----------------------------------------------------
@@ -616,21 +603,21 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     // 그 writer lease를 쥐고 있는 곳이 Field이기 때문이다. Field만 OwnerId·OwnerEpoch를 안다.
     // 반대로 친구·길드·랭킹처럼 소유 상태를 건드리지 않는 것은 Gateway가 DBWorker에 바로 묻는다.
 
-    private Task<bool> CanUseServiceAsync(string admissionId, PlayerState player, int serviceId, bool quests, CancellationToken token)
-        => OnLoopAsync(() => _world.TryGet(admissionId, out var current) && current == player
-            && !current.Dead && !current.Transferring && MapCatalog.TryGet(current.MapId, out var map)
-            && map.Services.Any(service => service.Id == serviceId && service.GivesQuests == quests && service.InRange(current.X, current.Y)), token);
+    private static bool CanUseService(PlayerState player, int serviceId, bool quests)
+        => !player.Dead && !player.Transferring && MapCatalog.TryGet(player.MapId, out var map)
+            && map.Services.Any(service => service.Id == serviceId && service.GivesQuests == quests && service.InRange(player.X, player.Y));
 
-    private async Task ShopAsync(string admissionId, PlayerState player, ShopCommandRequest request, CancellationToken token)
+    private void Shop(string admissionId, PlayerState player, ShopCommandRequest request)
     {
         if (!Guid.TryParseExact(request.CommandId, "N", out _) || !Enum.IsDefined((ShopCommand)request.Command) || request.Quantity is < 1 or > 100
-            || !await CanUseServiceAsync(admissionId, player, request.ServiceId, false, token))
+            || !CanUseService(player, request.ServiceId, false))
         {
-            await OnLoopAsync(() => { QueuePublic(player, new ShopCommandResponse { Result = (short)EconomyResult.InvalidRequest, CommandId = request.CommandId, Command = request.Command, ServiceId = request.ServiceId }, PacketId.ShopCommandResponse); return 0; }, token);
+            QueuePublic(player, new ShopCommandResponse { Result = (short)EconomyResult.InvalidRequest, CommandId = request.CommandId, Command = request.Command, ServiceId = request.ServiceId }, PacketId.ShopCommandResponse);
             return;
         }
 
-        var result = await _dbWorker.ShopAsync(new ShopCommandRequestData
+        var changesInventory = (ShopCommand)request.Command != ShopCommand.List;
+        _dbWorker.Shop(new ShopCommandRequestData
         {
             WorldId = _options.WorldId,
             CommandId = request.CommandId,
@@ -642,37 +629,25 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             CharacterItemId = request.CharacterItemId,
             Quantity = request.Quantity,
             ServiceId = request.ServiceId,
-        }, token);
-
-        // 인벤토리는 바뀐 뒤에만 다시 읽는다. 실패한 요청까지 다시 읽으면 DB 왕복이 두 배가 된다.
-        var equipment = result.Result == 0 && (ShopCommand)request.Command != ShopCommand.List ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
-        await OnLoopAsync(() =>
+        }, result => ReloadEquipmentIf(result.Result == 0 && changesInventory, player, equipment =>
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-            if (result.Result == 0 && result.Data is not null && (ShopCommand)request.Command != ShopCommand.List) current.SetGold(result.Data.Gold);
-            if (equipment is { Result: 0, Data: not null })
+            if (!IsCurrent(admissionId, player)) return;
+            if (result.Result == 0 && result.Data is not null && changesInventory) player.SetGold(result.Data.Gold);
+            ShowReloadedEquipment(player, equipment);
+            QueuePublic(player, new ShopCommandResponse
             {
-                current.ChangeEquipment(equipment.Data);
-                QueuePublic(current, new EquipmentInventoryResponse { Result = 0, State = current.Equipment }, PacketId.EquipmentInventoryResponse);
-            }
-
-            QueuePublic(current, new ShopCommandResponse
-            {
-                Result = (short)result.Result, CommandId = request.CommandId, Gold = current.Gold,
+                Result = (short)result.Result, CommandId = request.CommandId, Gold = player.Gold,
                 Command = request.Command, ServiceId = request.ServiceId, Entries = result.Data?.Entries ?? [],
             }, PacketId.ShopCommandResponse);
-            if (result.Result == 0) QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
-            return 0;
-        }, token);
+            if (result.Result == 0) QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+        }));
     }
 
-    private async Task MailListAsync(string admissionId, PlayerState player, CancellationToken token)
-    {
-        var result = await _dbWorker.MailListAsync(new MailListRequestData { WorldId = _options.WorldId, CharacterId = player.Admission.CharacterId }, token);
-        await OnLoopAsync(() =>
+    private void MailList(string admissionId, PlayerState player)
+        => _dbWorker.MailList(new MailListRequestData { WorldId = _options.WorldId, CharacterId = player.Admission.CharacterId }, result =>
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-            QueuePublic(current, new MailListResponse
+            if (!IsCurrent(admissionId, player)) return;
+            QueuePublic(player, new MailListResponse
             {
                 Result = (short)result.Result,
                 Mails = result.Data is null ? [] : [.. result.Data.Mails.Select(mail => new MailEntry
@@ -682,67 +657,53 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                     SentAtUnixMs = mail.SentAtUnixMs, ExpiresAtUnixMs = mail.ExpiresAtUnixMs,
                 })],
             }, PacketId.MailListResponse);
-            return 0;
-        }, token);
-    }
+        });
 
-    private async Task MailClaimAsync(string admissionId, PlayerState player, MailClaimRequest request, CancellationToken token)
+    private void MailClaim(string admissionId, PlayerState player, MailClaimRequest request)
     {
         if (!Guid.TryParseExact(request.CommandId, "N", out _) || request.MailId <= 0)
         {
-            await OnLoopAsync(() => { QueuePublic(player, new MailClaimResponse { Result = (short)EconomyResult.InvalidRequest, CommandId = request.CommandId, MailId = request.MailId }, PacketId.MailClaimResponse); return 0; }, token);
+            QueuePublic(player, new MailClaimResponse { Result = (short)EconomyResult.InvalidRequest, CommandId = request.CommandId, MailId = request.MailId }, PacketId.MailClaimResponse);
             return;
         }
 
-        var result = await _dbWorker.MailClaimAsync(new MailClaimRequestData
+        _dbWorker.MailClaim(new MailClaimRequestData
         {
             WorldId = _options.WorldId, CommandId = request.CommandId, CharacterId = player.Admission.CharacterId,
             OwnerId = player.OwnerId, OwnerEpoch = player.OwnerEpoch, MailId = request.MailId,
-        }, token);
-
-        var equipment = result.Result == 0 ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
-        await OnLoopAsync(() =>
+        }, result => ReloadEquipmentIf(result.Result == 0, player, equipment =>
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-            if (result.Result == 0 && result.Data is not null) current.SetGold(result.Data.Gold);
-            if (equipment is { Result: 0, Data: not null })
+            if (!IsCurrent(admissionId, player)) return;
+            if (result.Result == 0 && result.Data is not null) player.SetGold(result.Data.Gold);
+            ShowReloadedEquipment(player, equipment);
+            QueuePublic(player, new MailClaimResponse
             {
-                current.ChangeEquipment(equipment.Data);
-                QueuePublic(current, new EquipmentInventoryResponse { Result = 0, State = current.Equipment }, PacketId.EquipmentInventoryResponse);
-            }
-
-            QueuePublic(current, new MailClaimResponse
-            {
-                Result = (short)result.Result, CommandId = request.CommandId, MailId = request.MailId, Gold = current.Gold,
+                Result = (short)result.Result, CommandId = request.CommandId, MailId = request.MailId, Gold = player.Gold,
             }, PacketId.MailClaimResponse);
-            if (result.Result == 0) QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
-            return 0;
-        }, token);
+            if (result.Result == 0) QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+        }));
     }
 
-    private async Task QuestAsync(string admissionId, PlayerState player, QuestCommandRequest request, CancellationToken token)
+    private void Quest(string admissionId, PlayerState player, QuestCommandRequest request)
     {
         if (!Enum.IsDefined((QuestCommand)request.Command))
         {
-            await OnLoopAsync(() => { QueuePublic(player, new QuestCommandResponse { Result = (short)QuestResult.InvalidRequest, CommandId = request.CommandId }, PacketId.QuestCommandResponse); return 0; }, token);
+            QueuePublic(player, new QuestCommandResponse { Result = (short)QuestResult.InvalidRequest, CommandId = request.CommandId }, PacketId.QuestCommandResponse);
             return;
         }
 
         if ((QuestCommand)request.Command == QuestCommand.List)
         {
-            var list = await _dbWorker.QuestListAsync(new QuestListRequestData { WorldId = _options.WorldId, CharacterId = player.Admission.CharacterId }, token);
-            await OnLoopAsync(() =>
+            _dbWorker.QuestList(new QuestListRequestData { WorldId = _options.WorldId, CharacterId = player.Admission.CharacterId }, list =>
             {
-                if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-                QueuePublic(current, BuildQuestList(list), PacketId.QuestListResponse);
-                return 0;
-            }, token);
+                if (IsCurrent(admissionId, player)) QueuePublic(player, BuildQuestList(list), PacketId.QuestListResponse);
+            });
             return;
         }
 
-        if (!await CanUseServiceAsync(admissionId, player, request.ServiceId, true, token))
+        if (!CanUseService(player, request.ServiceId, true))
         {
-            await OnLoopAsync(() => { QueuePublic(player, new QuestCommandResponse { Result = (short)QuestResult.InvalidRequest, CommandId = request.CommandId }, PacketId.QuestCommandResponse); return 0; }, token);
+            QueuePublic(player, new QuestCommandResponse { Result = (short)QuestResult.InvalidRequest, CommandId = request.CommandId }, PacketId.QuestCommandResponse);
             return;
         }
 
@@ -751,37 +712,30 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             WorldId = _options.WorldId, CommandId = request.CommandId, CharacterId = player.Admission.CharacterId,
             OwnerId = player.OwnerId, OwnerEpoch = player.OwnerEpoch, Command = request.Command, QuestId = request.QuestId,
         };
-        var result = (QuestCommand)request.Command == QuestCommand.Accept
-            ? await _dbWorker.QuestAcceptAsync(command, token)
-            : await _dbWorker.QuestCompleteAsync(command, token);
-
-        // 완료 보상은 경험치·골드·아이템을 함께 준다. 바뀐 것을 그 자리에서 다시 읽어 보낸다.
-        var rewarded = result.Result == 0 && (QuestCommand)request.Command == QuestCommand.Complete;
-        var equipment = rewarded && result.Data?.RewardItemCode > 0
-            ? await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token) : null;
-        await OnLoopAsync(() =>
+        Action<CharacterServiceResponse<QuestCommandResultData>> finish = result =>
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player) return 0;
-            if (rewarded && result.Data is not null)
+            // 완료 보상은 경험치·골드·아이템을 함께 준다. 바뀐 것을 그 자리에서 다시 읽어 보낸다.
+            var rewarded = result.Result == 0 && (QuestCommand)request.Command == QuestCommand.Complete;
+            ReloadEquipmentIf(rewarded && result.Data?.RewardItemCode > 0, player, equipment =>
             {
-                current.ApplyReward(new CombatRewardData { Level = result.Data.Level, Exp = result.Data.Exp, Gold = result.Data.Gold, LearnedSkillIds = result.Data.LearnedSkillIds });
-                QueueSkillList(current);
-                if (equipment is { Result: 0, Data: not null })
+                if (!IsCurrent(admissionId, player)) return;
+                if (rewarded && result.Data is not null)
                 {
-                    current.ChangeEquipment(equipment.Data);
-                    QueuePublic(current, new EquipmentInventoryResponse { Result = 0, State = current.Equipment }, PacketId.EquipmentInventoryResponse);
+                    player.ApplyReward(new CombatRewardData { Level = result.Data.Level, Exp = result.Data.Exp, Gold = result.Data.Gold, LearnedSkillIds = result.Data.LearnedSkillIds });
+                    QueueSkillList(player);
+                    ShowReloadedEquipment(player, equipment);
+                    QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
                 }
 
-                QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
-            }
-
-            QueuePublic(current, new QuestCommandResponse
-            {
-                Result = (short)result.Result, CommandId = request.CommandId, QuestId = request.QuestId,
-                Status = result.Data?.Status ?? 0, Progress = result.Data?.Progress ?? 0,
-            }, PacketId.QuestCommandResponse);
-            return 0;
-        }, token);
+                QueuePublic(player, new QuestCommandResponse
+                {
+                    Result = (short)result.Result, CommandId = request.CommandId, QuestId = request.QuestId,
+                    Status = result.Data?.Status ?? 0, Progress = result.Data?.Progress ?? 0,
+                }, PacketId.QuestCommandResponse);
+            });
+        };
+        if ((QuestCommand)request.Command == QuestCommand.Accept) _dbWorker.QuestAccept(command, finish);
+        else _dbWorker.QuestComplete(command, finish);
     }
 
     private static QuestListResponse BuildQuestList(CharacterServiceResponse<QuestListData> list)
@@ -806,40 +760,16 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
 
     /// <summary>
     /// 거래. 세션은 이 프로세스 메모리에 있고, 성사만 DBWorker의 한 트랜잭션이 한다.
-    /// 게임 루프 스레드에서 상태를 바꾸므로 잠금이 없다.
+    /// 로직 스레드에서 상태를 바꾸므로 잠금이 없다.
     /// </summary>
-    private async Task TradeAsync(string admissionId, PlayerState player, TradeCommandRequest request, CancellationToken token)
+    private void Trade(string admissionId, PlayerState player, TradeCommandRequest request)
     {
         if (!Enum.IsDefined((TradeCommand)request.Command)) return;
-        var settle = await OnLoopAsync<(TradeSession Session, TradeSettleRequestData Request)?>(() =>
-        {
-            var session = ApplyTradeCommand(admissionId, player, request);
-            return session is null ? null : (session, BuildSettleRequest(session));
-        }, token);
-        if (settle is null) return;
-        var (session, settleRequest) = settle.Value;
-
-        // 성사는 루프 밖에서 한다. DB 왕복 동안 게임 루프를 붙잡아 둘 수 없다.
-        var result = await SettleTradeAsync(settleRequest, token);
-        // 결과가 성공이든 실패든 불확실하든, 골드와 가방은 DB에서 다시 읽어 맞춘다. Field의 값은 캐시일 뿐이고
-        // 오간 만큼 더하고 빼는 계산은 정산이 실패했거나 응답이 유실됐을 때 DB와 어긋난다.
-        var left = await _dbWorker.LoadEquipmentAsync(_options.WorldId, session.LeftCharacterId, token);
-        var right = await _dbWorker.LoadEquipmentAsync(_options.WorldId, session.RightCharacterId, token);
-
-        await OnLoopAsync(() =>
-        {
-            _trades.Remove(session.LeftCharacterId);
-            _trades.Remove(session.RightCharacterId);
-            RefreshTraded(session.LeftCharacterId, left);
-            RefreshTraded(session.RightCharacterId, right);
-            NotifyTrade(session, (EconomyResult)result.Result, closed: true);
-            return 0;
-        }, token);
-        _logger.LogInformation("Trade finished. Left={Left} Right={Right} Result={Result}",
-            session.LeftCharacterId, session.RightCharacterId, result.Result);
+        var session = ApplyTradeCommand(admissionId, player, request);
+        if (session is not null) SettleTrade(session, BuildSettleRequest(session), attempt: 1);
     }
 
-    /// <summary>정산 요청을 만든다. 두 사람의 writer lease(주인·epoch)가 실려야 DBWorker가 낡은 Field의 정산을 거절한다. Field 루프에서만 부른다.</summary>
+    /// <summary>정산 요청을 만든다. 두 사람의 writer lease(주인·epoch)가 실려야 DBWorker가 낡은 Field의 정산을 거절한다. 로직 스레드에서만 부른다.</summary>
     private TradeSettleRequestData BuildSettleRequest(TradeSession session)
     {
         _world.TryGetByCharacter(session.LeftCharacterId, out var left);
@@ -848,22 +778,35 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 정산을 보낸다. 결과를 모를 때(<see cref="EconomyResult.Unavailable"/>: 응답 유실·시간 초과·DB 경합)는 <b>같은 CommandId로</b> 다시 보낸다 —
+    /// 정산을 DB 스레드에 맡긴다. 결과를 모를 때(<see cref="EconomyResult.Unavailable"/>: 응답 유실·시간 초과·DB 경합)는 <b>같은 CommandId로</b> 다시 보낸다 —
     /// CommandId가 거래 세션마다 정해지므로 첫 시도가 사실은 반영됐어도 영수증이 같은 결과를 돌려줘 두 번 정산되지 않는다.
+    /// 세션은 <see cref="TradeSession.Settling"/> 이라 그동안 들어오는 확정은 거절된다.
     /// </summary>
-    private async Task<CharacterServiceResponse<object>> SettleTradeAsync(TradeSettleRequestData request, CancellationToken token)
-    {
-        var result = await _dbWorker.TradeSettleAsync(request, token);
-        for (var attempt = 1; attempt < TradeSettleAttempts && result.Result == (int)EconomyResult.Unavailable; attempt++)
+    private void SettleTrade(TradeSession session, TradeSettleRequestData request, int attempt)
+        => _dbWorker.TradeSettle(request, result =>
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), _time, token);
-            result = await _dbWorker.TradeSettleAsync(request, token);
-        }
+            if (result.Result == (int)EconomyResult.Unavailable && attempt < TradeSettleAttempts)
+            {
+                Schedule(TimeSpan.FromMilliseconds(200 * attempt), () => SettleTrade(session, request, attempt + 1));
+                return;
+            }
 
-        return result;
-    }
+            // 결과가 성공이든 실패든 불확실하든, 골드와 가방은 DB에서 다시 읽어 맞춘다. Field의 값은 캐시일 뿐이고
+            // 오간 만큼 더하고 빼는 계산은 정산이 실패했거나 응답이 유실됐을 때 DB와 어긋난다.
+            _dbWorker.LoadEquipment(_options.WorldId, session.LeftCharacterId, left =>
+                _dbWorker.LoadEquipment(_options.WorldId, session.RightCharacterId, right =>
+                {
+                    _trades.Remove(session.LeftCharacterId);
+                    _trades.Remove(session.RightCharacterId);
+                    RefreshTraded(session.LeftCharacterId, left);
+                    RefreshTraded(session.RightCharacterId, right);
+                    NotifyTrade(session, (EconomyResult)result.Result, closed: true);
+                    _logger.LogInformation("Trade finished. Left={Left} Right={Right} Result={Result}",
+                        session.LeftCharacterId, session.RightCharacterId, result.Result);
+                }));
+        });
 
-    // Field 루프에서만 호출한다. 성사시켜야 하면 그 세션을 돌려준다.
+    // 로직 스레드에서만 호출한다. 성사시켜야 하면 그 세션을 돌려준다.
     private TradeSession? ApplyTradeCommand(string admissionId, PlayerState player, TradeCommandRequest request)
     {
         if (!_world.TryGet(admissionId, out var current) || current != player) return null;
@@ -934,7 +877,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }
     }
 
-    /// <summary>이 캐릭터가 끼어 있던 거래를 깬다. Field 루프에서만 부른다.</summary>
+    /// <summary>이 캐릭터가 끼어 있던 거래를 깬다. 로직 스레드에서만 부른다.</summary>
     private void CancelTrade(long characterId)
     {
         if (!_trades.TryGetValue(characterId, out var trade)) return;
@@ -950,63 +893,52 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     private void RefreshTraded(long characterId, CharacterServiceResponse<EquipmentStateData> equipment)
     {
         if (!_world.TryGetByCharacter(characterId, out var member)) return;
-        if (equipment is { Result: 0, Data: not null })
-        {
-            member.ChangeEquipment(equipment.Data);
-            QueuePublic(member, new EquipmentInventoryResponse { Result = 0, State = member.Equipment }, PacketId.EquipmentInventoryResponse);
-        }
-
+        ShowReloadedEquipment(member, equipment);
         QueuePublic(member, member.Progress(), PacketId.CharacterProgress);
     }
 
-    private async Task ChangeEquipmentAsync(string admissionId, PlayerState player, ChangeEquipmentRequest request, long routeEpoch, CancellationToken token)
+    private void ChangeEquipment(string admissionId, PlayerState player, ChangeEquipmentRequest request, long routeEpoch)
     {
         if (!Guid.TryParseExact(request.CommandId, "N", out _) || !Enum.IsDefined((EquipmentSlotCode)request.Slot))
         {
-            await OnLoopAsync(() =>
+            QueuePublic(player, new ChangeEquipmentResponse
             {
-                QueuePublic(player, new ChangeEquipmentResponse
-                {
-                    Result = (short)CharacterServiceResult.InvalidRequest,
-                    CommandId = request.CommandId,
-                    State = player.Equipment,
-                }, PacketId.ChangeEquipmentResponse);
-                return 0;
-            }, token);
+                Result = (short)CharacterServiceResult.InvalidRequest,
+                CommandId = request.CommandId,
+                State = player.Equipment,
+            }, PacketId.ChangeEquipmentResponse);
             return;
         }
 
-        var result = await _dbWorker.ChangeEquipmentAsync(player.CreateEquipmentSave(request), token);
-        await OnLoopAsync(() =>
+        _dbWorker.ChangeEquipment(player.CreateEquipmentSave(request), result =>
         {
-            if (!_world.TryGet(admissionId, out var current) || current != player || current.RouteEpoch != routeEpoch) return 0;
-            if (result.Result == 0 && result.Data is not null) current.ChangeEquipment(result.Data);
-            QueuePublic(current, new ChangeEquipmentResponse
+            if (!IsCurrent(admissionId, player) || player.RouteEpoch != routeEpoch) return;
+            if (result.Result == 0 && result.Data is not null) player.ChangeEquipment(result.Data);
+            QueuePublic(player, new ChangeEquipmentResponse
             {
                 Result = (short)result.Result,
                 CommandId = request.CommandId,
-                State = current.Equipment,
+                State = player.Equipment,
             }, PacketId.ChangeEquipmentResponse);
-            if (result.Result != 0) return 0;
+            if (result.Result != 0) return;
             // 장비가 바뀌면 능력치 합계도 바뀐다. 시전자에게 새 능력치를, 같은 맵에는 외형을 알린다.
-            QueuePublic(current, current.Progress(), PacketId.CharacterProgress);
-            foreach (var viewer in ViewersOf(current))
-                QueuePublic(viewer, new AppearanceChanged { CharacterId = current.Admission.CharacterId, Appearance = current.Appearance }, PacketId.AppearanceChanged);
-            return 0;
-        }, token);
+            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+            foreach (var viewer in ViewersOf(player))
+                QueuePublic(viewer, new AppearanceChanged { CharacterId = player.Admission.CharacterId, Appearance = player.Appearance }, PacketId.AppearanceChanged);
+        });
     }
 
     /// <summary>
-    /// 스킬 사용은 Field 루프에서 검증하고 쿨다운을 시작한 뒤 효과를 적용한다.
+    /// 스킬 사용은 로직 스레드에서 검증하고 쿨다운을 시작한 뒤 효과를 적용한다.
     /// 검증에서 막히면 쿨다운을 쓰지 않고 시전자에게만 실패를 알린다.
     /// </summary>
-    private async Task UseSkillAsync(string admissionId, PlayerState player, UseSkillRequest request, CancellationToken token)
+    private void UseSkill(string admissionId, PlayerState player, UseSkillRequest request)
     {
-        var kill = await OnLoopAsync(() => ApplySkill(admissionId, player, request), token);
-        if (kill is not null) await GrantKillRewardAsync(admissionId, player, kill, token);
+        var kill = ApplySkill(admissionId, player, request);
+        if (kill is not null) GrantKillReward(admissionId, player, kill);
     }
 
-    // Field 루프에서만 호출한다. 검증·쿨다운·효과 적용·브로드캐스트가 한 틱 안에서 끝난다. 처치했으면 그 정보를 돌려준다.
+    // 로직 스레드에서만 호출한다. 검증·쿨다운·효과 적용·브로드캐스트가 한 틱 안에서 끝난다. 처치했으면 그 정보를 돌려준다.
     private Kill? ApplySkill(string admissionId, PlayerState player, UseSkillRequest request)
     {
         var accepted = AcceptSkill(admissionId, player, request);
@@ -1046,7 +978,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         return kill;
     }
 
-    // Field 루프에서만 호출한다. 통과하면 쿨다운이 시작되고 적용할 스킬과 최종 위력을 돌려준다.
+    // 로직 스레드에서만 호출한다. 통과하면 쿨다운이 시작되고 적용할 스킬과 최종 위력을 돌려준다.
     private (SkillUseResult Result, SkillData? Skill, int Power) AcceptSkill(string admissionId, PlayerState player, UseSkillRequest request)
     {
         if (!_world.TryGet(admissionId, out var current) || current != player || player.Transferring || player.Dead) return (SkillUseResult.Failed, null, 0);
@@ -1089,64 +1021,68 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, PacketId.SkillUsed);
 
     /// <summary>
-    /// 스킬·전투 수치와 NPC 배치는 모두 DB가 원본이다. 시작할 때 읽는다.
+    /// 스킬·전투 수치와 NPC 배치는 모두 DB가 원본이다. 로직 스레드가 시작할 때 DB 스레드에 읽기를 맡긴다.
     /// 읽기에 실패하면 성공할 때까지 간격을 늘리며 다시 시도한다. 기본값으로 체력 30·보상 0짜리 게임을 조용히 돌리지 않는다.
     /// 다 읽을 때까지 이 Field는 readiness가 내려가 있고(<see cref="CatalogsReady"/>) 새 입장·전이를 받지 않는다.
     /// </summary>
-    private async Task LoadCatalogsAsync(CancellationToken token)
+    private void LoadCatalogs()
     {
         _catalogLoadStarted = true;
-        try
+        LoadCatalog<SkillCatalogData>("skill", done => _dbWorker.Skills(_options.WorldId, done), loaded =>
         {
-            await LoadUntilSucceedsAsync("skill", () => _dbWorker.SkillsAsync(_options.WorldId, token), loaded =>
-            {
-                _skills.Load(loaded.Skills);
-                _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Skills.Count);
-                return Task.CompletedTask;
-            }, token);
+            _skills.Load(loaded.Skills);
+            _logger.LogInformation("Skill catalog loaded. Count={Count}", loaded.Skills.Count);
+        });
 
-            await LoadUntilSucceedsAsync("combat", () => _dbWorker.CombatCatalogAsync(_options.WorldId, token), loaded =>
-            {
-                _stats.Load(loaded.ClassStats, loaded.LevelExps);
-                _npcTypes.Load(loaded.NpcTypes, loaded.Drops);
-                _logger.LogInformation("Combat catalog loaded. ClassStats={ClassStats} NpcTypes={NpcTypes} Drops={Drops}",
-                    loaded.ClassStats.Count, loaded.NpcTypes.Count, loaded.Drops.Count);
-                return Task.CompletedTask;
-            }, token);
+        LoadCatalog<CombatCatalogData>("combat", done => _dbWorker.CombatCatalog(_options.WorldId, done), loaded =>
+        {
+            _stats.Load(loaded.ClassStats, loaded.LevelExps);
+            _npcTypes.Load(loaded.NpcTypes, loaded.Drops);
+            _logger.LogInformation("Combat catalog loaded. ClassStats={ClassStats} NpcTypes={NpcTypes} Drops={Drops}",
+                loaded.ClassStats.Count, loaded.NpcTypes.Count, loaded.Drops.Count);
 
             // NPC 배치는 전투 수치보다 뒤에 읽어야 한다. NPC의 최대 HP가 NpcType 표에서 오기 때문이다.
-            await LoadUntilSucceedsAsync("npc spawn", () => _dbWorker.NpcSpawnsAsync(_options.WorldId, _options.ServedMapIds, token), async loaded =>
+            LoadCatalog<NpcSpawnCatalogData>("npc spawn", done => _dbWorker.NpcSpawns(_options.WorldId, _options.ServedMapIds, done), spawns =>
             {
-                await OnLoopAsync(() => { _world.LoadNpcs(loaded.Npcs); return 0; }, token);
+                _world.LoadNpcs(spawns.Npcs);
                 _npcSpawnsLoaded = true;
                 _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}", _world.NpcCount, string.Join(",", _options.ServedMapIds));
-            }, token);
-        }
-        catch (OperationCanceledException) { }
+            });
+        });
     }
 
     /// <summary>실패하면 1초, 2초, 4초... 최대 30초 간격으로 계속 다시 읽는다. 실패마다 지표를 올리고 오류 로그를 남긴다.</summary>
-    private async Task LoadUntilSucceedsAsync<TData>(string catalog, Func<Task<CharacterServiceResponse<TData>>> read, Func<TData, Task> apply, CancellationToken token)
+    private void LoadCatalog<TData>(string catalog, Action<Action<CharacterServiceResponse<TData>>> read, Action<TData> apply, int attempt = 1, double retryInSeconds = 1)
     {
-        var delay = TimeSpan.FromSeconds(1);
-        for (var attempt = 1; ; attempt++)
+        // 시도 한 번을 한 사건으로 묶는다. DB 스레드가 이 추적 문맥을 이어받아 DBWorker 호출에 싣고, 결과를 받을 때 다시 되살리므로
+        // Field의 실패 로그와 DBWorker의 DB 오류 로그가 같은 상관 ID를 갖는다.
+        var previous = Activity.Current;
+        var activity = BackgroundActivity.Start($"catalog load {catalog}");
+        read(loaded =>
         {
-            // 시도 한 번을 한 사건으로 묶는다. Field의 실패 로그와 DBWorker의 DB 오류 로그가 같은 상관 ID를 갖는다.
-            using var activity = BackgroundActivity.Start($"catalog load {catalog}");
-            var loaded = await read();
-            if (loaded.Result == 0 && loaded.Data is not null)
+            var outer = Activity.Current;
+            using (activity)
             {
-                await apply(loaded.Data);
-                _metrics.CatalogLoaded(catalog);
-                return;
-            }
+                Activity.Current = activity;
+                try
+                {
+                    if (loaded.Result == 0 && loaded.Data is not null)
+                    {
+                        apply(loaded.Data);
+                        _metrics.CatalogLoaded(catalog);
+                        return;
+                    }
 
-            _metrics.CatalogLoadFailed(catalog);
-            _logger.LogError("Catalog load failed; retrying. Catalog={Catalog} Attempt={Attempt} Result={Result} RetryInSeconds={Seconds}",
-                catalog, attempt, loaded.Result, delay.TotalSeconds);
-            await Task.Delay(delay, token);
-            delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
-        }
+                    _metrics.CatalogLoadFailed(catalog);
+                    _logger.LogError("Catalog load failed; retrying. Catalog={Catalog} Attempt={Attempt} Result={Result} RetryInSeconds={Seconds}",
+                        catalog, attempt, loaded.Result, retryInSeconds);
+                }
+                finally { Activity.Current = outer; }
+            }
+            Schedule(TimeSpan.FromSeconds(retryInSeconds), () => LoadCatalog(catalog, read, apply, attempt + 1, Math.Min(retryInSeconds * 2, 30)));
+        });
+        // 로직 스레드는 이 span 안에 머물지 않는다. 다음 일감이 이 사건에 매달리지 않게 원래대로 돌린다.
+        Activity.Current = previous;
     }
 
     /// <summary>
@@ -1157,10 +1093,8 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         || (_skills.Loaded && _stats.Loaded && _npcTypes.Loaded && _npcSpawnsLoaded);
 
     /// <summary>
-    /// 링크가 내보낼 것을 한 번의 게임 루프 왕복으로 모두 가져간다.
-    ///
-    /// 예전에는 전이 요청 → 공개 패킷 → 스냅샷을 차례로 await 해서 한 주기마다 루프 왕복이 세 번이었다.
-    /// 그래서 "100ms 주기" 설정이 실제로는 150ms(50ms 루프 × 3)가 됐다.
+    /// 링크가 내보낼 것을 로직 스레드 왕복 한 번으로 모두 가져간다. 로직 스레드는 이 요청을 들어오는 즉시 처리한다.
+    /// 링크는 <see cref="OutboundReady"/> 신호를 받으면 이것을 부른다.
     /// </summary>
     public Task<FieldOutbound> TakeOutboundAsync(string gatewayInstanceId, CancellationToken token)
         => OnLoopAsync(() => new FieldOutbound(TakeTransfers(gatewayInstanceId), TakePublicPackets(gatewayInstanceId)), token);
@@ -1246,35 +1180,50 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             _transferReservations.Remove(transferId);
     }
 
-    public async Task<FieldJoinResponse> ActivateTransferAsync(FieldTransferCommitRequest transfer, FieldJoinRequest join, CancellationToken token)
-    {
-        var prepared = await OnLoopAsync(() => _transferReservations.Remove(transfer.TransferId, out var expiry) && expiry >= _time.GetUtcNow(), token);
-        return !prepared ? new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest } : await JoinAsync(join, token);
-    }
-
-    public async Task<bool> CommitTransferAsync(FieldTransferCommitRequest transfer, CancellationToken token)
-    {
-        var (player, inFlight) = await OnLoopAsync(() =>
+    public Task<FieldJoinResponse> ActivateTransferAsync(FieldTransferCommitRequest transfer, FieldJoinRequest join, CancellationToken token)
+        => OnLoopAsync<FieldJoinResponse>(done =>
         {
-            var value = _world.TryGet(transfer.AdmissionId, out var found) && found.Admission.GatewayInstanceId == transfer.GatewayInstanceId
-                && found.Admission.SessionId == transfer.SessionId && found.RouteEpoch == transfer.RouteEpoch && found.Transferring ? found : null;
-            _savesInFlight.Remove(transfer.AdmissionId, out var saving);
-            return (value, saving);
+            var prepared = _transferReservations.Remove(transfer.TransferId, out var expiry) && expiry >= _time.GetUtcNow();
+            if (prepared) Join(join, done);
+            else done(new FieldJoinResponse { Result = (int)FieldAdmissionResult.InvalidRequest });
         }, token);
-        if (player is null) return false;
-        // 목적지가 막혀 있으면 전이를 접고 원래 자리로 돌려 놓는다. 그대로 두면 "전이 중"에 갇혀 이동도 전투도 못 한다.
-        if (!MapCatalog.IsWalkable(transfer.TargetMapId, transfer.TargetX, transfer.TargetY))
+
+    public Task<bool> CommitTransferAsync(FieldTransferCommitRequest transfer, CancellationToken token)
+        => OnLoopAsync<bool>(done =>
         {
-            await OnLoopAsync(() => { player.CancelTransfer(); return 0; }, token);
-            return false;
-        }
-        if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
-        var save = await OnLoopAsync(() => player.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY), token);
-        var saved = await SendSaveAsync(player, save, DbLane.Admission, token);
-        if (saved.Result != 0 || saved.Data is null) { await OnLoopAsync(() => { player.CancelTransfer(); return 0; }, token); return false; }
-        await _dbWorker.ReleaseAsync(save, token);
-        await OnLoopAsync(() => { _registry.Leave(transfer.GatewayInstanceId, transfer.AdmissionId); return 0; }, token);
-        return true;
+            if (!_world.TryGet(transfer.AdmissionId, out var player) || player.Admission.GatewayInstanceId != transfer.GatewayInstanceId
+                || player.Admission.SessionId != transfer.SessionId || player.RouteEpoch != transfer.RouteEpoch || !player.Transferring)
+            {
+                done(false);
+                return;
+            }
+            // 목적지가 막혀 있으면 전이를 접고 원래 자리로 돌려 놓는다. 그대로 두면 "전이 중"에 갇혀 이동도 전투도 못 한다.
+            if (!MapCatalog.IsWalkable(transfer.TargetMapId, transfer.TargetX, transfer.TargetY))
+            {
+                player.CancelTransfer();
+                done(false);
+                return;
+            }
+            SaveForTransfer(player, transfer, done);
+        }, token);
+
+    /// <summary>
+    /// 도착 자리를 저장하고 lease를 반납한다. 진행 중인 주기 저장이 있으면 끝날 때까지 다음 틱마다 다시 본다 —
+    /// 겹쳐 보내면 두 저장이 같은 version으로 경쟁해 하나가 VersionConflict가 된다.
+    /// </summary>
+    private void SaveForTransfer(PlayerState player, FieldTransferCommitRequest transfer, Action<bool> done)
+    {
+        if (player.Saving) { OnNextTick(() => SaveForTransfer(player, transfer, done)); return; }
+        var save = player.CreateSave(transfer.TargetMapId, transfer.TargetX, transfer.TargetY);
+        SendSave(player, save, DbLane.Admission, saved =>
+        {
+            if (saved.Result != 0 || saved.Data is null) { player.CancelTransfer(); done(false); return; }
+            _dbWorker.Release(save, _ =>
+            {
+                _registry.Leave(transfer.GatewayInstanceId, transfer.AdmissionId);
+                done(true);
+            });
+        });
     }
 
     public Task<bool> CancelTransferAsync(FieldTransferCommitRequest transfer, CancellationToken token)
@@ -1293,7 +1242,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         }, token);
 
     // 도착 Field 가 없어 취소된 포털 전이가 매 틱 다시 시작되며 Gateway 를 두드리지 않게, 잠시 쉬고 다시 시도한다.
-    // 게임 루프에서만 부른다.
+    // 로직 스레드에서만 부른다.
     private void CancelPlayerTransfer(PlayerState player)
     {
         player.CancelTransfer();
@@ -1364,24 +1313,24 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// GM이 DB를 직접 바꿨다. 인벤토리 사본을 다시 읽어 클라이언트에도 보낸다.
     /// Field는 인벤토리를 메모리에 들고 있으므로, 이 경로가 없으면 지급한 아이템이 재접속 전까지 보이지 않는다.
     /// </summary>
-    public async Task<bool> RefreshInventoryAsync(FieldRefreshRequest request, CancellationToken token)
-    {
-        var player = await OnLoopAsync(() => _world.TryGet(request.AdmissionId, out var value)
-            && value.Admission.GatewayInstanceId == request.GatewayInstanceId ? value : null, token);
-        if (player is null) return false;
-
-        var equipment = await _dbWorker.LoadEquipmentAsync(_options.WorldId, player.Admission.CharacterId, token);
-        if (equipment is not { Result: 0, Data: not null }) return false;
-        await OnLoopAsync(() =>
+    public Task<bool> RefreshInventoryAsync(FieldRefreshRequest request, CancellationToken token)
+        => OnLoopAsync<bool>(done =>
         {
-            player.ChangeEquipment(equipment.Data);
-            QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
-            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
-            return 0;
+            if (!_world.TryGet(request.AdmissionId, out var player) || player.Admission.GatewayInstanceId != request.GatewayInstanceId)
+            {
+                done(false);
+                return;
+            }
+
+            _dbWorker.LoadEquipment(_options.WorldId, player.Admission.CharacterId, equipment =>
+            {
+                if (equipment is not { Result: 0, Data: not null } || !IsCurrent(request.AdmissionId, player)) { done(false); return; }
+                ShowReloadedEquipment(player, equipment);
+                QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
+                _logger.LogInformation("Inventory refreshed by ops. Character={CharacterId}", player.Admission.CharacterId);
+                done(true);
+            });
         }, token);
-        _logger.LogInformation("Inventory refreshed by ops. Character={CharacterId}", player.Admission.CharacterId);
-        return true;
-    }
 
     /// <summary>
     /// 이 캐릭터의 파티 명단을 갈아 끼운다. 처치 보상 때 경험치를 나눌 대상을 고르는 근거다.
@@ -1411,105 +1360,201 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             return true;
         }, token);
 
-    public async Task<bool> LeaveAsync(string gatewayInstanceId, string admissionId, CancellationToken token)
-    {
-        var (player, inFlight) = await OnLoopAsync(() =>
+    public Task<bool> LeaveAsync(string gatewayInstanceId, string admissionId, CancellationToken token)
+        => OnLoopAsync<bool>(done =>
         {
-            _pendingBySession.Remove(admissionId);
-            // 나가는 사람이 거래 중이었으면 그 자리에서 깬다. 남은 쪽이 영영 기다리지 않게.
-            if (_world.TryGet(admissionId, out var leaving)) CancelTrade(leaving.Admission.CharacterId);
-            var left = _registry.Leave(gatewayInstanceId, admissionId);
-            _savesInFlight.Remove(admissionId, out var saving);
-            return (left, saving);
+            var player = Withdraw(gatewayInstanceId, admissionId);
+            if (player is null) done(true);
+            else SaveAndRelease(player, done);
         }, token);
-        if (player is null) return true;
-        return await SaveAndReleaseAsync(player, inFlight, () => player.CreateSave(), token);
+
+    /// <summary>등록소와 월드에서 뺀다. 거래 중이었으면 그 자리에서 깬다 — 남은 쪽이 영영 기다리지 않게.</summary>
+    private PlayerState? Withdraw(string gatewayInstanceId, string admissionId)
+    {
+        var player = _registry.Leave(gatewayInstanceId, admissionId);
+        if (player is null) return null;
+        _pendingBySession.Remove(admissionId);
+        CancelTrade(player.Admission.CharacterId);
+        return player;
     }
 
     /// <summary>
     /// 종료 절차. 접속 중인 캐릭터를 모두 저장하고 writer lease를 반납한다.
     ///
-    /// 예전에는 이 단계가 없어서 정상 종료해도 마지막 저장 이후의 진행 — 최대 <c>SaveIntervalSeconds</c>(5초)만큼의
-    /// 위치·HP·경험치 — 이 그냥 사라졌다. 게임 루프는 아직 돌고 있으므로 여기서 <see cref="LeaveAsync"/> 를
-    /// 그대로 쓸 수 있다. 실패한 캐릭터는 로그에 남긴다 — 조용히 잃는 것이 가장 나쁘다.
-    ///
-    /// 한 명씩 하면 1인당 게임 루프 왕복 두 번(틱 대기)과 DB 왕복 두 번이 그대로 더해져, 인원이 늘면 종료 시한을 넘긴다.
-    /// 그래서 여럿을 함께 내보낸다. 틱 대기는 겹치고, DB 왕복은 입장 레인 소비자 수(<c>AdmissionWorkers</c>)만큼 병렬로 돈다.
+    /// 이 단계가 없으면 정상 종료해도 마지막 저장 이후의 진행 — 최대 <c>SaveIntervalSeconds</c>(5초)만큼의
+    /// 위치·HP·경험치 — 이 그냥 사라진다. 로직 스레드와 DB 스레드는 아직 돌고 있으므로 퇴장과 같은 절차를 그대로 쓴다.
+    /// 실패한 캐릭터는 로그에 남긴다 — 조용히 잃는 것이 가장 나쁘다.
     /// </summary>
     public async Task DrainAsync(CancellationToken token)
     {
-        var entries = await OnLoopAsync(() => _world.Players
-            .Select(player => (player.Admission.GatewayInstanceId, player.Admission.AdmissionId, player.Admission.CharacterId)).ToArray(), token);
-        var failed = 0;
-        await Parallel.ForEachAsync(entries, new ParallelOptions { MaxDegreeOfParallelism = DrainParallelism, CancellationToken = token },
-            async (entry, stop) =>
-            {
-                if (await LeaveAsync(entry.GatewayInstanceId, entry.AdmissionId, stop)) return;
-                Interlocked.Increment(ref failed);
-                _logger.LogError("Drain failed to save a character. Character={CharacterId} Admission={AdmissionId}", entry.CharacterId, entry.AdmissionId);
-            });
-
-        // 로그 문구가 아니라 종료 코드로 배포 도구에 알린다(ServiceDrainService 가 코드를 남긴다).
-        if (failed > 0) _drain.MarkFailed();
-        _logger.LogInformation("Field drained. Characters={Count} Failed={Failed}", entries.Length, failed);
-    }
-
-    public async Task CleanExpiredAsync(CancellationToken token)
-    {
-        var expired = await OnLoopAsync(() =>
+        var (count, failed) = await OnLoopAsync<(int Count, List<PlayerState> Failed)>(done =>
         {
-            RemoveExpiredReservations();
-            var players = _registry.TakeExpired();
-            return players.Select(player =>
-            {
-                _pendingBySession.Remove(player.Admission.AdmissionId);
-                CancelTrade(player.Admission.CharacterId);
-                _savesInFlight.Remove(player.Admission.AdmissionId, out var saving);
-                return (Player: player, InFlight: saving);
-            }).ToArray();
+            var leaving = _world.Players.ToArray()
+                .Select(player => Withdraw(player.Admission.GatewayInstanceId, player.Admission.AdmissionId))
+                .OfType<PlayerState>().ToList();
+            SaveAndReleaseAll(leaving, failedPlayers => done((leaving.Count, failedPlayers)));
         }, token);
-        // Gateway 하나가 죽으면 그쪽 접속자가 한꺼번에 만료된다. 종료 절차와 같은 이유로 함께 내보낸다.
-        await Parallel.ForEachAsync(expired, new ParallelOptions { MaxDegreeOfParallelism = DrainParallelism, CancellationToken = token },
-            async (entry, stop) => await SaveAndReleaseAsync(entry.Player, entry.InFlight, () => entry.Player.CreateSave(), stop));
+
+        foreach (var player in failed)
+            _logger.LogError("Drain failed to save a character. Character={CharacterId} Admission={AdmissionId}", player.Admission.CharacterId, player.Admission.AdmissionId);
+        // 로그 문구가 아니라 종료 코드로 배포 도구에 알린다(ServiceDrainService 가 코드를 남긴다).
+        if (failed.Count > 0) _drain.MarkFailed();
+        _logger.LogInformation("Field drained. Characters={Count} Failed={Failed}", count, failed.Count);
     }
 
-    protected override async Task ExecuteAsync(CancellationToken token)
+    /// <summary>주인 Gateway가 갱신하지 않아 만료된 입장을 거둔다. <c>CleanupIntervalSeconds</c>마다 틱이 부른다.</summary>
+    private void CleanExpired()
     {
-        // 카탈로그는 배경에서 읽는다. 아직 못 읽었어도 이동·전투 tick은 그대로 돈다.
-        LoadCatalogsAsync(token).Observe(_logger, "catalog load");
-        // 큐 깊이와 틱 나이는 지표를 읽는 순간 계산한다. 루프가 멈춰도 값이 낡지 않는다.
-        _metrics.ObserveLoop(() => _commands.Count, () => _publicPackets.Count, () => _transferRequests.Count, () => SinceLastTick);
-        using var timer = new PeriodicTimer(TickPeriod);
-        _runtimeCancellationToken = token;
-        while (await timer.WaitForNextTickAsync(token))
+        RemoveExpiredReservations();
+        var expired = _registry.TakeExpired().ToList();
+        foreach (var player in expired)
         {
-            // 틱 본문의 예외 한 번이 루프를 죽이면 종료 경로(DrainAsync)가 기댈 루프가 없어 저장·lease 반납 없이 시한에 걸린다.
-            // 커맨드 예외(RunCommand)와 같은 정책으로, 로그와 지표를 남기고 다음 틱으로 계속 돈다.
-            try { RunTick(_time.GetTimestamp()); }
-            catch (Exception exception)
+            _pendingBySession.Remove(player.Admission.AdmissionId);
+            CancelTrade(player.Admission.CharacterId);
+        }
+        // Gateway 하나가 죽으면 그쪽 접속자가 한꺼번에 만료된다. 종료 절차와 같은 이유로 함께 내보낸다.
+        if (expired.Count > 0) SaveAndReleaseAll(expired, _ => { });
+    }
+
+    /// <summary>
+    /// 여럿을 함께 저장·반납한다. 한 명씩 하면 1인당 DB 왕복 두 번이 그대로 더해져, 인원이 늘면 종료 시한을 넘긴다.
+    /// 동시에 진행하는 수는 <see cref="DrainParallelism"/>으로 묶는다 — 종료 절차가 입장 레인 칸을 다 차지하지 않게.
+    /// 모두 끝나면 실패한 캐릭터 목록을 넘긴다. 로직 스레드에서만 부르므로 셈에 잠금이 없다.
+    /// </summary>
+    private void SaveAndReleaseAll(List<PlayerState> players, Action<List<PlayerState>> done)
+    {
+        var failed = new List<PlayerState>();
+        if (players.Count == 0) { done(failed); return; }
+        var started = 0;
+        var finished = 0;
+        for (var slot = 0; slot < Math.Min(DrainParallelism, players.Count); slot++) StartNext();
+
+        void StartNext()
+        {
+            var player = players[started++];
+            SaveAndRelease(player, released =>
             {
-                _metrics.TickFailed();
-                _logger.LogError(exception, "Field tick failed. The loop continues with the next tick.");
-            }
+                if (!released) failed.Add(player);
+                if (++finished == players.Count) done(failed);
+                else if (started < players.Count) StartNext();
+            });
         }
     }
 
     /// <summary>
-    /// 게임 루프의 한 번의 전진이다. 타이머와 분리해 두면 테스트가 시간을 직접 움직이며 저장·퇴장처럼
-    /// 비동기 DB 왕복이 완료된 뒤의 다음 틱을 재현할 수 있다.
+    /// 월드에서 이미 뺀 캐릭터의 마지막 저장과 lease 반납. 마지막 저장이 실패해도 lease는 반드시 반납한다.
+    ///
+    /// 바로 보내지 못하는 두 경우에는 다음 틱에 다시 본다.
+    ///   * 진행 중인 주기 저장이 있다 — 겹쳐 보내면 같은 version으로 경쟁한다. 끝난 뒤에 만들어야 version과 상태 묶음이 최신이다.
+    ///   * 재시도 중인 처치 보상이 있다 — 반납한 뒤에는 보상이 소유권 불일치로 거절된다. 다만 퇴장을 오래 붙잡지 않도록
+    ///     <see cref="RewardRetryLeaveWait"/>까지만 기다린다.
+    /// </summary>
+    private void SaveAndRelease(PlayerState player, Action<bool> done) => SaveAndRelease(player, done, _time.GetTimestamp());
+
+    private void SaveAndRelease(PlayerState player, Action<bool> done, long startedAt)
+    {
+        var waitingForReward = _rewardRetries.ContainsValue(player.Admission.CharacterId) && _time.GetElapsedTime(startedAt) < RewardRetryLeaveWait;
+        if (player.Saving || waitingForReward) { OnNextTick(() => SaveAndRelease(player, done, startedAt)); return; }
+
+        var save = player.CreateSave();
+        Persist(player, save, DbLane.Admission, saved =>
+        {
+            if (!saved)
+            {
+                _metrics.LeaveSaveFailed();
+                _logger.LogError("Final save failed before release. Character={CharacterId} progress since the last periodic save is lost.", player.Admission.CharacterId);
+            }
+            _dbWorker.Release(save, released => done(released.Result == 0));
+        });
+    }
+
+    // ---- 로직 스레드 ------------------------------------------------------------------
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        _thread = new Thread(RunLoop) { IsBackground = true, Name = "field-logic" };
+        _thread.Start();
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        _stopping.Cancel();
+        // 다음 틱까지 기다리는 중이면 곧바로 깨워 멈추게 한다.
+        _logic.Post(() => { });
+        _thread?.Join();
+        return Task.CompletedTask;
+    }
+
+    public void Dispose() => _stopping.Dispose();
+
+    /// <summary>
+    /// 로직 스레드의 본체.
+    ///   1. 큐에 들어온 일감(패킷·DB 결과·내부 요청)을 바로 처리한다.
+    ///   2. 틱 시각이 됐으면 틱을 돈다.
+    ///   3. 할 일이 없으면 다음 틱까지 남은 시간만큼 기다린다. 그 사이 일감이 들어오면 즉시 깨어난다.
+    /// </summary>
+    private void RunLoop()
+    {
+        LoadCatalogs();
+        // 큐 깊이와 틱 나이는 지표를 읽는 순간 계산한다. 루프가 멈춰도 값이 낡지 않는다.
+        _metrics.ObserveLoop(() => _logic.Count, () => _publicPackets.Count, () => _transferRequests.Count, () => SinceLastTick);
+        var tickPeriod = (long)(TickPeriod.TotalSeconds * _time.TimestampFrequency);
+        var nextTickAt = _time.GetTimestamp();
+        while (!_stopping.IsCancellationRequested)
+        {
+            // 예외 한 번이 이 스레드를 죽이면 종료 경로(DrainAsync)가 기댈 곳이 없어 저장·lease 반납 없이 시한에 걸린다.
+            // 일감 예외(RunCommand)와 같은 정책으로, 로그와 지표를 남기고 계속 돈다.
+            try
+            {
+                ProcessCommands();
+                var now = _time.GetTimestamp();
+                if (now >= nextTickAt)
+                {
+                    RunTick(now);
+                    // 밀렸으면 몰아서 따라잡지 않고 지금부터 한 주기 뒤로 잡는다.
+                    nextTickAt += tickPeriod;
+                    if (nextTickAt <= now) nextTickAt = now + tickPeriod;
+                }
+                SignalOutbound();
+            }
+            catch (Exception exception)
+            {
+                _metrics.TickFailed();
+                _logger.LogError(exception, "Field logic loop failed. The loop continues.");
+            }
+
+            var untilNextTick = _time.GetElapsedTime(_time.GetTimestamp(), nextTickAt);
+            if (untilNextTick > TimeSpan.Zero) _logic.WaitForWork(untilNextTick);
+        }
+    }
+
+    /// <summary>
+    /// 지금 큐에 있는 만큼만 처리한다. 일감이 끊임없이 들어와도 틱이 밀리지 않도록, 처리하는 동안 새로 들어온 것은 다음 바퀴에서 본다.
+    /// </summary>
+    private void ProcessCommands()
+    {
+        for (var remaining = _logic.Count; remaining > 0 && _logic.TryTake(out var command); remaining--)
+        {
+            RunCommand(command);
+            _commandsSinceTick++;
+        }
+    }
+
+    /// <summary>
+    /// 게임 세계의 한 번의 전진(이동·NPC·시야·주기 저장·예약된 일). 루프와 분리해 두면 테스트가 시간을 직접 움직이며
+    /// DB 결과가 돌아온 뒤의 다음 틱을 재현할 수 있다. 큐에 남은 일감을 먼저 처리한다.
     /// </summary>
     internal void RunTick(long tickStart)
     {
+        ProcessCommands();
         // 밀린 정도는 "직전 틱 시작부터 이번 틱 시작까지 - 주기"로 잰다.
-        // PeriodicTimer는 놓친 틱을 쌓아 두지 않으므로 절대 예정 시각을 따로 유지하면 한 번 밀린 뒤 영원히 어긋난다.
         var delay = _previousTickStart == 0 ? TimeSpan.Zero : _time.GetElapsedTime(_previousTickStart, tickStart) - TickPeriod;
         _previousTickStart = tickStart;
-        // 헬스체크가 루프 밖에서 읽는다. 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
+        // 헬스체크가 로직 스레드 밖에서 읽는다. 루프가 멈추면 이 값이 늙는 것이 곧 장애 신호다.
         Interlocked.Exchange(ref _lastTickAt, tickStart);
         _metrics.RecordCharacters(_world.Players.Count);
 
-        var processedCommands = 0;
-        while (_commands.TryDequeue(out var command)) { RunCommand(command); processedCommands++; }
         _world.Tick(_time.GetTimestamp());
         foreach (var player in _world.Players)
         {
@@ -1517,78 +1562,135 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             // 상한을 넘겼으면 전이를 시작하지 않는다. 시작해 두고 요청을 버리면 플레이어가 전이 상태에 갇힌다.
             if (_transferRequests.Count >= MaxPendingTransferRequests) { ReportRejected("transfer request"); continue; }
             if (!player.BeginTransfer()) continue;
-            _transferRequests.Enqueue((new FieldTransferRequest { TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId, RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = portal.TargetMapId, TargetX = portal.TargetX, TargetY = portal.TargetY }, _time.GetTimestamp()));
+            QueueTransfer(new FieldTransferRequest { TransferId = Guid.NewGuid().ToString("N"), SessionId = player.Admission.SessionId, AdmissionId = player.Admission.AdmissionId, RouteEpoch = player.RouteEpoch, SourceMapId = player.MapId, TargetMapId = portal.TargetMapId, TargetX = portal.TargetX, TargetY = portal.TargetY });
         }
         Interlocked.Increment(ref _tick);
-        // 시야 계산과 직렬화를 게임 루프 안에서 한다. 월드 상태를 만지는 유일한 스레드라 잠금이 없고,
+        // 시야 계산과 직렬화를 로직 스레드 안에서 한다. 월드 상태를 만지는 유일한 스레드라 잠금이 없고,
         // Gateway 링크는 만들어진 바이트를 큐에서 가져가기만 하면 된다.
         if (_tick % _options.AoiIntervalTicks == 0) PublishVision();
         ReportAnomalies();
         _dueSaves.Clear();
         _world.CollectDueSaves(tickStart, _dueSaves);
-        foreach (var (player, save) in _dueSaves) BeginPeriodicSave(player, save, _runtimeCancellationToken);
-        // 음수 delay(타이머가 조금 일찍 깬 경우)는 밀린 것이 아니므로 0으로 본다.
-        _metrics.RecordTick(_time.GetElapsedTime(tickStart), delay > TimeSpan.Zero ? delay : TimeSpan.Zero, processedCommands);
+        foreach (var (player, save) in _dueSaves) Persist(player, save, DbLane.Save);
+        RunNextTickWork();
+        RunScheduled(tickStart);
+        var cleanupInterval = (long)(_options.CleanupIntervalSeconds * _time.TimestampFrequency);
+        if (_nextCleanupAt == 0) _nextCleanupAt = tickStart + cleanupInterval;
+        else if (tickStart >= _nextCleanupAt) { CleanExpired(); _nextCleanupAt = tickStart + cleanupInterval; }
+        // 음수 delay(조금 일찍 돈 경우)는 밀린 것이 아니므로 0으로 본다.
+        _metrics.RecordTick(_time.GetElapsedTime(tickStart), delay > TimeSpan.Zero ? delay : TimeSpan.Zero, _commandsSinceTick);
+        _commandsSinceTick = 0;
     }
 
-    // 루프 경계의 예외 격리를 단위 테스트로 확인할 때도 실제 커맨드 큐를 사용한다.
-    internal void EnqueueLoopCommand(Action command) => _commands.Enqueue(command);
+    // 루프 경계의 예외 격리를 단위 테스트로 확인할 때도 실제 큐를 사용한다.
+    internal void EnqueueLoopCommand(Action command) => _logic.Post(command);
 
-    // 게임 루프에서만 부른다. 완료 결과의 적용·추적 제거도 같은 커맨드 큐에 넣어 순서를 보장한다.
-    private void BeginPeriodicSave(PlayerState player, PlayerSave save, CancellationToken token)
+    /// <summary>바깥에서 들어온 일감을 큐에 넣는다. 상한을 넘었으면 버리고 거절을 센다.</summary>
+    private bool TryPost(Action command)
     {
-        var admissionId = player.Admission.AdmissionId;
-        _savesInFlight[admissionId] = PersistAsync(player, save, token, tracksInFlight: true);
-    }
-
-    private async Task<bool> PersistAsync(PlayerState player, PlayerSave save, CancellationToken token, bool tracksInFlight = false)
-    {
-        var saved = await SendSaveAsync(player, save, tracksInFlight ? DbLane.Save : DbLane.Admission, token);
-        if (saved.Result == 0 && saved.Data is not null)
-        {
-            _commands.Enqueue(() => CompleteSave(player, save, saved.Data, tracksInFlight, token));
-            return true;
-        }
-        _commands.Enqueue(() => CompleteSave(player, save, null, tracksInFlight, token));
-        _metrics.SaveFailed(saved.Result);
-        _logger.LogWarning("Player runtime save failed. Character={CharacterId} Result={Result}", player.Admission.CharacterId, saved.Result);
+        if (_logic.TryPost(command)) return true;
+        ReportRejected("command");
         return false;
     }
+
+    /// <summary>다음 틱에 다시 볼 일을 맡긴다. 시각이 아니라 틱 수로 세므로 진행 중인 저장을 기다리는 데 쓴다.</summary>
+    private void OnNextTick(Action work) => _nextTick.Add(work);
+
+    private void RunNextTickWork()
+    {
+        if (_nextTick.Count == 0) return;
+        // 일감이 자기를 다시 맡기면 새 목록에 들어가 다음 틱에 돈다. 같은 틱 안에서 끝없이 돌지 않는다.
+        var due = _nextTick;
+        _nextTick = [];
+        foreach (var work in due) RunCommand(work);
+    }
+
+    /// <summary><paramref name="delay"/> 뒤의 첫 틱에 할 일을 맡긴다(재시도 간격). 틱마다 시각을 보므로 오차는 한 틱 이내다.</summary>
+    private void Schedule(TimeSpan delay, Action work)
+        => _scheduled.Enqueue(work, _time.GetTimestamp() + (long)(delay.TotalSeconds * _time.TimestampFrequency));
+
+    private void RunScheduled(long now)
+    {
+        while (_scheduled.TryPeek(out _, out var dueAt) && dueAt <= now) RunCommand(_scheduled.Dequeue());
+    }
+
+    /// <summary>
+    /// 보낼 것이 생기면 완료되는 신호. 링크는 가져가기 <b>전에</b> 이것을 잡아 두고, 가져간 것을 다 보낸 뒤 기다린다 —
+    /// 가져간 뒤에 잡으면 그 사이에 쌓인 패킷의 신호를 놓친다.
+    /// </summary>
+    public Task OutboundReady => Volatile.Read(ref _outboundReady).Task;
+
+    private void SignalOutbound()
+    {
+        if (!_outboundQueued) return;
+        _outboundQueued = false;
+        Interlocked.Exchange(ref _outboundReady, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+    }
+
+    private void QueueTransfer(FieldTransferRequest request)
+    {
+        _transferRequests.Enqueue((request, _time.GetTimestamp()));
+        _outboundQueued = true;
+    }
+
+    // ---- 저장 ------------------------------------------------------------------------
+
+    /// <summary>
+    /// 저장을 DB 스레드에 맡기고, 결과가 돌아오면 캐릭터의 저장 상태(version·진행 중 표시)를 갱신한다.
+    /// 끝나면 성공 여부로 <paramref name="done"/>을 부른다.
+    /// </summary>
+    private void Persist(PlayerState player, PlayerSave save, DbLane lane, Action<bool>? done = null)
+        => SendSave(player, save, lane, saved =>
+        {
+            var succeeded = saved.Result == 0 && saved.Data is not null;
+            if (succeeded) player.Saved(saved.Data!, save);
+            else
+            {
+                player.SaveFailed();
+                _metrics.SaveFailed(saved.Result);
+                _logger.LogWarning("Player runtime save failed. Character={CharacterId} Result={Result}", player.Admission.CharacterId, saved.Result);
+            }
+            // 주기 저장 도중 사망·부활했다면 그 결과는 앞 저장에 없으므로, 바로 최신 상태를 한 번 더 보낸다.
+            // 이미 월드에서 빠진 캐릭터는 퇴장 절차가 마지막 저장을 맡으므로 여기서 보내지 않는다.
+            if (player.UrgentSavePending && IsCurrent(player.Admission.AdmissionId, player) && player.TryBeginSave(out var urgent))
+                Persist(player, urgent, DbLane.Save);
+            done?.Invoke(succeeded);
+        });
 
     /// <summary>
     /// 저장을 DBWorker에 보낸다. 앞선 저장의 결과를 모르는 채(응답 유실·시간 초과)라면 새 저장보다 <b>먼저 그 저장을 같은 RequestId로</b> 다시 보낸다.
     /// DB가 이미 반영했다면 영수증이 첫 결과(새 버전)를 돌려주어 Field가 버전을 따라잡고, 아니면 이제 반영된다.
     /// 이 확인 없이 새 RequestId로 새 저장을 보내면 DB 버전이 앞서 있어 영구 VersionConflict가 된다.
+    /// 같은 캐릭터의 저장은 같은 DB 스레드 줄에 서므로 다시 보낸 것이 언제나 먼저 처리된다.
     /// </summary>
-    private async Task<CharacterServiceResponse<RuntimeData>> SendSaveAsync(PlayerState player, PlayerSave save, DbLane lane, CancellationToken token)
+    private void SendSave(PlayerState player, PlayerSave save, DbLane lane, Action<CharacterServiceResponse<RuntimeData>> done)
     {
-        // 쓰는 쪽은 게임 루프 커맨드뿐이고, 이 캐릭터의 다른 저장은 이 저장이 끝나기 전에는 시작하지 않는다.
         var unconfirmed = player.UnconfirmedSave;
-        if (unconfirmed is not null)
+        if (unconfirmed is null) { SendNewSave(player, save, lane, done); return; }
+
+        _dbWorker.Save(unconfirmed, lane, replayed =>
         {
-            var replayed = await _dbWorker.SaveAsync(unconfirmed, lane, token);
             if (replayed.Result == 0 && replayed.Data is not null)
             {
-                _commands.Enqueue(() => player.AdoptSavedVersion(replayed.Data));
-                save = save with { Version = replayed.Data.StateVersion };
+                player.AdoptSavedVersion(replayed.Data);
+                SendNewSave(player, save with { Version = replayed.Data.StateVersion }, lane, done);
             }
-            else if (IsOutcomeUnknown(replayed.Result)) return replayed;
-            else _commands.Enqueue(player.DropUnconfirmedSave);
-        }
-
-        var saved = await _dbWorker.SaveAsync(save, lane, token);
-        if (IsOutcomeUnknown(saved.Result)) _commands.Enqueue(() => player.RememberUnconfirmedSave(save));
-        return saved;
+            // 다시 보낸 것도 결과를 모른다. 새 저장을 보내 봐야 버전이 어긋나므로 이번 저장은 보내지 않는다.
+            else if (IsOutcomeUnknown(replayed.Result)) done(replayed);
+            else
+            {
+                player.DropUnconfirmedSave();
+                SendNewSave(player, save, lane, done);
+            }
+        });
     }
 
-    private void CompleteSave(PlayerState player, PlayerSave save, RuntimeData? runtime, bool tracksInFlight, CancellationToken token)
-    {
-        if (runtime is not null) player.Saved(runtime, save);
-        else player.SaveFailed();
-        if (tracksInFlight) _savesInFlight.Remove(player.Admission.AdmissionId);
-        // 주기 저장 도중 사망·부활했다면 그 결과는 앞 저장에 없으므로, 바로 최신 상태를 한 번 더 보낸다.
-        if (player.UrgentSavePending && player.TryBeginSave(out var urgent)) BeginPeriodicSave(player, urgent, token);
-    }
+    private void SendNewSave(PlayerState player, PlayerSave save, DbLane lane, Action<CharacterServiceResponse<RuntimeData>> done)
+        => _dbWorker.Save(save, lane, saved =>
+        {
+            if (IsOutcomeUnknown(saved.Result)) player.RememberUnconfirmedSave(save);
+            done(saved);
+        });
 
     private void RunCommand(Action command)
     {
@@ -1601,40 +1703,33 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     }
 
     /// <summary>
-    /// 월드에서 이미 뺀 캐릭터의 마지막 저장과 lease 반납. 진행 중인 저장을 기다리고 다음 루프에서
-    /// 저장본을 만들므로 version과 상태 묶음이 모두 최신이다. 마지막 저장이 실패해도 lease는 반드시 반납한다.
+    /// 로직 스레드 밖(내부 HTTP 요청·종료 처리·Gateway 링크)에서 로직 스레드에 일을 맡기고 결과를 기다리는 입구다.
+    /// <paramref name="start"/>는 로직 스레드에서 돌고, 일이 끝나면(DB 왕복을 거친 뒤일 수도 있다) 받은 함수로 결과를 넘긴다.
+    /// 기다리는 것은 부른 쪽(HTTP 스레드)이고 로직 스레드는 기다리지 않는다. 큐가 가득 찼으면 맡기지 않고 실패로 돌려준다.
     /// </summary>
-    private async Task<bool> SaveAndReleaseAsync(PlayerState player, Task<bool>? inFlight, Func<PlayerSave> createSave, CancellationToken token)
-    {
-        if (inFlight is not null) { try { await inFlight; } catch (OperationCanceledException) { } }
-        // 재시도 중인 처치 보상이 있으면 lease를 반납하기 전에 끝나길 잠시 기다린다. 반납한 뒤에는 보상이 소유권 불일치로 거절된다.
-        await WaitForRewardRetriesAsync(player.Admission.CharacterId);
-        var save = await OnLoopAsync(createSave, token);
-        if (!await PersistAsync(player, save, token))
-        {
-            _metrics.LeaveSaveFailed();
-            _logger.LogError("Final save failed before release. Character={CharacterId} progress since the last periodic save is lost.", player.Admission.CharacterId);
-        }
-        var released = await _dbWorker.ReleaseAsync(save, token);
-        return released.Result == 0;
-    }
-
-    // 외부 요청은 모두 이 길로 들어온다. 저장 완료 같은 내부 콜백은 여기를 거치지 않으므로 상한과 무관하게 항상 처리된다.
-    private Task<T> OnLoopAsync<T>(Func<T> operation, CancellationToken token)
+    private Task<T> OnLoopAsync<T>(Action<Action<T>> start, CancellationToken token)
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (_commands.Count >= MaxPendingCommands)
+        // 부른 쪽의 추적 문맥을 로직 스레드로 넘긴다. 거기서 DB 스레드에 맡기는 요청이 이 문맥을 이어받아
+        // 입장 요청이 Gateway부터 DBWorker까지 한 트레이스로 이어진다.
+        var caller = Activity.Current;
+        var posted = TryPost(() =>
         {
-            ReportRejected("command");
-            completion.SetException(new InvalidOperationException("Field command queue is full."));
-            return completion.Task;
-        }
-        _commands.Enqueue(() => { try { completion.SetResult(operation()); } catch (Exception exception) { completion.SetException(exception); } });
+            var previous = Activity.Current;
+            Activity.Current = caller;
+            try { start(result => completion.TrySetResult(result)); }
+            catch (Exception exception) { completion.TrySetException(exception); }
+            finally { Activity.Current = previous; }
+        });
+        if (!posted) completion.SetException(new InvalidOperationException("Field logic queue is full."));
         return completion.Task.WaitAsync(token);
     }
 
+    /// <summary>로직 스레드에서 한 번에 끝나는 일을 맡기고 결과를 기다린다.</summary>
+    private Task<T> OnLoopAsync<T>(Func<T> operation, CancellationToken token) => OnLoopAsync<T>(done => done(operation()), token);
+
     /// <summary>
-    /// 이번 주기에 각 세션이 알아야 할 것을 만든다. 게임 루프 스레드에서만 부른다.
+    /// 이번 주기에 각 세션이 알아야 할 것을 만든다. 로직 스레드에서만 부른다.
     /// </summary>
     private void PublishVision()
     {
@@ -1669,7 +1764,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
                 _metrics.AnomalyDetected(kind);
                 _logger.LogWarning("Anomaly observed. Kind={Kind} Character={CharacterId} Account={AccountId}",
                     kind, player.Admission.CharacterId, player.Admission.AccountId);
-                // 사람이 볼 수 있는 검토 목록에도 올린다. 게임 루프는 결과를 기다리지 않는다.
+                // 사람이 볼 수 있는 검토 목록에도 올린다. 로직 스레드는 결과를 기다리지 않는다.
                 ReportAnomalyToReviewQueue(player.Admission.WorldId, player.Admission.AccountId, player.Admission.CharacterId, kind);
             }
         }
@@ -1678,14 +1773,15 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
     /// <summary>
     /// 관찰 기록을 운영이 볼 수 있는 곳에 남긴다.
     ///
-    /// 게임 루프에서 부르므로 <b>기다리지 않는다</b>. 실패해도 게임에는 아무 영향이 없어야 하고,
-    /// 그 대신 조용히 사라지지 않도록 실패를 로그로 남긴다.
+    /// 로직 스레드에서 부르므로 <b>기다리지 않는다</b> — 보고는 스레드 풀에서 보내고 결과를 돌려받지 않는다.
+    /// 캐릭터 상태를 바꾸지 않으므로 순서를 지키는 DB 스레드 줄에 세울 이유도 없다.
+    /// 실패해도 게임에는 아무 영향이 없어야 하고, 그 대신 조용히 사라지지 않도록 실패를 로그로 남긴다.
     /// </summary>
     private void ReportAnomalyToReviewQueue(int worldId, long accountId, long characterId, string kind)
-        => Task.Run(async () =>
+        => Task.Run(() =>
         {
             var request = new AnomalyReportRequest { WorldId = worldId, AccountId = accountId, CharacterId = characterId, Kind = kind };
-            if (!await _dbWorker.ReportAnomalyAsync(request, CancellationToken.None))
+            if (!_dbWorker.ReportAnomaly(request))
                 _logger.LogWarning("Anomaly report was not stored. Character={CharacterId} Kind={Kind}", characterId, kind);
         }).Observe(_logger, "anomaly report");
 
@@ -1704,7 +1800,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
             return false;
         }
 
-        // 직렬화 버퍼는 게임 루프 하나만 쓰므로 계속 되쓰고, 큐에 실을 사본만 풀에서 빌린다.
+        // 직렬화 버퍼는 로직 스레드 하나만 쓰므로 계속 되쓰고, 큐에 실을 사본만 풀에서 빌린다.
         // 빌린 배열은 요청한 길이보다 클 수 있어 길이를 함께 들고 다닌다 — 링크로는 그 길이만 나간다.
         var buffer = ArrayPool<byte>.Shared.Rent(frame.Length);
         frame.Span.CopyTo(buffer);
@@ -1712,6 +1808,7 @@ public sealed class FieldRuntime(AdmissionRegistry registry, FieldWorld world, A
         _pendingBySession[player.Admission.AdmissionId] = _pendingBySession.GetValueOrDefault(player.Admission.AdmissionId) + 1;
         _publicPackets.Enqueue(new RoutedPublicPacket(player.Admission.GatewayInstanceId, player.Admission.SessionId,
             player.Admission.AdmissionId, player.RouteEpoch, buffer, frame.Length, _time.GetTimestamp()));
+        _outboundQueued = true;
         return true;
     }
 

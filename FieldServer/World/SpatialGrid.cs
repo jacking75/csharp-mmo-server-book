@@ -9,7 +9,7 @@ namespace FieldServer.World;
 /// 엔티티 → 섹터 역방향 조회를 함께 들고 있다. 그래야 섹터를 옮길 때 격자 전체를 뒤지지 않고
 /// 이전 섹터에서 빼고 새 섹터에 넣는 것으로 끝난다. 같은 섹터 안의 이동은 아무 일도 하지 않는다.
 ///
-/// 이 자료는 Field 게임 루프 스레드에서만 만진다. 잠금이 없는 이유다.
+/// 이 자료는 Field 로직 스레드에서만 만진다. 잠금이 없는 이유다.
 /// </summary>
 public sealed class SpatialGrid(int sectorSize)
 {

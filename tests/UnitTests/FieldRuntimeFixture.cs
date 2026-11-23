@@ -31,8 +31,10 @@ internal sealed class FieldRuntimeFixture : IAsyncDisposable
         World = new FieldWorld(FieldFixtures.Stats(), FieldFixtures.NpcTypes(), Time, options);
         var registry = new AdmissionRegistry(options, Time, World);
         var client = new DbWorkerClient(new HttpClient(Handler) { BaseAddress = new Uri(options.DbWorkerUrl) }, options);
-        Processor = new DbOperationProcessor(client, options, NullLogger<DbOperationProcessor>.Instance);
-        Runtime = new FieldRuntime(registry, World, new AoiPublisher(World, options), new SkillCatalog(), FieldFixtures.Stats(), FieldFixtures.NpcTypes(), Processor, options, Time, NullLogger<FieldRuntime>.Instance);
+        // 로직 스레드는 띄우지 않는다. 테스트가 RunTick으로 큐를 비우며 한 틱씩 움직인다. DB 스레드는 진짜로 띄운다.
+        var logic = new LogicQueue();
+        Processor = new DbOperationProcessor(client, logic, options, NullLogger<DbOperationProcessor>.Instance);
+        Runtime = new FieldRuntime(registry, World, new AoiPublisher(World, options), new SkillCatalog(), FieldFixtures.Stats(), FieldFixtures.NpcTypes(), Processor, logic, options, Time, NullLogger<FieldRuntime>.Instance);
     }
 
     public Task JoinAsync() => JoinAsync(Admission);

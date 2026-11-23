@@ -101,8 +101,7 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
             {
                 var forwarded = MemoryPackSerializer.Deserialize<ForwardMoveInput>(session.Receive.Frame.Span);
                 if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
-                // 큐에 넣고 바로 다음 패킷을 읽는다. 여기서 기다리면 한 맵의 입력 처리량이
-                // 게임 루프 주기(초당 20건)에 묶인다.
+                // 로직 큐에 넣고 바로 다음 패킷을 읽는다. 처리는 로직 스레드가 들어오는 즉시 한다.
                 _runtime.QueueMove(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.Input);
                 continue;
             }
@@ -110,46 +109,34 @@ public sealed class FieldGameServer(FieldOptions options, FieldRuntime runtime, 
             {
                 var forwarded = MemoryPackSerializer.Deserialize<ForwardClientPacket>(session.Receive.Frame.Span);
                 if (forwarded is null || forwarded.RouteEpoch <= 0 || !Guid.TryParseExact(forwarded.AdmissionId, "N", out _)) continue;
-                // 전투·장비 요청은 DB 왕복이 섞여 있어 더더욱 수신 루프를 붙잡아서는 안 된다.
-                HandleClientPacketAsync(session, forwarded, token).Observe(_logger, "field client packet");
+                // 전투·장비 요청도 마찬가지다. DB 왕복은 로직 스레드가 DB 스레드에 맡기므로 수신 루프는 결과를 기다리지 않는다.
+                _runtime.QueueClientPacket(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.PublicPacket);
                 continue;
             }
             return;
         }
     }
 
-    private async Task HandleClientPacketAsync(LinkSession session, ForwardClientPacket forwarded, CancellationToken token)
-    {
-        try
-        {
-            await _runtime.QueueClientPacketAsync(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId,
-                forwarded.RouteEpoch, forwarded.PublicPacket, token);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception exception)
-        {
-            // 이 요청 하나가 실패했을 뿐이므로 링크는 살려 둔다. 대신 조용히 사라지게는 두지 않는다.
-            _logger.LogWarning(exception, "Client packet handling failed. Admission={AdmissionId}", forwarded.AdmissionId);
-        }
-    }
-
     /// <summary>
-    /// Field가 만들어 둔 것을 Gateway로 내보낸다. 시야 계산과 직렬화는 이미 게임 루프가 끝냈으므로
-    /// 여기서는 큐를 비우기만 한다. 게임 루프 왕복은 주기마다 한 번뿐이다.
+    /// Field가 만들어 둔 것을 Gateway로 내보낸다. 시야 계산과 직렬화는 이미 로직 스레드가 끝냈으므로 여기서는 큐를 비우기만 한다.
+    /// 주기를 두지 않는다 — 로직 스레드가 보낼 것을 만들면 신호(<see cref="FieldRuntime.OutboundReady"/>)를 켜고, 이 루프는 그 즉시 가져가 보낸다.
+    /// 앞 묶음을 다 보낸 뒤에야 다음 묶음을 가져가므로, 느린 링크에서는 패킷이 Field 큐에 남아 세션별 상한(시야 갱신 건너뛰기)이 작동한다.
     /// </summary>
     private async Task SendOutboundAsync(LinkSession session, CancellationTokenSource linkCancellation)
     {
         var token = linkCancellation.Token;
         try
         {
-            using var timer = new PeriodicTimer(FieldWorld.TickPeriod);
-            while (await timer.WaitForNextTickAsync(token))
+            while (!token.IsCancellationRequested)
             {
+                // 가져가기 전에 신호를 잡는다. 가져간 뒤에 잡으면 그 사이에 쌓인 패킷의 신호를 놓쳐 다음 신호까지 늦는다.
+                var ready = _runtime.OutboundReady;
                 var outbound = await _runtime.TakeOutboundAsync(session.GatewayInstanceId, token);
                 foreach (var transfer in outbound.Transfers)
                     await session.SendAsync(transfer, InternalFieldPacketId.FieldTransferRequest, token);
                 foreach (var routed in outbound.Packets)
                     await session.SendForwardAsync(routed, token);
+                await ready.WaitAsync(token);
             }
         }
         catch (OperationCanceledException) { }

@@ -162,7 +162,7 @@ dotnet artifacts\publish\data-pipeline\DataPipeline.dll --import --provider MySq
 4. 호스트를 종료한다.
 
 drain은 `IHostedLifecycleService.StoppingAsync`에서 돈다. 호스트는 어떤 서비스의 `StopAsync`도 부르기 전에
-모든 서비스의 `StoppingAsync`를 먼저 부르므로, **웹 서버(Kestrel)·게임 루프·DB 큐가 모두 살아 있는 채로** 저장을 끝낼 수 있다.
+모든 서비스의 `StoppingAsync`를 먼저 부르므로, **웹 서버(Kestrel)·Field 로직 스레드·DB 스레드가 모두 살아 있는 채로** 저장을 끝낼 수 있다.
 그래서 drain 내내 `/health/live`는 200, `/health/ready`는 503으로 응답한다 — 오케스트레이터가 마무리 중인 프로세스를
 죽은 것으로 읽지 않는다(예전에는 drain을 `StopAsync`에서 돌려 웹 서버가 먼저 닫혀 둘 다 응답이 없었다).
 
@@ -959,7 +959,7 @@ M01은 처음에 자체 헤더 `X-Request-Id`와 전용 `DelegatingHandler`를 �
 
 TCP 봉투에 상관 ID를 싣는 것은 **프로토콜 버저닝·패킷 무결성 쪽의 몫**이다([패킷 규약](../mmorpg-server-architecture-book.html#ch03)). 억지로 잇지 않았다. 이 구간은 여전히 끊긴다.
 
-**요청이 없는 배경 루프는 이어 붙였다.** 게임 로그 전송(`GameLogClient`)·게임 로그 적재(`GameLogWriter`)·Field의 표 읽기 재시도는 일을 한 번 할 때마다 `BackgroundActivity.Start`로 새 루트 span을 연다(`ActivitySource` `MMORPG.Background`). 그 안의 로그와 나가는 HTTP 호출(`traceparent`)이 같은 ID를 공유하므로, 예를 들어 표 읽기 실패 때 Field의 `Catalog load failed` 로그와 DBWorker의 DB 오류 로그가 한 ID로 묶인다. 이전에는 이 로그들의 상관 ID가 비어 있었고 DBWorker는 매번 새 ID를 만들었다. 50ms 틱 루프 안에서는 쓰지 않는다.
+**요청이 없는 배경 루프는 이어 붙였다.** 게임 로그 전송(`GameLogClient`)·게임 로그 적재(`GameLogWriter`)·Field의 표 읽기 재시도는 일을 한 번 할 때마다 `BackgroundActivity.Start`로 새 루트 span을 연다(`ActivitySource` `MMORPG.Background`). 그 안의 로그와 나가는 HTTP 호출(`traceparent`)이 같은 ID를 공유하므로, 예를 들어 표 읽기 실패 때 Field의 `Catalog load failed` 로그와 DBWorker의 DB 오류 로그가 한 ID로 묶인다. 이전에는 이 로그들의 상관 ID가 비어 있었고 DBWorker는 매번 새 ID를 만들었다. 틱 안에서는 쓰지 않는다. Field의 표 읽기는 로직 스레드가 시도마다 span을 열고 DB 스레드가 그 문맥을 이어받아 DBWorker 호출에 싣는다.
 
 <a id="observability-16"></a>
 
@@ -1042,14 +1042,15 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 틱이 밀리면 **모든 플레이어의 체감이 동시에** 나빠진다. 그래서 두 가지를 나눠서 잰다.
 
-- **`field_tick_duration_seconds`** — 한 틱이 실제로 일한 시간(커맨드 드레인 + 월드 tick + 포털 검사 + 저장 시작)
+- **`field_tick_duration_seconds`** — 한 틱이 실제로 일한 시간(월드 tick + 포털 검사 + 시야 + 저장 시작). 패킷·DB 결과는 틱을 기다리지 않고 틱 사이에 처리되므로 여기 들어가지 않는다
 - **`field_tick_delay_seconds`** — 직전 틱 시작부터 이번 틱 시작까지의 간격에서 50ms를 뺀 값
+- **`field_tick_commands`** — 직전 틱 이후 로직 스레드가 처리한 일감(패킷·DB 결과·내부 요청) 수
 
-**왜 나누는가**: duration이 짧은데 delay만 크면 원인이 루프 **바깥**(GC 일시정지, ThreadPool 기아, 타이머 해상도)이고, 둘이 함께 커지면 루프가 감당 못 하는 것이다. **원인이 다르면 대응이 다르다.** 이 구분이 실제로 기준선의 결론을 갈랐다.
+**왜 나누는가**: duration이 짧은데 delay만 크면 원인이 틱 **바깥**(틱 사이의 일감 처리가 길어짐, GC 일시정지)이고, 둘이 함께 커지면 로직 스레드가 감당 못 하는 것이다. **원인이 다르면 대응이 다르다.** 이 구분이 실제로 기준선의 결론을 갈랐다.
 
-**왜 절대 예정 시각을 안 쓰는가**: `PeriodicTimer`는 놓친 틱을 쌓아 두지 않는다. `nextScheduled += 50ms`로 유지하면 한 번 크게 밀린 뒤 **영원히 어긋난 값**을 뱉는다. 인접 틱 간격 기준이면 스스로 재동기화된다.
+**왜 절대 예정 시각을 안 쓰는가**: 로직 스레드는 밀린 틱을 몰아서 따라잡지 않는다 — 다음 틱 시각이 이미 지났으면 지금부터 한 주기 뒤로 다시 잡는다. 그래서 "원래 예정 시각"을 기준으로 재면 한 번 크게 밀린 뒤 **영원히 어긋난 값**을 뱉는다. 인접 틱 간격 기준이면 스스로 재동기화된다.
 
-**측정이 측정을 방해하지 않게**: 50ms 루프 안에서는 `TagList`(구조체)와 미리 만든 상수 문자열만 쓴다. 접속자 수 게이지는 루프가 밀어 넣고 스크레이프 스레드가 `Volatile.Read`로 읽는다 — 다른 스레드가 월드 자료구조(딕셔너리)를 들여다보지 않게 하려는 목적이다. 큐 깊이(`ConcurrentQueue.Count`)와 마지막 틱 나이는 스레드 안전하므로 **읽는 순간 계산**한다. 루프가 밀어 넣던 때는 루프가 멈추면 큐에 8,192건이 쌓여도 게이지가 0이었다. 히스토그램 버킷 경계는 `InstrumentAdvice<T>`로 계기 정의에 박았다(기본 버킷은 ms 기준 0~1000이라 50ms 루프에 전혀 맞지 않는다).
+**측정이 측정을 방해하지 않게**: 로직 스레드 안에서는 `TagList`(구조체)와 미리 만든 상수 문자열만 쓴다. 접속자 수 게이지는 로직 스레드가 밀어 넣고 스크레이프 스레드가 `Volatile.Read`로 읽는다 — 다른 스레드가 월드 자료구조(딕셔너리)를 들여다보지 않게 하려는 목적이다. 큐 깊이(`ConcurrentQueue.Count`)와 마지막 틱 나이는 스레드 안전하므로 **읽는 순간 계산**한다. 루프가 밀어 넣던 때는 루프가 멈추면 큐에 8,192건이 쌓여도 게이지가 0이었다. 히스토그램 버킷 경계는 `InstrumentAdvice<T>`로 계기 정의에 박았다(기본 버킷은 ms 기준 0~1000이라 50ms 루프에 전혀 맞지 않는다).
 
 시계는 Q02가 주입한 `TimeProvider`를 쓴다. 새 `Stopwatch`를 만들지 않는다.
 
@@ -1063,7 +1064,7 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 
 #### liveness와 readiness는 목적이 다르다
 
-- **`/health/live`** — 프로세스와 게임 루프가 살아 있는가**만** 본다. **의존성을 보지 않는다.** liveness가 의존성 때문에 실패하면 오케스트레이터가 멀쩡한 프로세스를 죽인다.
+- **`/health/live`** — 프로세스와 Field 로직 스레드(틱)가 살아 있는가**만** 본다. **의존성을 보지 않는다.** liveness가 의존성 때문에 실패하면 오케스트레이터가 멀쩡한 프로세스를 죽인다.
 - **`/health/ready`** — 트래픽을 받을 준비가 됐는가. 의존성을 본다.
 
 | 서버 | `/health/live` | `/health/ready` |
@@ -1075,7 +1076,7 @@ Prometheus 노출 이름 기준이다(`.` → `_`, 단위·`_total` 접미사는
 | Login | 프로세스 응답 | `redis` + `database`(Account 접속과 `Account` 표 존재) |
 | CharacterInfo | 프로세스 응답 | `redis` |
 
-게임 루프 신호가 있는 서버는 Field뿐이라 나머지는 "프로세스가 응답하는가"가 그대로 liveness다.
+틱 신호를 liveness에 쓰는 서버는 Field뿐이라 나머지는 "프로세스가 응답하는가"가 그대로 liveness다.
 
 **여기에 정상 종료(drain) 기능이 `not-draining` 체크를 하나 더 얹었다.** 여섯 서버 전부 readiness에 붙는다. 종료가 시작되면 이 체크가 즉시 실패해 앞단이 그 프로세스를 후보에서 뺀다. **liveness는 건드리지 않는다** — 마무리 중인 프로세스는 아직 정상이고, 이때 죽이면 저장이 끊긴다. 이것이 실제로 성립하도록 drain은 `IHostedLifecycleService.StoppingAsync`에서 돈다: 웹 서버가 닫히기 전이라 drain 내내 liveness는 200, readiness는 503으로 응답한다(`ServiceDrainOrderTests`). 서비스 등록소(`ServiceHeartbeat`)의 등록도 readiness를 따른다 — 준비되기 전에는 올리지 않고, 준비가 풀리면(종료 시작 포함) 1초 안에 거둔다.
 
@@ -1206,13 +1207,13 @@ jaeger-all-in-one --collector.otlp.enabled=true
 histogram_quantile(0.99, sum by (le, service) (rate(field_tick_delay_seconds_bucket[1m])))
 ```
 
-- **delay만 크고 duration은 작다** → 원인이 루프 바깥이다. 2단계로.
-- **둘 다 크다** → 루프가 감당 못 한다. `field_tick_commands`와 `field_queue_depth`를 본다.
+- **delay만 크고 duration은 작다** → 원인이 틱 바깥이다. `field_tick_commands`가 함께 크면 틱 사이 일감 처리가 길어진 것이고, 아니면 2단계로.
+- **둘 다 크다** → 로직 스레드가 감당 못 한다. `field_tick_commands`와 `field_queue_depth`를 본다.
 - **둘 다 작은데 체감이 나쁘다** → 루프는 결백하다. 3단계로. **기준선에서 실제로 이 경우였다.**
 
 <a id="observability-30"></a>
 
-#### 2단계 — 루프 바깥: GC · ThreadPool
+#### 2단계 — 틱 바깥: GC · ThreadPool
 
 ```promql
 rate(dotnet_gc_pause_time_seconds_total[1m])      # 초당 GC 정지 시간
@@ -1220,7 +1221,7 @@ dotnet_thread_pool_queue_length_total             # 스레드 기아
 rate(dotnet_gc_heap_total_allocated_bytes_total[1m])
 ```
 
-참고값: 기준선의 32봇 부하에서 **GC 정지는 100초 동안 32ms**, ThreadPool 큐 길이는 **0**이었다. 이보다 크게 벗어나면 그때는 진짜 용의자다.
+참고값: 기준선의 32봇 부하에서 **GC 정지는 100초 동안 32ms**, ThreadPool 큐 길이는 **0**이었다. 이보다 크게 벗어나면 그때는 진짜 용의자다. Field의 로직 스레드와 DB 스레드는 ThreadPool이 아닌 전용 스레드라 ThreadPool 기아의 영향을 받지 않는다 — ThreadPool은 링크 I/O와 HTTP 처리를 맡는다.
 
 <a id="observability-31"></a>
 
@@ -1309,7 +1310,7 @@ app.MapGameServerHealthChecks();
 - (측정 시점 13프로세스 구성) 프로세스가 각자의 로그 파일에 쓰고 섞임 0건. 하나의 `CorrelationId`가 3서버 로그에 나타나는 사례 25건.
 - (측정 시점 13프로세스 구성) 전부 `/metrics` 200 응답. 32봇 부하 2회 동안 틱 지연 히스토그램 정상 수집.
 - `/health/live`·`/health/ready`의 판정 분리(DBWorker를 내린 채 Field만 띄워 확인).
-- `traceparent`를 실어 보낸 요청이 Field와 DBWorker 로그에 같은 TraceId로 남는 것. **Field의 DB 큐(`DbOperationProcessor`)를 건너서도 유지된다** — 큐가 실행 흐름을 끊으므로 enqueue 시점에 `Activity.Current`를 캡처해 배경 루프에서 복원한다.
+- `traceparent`를 실어 보낸 요청이 Field와 DBWorker 로그에 같은 TraceId로 남는 것. **Field의 로직 스레드와 DB 스레드(`DbOperationProcessor`)를 건너서도 유지된다** — 큐가 실행 흐름을 끊으므로 HTTP 요청을 로직 큐에 넣을 때(`OnLoopAsync`)와 DB 요청을 DB 스레드 줄에 넣을 때 `Activity.Current`를 캡처해 건너편 스레드에서 복원한다.
 - DBWorker의 리미터 거절·DB 오류 분류·재시도 카운터를 의도적으로 유발해 수치 일치 확인.
 - Redis를 띄운 상태로 Gateway·Login·CharacterInfo를 포함한 전체 기동과 `Start-Servers.ps1`의 폴링 기동을 실제로 수행했다.
 - drain 로그(`Field drained. Characters=8 Failed=0`, `Gateway drained. Sessions=6 Remaining=0`)와 `/internal/shutdown` 후 4.9초 내 종료.

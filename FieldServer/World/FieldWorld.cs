@@ -6,7 +6,7 @@ namespace FieldServer.World;
 
 public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeProvider time, FieldOptions? options = null)
 {
-    /// <summary>Field 게임 루프의 주기. NPC 이동 거리 계산도 이 값을 쓴다.</summary>
+    /// <summary>Field 틱 주기. NPC 이동 거리 계산도 이 값을 쓴다.</summary>
     public static readonly TimeSpan TickPeriod = TimeSpan.FromMilliseconds(50);
 
     // 입력이 끊긴 뒤 관성으로 움직이는 시간. 경과 시간이라 단조 증가 눈금으로 잰다.
