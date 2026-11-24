@@ -5680,7 +5680,7 @@ await transaction.CommitAsync(token);</code></pre>
     const stash = (m, cls) => {
       const idx = tokens.length;
       tokens.push(`<span class="${cls}">${escapeHtml(m)}</span>`);
-      return `\u0001${idx}\u0002`;
+      return `\u0001T${idx}\u0002`;
     };
     let s = raw;
     if (lang === 'csharp' || lang === 'cs') {
@@ -5700,7 +5700,7 @@ await transaction.CommitAsync(token);</code></pre>
     } else {
       s = escapeHtml(s);
     }
-    s = s.replace(/\u0001(\d+)\u0002/g, (_, i) => tokens[Number(i)]);
+    s = s.replace(/\u0001T(\d+)\u0002/g, (_, i) => tokens[Number(i)]);
     el.innerHTML = s;
   });
 
