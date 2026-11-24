@@ -111,12 +111,7 @@ public sealed partial class FieldAdmissionProcessor
         };
         if (!await PostOkAsync(FieldUri(target, "internal/field/transfer/prepare"), prepare, token))
         {
-            await PostOkAsync(FieldUri(source, "internal/field/transfer/cancel"), sourceTransfer, token);
-            if (chosenChannel)
-            {
-                ReplyChannelChange(request.SessionId, ChannelChangeResult.Failed, current.User.ChannelId, request.SourceMapId, current);
-            }
-
+            await ReleaseSourceAsync(request, current, source, chosenChannel, ChannelChangeResult.Failed, token);
             return;
         }
 
@@ -124,15 +119,7 @@ public sealed partial class FieldAdmissionProcessor
         {
             // 원래 Field 가 아직 이 사람을 "전이 중"으로 붙잡고 있을 수 있다. 풀어 주지 않으면 재접속 전까지 움직이지 못한다.
             // 이미 저장·퇴장까지 끝난 뒤 응답만 잃은 경우라면 취소는 대상이 없어 아무 일도 하지 않는다.
-            if (chosenChannel)
-            {
-                ReplyChannelChange(request.SessionId, ChannelChangeResult.Failed, current.User.ChannelId, request.SourceMapId, current);
-            }
-            else
-            {
-                await PostOkAsync(FieldUri(source, "internal/field/transfer/cancel"), sourceTransfer, token);
-            }
-
+            await ReleaseSourceAsync(request, current, source, chosenChannel, ChannelChangeResult.Failed, token);
             return;
         }
 
@@ -140,22 +127,35 @@ public sealed partial class FieldAdmissionProcessor
         CompleteTransfer(request, current, activated, transfer.RouteEpoch, targetChannelId, chosenChannel);
     }
 
-    /// <summary>도착할 Field 가 없다. 사람이 고른 채널이면 알리고, 포털이면 출발 Field 의 전이 중 표시만 푼다.</summary>
+    /// <summary>
+    /// 도착할 Field 가 없다. 출발 Field 의 전이 중 표시를 풀고, 사람이 고른 채널이면 알린다.
+    /// 포털은 알릴 상대가 없다. 도착 Field 가 돌아오면 포털 재시도 유예 뒤에 다시 시도된다.
+    /// </summary>
     private async Task RejectMissingTargetAsync(FieldTransferRequest request, FieldAdmissionCommand current,
         FieldRouteOptions source, bool chosenChannel, CancellationToken token)
     {
-        // 사람이 고른 채널이 없으면 그 사실을 알려야 한다(ReplyChannelChange 가 취소도 함께 보낸다).
-        // 포털은 알릴 상대가 없으므로 출발 Field 의 전이 중 표시만 푼다. 도착 Field 가 돌아오면 다음 틱에 다시 시도된다.
-        if (chosenChannel)
-        {
-            ReplyChannelChange(
-                request.SessionId, ChannelChangeResult.ChannelNotFound, current.User.ChannelId, request.SourceMapId, current);
-        }
-        else
+        if (!chosenChannel)
         {
             _logger.LogWarning("Portal target has no Field. Session={SessionId} Map={SourceMapId}->{TargetMapId}",
                 request.SessionId, request.SourceMapId, request.TargetMapId);
-            await CancelSourceTransferAsync(request, current, source, token);
+        }
+
+        await ReleaseSourceAsync(request, current, source, chosenChannel, ChannelChangeResult.ChannelNotFound, token);
+    }
+
+    /// <summary>
+    /// 전이가 실패해 원래 자리에 남는다. 출발 Field 의 "전이 중" 표시를 풀고, 사람이 고른 채널 변경이었으면 결과를 알린다.
+    ///
+    /// 순서가 중요하다 — 취소가 Field 에서 처리된 <b>뒤에</b> 알린다. 먼저 알리면 클라이언트가 곧바로 다시 고른 채널 변경이
+    /// 취소보다 먼저 Field 에 닿아, 아직 전이 중이라는 이유(Busy)로 거절된다.
+    /// </summary>
+    private async Task ReleaseSourceAsync(FieldTransferRequest request, FieldAdmissionCommand current, FieldRouteOptions source,
+        bool chosenChannel, ChannelChangeResult result, CancellationToken token)
+    {
+        await CancelSourceTransferAsync(request, current, source, token);
+        if (chosenChannel)
+        {
+            ReplyChannelChange(request.SessionId, result, current.User.ChannelId);
         }
     }
 
@@ -189,7 +189,7 @@ public sealed partial class FieldAdmissionProcessor
         // 채널을 고른 쪽에는 결과를 먼저 알린다. 그다음 오는 MapChanged 가 실제 도착지다.
         if (chosenChannel)
         {
-            ReplyChannelChange(request.SessionId, ChannelChangeResult.None, targetChannelId, request.TargetMapId, moved);
+            ReplyChannelChange(request.SessionId, ChannelChangeResult.None, targetChannelId);
         }
 
         var changed = MemoryPack.MemoryPackSerializer.Serialize(new MapChanged
@@ -205,27 +205,9 @@ public sealed partial class FieldAdmissionProcessor
         _connections.Send(request.SessionId, changed);
     }
 
-    /// <summary>
-    /// 채널 변경의 결과를 클라이언트에 알린다. 전이가 실패해 원래 자리에 남은 경우에는
-    /// 그 Field 가 이 사람을 아직 "전이 중"으로 붙잡고 있으므로 함께 풀어 준다 —
-    /// 풀지 않으면 이동도 전투도 막힌 채로 남는다.
-    /// </summary>
-    private void ReplyChannelChange(string sessionId, ChannelChangeResult result, int channelId, int mapId, FieldAdmissionCommand command)
+    /// <summary>채널 변경의 결과를 클라이언트에 알린다. 실패라면 부르기 전에 출발 Field 의 전이 중 표시를 풀어 두어야 한다(<see cref="ReleaseSourceAsync"/>).</summary>
+    private void ReplyChannelChange(string sessionId, ChannelChangeResult result, int channelId)
     {
-        if (result != ChannelChangeResult.None && _routes.TryGet(mapId, command.User.ChannelId, out var route))
-        {
-            var cancel = new FieldTransferCommitRequest
-            {
-                TransferId = Guid.NewGuid().ToString("N"),
-                GatewayInstanceId = _gatewayInstanceId,
-                SessionId = sessionId,
-                AdmissionId = command.AdmissionId,
-                RouteEpoch = command.RouteEpoch,
-            };
-            PostOkAsync(FieldUri(route, "internal/field/transfer/cancel"), cancel, CancellationToken.None)
-                .Observe(_logger, "field transfer cancellation");
-        }
-
         var data = MemoryPack.MemoryPackSerializer.Serialize(new ChannelChangeResponse { Result = (short)result, ChannelId = channelId });
         PacketHeader.Write(data, PacketId.ChannelChangeResponse);
         _connections.Send(sessionId, data);

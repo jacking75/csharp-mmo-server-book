@@ -7495,7 +7495,7 @@ private void ChangeChannel(PlayerState player, int targetChannelId)
   </p>
   <div class="code-box">
     <div class="code-header">
-      <span class="code-path"><span class="code-lang">C#</span> GatewayServer/Handlers/FieldAdmissionProcessor.Transfer.cs — TransferAsync(채널 결정) · ReplyChannelChange</span>
+      <span class="code-path"><span class="code-lang">C#</span> GatewayServer/Handlers/FieldAdmissionProcessor.Transfer.cs — TransferAsync(채널 결정) · ReleaseSourceAsync · ReplyChannelChange</span>
       <button class="copy-btn" type="button">복사</button>
     </div>
     <pre><code data-lang="csharp">// TransferAsync 첫 부분 — 12.2절에서 /* */ 로 줄였던 채널 결정
@@ -7508,27 +7508,24 @@ if (targetChannelId == 0 || !_routes.TryGet(request.TargetMapId, targetChannelId
     await RejectMissingTargetAsync(request, current, source, chosenChannel, token);   // 채널 변경이면 ChannelNotFound 응답
     return;
 }
-/* ... prepare 실패 · commit 실패 시 chosenChannel 이면 ReplyChannelChange(Failed) ... */
+/* ... prepare 실패 · commit 실패도 ReleaseSourceAsync(..., ChannelChangeResult.Failed, token) ... */
 
-/// 채널 변경의 결과를 클라이언트에 알린다. 전이가 실패해 원래 자리에 남은 경우에는
-/// 그 Field 가 이 사람을 아직 "전이 중"으로 붙잡고 있으므로 함께 풀어 준다 —
-/// 풀지 않으면 이동도 전투도 막힌 채로 남는다.
-private void ReplyChannelChange(string sessionId, ChannelChangeResult result, int channelId, int mapId, FieldAdmissionCommand command)
+/// 전이가 실패해 원래 자리에 남는다. 출발 Field 의 "전이 중" 표시를 풀고, 사람이 고른 채널 변경이었으면 결과를 알린다.
+///
+/// 순서가 중요하다 — 취소가 Field 에서 처리된 뒤에 알린다. 먼저 알리면 클라이언트가 곧바로 다시 고른 채널 변경이
+/// 취소보다 먼저 Field 에 닿아, 아직 전이 중이라는 이유(Busy)로 거절된다.
+private async Task ReleaseSourceAsync(FieldTransferRequest request, FieldAdmissionCommand current, FieldRouteOptions source,
+    bool chosenChannel, ChannelChangeResult result, CancellationToken token)
 {
-    if (result != ChannelChangeResult.None &amp;&amp; _routes.TryGet(mapId, command.User.ChannelId, out var route))
+    await CancelSourceTransferAsync(request, current, source, token);
+    if (chosenChannel)
     {
-        var cancel = new FieldTransferCommitRequest
-        {
-            TransferId = Guid.NewGuid().ToString("N"),
-            GatewayInstanceId = _gatewayInstanceId,
-            SessionId = sessionId,
-            AdmissionId = command.AdmissionId,
-            RouteEpoch = command.RouteEpoch,
-        };
-        PostOkAsync(FieldUri(route, "internal/field/transfer/cancel"), cancel, CancellationToken.None)
-            .Observe(_logger, "field transfer cancellation");
+        ReplyChannelChange(request.SessionId, result, current.User.ChannelId);
     }
+}
 
+private void ReplyChannelChange(string sessionId, ChannelChangeResult result, int channelId)
+{
     var data = MemoryPack.MemoryPackSerializer.Serialize(new ChannelChangeResponse { Result = (short)result, ChannelId = channelId });
     PacketHeader.Write(data, PacketId.ChannelChangeResponse);
     _connections.Send(sessionId, data);
@@ -7538,7 +7535,8 @@ private void ReplyChannelChange(string sessionId, ChannelChangeResult result, in
     <h5>🔍 채널 변경이 포털과 갈라지는 지점</h5>
     <ol>
       <li><strong>채널을 누가 정하나</strong>: <code>TargetChannelId &gt; 0</code>이면 사람이 고른 채널(<code>chosenChannel</code>)을 그대로 씁니다. 포털이면 <code>ResolveChannel</code>이 정합니다(아래).</li>
-      <li><strong>실패를 알릴 상대가 있다</strong>: 포털은 실패해도 알릴 사람이 없어 출발 Field의 전이 잠금만 풀지만, 채널 변경은 클라이언트가 응답을 기다립니다. 그래서 실패 지점마다 <code>ReplyChannelChange</code>가 결과(<code>ChannelNotFound</code>·<code>Failed</code>)를 보내고, 같은 자리에서 출발 Field에 <code>cancel</code>을 보내 전이 잠금도 풉니다.</li>
+      <li><strong>실패를 알릴 상대가 있다</strong>: 포털은 실패해도 알릴 사람이 없어 출발 Field의 전이 잠금만 풀지만, 채널 변경은 클라이언트가 응답을 기다립니다. 그래서 실패 지점마다 <code>ReleaseSourceAsync</code>가 출발 Field에 <code>cancel</code>을 보내 전이 잠금을 풀고, 그 응답이 온 <strong>뒤에</strong> 결과(<code>ChannelNotFound</code>·<code>Failed</code>)를 보냅니다.</li>
+      <li><strong>취소를 기다렸다가 알리는 이유</strong>: 예전에는 취소를 보내 놓고 결과를 기다리지 않은 채 바로 알렸습니다. 거절을 받은 클라이언트가 곧바로 다른 채널을 고르면, 그 요청이 취소보다 먼저 Field에 닿아 아직 전이 중이라며 <code>Busy</code>로 거절됐습니다. 종단 검사가 이 순서로 간헐적으로 실패해서 드러났습니다. Field의 <code>CancelTransferAsync</code>는 로직 스레드에서 잠금을 푼 뒤에 HTTP 응답을 돌려주므로, 그 응답을 기다린 뒤 알리면 다음 요청은 반드시 풀린 상태를 봅니다.</li>
       <li><strong>성공하면 응답 두 개</strong>: 12.2절의 <code>CompleteTransfer</code>에서 <code>chosenChannel</code>이면 <code>ChannelChangeResponse(None)</code>를 먼저 보내고, 이어서 실제 도착 정보인 <code>MapChanged</code>를 보냅니다.</li>
     </ol>
   </div>
