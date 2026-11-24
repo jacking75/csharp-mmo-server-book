@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -75,39 +75,10 @@ public class EnterFieldQueueController : ControllerBase
                 return;
             }
 
-            var deadline = DateTimeOffset.UtcNow + MaxWait;
-            var lastPosition = int.MinValue;
-            var lastSentAt = DateTimeOffset.MinValue;
-
-            while (!token.IsCancellationRequested)
+            if (!await WaitForAdmissionAsync(request.WorldId, userInfo.AccountId, owner, token))
             {
-                if (!await _redis.RenewQueueStreamAsync(userInfo.AccountId, owner)) return;
-                var admission = await _redis.TryAdmitAsync(request.WorldId, userInfo.AccountId, _access.WorldCapacity);
-                if (admission.Admitted) break;
-
-                var now = DateTimeOffset.UtcNow;
-                if (admission.Position != lastPosition || now - lastSentAt >= KeepAliveInterval)
-                {
-                    lastPosition = admission.Position;
-                    lastSentAt = now;
-                    await WriteAsync(new PkEnterFieldRes
-                    {
-                        Result = ErrorCode.LoginQueued,
-                        QueuePosition = admission.Position,
-                        EnterFieldToken = string.Empty,
-                        WorldAddressIp = string.Empty,
-                        WorldAddressPort = string.Empty,
-                    }, token);
-                }
-
-                // 시한을 넘겼으면 여기서 접는다. 줄에서 빠지는 것이 아니라 연결만 닫는 것이라,
-                // 클라이언트가 다시 열면 Redis 에 남아 있는 순번을 그대로 이어받는다.
-                if (now >= deadline) return;
-                try { await Task.Delay(PollInterval, token); }
-                catch (OperationCanceledException) { return; }
+                return;
             }
-
-            if (token.IsCancellationRequested) return;
 
             // 자리가 났다. 여기서부터는 평소의 입장 경로 그대로다 — 정원 판정은 이미 통과했으므로
             // 아래 호출 안의 대기열 검사는 곧바로 통과한다.
@@ -127,6 +98,67 @@ public class EnterFieldQueueController : ControllerBase
             await _redis.ReleaseQueueStreamAsync(userInfo.AccountId, owner);
         }
     }
+
+    /// <summary>
+    /// 자리가 날 때까지 줄을 다시 읽으며 순번이 바뀔 때만 내려보낸다.
+    /// 자리가 났으면 true, 스트림을 빼앗겼거나 시한을 넘겼거나 연결이 끊겼으면 false다.
+    /// </summary>
+    private async Task<bool> WaitForAdmissionAsync(Int32 worldId, Int64 accountId, String owner, CancellationToken token)
+    {
+        var deadline = DateTimeOffset.UtcNow + MaxWait;
+        var lastPosition = int.MinValue;
+        var lastSentAt = DateTimeOffset.MinValue;
+
+        while (!token.IsCancellationRequested)
+        {
+            if (!await _redis.RenewQueueStreamAsync(accountId, owner))
+            {
+                return false;
+            }
+
+            var admission = await _redis.TryAdmitAsync(worldId, accountId, _access.WorldCapacity);
+            if (admission.Admitted)
+            {
+                break;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            if (admission.Position != lastPosition || now - lastSentAt >= KeepAliveInterval)
+            {
+                lastPosition = admission.Position;
+                lastSentAt = now;
+                await WriteQueuePositionAsync(admission.Position, token);
+            }
+
+            // 시한을 넘겼으면 여기서 접는다. 줄에서 빠지는 것이 아니라 연결만 닫는 것이라,
+            // 클라이언트가 다시 열면 Redis 에 남아 있는 순번을 그대로 이어받는다.
+            if (now >= deadline)
+            {
+                return false;
+            }
+
+            try
+            {
+                await Task.Delay(PollInterval, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        return !token.IsCancellationRequested;
+    }
+
+    private Task WriteQueuePositionAsync(Int32 position, CancellationToken token)
+        => WriteAsync(new PkEnterFieldRes
+        {
+            Result = ErrorCode.LoginQueued,
+            QueuePosition = position,
+            EnterFieldToken = string.Empty,
+            WorldAddressIp = string.Empty,
+            WorldAddressPort = string.Empty,
+        }, token);
 
     private async Task WriteAsync(PkEnterFieldRes payload, CancellationToken token)
     {

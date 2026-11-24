@@ -87,15 +87,20 @@ public static class Security
         var result = new Char[length];
         var buffer = new Byte[length];
         var filled = 0;
+
         while (filled < length)
         {
             RandomNumberGenerator.Fill(buffer);
             foreach (var value in buffer.Where(value => value <= limit))
             {
                 result[filled++] = AllowableCharacters[value % alphabet];
-                if (filled == length) break;
+                if (filled == length)
+                {
+                    break;
+                }
             }
         }
+
         return new String(result);
     }
 }

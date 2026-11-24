@@ -51,6 +51,7 @@ public class AccountSanctionRepository : IAccountSanctionRepository
         using var writeLease = await DatabaseWriteGate.EnterAsync(_dialect.Provider);
         await using var connection = await _connections.OpenAsync("Account");
         using var db = _connections.CreateQueryFactory(connection);
+
         var values = new
         {
             sanction.Kind,

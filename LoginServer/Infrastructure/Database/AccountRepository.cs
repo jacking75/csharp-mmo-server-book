@@ -80,6 +80,7 @@ public class AccountRepository : IAccountRepository
                 _logger.LogError("[AccountRepository.VerifyAccount] unreadable HashParams. AccountId: {AccountId}", account.AccountId);
                 return (ErrorCode.LoginFailPwNotMatch, 0);
             }
+
             var candidate = legacy
                 ? Security.MakeLegacyHashingPassWord(account.SaltValue, pw)
                 : Security.MakeHashingPassWord(account.SaltValue, pw, storedIterations);
@@ -91,7 +92,11 @@ public class AccountRepository : IAccountRepository
             }
 
             // 예전 방식이거나 현재 정책보다 반복 횟수가 적은 해시는 이 로그인에서 새 정책으로 다시 저장한다.
-            if (legacy || storedIterations < Security.Iterations) await UpgradeHashAsync(email, pw);
+            if (legacy || storedIterations < Security.Iterations)
+            {
+                await UpgradeHashAsync(email, pw);
+            }
+
             return (ErrorCode.None, account.AccountId);
         }
         catch (Exception e)
@@ -111,6 +116,7 @@ public class AccountRepository : IAccountRepository
         {
             using var writeLease = await DatabaseWriteGate.EnterAsync(_dialect.Provider);
             var saltValue = Security.SaltString();
+
             await using var connection = await _connections.OpenAsync("Account");
             using var db = _connections.CreateQueryFactory(connection);
             await db.Query("Account").Where("Email", email).UpdateAsync(new
@@ -121,6 +127,7 @@ public class AccountRepository : IAccountRepository
                 HashParams = Security.HashParams,
                 HashVersion = Security.HashVersion
             });
+
             _logger.LogInformation("[AccountRepository.UpgradeHash] Email: {Email}", LogMask.Fingerprint(email));
         }
         catch (Exception e)

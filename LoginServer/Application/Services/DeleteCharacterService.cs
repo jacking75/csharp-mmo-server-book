@@ -36,7 +36,11 @@ public class DeleteCharacterService
         }
 
         var character = list.Data.Characters.SingleOrDefault(x => x.Nickname == nickName);
-        if (character is null) return ErrorCode.CharacterNotExist;
+        if (character is null)
+        {
+            return ErrorCode.CharacterNotExist;
+        }
+
         // 다음 Login API 프로토콜 개정에서 클라이언트 RequestId를 받아 재시도도 같은 DB 영수증을 쓰게 한다.
         var response = await _characters.DeleteAsync(worldId, accountId, character.CharacterId, nickName, Guid.NewGuid().ToString("N"));
         errorCode = CharacterServiceErrorMapper.ToLoginError(response.Result, response.CharacterErrorCode);

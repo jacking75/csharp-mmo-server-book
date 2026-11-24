@@ -32,8 +32,16 @@ public class MaintenanceStateRepository(IRelationalConnectionFactory connections
         using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider);
         await using var connection = await connections.OpenAsync("Account");
         using var db = connections.CreateQueryFactory(connection);
-        var values = new { StateJson = JsonSerializer.Serialize(state), UpdatedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        var values = new
+        {
+            StateJson = JsonSerializer.Serialize(state),
+            UpdatedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        };
+
         var updated = await db.Query(Table).Where("Id", SingleRowId).UpdateAsync(values);
-        if (updated == 0) await db.Query(Table).InsertAsync(new { Id = SingleRowId, values.StateJson, values.UpdatedAtUnixMs });
+        if (updated == 0)
+        {
+            await db.Query(Table).InsertAsync(new { Id = SingleRowId, values.StateJson, values.UpdatedAtUnixMs });
+        }
     }
 }

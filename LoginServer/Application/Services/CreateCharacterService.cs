@@ -30,7 +30,10 @@ public class CreateCharacterService
         }
 
         var lookError = _master.ValidateCharacterLook(info);
-        if (lookError != ErrorCode.None) return lookError;
+        if (lookError != ErrorCode.None)
+        {
+            return lookError;
+        }
 
         if (!_master.TryGetWorldInfo(worldId, out _))
         {
@@ -50,5 +53,4 @@ public class CreateCharacterService
             accountId, worldId, info.Nickname);
         return ErrorCode.None;
     }
-
 }

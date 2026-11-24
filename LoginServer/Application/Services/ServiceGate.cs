@@ -33,7 +33,10 @@ public class ServiceGate
     public async Task<ErrorCode> CheckAsync(Int64 accountId)
     {
         var maintenance = await _ops.GetMaintenanceAsync();
-        if (!maintenance.Allows(accountId)) return ErrorCode.ServerMaintenance;
+        if (!maintenance.Allows(accountId))
+        {
+            return ErrorCode.ServerMaintenance;
+        }
 
         var sanction = await _sanctions.FindAsync(accountId);
         return sanction is not null && sanction.IsActive(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())

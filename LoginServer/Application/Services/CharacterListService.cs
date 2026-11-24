@@ -39,8 +39,27 @@ public class CharacterListService
         return new CharacterListResult
         {
             Result = ErrorCode.None,
-            Characters = response.Data.Characters.Select(x => new Character { CharacterId = x.CharacterId, AccountId = x.AccountId, Level = x.Level, Nickname = x.Nickname, BodyType = x.BodyType, ClassCode = x.ClassCode }).ToList(),
-            Looks = response.Data.Looks.Select(x => new CharacterLook { CharacterId = x.CharacterId, Eye = x.Eye, HairStyle = x.HairStyle, Mustache = x.Mustache, Cloak = x.Cloak, Pants = x.Pants, Dress = x.Dress, Armor = x.Armor, Helmet = x.Helmet }).ToList()
+            Characters = response.Data.Characters.Select(x => new Character
+            {
+                CharacterId = x.CharacterId,
+                AccountId = x.AccountId,
+                Level = x.Level,
+                Nickname = x.Nickname,
+                BodyType = x.BodyType,
+                ClassCode = x.ClassCode,
+            }).ToList(),
+            Looks = response.Data.Looks.Select(x => new CharacterLook
+            {
+                CharacterId = x.CharacterId,
+                Eye = x.Eye,
+                HairStyle = x.HairStyle,
+                Mustache = x.Mustache,
+                Cloak = x.Cloak,
+                Pants = x.Pants,
+                Dress = x.Dress,
+                Armor = x.Armor,
+                Helmet = x.Helmet,
+            }).ToList()
         };
     }
 }

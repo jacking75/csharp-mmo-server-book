@@ -33,58 +33,17 @@ public class CheckAuthenticatedUser
     public async Task Invoke(HttpContext context)
     {
         var path = context.Request.Path.Value;
-        // 메트릭 수집과 헬스체크는 계정 인증과 무관하다.
-        // 이 미들웨어는 본문의 AuthToken을 요구하므로 그대로 두면 Prometheus도 오케스트레이터도 긁을 수 없다.
-        // 운영 API는 게임 계정이 아니라 운영 키로 인증한다. 본문에 AuthToken이 없으므로 이 미들웨어를 지난다.
-        if (string.Equals(path, "/Login", StringComparison.Ordinal)
-            || string.Equals(path, "/CreateAccount", StringComparison.Ordinal)
-            || context.Request.Path.StartsWithSegments("/ops", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(path, ServiceDrainExtensions.ShutdownPath, StringComparison.Ordinal)
-            || string.Equals(path, GameServerMetrics.ScrapePath, StringComparison.Ordinal)
-            || context.Request.Path.StartsWithSegments(GameServerHealthChecks.PathPrefix))
+        if (SkipsAuthentication(context.Request))
         {
             await _next(context);
             return;
         }
 
         context.Request.EnableBuffering();
-        string authToken;
-        long accountId;
-        using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8, true, 4096, true))
+        var accountId = await AuthenticateAsync(context);
+        if (accountId is null)
         {
-            var body = await reader.ReadToEndAsync();
-            if (string.IsNullOrEmpty(body))
-            {
-                await WriteError(context, ErrorCode.AuthTokenNotFound);
-                return;
-            }
-
-            try
-            {
-                using var document = JsonDocument.Parse(body);
-                if (!TryReadAuthFields(document, out accountId, out authToken))
-                {
-                    await WriteError(context, ErrorCode.AuthTokenFailWrongKeyword);
-                    return;
-                }
-
-                var userInfo = await _redis.ValidAuthToken(accountId, authToken);
-                context.Items[nameof(UserInfo)] = userInfo;
-                // 토큰 대조는 ValidAuthToken 이 한다(Redis에는 해시만 있다). 맞지 않으면 null 이다.
-                if (userInfo is null)
-                {
-                    await WriteError(context, ErrorCode.AuthTokenMismatch);
-                    _logger.LogError("[CheckAuthenticatedUser] ErrorCode: {ErrorCode}", ErrorCode.AuthTokenMismatch);
-                    return;
-                }
-            }
-            catch (JsonException exception)
-            {
-                _logger.LogError(exception, "[CheckAuthenticatedUser] ErrorCode: {ErrorCode}",
-                    ErrorCode.AuthTokenFailWrongKeyword);
-                await WriteError(context, ErrorCode.AuthTokenFailWrongKeyword);
-                return;
-            }
+            return;
         }
 
         context.Request.Body.Position = 0;
@@ -97,6 +56,68 @@ public class CheckAuthenticatedUser
             return;
         }
 
+        await InvokeWithRequestLockAsync(context, accountId.Value);
+    }
+
+    // 메트릭 수집과 헬스체크는 계정 인증과 무관하다.
+    // 이 미들웨어는 본문의 AuthToken을 요구하므로 그대로 두면 Prometheus도 오케스트레이터도 긁을 수 없다.
+    // 운영 API는 게임 계정이 아니라 운영 키로 인증한다. 본문에 AuthToken이 없으므로 이 미들웨어를 지난다.
+    private static bool SkipsAuthentication(HttpRequest request)
+    {
+        var path = request.Path.Value;
+        return string.Equals(path, "/Login", StringComparison.Ordinal)
+            || string.Equals(path, "/CreateAccount", StringComparison.Ordinal)
+            || request.Path.StartsWithSegments("/ops", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, ServiceDrainExtensions.ShutdownPath, StringComparison.Ordinal)
+            || string.Equals(path, GameServerMetrics.ScrapePath, StringComparison.Ordinal)
+            || request.Path.StartsWithSegments(GameServerHealthChecks.PathPrefix);
+    }
+
+    /// <summary>
+    /// 본문의 AccountId·AuthToken을 Redis 세션과 대조한다. 실패하면 오류 응답을 이미 쓴 뒤 null을 돌려준다.
+    /// </summary>
+    private async Task<long?> AuthenticateAsync(HttpContext context)
+    {
+        using var reader = new StreamReader(context.Request.Body, Encoding.UTF8, true, 4096, true);
+        var body = await reader.ReadToEndAsync();
+        if (string.IsNullOrEmpty(body))
+        {
+            await WriteError(context, ErrorCode.AuthTokenNotFound);
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (!TryReadAuthFields(document, out var accountId, out var authToken))
+            {
+                await WriteError(context, ErrorCode.AuthTokenFailWrongKeyword);
+                return null;
+            }
+
+            var userInfo = await _redis.ValidAuthToken(accountId, authToken);
+            context.Items[nameof(UserInfo)] = userInfo;
+            // 토큰 대조는 ValidAuthToken 이 한다(Redis에는 해시만 있다). 맞지 않으면 null 이다.
+            if (userInfo is null)
+            {
+                await WriteError(context, ErrorCode.AuthTokenMismatch);
+                _logger.LogError("[CheckAuthenticatedUser] ErrorCode: {ErrorCode}", ErrorCode.AuthTokenMismatch);
+                return null;
+            }
+
+            return accountId;
+        }
+        catch (JsonException exception)
+        {
+            _logger.LogError(exception, "[CheckAuthenticatedUser] ErrorCode: {ErrorCode}",
+                ErrorCode.AuthTokenFailWrongKeyword);
+            await WriteError(context, ErrorCode.AuthTokenFailWrongKeyword);
+            return null;
+        }
+    }
+
+    private async Task InvokeWithRequestLockAsync(HttpContext context, long accountId)
+    {
         var lockOwner = Guid.NewGuid().ToString("N");
         if (!await _redis.TryAcquireRequestLockAsync(accountId, lockOwner))
         {
@@ -119,6 +140,7 @@ public class CheckAuthenticatedUser
     {
         accountId = 0;
         authToken = String.Empty;
+
         try
         {
             accountId = GetProperty(document.RootElement, "AccountId").GetInt64();
@@ -135,17 +157,26 @@ public class CheckAuthenticatedUser
     {
         JsonElement value = default;
         var found = false;
+
         foreach (var property in root.EnumerateObject())
         {
             if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
             {
-                if (found) throw new JsonException($"Duplicate property: {name}");
+                if (found)
+                {
+                    throw new JsonException($"Duplicate property: {name}");
+                }
+
                 value = property.Value;
                 found = true;
             }
         }
 
-        if (!found) throw new KeyNotFoundException(name);
+        if (!found)
+        {
+            throw new KeyNotFoundException(name);
+        }
+
         return value;
     }
 

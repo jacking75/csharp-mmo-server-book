@@ -54,7 +54,10 @@ public sealed class OpsRedisStore : IOpsStore
     {
         lock (_cacheGate)
         {
-            if (_cachedAtTimestamp != 0 && Stopwatch.GetElapsedTime(_cachedAtTimestamp) < CacheLifetime) return _cached;
+            if (_cachedAtTimestamp != 0 && Stopwatch.GetElapsedTime(_cachedAtTimestamp) < CacheLifetime)
+            {
+                return _cached;
+            }
         }
 
         MaintenanceState state;
@@ -69,7 +72,10 @@ public sealed class OpsRedisStore : IOpsStore
         {
             // Redis를 못 읽는다. 원본(DB)이 있으니 거기서 읽는다.
             _logger.LogError(e, "Maintenance state lookup in Redis failed. Falling back to the database.");
-            try { state = await _durableState.ReadAsync() ?? new MaintenanceState(); }
+            try
+            {
+                state = await _durableState.ReadAsync() ?? new MaintenanceState();
+            }
             catch (Exception databaseError)
             {
                 // 둘 다 모른다. 여기서 "점검 중"으로 답하면 장애가 서비스 정지로 번지므로 "점검 아님"으로 둔다.
@@ -86,7 +92,11 @@ public sealed class OpsRedisStore : IOpsStore
     private async Task<MaintenanceState> RestoreFromDurableAsync()
     {
         var durable = await _durableState.ReadAsync();
-        if (durable is null) return new MaintenanceState();
+        if (durable is null)
+        {
+            return new MaintenanceState();
+        }
+
         // NX: 그 사이 다른 인스턴스가 새 상태를 쓴 경우 덮어쓰지 않는다.
         await _connection.GetDatabase().StringSetAsync(MaintenanceKey, JsonSerializer.Serialize(durable), when: When.NotExists);
         _logger.LogWarning("Maintenance state was restored from the database because Redis had no copy. Enabled={Enabled}", durable.Enabled);
@@ -98,6 +108,7 @@ public sealed class OpsRedisStore : IOpsStore
         // 원본을 먼저 쓴다. 사본(Redis)만 쓰고 원본 쓰기가 실패하면 Redis 재시작 때 점검이 풀린다.
         await _durableState.SaveAsync(state);
         await _connection.GetDatabase().StringSetAsync(MaintenanceKey, JsonSerializer.Serialize(state));
+
         // 명령을 받은 인스턴스는 즉시 반영한다. 다른 인스턴스는 캐시 수명만큼 늦게 본다.
         Remember(state);
     }

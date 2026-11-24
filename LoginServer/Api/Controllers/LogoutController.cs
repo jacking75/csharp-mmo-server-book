@@ -29,7 +29,11 @@ public class LogoutController : ControllerBase
     {
         var userInfo = (UserInfo)HttpContext.Items[nameof(UserInfo)];
         var result = await _redis.RevokeAccountInfo(userInfo.AccountId);
-        if (result == ErrorCode.None) _logger.LogInformation("[Logout] AccountId: {AccountId}", userInfo.AccountId);
+        if (result == ErrorCode.None)
+        {
+            _logger.LogInformation("[Logout] AccountId: {AccountId}", userInfo.AccountId);
+        }
+
         return new PkLogoutResponse { Result = result };
     }
 }

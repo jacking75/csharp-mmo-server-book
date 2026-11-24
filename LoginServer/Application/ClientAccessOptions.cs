@@ -33,8 +33,16 @@ public sealed class ClientAccessOptions
     /// <summary>클라이언트가 보낸 버전이 기준을 넘는가. 기준이 없으면 늘 통과다.</summary>
     public bool AcceptsClientVersion(string clientVersion)
     {
-        if (string.IsNullOrWhiteSpace(MinimumClientVersion)) return true;
-        if (!Version.TryParse(MinimumClientVersion, out var minimum)) return true;
+        if (string.IsNullOrWhiteSpace(MinimumClientVersion))
+        {
+            return true;
+        }
+
+        if (!Version.TryParse(MinimumClientVersion, out var minimum))
+        {
+            return true;
+        }
+
         // 버전을 못 읽으면 거절한다. 보내지 않는 클라이언트는 검사를 켜기 전의 빌드이므로 업데이트 대상이 맞다.
         return Version.TryParse(clientVersion, out var actual) && actual >= minimum;
     }

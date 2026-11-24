@@ -22,7 +22,11 @@ public sealed class AnomalyReviewRepository(IRelationalConnectionFactory connect
         await using var connection = await connections.OpenAsync("Log");
         using var db = connections.CreateQueryFactory(connection);
         var query = db.Query("AnomalyReport").OrderByDesc("LastSeenAtUnixMs").Limit(Math.Clamp(limit, 1, 200));
-        if (!string.IsNullOrWhiteSpace(status)) query = query.Where("Status", status);
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query = query.Where("Status", status);
+        }
+
         return [.. (await query.GetAsync<AnomalyReportEntry>())];
     }
 
@@ -45,6 +49,7 @@ public sealed class AnomalyReviewRepository(IRelationalConnectionFactory connect
             ReviewedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             ReviewNote = note,
         });
+
         return updated > 0;
     }
 }

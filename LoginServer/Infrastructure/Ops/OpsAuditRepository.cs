@@ -47,6 +47,7 @@ public class OpsAuditRepository : IOpsAuditLog
                 entry.Detail,
                 entry.Result
             });
+
             return true;
         }
         catch (Exception e)

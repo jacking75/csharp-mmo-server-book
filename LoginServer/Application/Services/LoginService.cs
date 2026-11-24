@@ -15,7 +15,8 @@ public class LoginService
     private readonly ServiceGate _gate;
     private readonly ILogger<LoginService> _logger;
 
-    public LoginService(IAccountRepository accounts, IRedisStore redis, ClientAccessOptions access, ServiceGate gate, ILogger<LoginService> logger)
+    public LoginService(IAccountRepository accounts, IRedisStore redis, ClientAccessOptions access, ServiceGate gate,
+        ILogger<LoginService> logger)
     {
         _accounts = accounts;
         _redis = redis;
@@ -37,7 +38,10 @@ public class LoginService
 
         // 화이트리스트 없는 점검이면 계정을 확인할 이유가 없다. 여기서 막으면 PBKDF2도 돌지 않는다.
         var maintenance = await _gate.CheckBeforeIdentityAsync();
-        if (maintenance != ErrorCode.None) return new LoginResult { Result = maintenance };
+        if (maintenance != ErrorCode.None)
+        {
+            return new LoginResult { Result = maintenance };
+        }
 
         // 잠긴 계정은 해시 계산조차 하지 않는다. PBKDF2 60만 회는 일부러 비싼 연산이라
         // 그것을 계속 돌리게 두면 잠금이 오히려 자원 소모 통로가 된다.

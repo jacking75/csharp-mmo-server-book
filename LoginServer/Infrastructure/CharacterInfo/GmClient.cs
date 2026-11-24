@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
@@ -37,18 +37,30 @@ public sealed class GmClient : IGmClient
 
     private async Task<CharacterServiceResponse<T>> PostAsync<T>(String action, Object payload)
     {
-        if (String.IsNullOrWhiteSpace(_internalKey)) return new() { Result = (Int32)CharacterServiceResult.DatabaseFailure };
+        if (String.IsNullOrWhiteSpace(_internalKey))
+        {
+            return new() { Result = (Int32)CharacterServiceResult.DatabaseFailure };
+        }
+
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/internal/gm/{action}") { Content = JsonContent.Create(payload) };
             request.Headers.Add(InternalSecurity.KeyHeader, _internalKey);
             request.Headers.Add(InternalSecurity.CallerHeader, "login");
+
             using var response = await _clients.CreateClient(ClientName).SendAsync(request);
             return response.IsSuccessStatusCode
-                ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>() ?? new() { Result = (Int32)CharacterServiceResult.DatabaseFailure }
+                ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>()
+                    ?? new() { Result = (Int32)CharacterServiceResult.DatabaseFailure }
                 : new() { Result = (Int32)CharacterServiceResult.DatabaseFailure };
         }
-        catch (HttpRequestException) { return new() { Result = (Int32)CharacterServiceResult.DatabaseFailure }; }
-        catch (TaskCanceledException) { return new() { Result = (Int32)CharacterServiceResult.DatabaseFailure }; }
+        catch (HttpRequestException)
+        {
+            return new() { Result = (Int32)CharacterServiceResult.DatabaseFailure };
+        }
+        catch (TaskCanceledException)
+        {
+            return new() { Result = (Int32)CharacterServiceResult.DatabaseFailure };
+        }
     }
 }

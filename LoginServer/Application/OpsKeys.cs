@@ -28,9 +28,12 @@ public sealed class OpsKeys
         _byActor = [.. configuration.GetSection("Ops:ActorKeys").GetChildren()
             .Select(child => (Actor: child.Key, Keys: InternalKeySet.Parse(child.Value)))
             .Where(entry => entry.Keys.Count > 0)];
+
         var invalid = _byActor.FirstOrDefault(entry => string.IsNullOrWhiteSpace(entry.Actor) || entry.Actor.Length > MaxActorLength);
         if (invalid.Actor is not null)
+        {
             throw new InvalidOperationException($"Ops:ActorKeys name is invalid: '{invalid.Actor}'.");
+        }
     }
 
     /// <summary>사람별 키를 하나라도 쓰는가. 쓰면서 공용 키도 열려 있으면 운영자가 알아야 한다.</summary>
@@ -46,7 +49,13 @@ public sealed class OpsKeys
     {
         string owner = null;
         foreach (var (actor, keys) in _byActor)
-            if (keys.Matches(presentedKey)) owner ??= actor;
+        {
+            if (keys.Matches(presentedKey))
+            {
+                owner ??= actor;
+            }
+        }
+
         var sharedMatched = _shared.Matches(presentedKey);
         return owner ?? (sharedMatched ? string.Empty : null);
     }

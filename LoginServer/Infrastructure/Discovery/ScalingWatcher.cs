@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,11 +43,19 @@ public sealed class ScalingWatcher(
         {
             while (await timer.WaitForNextTickAsync(token))
             {
-                try { Evaluate(); }
-                catch (Exception exception) { logger.LogError(exception, "Scaling evaluation failed."); }
+                try
+                {
+                    Evaluate();
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, "Scaling evaluation failed.");
+                }
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private void Evaluate()
@@ -55,26 +63,38 @@ public sealed class ScalingWatcher(
         foreach (var world in master.GetWorlds())
         {
             var fields = registry.Lookup(world.WorldId, "field");
-            if (fields.Count == 0) continue;
-
-            // Field 하나가 여러 맵을 맡을 수 있으므로 맵마다 따로 센다 — 정원도 부하도 맵 단위의 이야기다.
-            var decisions = new List<ScalingDecision>();
-            var advisor = _advisors.GetOrAdd(world.WorldId, _ => new ScalingAdvisor(policy, time));
-            foreach (var group in fields.SelectMany(field => field.MapIds.Select(mapId => (MapId: mapId, Field: field)))
-                                        .GroupBy(entry => entry.MapId))
+            if (fields.Count == 0)
             {
-                var channels = group
-                    .Select(entry => new ChannelLoad(entry.MapId, entry.Field.ChannelId, entry.Field.ServiceId,
-                        entry.Field.Characters, entry.Field.MaxCharacters))
-                    .ToArray();
-                var decision = advisor.Evaluate(group.Key, channels);
-                decisions.Add(decision);
-                if (decision.Action != ScalingAction.None)
-                    logger.LogWarning("Scaling decision. World={WorldId} Map={MapId} Action={Action} Channel={ChannelId} Reason={Reason}",
-                        world.WorldId, decision.MapId, decision.Action, decision.ChannelId, decision.Reason);
+                continue;
             }
 
-            _latest[world.WorldId] = decisions;
+            _latest[world.WorldId] = EvaluateWorld(world.WorldId, fields);
         }
+    }
+
+    // Field 하나가 여러 맵을 맡을 수 있으므로 맵마다 따로 센다 — 정원도 부하도 맵 단위의 이야기다.
+    private List<ScalingDecision> EvaluateWorld(int worldId, IReadOnlyList<ServiceRegistration> fields)
+    {
+        var decisions = new List<ScalingDecision>();
+        var advisor = _advisors.GetOrAdd(worldId, _ => new ScalingAdvisor(policy, time));
+
+        foreach (var group in fields.SelectMany(field => field.MapIds.Select(mapId => (MapId: mapId, Field: field)))
+                                    .GroupBy(entry => entry.MapId))
+        {
+            var channels = group
+                .Select(entry => new ChannelLoad(entry.MapId, entry.Field.ChannelId, entry.Field.ServiceId,
+                    entry.Field.Characters, entry.Field.MaxCharacters))
+                .ToArray();
+            var decision = advisor.Evaluate(group.Key, channels);
+            decisions.Add(decision);
+
+            if (decision.Action != ScalingAction.None)
+            {
+                logger.LogWarning("Scaling decision. World={WorldId} Map={MapId} Action={Action} Channel={ChannelId} Reason={Reason}",
+                    worldId, decision.MapId, decision.Action, decision.ChannelId, decision.Reason);
+            }
+        }
+
+        return decisions;
     }
 }
