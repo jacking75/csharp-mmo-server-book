@@ -7,6 +7,7 @@ using System.Threading;
 using Microsoft.Extensions.Logging;
 using GatewayServer.Networking;
 using GatewayServer.Protocol;
+using GatewayServer.Redis;
 using SharedProtocol;
 
 namespace GatewayServer.Handlers;
@@ -45,6 +46,12 @@ public sealed partial class FieldAdmissionProcessor
             return;
         }
 
+        if (command.Kind == FieldAdmissionKind.PartySync)
+        {
+            ProcessPartySync(command);
+            return;
+        }
+
         ProcessAdmission(command);
     }
 
@@ -74,6 +81,16 @@ public sealed partial class FieldAdmissionProcessor
         }
     }
 
+    // 파티가 없으면 빈 명단을 넣는다. 끊겨 있던 사이에 파티가 해산됐으면 그대로 남은 옛 명단을 지워야 한다.
+    private void ProcessPartySync(FieldAdmissionCommand command)
+    {
+        var party = _parties.Find(_options.WorldId, command.User.CharacterId);
+        if (!PushPartyMembers(command.SessionId, PartyStore.MemberIds(party)))
+        {
+            _logger.LogWarning("Party sync to field failed. Character={CharacterId}", command.User.CharacterId);
+        }
+    }
+
     private void ProcessAdmission(FieldAdmissionCommand command)
     {
         var response = command.Kind != FieldAdmissionKind.Resume ? Join(command)
@@ -95,7 +112,7 @@ public sealed partial class FieldAdmissionProcessor
     private void ReportFailure(FieldAdmissionCommand command, Exception exception)
     {
         _logger.LogWarning(exception, "Field admission request failed. Session={SessionId} Kind={Kind}", command.SessionId, command.Kind);
-        if (command.Kind == FieldAdmissionKind.VisionReset)
+        if (command.Kind is FieldAdmissionKind.VisionReset or FieldAdmissionKind.PartySync)
         {
             return;
         }

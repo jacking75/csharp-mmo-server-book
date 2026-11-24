@@ -16,6 +16,13 @@ public enum FieldAdmissionKind
     /// 클라이언트에 돌려줄 응답은 없다.
     /// </summary>
     VisionReset,
+
+    /// <summary>
+    /// 입장이 확정되거나 맵을 옮긴 뒤 Redis 의 파티 명단을 지금 Field 에 넣는다. 새 Field 의 캐릭터는
+    /// 빈 명단으로 시작하고, 끊겨 있던 동안의 파티 변화는 Field 에 닿지 못했기 때문이다.
+    /// 클라이언트에 돌려줄 응답은 없다.
+    /// </summary>
+    PartySync,
 }
 
 /// <param name="HandoverFrom">

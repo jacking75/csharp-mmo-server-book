@@ -1,6 +1,5 @@
 using System;
 using System.Text;
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SharedProtocol;
@@ -47,7 +46,7 @@ public sealed class RedisTokenStore
         {
             var owner = Guid.NewGuid().ToString("N");
             var result = (RedisResult[])_connection.GetDatabase().ScriptEvaluate(ConsumeScript,
-                [$"field-ticket:{TokenHash(ticket)}", $"login-generation:{accountId}", $"online-account:{accountId}"],
+                [AccountKeys.FieldTicket(ticket), AccountKeys.LoginGeneration(accountId), AccountKeys.OnlineAccount(accountId)],
                 [owner, _leaseMilliseconds, accountId]);
             var code = result is { Length: > 0 } ? (long)result[0] : -1;
             if (code != 4 || result.Length != 2)
@@ -70,7 +69,7 @@ public sealed class RedisTokenStore
         try
         {
             return (long)_connection.GetDatabase().ScriptEvaluate(
-                RenewScript, [$"online-account:{accountId}"], [owner, _leaseMilliseconds]) == 1;
+                RenewScript, [AccountKeys.OnlineAccount(accountId)], [owner, _leaseMilliseconds]) == 1;
         }
         catch (Exception e)
         {
@@ -144,7 +143,7 @@ public sealed class RedisTokenStore
     {
         try
         {
-            _connection.GetDatabase().ScriptEvaluate(ReleaseScript, [$"online-account:{accountId}"], [owner]);
+            _connection.GetDatabase().ScriptEvaluate(ReleaseScript, [AccountKeys.OnlineAccount(accountId)], [owner]);
         }
         catch (Exception e)
         {
@@ -178,7 +177,4 @@ public sealed class RedisTokenStore
             return false;
         }
     }
-
-    private static string TokenHash(string ticket)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();
 }

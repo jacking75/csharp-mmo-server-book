@@ -63,6 +63,7 @@ public sealed partial class FieldAdmissionProcessor
         // 다른 Gateway 에게 "접속 중이 아님"으로 보이고, 파티 초대나 친구 목록이 그를 놓친다.
         _tokens.MarkOnline(_options.WorldId, command.User.AccountId, command.User.CharacterId, command.User.NickName);
         TryQueue(command with { Kind = FieldAdmissionKind.VisionReset });
+        TryQueue(command with { Kind = FieldAdmissionKind.PartySync });
     }
 
     /// <summary>

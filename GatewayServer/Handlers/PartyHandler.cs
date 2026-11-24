@@ -15,8 +15,9 @@ namespace GatewayServer.Handlers;
 /// 파티 명령을 처리한다.
 ///
 /// 상태의 주인은 Redis(<see cref="PartyStore"/>)이고 여기서는 명령을 그 위에 적용한 뒤
-/// "바뀌었다"를 버스에 올린다. 실제 전달은 <see cref="PartySubscriber"/>가 각 Gateway에서 한다.
-/// 파티원이 어느 Gateway에 붙어 있는지는 명령을 받은 쪽이 알 수 없기 때문이다.
+/// "바뀌었다"를 버스에 올린다. 클라이언트 알림과 Field의 경험치 분배 대상 갱신은
+/// <see cref="PartySubscriber"/>가 각 Gateway에서 한다. 파티원이 어느 Gateway에 붙어 있는지는
+/// 명령을 받은 쪽이 알 수 없기 때문이다.
 /// </summary>
 public sealed class PartyHandler(
     PartyStore parties,
@@ -147,8 +148,13 @@ public sealed class PartyHandler(
         var remaining = parties.Leave(current.PartyId, options.WorldId, user.CharacterId);
 
         // 나간 사람에게는 빈 파티를, 남은 사람에게는 새 목록을 보낸다.
+        // 나간 사람은 방송 대상이 아니므로 그의 Field 명단은 여기서 비운다. 이 명령을 보낸 세션이라 이 Gateway에 있다.
         Reply(sessionId, PartyResult.None, null);
-        PushMembers(user.CharacterId, []);
+        if (!admissions.PushPartyMembers(sessionId, []))
+        {
+            logger.LogWarning("Party push to field failed. Character={CharacterId}", user.CharacterId);
+        }
+
         AnnounceOrDissolve(remaining, current);
     }
 
@@ -175,9 +181,9 @@ public sealed class PartyHandler(
         }
 
         var remaining = parties.Leave(state.PartyId, options.WorldId, target.CharacterId);
-        PushMembers(target.CharacterId, []);
 
         // 추방당한 한 명에게만 빈 목록을 보낸다. 대상이 지정된 방송은 그 한 명에게만 간다.
+        // 그 사람이 다른 Gateway에 붙어 있어도 그쪽 구독자가 Field 명단까지 비운다.
         parties.Publish(new PartyBroadcast
         {
             Kind = "state",
@@ -221,14 +227,9 @@ public sealed class PartyHandler(
         }
     }
 
-    /// <summary>파티가 사라졌다. 그 순간의 명단 전원에게 알리고 Field의 분배 대상도 비운다.</summary>
+    /// <summary>파티가 사라졌다. 그 순간의 명단 전원에게 알린다. 구독자가 각자의 Field 분배 대상도 비운다.</summary>
     private void Dissolve(PartyStateData state)
     {
-        foreach (var member in state.Members)
-        {
-            PushMembers(member.CharacterId, []);
-        }
-
         parties.Publish(new PartyBroadcast
         {
             Kind = "disband",
@@ -238,32 +239,9 @@ public sealed class PartyHandler(
         });
     }
 
-    /// <summary>목록이 바뀌었다는 사실을 파티원 전원에게 알리고, 각자의 Field에 경험치 분배 대상을 밀어 넣는다.</summary>
+    /// <summary>목록이 바뀌었다는 사실을 파티원 전원에게 알린다. 구독자가 각자의 Field에 경험치 분배 대상을 밀어 넣는다.</summary>
     private void Announce(PartyStateData state)
-    {
-        parties.Publish(new PartyBroadcast { Kind = "state", WorldId = state.WorldId, PartyId = state.PartyId, State = state });
-
-        var memberIds = PartyStore.MemberIds(state);
-        foreach (var member in state.Members)
-        {
-            PushMembers(member.CharacterId, memberIds);
-        }
-    }
-
-    // Field 는 Redis 를 보지 않는다. 경험치를 나눌 대상은 이 경로로만 Field 에 닿는다.
-    private void PushMembers(long characterId, System.Collections.Generic.IReadOnlyList<long> memberIds)
-    {
-        var sessionId = users.FindSessionByCharacter(characterId);
-        if (sessionId is null)
-        {
-            return;
-        }
-
-        if (!admissions.PushPartyMembers(sessionId, memberIds))
-        {
-            logger.LogWarning("Party push to field failed. Character={CharacterId}", characterId);
-        }
-    }
+        => parties.Publish(new PartyBroadcast { Kind = "state", WorldId = state.WorldId, PartyId = state.PartyId, State = state });
 
     private void Reply(string sessionId, PartyResult result, PartyStateData state)
     {

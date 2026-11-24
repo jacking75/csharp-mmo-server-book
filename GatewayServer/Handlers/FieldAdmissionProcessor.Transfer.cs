@@ -183,6 +183,9 @@ public sealed partial class FieldAdmissionProcessor
         // 떠나온 맵이 인스턴스였으면 그 자리에서 빠진 것이다. 목적지 자리는 ResolveChannel 이 이미 잡았다.
         ReleaseInstanceSlot(current.User, request.SourceMapId, current.User.ChannelId);
 
+        // 도착 Field 의 캐릭터는 빈 파티 명단으로 시작한다. HTTP 는 작업 스레드가 보낸다.
+        TryQueue(moved with { Kind = FieldAdmissionKind.PartySync });
+
         // 채널을 고른 쪽에는 결과를 먼저 알린다. 그다음 오는 MapChanged 가 실제 도착지다.
         if (chosenChannel)
         {

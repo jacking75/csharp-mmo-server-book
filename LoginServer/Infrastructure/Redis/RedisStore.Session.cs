@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using LoginServer.Domain;
 using Microsoft.Extensions.Logging;
+using SharedProtocol;
 
 namespace LoginServer.Infrastructure.Redis;
 
@@ -30,7 +31,7 @@ public sealed partial class RedisStore
             user.LoginGeneration = generation;
 
             await _connection.GetDatabase().ScriptEvaluateAsync(SetLoginScript,
-                [RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)],
+                [RedisKeyDefs.LoginKey(accountId), AccountKeys.LoginGeneration(accountId)],
                 [JsonSerializer.Serialize(user), generation, (long)_tokenLifetime.TotalSeconds]);
             return ErrorCode.None;
         }
@@ -49,7 +50,7 @@ public sealed partial class RedisStore
     {
         try
         {
-            await _connection.GetDatabase().KeyDeleteAsync([RedisKeyDefs.LoginKey(accountId), RedisKeyDefs.LoginGeneration(accountId)]);
+            await _connection.GetDatabase().KeyDeleteAsync([RedisKeyDefs.LoginKey(accountId), AccountKeys.LoginGeneration(accountId)]);
             return ErrorCode.None;
         }
         catch (Exception e)
@@ -90,9 +91,9 @@ public sealed partial class RedisStore
 
             var result = await _connection.GetDatabase().ScriptEvaluateAsync(IssueTicketScript,
                 [
-                    RedisKeyDefs.LoginGeneration(user.AccountId),
-                    RedisKeyDefs.FieldTicket(TokenHash(ticket)),
-                    RedisKeyDefs.OnlineAccount(user.AccountId),
+                    AccountKeys.LoginGeneration(user.AccountId),
+                    AccountKeys.FieldTicket(ticket),
+                    AccountKeys.OnlineAccount(user.AccountId),
                 ],
                 [payload + "|" + _ticketSigner.Sign(payload), ExpiryTimes.FieldTicketSeconds]);
             return (long)result == 1 ? ErrorCode.None : ErrorCode.DuplicatedLogin;
