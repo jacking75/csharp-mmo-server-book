@@ -37,8 +37,17 @@ public sealed class TradeSession
 
     public void Offer(long characterId, long itemId, long gold)
     {
-        if (characterId == LeftCharacterId) { LeftItemId = itemId; LeftGold = gold; }
-        else { RightItemId = itemId; RightGold = gold; }
+        if (characterId == LeftCharacterId)
+        {
+            LeftItemId = itemId;
+            LeftGold = gold;
+        }
+        else
+        {
+            RightItemId = itemId;
+            RightGold = gold;
+        }
+
         // 제안이 바뀌면 확정은 처음부터 다시 받는다.
         LeftConfirmed = false;
         RightConfirmed = false;
@@ -46,8 +55,14 @@ public sealed class TradeSession
 
     public void Confirm(long characterId)
     {
-        if (characterId == LeftCharacterId) LeftConfirmed = true;
-        else RightConfirmed = true;
+        if (characterId == LeftCharacterId)
+        {
+            LeftConfirmed = true;
+        }
+        else
+        {
+            RightConfirmed = true;
+        }
     }
 
     /// <summary>

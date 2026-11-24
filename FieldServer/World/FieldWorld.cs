@@ -26,7 +26,11 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
 
     public bool TryAdd(FieldJoinRequest request, RuntimeData runtime)
     {
-        if (!_players.TryAdd(request.AdmissionId, new PlayerState(request, runtime, _stats, _time))) return false;
+        if (!_players.TryAdd(request.AdmissionId, new PlayerState(request, runtime, _stats, _time)))
+        {
+            return false;
+        }
+
         var player = _players[request.AdmissionId];
         player.ScheduleSave(_time.GetTimestamp(), PlayerState.SaveOffset(request.CharacterId, _saveInterval));
         _playersByCharacter[request.CharacterId] = player;
@@ -35,11 +39,16 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     }
 
     public bool TryGet(string admissionId, out PlayerState player) => _players.TryGetValue(admissionId, out player!);
+
     public bool TryGetByCharacter(long characterId, out PlayerState player) => _playersByCharacter.TryGetValue(characterId, out player!);
 
     public bool Remove(string admissionId, out PlayerState player)
     {
-        if (!_players.Remove(admissionId, out player!)) return false;
+        if (!_players.Remove(admissionId, out player!))
+        {
+            return false;
+        }
+
         _playersByCharacter.Remove(player.Admission.CharacterId);
         _playerGrid.Remove(player.Admission.CharacterId);
         return true;
@@ -54,15 +63,25 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     {
         foreach (var player in _players.Values)
         {
-            if (!player.IsSaveDue(timestamp)) continue;
+            if (!player.IsSaveDue(timestamp))
+            {
+                continue;
+            }
+
             player.ScheduleSave(timestamp, _saveInterval);
-            if (player.TryBeginSave(out var save)) due.Add((player, save));
+            if (player.TryBeginSave(out var save))
+            {
+                due.Add((player, save));
+            }
         }
     }
 
     public void ApplyMove(string admissionId, MoveInput input, long timestamp)
     {
-        if (TryGet(admissionId, out var player)) player.SetInput(input, timestamp);
+        if (TryGet(admissionId, out var player))
+        {
+            player.SetInput(input, timestamp);
+        }
     }
 
     /// <summary>기본 이동 거리. 능력치 표를 읽지 못했을 때만 쓰인다(240px/s × 50ms).</summary>
@@ -73,7 +92,10 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     {
         _npcs.Clear();
         _npcGrid.Clear();
-        foreach (var spawn in spawns.Where(spawn => MapCatalog.IsWalkable(spawn.MapId, spawn.SpawnX, spawn.SpawnY) && MapCatalog.IsWalkable(spawn.MapId, spawn.PatrolX, spawn.PatrolY)))
+
+        var walkableSpawns = spawns.Where(spawn => MapCatalog.IsWalkable(spawn.MapId, spawn.SpawnX, spawn.SpawnY)
+            && MapCatalog.IsWalkable(spawn.MapId, spawn.PatrolX, spawn.PatrolY));
+        foreach (var spawn in walkableSpawns)
         {
             spawn.PositionX = spawn.SpawnX;
             spawn.PositionY = spawn.SpawnY;
@@ -84,33 +106,66 @@ public sealed class FieldWorld(StatCatalog stats, NpcTypeCatalog npcTypes, TimeP
     }
 
     public int NpcCount => _npcs.Count;
+
     public bool TryGetNpc(long npcId, out FieldNpc npc) => _npcs.TryGetValue(npcId, out npc!);
 
     public void Tick(long timestamp)
     {
+        TickNpcs(timestamp);
+        MovePlayers(timestamp);
+
+        // 위치가 확정된 뒤에 격자를 갱신한다. 섹터를 넘지 않은 이동은 여기서 아무 일도 하지 않는다.
+        foreach (var player in _players.Values)
+        {
+            _playerGrid.Place(player.Admission.CharacterId, player.MapId, player.X, player.Y);
+        }
+    }
+
+    private void TickNpcs(long timestamp)
+    {
         foreach (var npc in _npcs.Values)
         {
             npc.Tick(timestamp);
-            // 죽은 NPC는 격자에서 빼 둔다. 그러면 시야 계산이 살아 있는 NPC만 후보로 본다.
-            if (npc.Alive) _npcGrid.Place(npc.NpcId, npc.MapId, npc.X, npc.Y);
-            else _npcGrid.Remove(npc.NpcId);
-        }
 
+            // 죽은 NPC는 격자에서 빼 둔다. 그러면 시야 계산이 살아 있는 NPC만 후보로 본다.
+            if (npc.Alive)
+            {
+                _npcGrid.Place(npc.NpcId, npc.MapId, npc.X, npc.Y);
+            }
+            else
+            {
+                _npcGrid.Remove(npc.NpcId);
+            }
+        }
+    }
+
+    private void MovePlayers(long timestamp)
+    {
         foreach (var player in _players.Values)
         {
             player.ExpireBuffs(timestamp);
-            if (player.Dead || _time.GetElapsedTime(player.LastInputTimestamp, timestamp) > InputExpiry || (player.DirectionX == 0 && player.DirectionY == 0)) continue;
+            if (player.Dead || _time.GetElapsedTime(player.LastInputTimestamp, timestamp) > InputExpiry
+                || (player.DirectionX == 0 && player.DirectionY == 0))
+            {
+                continue;
+            }
+
             var scale = player.DirectionX != 0 && player.DirectionY != 0 ? 0.70710678f : 1f;
             // 한 tick에 나아가는 거리는 능력치 표의 초당 이동 속도에서 온다. 이동 속도 버프가 백분율로 더해진다.
             var distance = player.EffectiveMoveSpeed * (float)TickPeriod.TotalSeconds * scale;
             var x = player.X + player.DirectionX * distance;
             var y = player.Y + player.DirectionY * distance;
-            if (MapCatalog.IsWalkable(player.MapId, x, player.Y)) player.MoveTo(x, player.Y);
-            if (MapCatalog.IsWalkable(player.MapId, player.X, y)) player.MoveTo(player.X, y);
-        }
 
-        // 위치가 확정된 뒤에 격자를 갱신한다. 섹터를 넘지 않은 이동은 여기서 아무 일도 하지 않는다.
-        foreach (var player in _players.Values) _playerGrid.Place(player.Admission.CharacterId, player.MapId, player.X, player.Y);
+            if (MapCatalog.IsWalkable(player.MapId, x, player.Y))
+            {
+                player.MoveTo(x, player.Y);
+            }
+
+            if (MapCatalog.IsWalkable(player.MapId, player.X, y))
+            {
+                player.MoveTo(player.X, y);
+            }
+        }
     }
 
     /// <summary>

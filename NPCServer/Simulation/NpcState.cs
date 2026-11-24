@@ -21,22 +21,48 @@ public sealed class NpcState(NpcSpawnData data)
         var dx = targetX - Data.PositionX;
         var dy = targetY - Data.PositionY;
         var distance = MathF.Sqrt(dx * dx + dy * dy);
-        if (distance <= 0.01f) { Data.PatrolTarget = (byte)(1 - Data.PatrolTarget); Dirty = true; return; }
+        if (distance <= 0.01f)
+        {
+            TurnAround();
+            return;
+        }
 
         var step = Math.Min(Math.Clamp(Data.MoveSpeed, 0f, SharedWorld.MovementLimits.MaxSpeedPerSecond) * TickSeconds, distance);
         var x = Data.PositionX + dx / distance * step;
         var y = Data.PositionY + dy / distance * step;
-        if (!SharedWorld.MapCatalog.IsWalkable(Data.MapId, x, y)) { Data.PatrolTarget = (byte)(1 - Data.PatrolTarget); Dirty = true; return; }
+        if (!SharedWorld.MapCatalog.IsWalkable(Data.MapId, x, y))
+        {
+            TurnAround();
+            return;
+        }
+
         Data.PositionX = x;
         Data.PositionY = y;
         Dirty = true;
     }
 
-    public NpcStateData Save() => new() { NpcId = Data.NpcId, PositionX = Data.PositionX, PositionY = Data.PositionY, PatrolTarget = Data.PatrolTarget, ExpectedVersion = Data.StateVersion };
+    private void TurnAround()
+    {
+        Data.PatrolTarget = (byte)(1 - Data.PatrolTarget);
+        Dirty = true;
+    }
+
+    public NpcStateData Save() => new()
+    {
+        NpcId = Data.NpcId,
+        PositionX = Data.PositionX,
+        PositionY = Data.PositionY,
+        PatrolTarget = Data.PatrolTarget,
+        ExpectedVersion = Data.StateVersion,
+    };
 
     public void Saved(NpcStateData saved)
     {
-        if (saved.NpcId != Data.NpcId) return;
+        if (saved.NpcId != Data.NpcId)
+        {
+            return;
+        }
+
         Data.StateVersion = saved.StateVersion;
         Dirty = false;
     }

@@ -12,13 +12,39 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public CharacterServiceResponse<RuntimeData> Acquire(FieldJoinRequest join, string owner, CancellationToken token)
-        => PostRuntime<RuntimeData>("acquire", new RuntimeAcquireRequest { WorldId = join.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = join.CharacterId, OwnerId = owner }, token);
+        => PostRuntime<RuntimeData>("acquire", new RuntimeAcquireRequest
+        {
+            WorldId = join.WorldId,
+            RequestId = Guid.NewGuid().ToString("N"),
+            CharacterId = join.CharacterId,
+            OwnerId = owner,
+        }, token);
 
     public CharacterServiceResponse<RuntimeData> Save(PlayerSave state, CancellationToken token)
-        => PostRuntime<RuntimeData>("save", new RuntimeSaveRequest { WorldId = state.WorldId, RequestId = state.RequestId, CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch, ExpectedVersion = state.Version, MapId = state.MapId, PositionX = state.X, PositionY = state.Y, Hp = state.Hp, DeadAtUnixMs = state.DeadAtUnixMs }, token);
+        => PostRuntime<RuntimeData>("save", new RuntimeSaveRequest
+        {
+            WorldId = state.WorldId,
+            RequestId = state.RequestId,
+            CharacterId = state.CharacterId,
+            OwnerId = state.OwnerId,
+            OwnerEpoch = state.OwnerEpoch,
+            ExpectedVersion = state.Version,
+            MapId = state.MapId,
+            PositionX = state.X,
+            PositionY = state.Y,
+            Hp = state.Hp,
+            DeadAtUnixMs = state.DeadAtUnixMs,
+        }, token);
 
     public CharacterServiceResponse<object> Release(PlayerSave state, CancellationToken token)
-        => PostRuntime<object>("release", new RuntimeLeaseRequest { WorldId = state.WorldId, RequestId = Guid.NewGuid().ToString("N"), CharacterId = state.CharacterId, OwnerId = state.OwnerId, OwnerEpoch = state.OwnerEpoch }, token);
+        => PostRuntime<object>("release", new RuntimeLeaseRequest
+        {
+            WorldId = state.WorldId,
+            RequestId = Guid.NewGuid().ToString("N"),
+            CharacterId = state.CharacterId,
+            OwnerId = state.OwnerId,
+            OwnerEpoch = state.OwnerEpoch,
+        }, token);
 
     public CharacterServiceResponse<EquipmentStateData> LoadEquipment(int worldId, long characterId, CancellationToken token)
         => Post<EquipmentStateData>("internal/equipment/load", new EquipmentLoadRequest { WorldId = worldId, CharacterId = characterId }, token);
@@ -93,7 +119,10 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
             using var response = _client.Send(message);
             return response.IsSuccessStatusCode;
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException) { return false; }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return false;
+        }
     }
 
     private CharacterServiceResponse<T> PostRuntime<T>(string action, object payload, CancellationToken token)
@@ -102,7 +131,8 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     /// <summary>
     /// DB 스레드에서 부르는 동기 호출이다. DB 스레드는 응답이 올 때까지 이 자리에서 기다리고, 그동안 로직 스레드는 다른 일을 한다.
     /// </summary>
-    private CharacterServiceResponse<T> Post<T>(string path, object payload, CancellationToken token, int failureResult = (int)CharacterServiceResult.DatabaseFailure)
+    private CharacterServiceResponse<T> Post<T>(
+        string path, object payload, CancellationToken token, int failureResult = (int)CharacterServiceResult.DatabaseFailure)
     {
         try
         {
@@ -110,12 +140,22 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
             request.Headers.Add(InternalSecurity.KeyHeader, _options.DbWorkerInternalKey);
             request.Headers.Add(InternalSecurity.CallerHeader, "field");
             using var response = _client.Send(request, token);
-            if (!response.IsSuccessStatusCode) return new() { Result = failureResult };
+            if (!response.IsSuccessStatusCode)
+            {
+                return new() { Result = failureResult };
+            }
+
             using var body = response.Content.ReadAsStream(token);
             return JsonSerializer.Deserialize<CharacterServiceResponse<T>>(body, Json) ?? new() { Result = failureResult };
         }
-        catch (HttpRequestException) { return new() { Result = failureResult }; }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new() { Result = failureResult }; }
+        catch (HttpRequestException)
+        {
+            return new() { Result = failureResult };
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return new() { Result = failureResult };
+        }
     }
 }
 
@@ -123,4 +163,6 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
 /// 저장 한 건. <see cref="RequestId"/>는 DBWorker 영수증의 키다. 응답이 유실되어 결과를 모를 때 <b>내용까지 같은 이 저장을</b> 같은 번호로 다시 보내면
 /// 영수증이 첫 결과(새 버전 포함)를 돌려주므로 Field가 DB의 버전을 따라잡는다.
 /// </summary>
-public sealed record PlayerSave(int WorldId, long CharacterId, string OwnerId, long OwnerEpoch, long Version, int MapId, float X, float Y, int Hp, long DeadAtUnixMs, string RequestId);
+public sealed record PlayerSave(
+    int WorldId, long CharacterId, string OwnerId, long OwnerEpoch, long Version,
+    int MapId, float X, float Y, int Hp, long DeadAtUnixMs, string RequestId);

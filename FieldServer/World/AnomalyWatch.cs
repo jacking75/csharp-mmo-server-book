@@ -49,16 +49,26 @@ public sealed class AnomalyWatch(TimeProvider time)
             _intervals[_intervalCount % IntervalSamples] = _time.GetElapsedTime(_lastInputTimestamp, timestamp).TotalMilliseconds;
             _intervalCount++;
             if (_intervalCount >= IntervalSamples && _intervalCount % IntervalSamples == 0 && StdDev() < SuspiciousIntervalStdDevMs)
+            {
                 Raise("input-cadence");
+            }
         }
+
         _lastInputTimestamp = timestamp;
     }
 
     public void RecordKill(long timestamp)
     {
         _kills.Enqueue(timestamp);
-        while (_kills.Count > 0 && _time.GetElapsedTime(_kills.Peek(), timestamp) > KillWindow) _kills.Dequeue();
-        if (_kills.Count > SuspiciousKillsPerHour) Raise("kill-rate");
+        while (_kills.Count > 0 && _time.GetElapsedTime(_kills.Peek(), timestamp) > KillWindow)
+        {
+            _kills.Dequeue();
+        }
+
+        if (_kills.Count > SuspiciousKillsPerHour)
+        {
+            Raise("kill-rate");
+        }
     }
 
     public void RecordRejectedAttack(long timestamp)
@@ -68,20 +78,32 @@ public sealed class AnomalyWatch(TimeProvider time)
             _rejectionWindowStart = timestamp;
             _rejectedAttacks = 0;
         }
-        if (++_rejectedAttacks > SuspiciousRejectedAttacksPerMinute) Raise("invalid-attack");
+
+        if (++_rejectedAttacks > SuspiciousRejectedAttacksPerMinute)
+        {
+            Raise("invalid-attack");
+        }
     }
 
     /// <summary>새로 올라온 신호를 하나 가져간다. 같은 신호는 세션당 한 번만 알린다.</summary>
     public bool TryTakeRaised(out string kind)
     {
-        if (_pending.Count > 0) { kind = _pending.Dequeue(); return true; }
+        if (_pending.Count > 0)
+        {
+            kind = _pending.Dequeue();
+            return true;
+        }
+
         kind = string.Empty;
         return false;
     }
 
     private void Raise(string kind)
     {
-        if (_raised.Add(kind)) _pending.Enqueue(kind);
+        if (_raised.Add(kind))
+        {
+            _pending.Enqueue(kind);
+        }
     }
 
     private double StdDev()

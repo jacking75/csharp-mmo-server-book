@@ -38,7 +38,11 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
     {
         if (!Alive)
         {
-            if (_time.GetElapsedTime(_diedAtTimestamp, timestamp) >= TimeSpan.FromMilliseconds(Type.RespawnMs)) Respawn();
+            if (_time.GetElapsedTime(_diedAtTimestamp, timestamp) >= TimeSpan.FromMilliseconds(Type.RespawnMs))
+            {
+                Respawn();
+            }
+
             return;
         }
 
@@ -47,12 +51,22 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
         var dx = targetX - X;
         var dy = targetY - Y;
         var distance = MathF.Sqrt(dx * dx + dy * dy);
-        if (distance <= 0.01f) { _patrolTarget = (byte)(1 - _patrolTarget); return; }
+        if (distance <= 0.01f)
+        {
+            _patrolTarget = (byte)(1 - _patrolTarget);
+            return;
+        }
 
-        var step = Math.Min(Math.Clamp(_spawn.MoveSpeed, 0f, MovementLimits.MaxSpeedPerSecond) * (float)FieldWorld.TickPeriod.TotalSeconds, distance);
+        var speed = Math.Clamp(_spawn.MoveSpeed, 0f, MovementLimits.MaxSpeedPerSecond);
+        var step = Math.Min(speed * (float)FieldWorld.TickPeriod.TotalSeconds, distance);
         var x = X + dx / distance * step;
         var y = Y + dy / distance * step;
-        if (!MapCatalog.IsWalkable(MapId, x, y)) { _patrolTarget = (byte)(1 - _patrolTarget); return; }
+        if (!MapCatalog.IsWalkable(MapId, x, y))
+        {
+            _patrolTarget = (byte)(1 - _patrolTarget);
+            return;
+        }
+
         Facing = WorldCoordinate.EncodeFacing(x - X, y - Y, Facing);
         X = x;
         Y = y;
@@ -61,19 +75,38 @@ public sealed class FieldNpc(NpcSpawnData spawn, NpcTypeData type, TimeProvider 
     /// <summary>실제로 들어간 피해를 돌려준다. 이미 죽었으면 0이다.</summary>
     public int TakeDamage(int damage, long timestamp)
     {
-        if (!Alive) return 0;
+        if (!Alive)
+        {
+            return 0;
+        }
+
         var dealt = Math.Min(Hp, Math.Max(1, damage));
         Hp -= dealt;
         SnapshotVersion++;
-        if (Hp == 0) { _diedAtTimestamp = timestamp; DeathSequence++; }
+
+        if (Hp == 0)
+        {
+            _diedAtTimestamp = timestamp;
+            DeathSequence++;
+        }
+
         return dealt;
     }
 
     /// <summary>NPC는 맞았을 때만 반격한다. 쿨다운이 있어야 연타로 무한 반격을 유도할 수 없다.</summary>
     public bool TryBeginAttack(long timestamp)
     {
-        if (!Alive || Type.Attack <= 0) return false;
-        if (_lastAttackTimestamp != 0 && _time.GetElapsedTime(_lastAttackTimestamp, timestamp) < TimeSpan.FromMilliseconds(Type.AttackCooldownMs)) return false;
+        if (!Alive || Type.Attack <= 0)
+        {
+            return false;
+        }
+
+        if (_lastAttackTimestamp != 0
+            && _time.GetElapsedTime(_lastAttackTimestamp, timestamp) < TimeSpan.FromMilliseconds(Type.AttackCooldownMs))
+        {
+            return false;
+        }
+
         _lastAttackTimestamp = timestamp;
         AttackSequence++;
         SnapshotVersion++;

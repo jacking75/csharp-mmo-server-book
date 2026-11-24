@@ -13,7 +13,9 @@ namespace FieldServer.Infrastructure;
 /// 레인마다 스레드를 여럿 두되 요청은 캐릭터 ID로 스레드를 고른다. 같은 캐릭터의 요청(입장 → 반납, 보상 → 상점)은
 /// 언제나 같은 스레드의 줄에 서므로 들어온 순서가 지켜지고, 다른 캐릭터끼리는 서로를 기다리지 않는다.
 /// </summary>
-public sealed class DbOperationProcessor(DbWorkerClient client, LogicQueue logic, FieldOptions options, ILogger<DbOperationProcessor> logger, FieldMetrics? metrics = null) : IHostedService, IDisposable
+public sealed class DbOperationProcessor(
+    DbWorkerClient client, LogicQueue logic, FieldOptions options, ILogger<DbOperationProcessor> logger, FieldMetrics? metrics = null)
+    : IHostedService, IDisposable
 {
     private readonly DbWorkerClient _client = client;
     private readonly LogicQueue _logic = logic;
@@ -49,19 +51,23 @@ public sealed class DbOperationProcessor(DbWorkerClient client, LogicQueue logic
         => Enqueue(DbLane.Admission, state.CharacterId, token => _client.Release(state, token), Unavailable<object>(), done);
 
     public void LoadEquipment(int worldId, long characterId, Action<CharacterServiceResponse<EquipmentStateData>> done)
-        => Enqueue(DbLane.Content, characterId, token => _client.LoadEquipment(worldId, characterId, token), Unavailable<EquipmentStateData>(), done);
+        => Enqueue(DbLane.Content, characterId, token => _client.LoadEquipment(worldId, characterId, token),
+            Unavailable<EquipmentStateData>(), done);
 
     public void ChangeEquipment(EquipmentSaveRequest request, Action<CharacterServiceResponse<EquipmentStateData>> done)
-        => Enqueue(DbLane.Content, request.CharacterId, token => _client.ChangeEquipment(request, token), Unavailable<EquipmentStateData>(), done);
+        => Enqueue(DbLane.Content, request.CharacterId, token => _client.ChangeEquipment(request, token),
+            Unavailable<EquipmentStateData>(), done);
 
     public void Skills(int worldId, Action<CharacterServiceResponse<SkillCatalogData>> done)
         => Enqueue(DbLane.Content, NoCharacter, token => _client.Skills(worldId, token), Unavailable<SkillCatalogData>(), done);
 
     public void CombatCatalog(int worldId, Action<CharacterServiceResponse<CombatCatalogData>> done)
-        => Enqueue(DbLane.Content, NoCharacter, token => _client.CombatCatalog(worldId, token), Unavailable<CombatCatalogData>(), done);
+        => Enqueue(DbLane.Content, NoCharacter, token => _client.CombatCatalog(worldId, token),
+            Unavailable<CombatCatalogData>(), done);
 
     public void NpcSpawns(int worldId, IEnumerable<int> mapIds, Action<CharacterServiceResponse<NpcSpawnCatalogData>> done)
-        => Enqueue(DbLane.Content, NoCharacter, token => _client.NpcSpawns(worldId, mapIds, token), Unavailable<NpcSpawnCatalogData>(), done);
+        => Enqueue(DbLane.Content, NoCharacter, token => _client.NpcSpawns(worldId, mapIds, token),
+            Unavailable<NpcSpawnCatalogData>(), done);
 
     public void Reward(CombatRewardRequest request, Action<CharacterServiceResponse<CombatRewardData>> done)
         => Enqueue(DbLane.Content, request.CharacterId, token => _client.Reward(request, token), Unavailable<CombatRewardData>(), done);
@@ -72,29 +78,36 @@ public sealed class DbOperationProcessor(DbWorkerClient client, LogicQueue logic
     // ---- 6단계 콘텐츠 --------------------------------------------------------------
 
     public void Shop(ShopCommandRequestData request, Action<CharacterServiceResponse<ShopResultData>> done)
-        => Enqueue(DbLane.Content, request.CharacterId, token => _client.Shop(request, token), Unavailable<ShopResultData>(DbWorkerClient.EconomyUnavailable), done);
+        => Enqueue(DbLane.Content, request.CharacterId, token => _client.Shop(request, token),
+            Unavailable<ShopResultData>(DbWorkerClient.EconomyUnavailable), done);
 
     public void MailList(MailListRequestData request, Action<CharacterServiceResponse<MailListData>> done)
-        => Enqueue(DbLane.Content, request.CharacterId, token => _client.MailList(request, token), Unavailable<MailListData>(DbWorkerClient.EconomyUnavailable), done);
+        => Enqueue(DbLane.Content, request.CharacterId, token => _client.MailList(request, token),
+            Unavailable<MailListData>(DbWorkerClient.EconomyUnavailable), done);
 
     public void MailClaim(MailClaimRequestData request, Action<CharacterServiceResponse<ShopResultData>> done)
-        => Enqueue(DbLane.Content, request.CharacterId, token => _client.MailClaim(request, token), Unavailable<ShopResultData>(DbWorkerClient.EconomyUnavailable), done);
+        => Enqueue(DbLane.Content, request.CharacterId, token => _client.MailClaim(request, token),
+            Unavailable<ShopResultData>(DbWorkerClient.EconomyUnavailable), done);
 
     public void TradeSettle(TradeSettleRequestData request, Action<CharacterServiceResponse<object>> done)
-        => Enqueue(DbLane.Content, request.LeftCharacterId, token => _client.TradeSettle(request, token), Unavailable<object>(DbWorkerClient.EconomyUnavailable), done);
+        => Enqueue(DbLane.Content, request.LeftCharacterId, token => _client.TradeSettle(request, token),
+            Unavailable<object>(DbWorkerClient.EconomyUnavailable), done);
 
     public void QuestList(QuestListRequestData request, Action<CharacterServiceResponse<QuestListData>> done)
         => Enqueue(DbLane.Content, request.CharacterId, token => _client.QuestList(request, token), Unavailable<QuestListData>(), done);
 
     public void QuestAccept(QuestCommandRequestData request, Action<CharacterServiceResponse<QuestCommandResultData>> done)
-        => Enqueue(DbLane.Content, request.CharacterId, token => _client.QuestAccept(request, token), Unavailable<QuestCommandResultData>(), done);
+        => Enqueue(DbLane.Content, request.CharacterId, token => _client.QuestAccept(request, token),
+            Unavailable<QuestCommandResultData>(), done);
 
     public void QuestComplete(QuestCommandRequestData request, Action<CharacterServiceResponse<QuestCommandResultData>> done)
-        => Enqueue(DbLane.Content, request.CharacterId, token => _client.QuestComplete(request, token), Unavailable<QuestCommandResultData>(), done);
+        => Enqueue(DbLane.Content, request.CharacterId, token => _client.QuestComplete(request, token),
+            Unavailable<QuestCommandResultData>(), done);
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _metrics.SetDbQueueDepthProvider(DbQueueDepths);
+
         foreach (var lane in new[] { _admission, _save, _content })
         {
             for (var index = 0; index < lane.Queues.Length; index++)
@@ -105,6 +118,7 @@ public sealed class DbOperationProcessor(DbWorkerClient client, LogicQueue logic
                 thread.Start();
             }
         }
+
         return Task.CompletedTask;
     }
 
@@ -115,22 +129,36 @@ public sealed class DbOperationProcessor(DbWorkerClient client, LogicQueue logic
     public Task StopAsync(CancellationToken cancellationToken)
     {
         _stopping.Cancel();
-        foreach (var thread in _threads) thread.Join();
+
+        foreach (var thread in _threads)
+        {
+            thread.Join();
+        }
+
         return Task.CompletedTask;
     }
 
     public void Dispose()
     {
         _stopping.Dispose();
+
         foreach (var lane in new[] { _admission, _save, _content })
-            foreach (var queue in lane.Queues) queue.Dispose();
+        {
+            foreach (var queue in lane.Queues)
+            {
+                queue.Dispose();
+            }
+        }
     }
 
     private void Consume(BlockingCollection<Action> queue)
     {
         try
         {
-            foreach (var job in queue.GetConsumingEnumerable(_stopping.Token)) job();
+            foreach (var job in queue.GetConsumingEnumerable(_stopping.Token))
+            {
+                job();
+            }
         }
         catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { }
     }
@@ -150,7 +178,9 @@ public sealed class DbOperationProcessor(DbWorkerClient client, LogicQueue logic
                 var result = Run(call, unavailable, caller);
                 _logic.Post(() => done(result));
             }))
+        {
             return;
+        }
 
         _metrics.DbQueueRejected(lane);
         _logic.Post(() => done(unavailable));
@@ -160,14 +190,20 @@ public sealed class DbOperationProcessor(DbWorkerClient client, LogicQueue logic
     {
         var previous = Activity.Current;
         Activity.Current = caller;
-        try { return call(_stopping.Token); }
+        try
+        {
+            return call(_stopping.Token);
+        }
         catch (Exception exception) when (!_stopping.IsCancellationRequested)
         {
             // 예상하지 못한 실패(응답 해석 오류 등)도 "결과 모름"으로 돌려준다. 반영됐는지 알 수 없기는 마찬가지다.
             _logger.LogError(exception, "Field DB operation failed.");
             return unavailable;
         }
-        finally { Activity.Current = previous; }
+        finally
+        {
+            Activity.Current = previous;
+        }
     }
 
     private static CharacterServiceResponse<T> Unavailable<T>(int result = (int)CharacterServiceResult.Overloaded)

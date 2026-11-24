@@ -14,7 +14,8 @@ public sealed class StatCatalog
         MaxHp = 100, Attack = 10, Defence = 0, MoveSpeed = 240f, AttackRange = 80f, AttackCooldownMs = 600,
     };
 
-    private volatile IReadOnlyDictionary<(byte ClassCode, int Level), ClassStatData> _stats = new Dictionary<(byte, int), ClassStatData>();
+    private volatile IReadOnlyDictionary<(byte ClassCode, int Level), ClassStatData> _stats =
+        new Dictionary<(byte, int), ClassStatData>();
     private volatile IReadOnlyDictionary<int, long> _needExp = new Dictionary<int, long>();
 
     public bool Loaded { get; private set; }
@@ -34,7 +35,13 @@ public sealed class StatCatalog
     public ClassStatData For(byte classCode, int level)
     {
         for (var candidate = Math.Max(1, level); candidate >= 1; candidate--)
-            if (_stats.TryGetValue((classCode, candidate), out var stat)) return stat;
+        {
+            if (_stats.TryGetValue((classCode, candidate), out var stat))
+            {
+                return stat;
+            }
+        }
+
         return Fallback;
     }
 

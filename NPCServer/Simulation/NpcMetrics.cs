@@ -44,6 +44,8 @@ public sealed class NpcMetrics
     {
         var current = Volatile.Read(ref _status);
         for (var i = 0; i < Statuses.Length; i++)
+        {
             yield return new Measurement<int>((int)Statuses[i] == current ? 1 : 0, new TagList { { "status", StatusNames[i] } });
+        }
     }
 }

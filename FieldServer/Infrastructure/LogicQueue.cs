@@ -29,7 +29,11 @@ public sealed class LogicQueue : IDisposable
     /// <summary>바깥 일감을 넣는다. 상한을 넘었으면 넣지 않고 false다.</summary>
     public bool TryPost(Action work)
     {
-        if (_items.Count >= MaxPendingExternal) return false;
+        if (_items.Count >= MaxPendingExternal)
+        {
+            return false;
+        }
+
         Post(work);
         return true;
     }

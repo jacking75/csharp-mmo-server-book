@@ -27,18 +27,29 @@ public sealed class SpatialGrid(int sectorSize)
         var cell = CellOf(mapId, x, y);
         if (_placement.TryGetValue(entityId, out var current))
         {
-            if (current == cell) return;
+            if (current == cell)
+            {
+                return;
+            }
+
             RemoveFrom(current, entityId);
         }
 
         _placement[entityId] = cell;
-        if (!_cells.TryGetValue(cell, out var occupants)) _cells[cell] = occupants = [];
+        if (!_cells.TryGetValue(cell, out var occupants))
+        {
+            _cells[cell] = occupants = [];
+        }
+
         occupants.Add(entityId);
     }
 
     public void Remove(long entityId)
     {
-        if (_placement.Remove(entityId, out var cell)) RemoveFrom(cell, entityId);
+        if (_placement.Remove(entityId, out var cell))
+        {
+            RemoveFrom(cell, entityId);
+        }
     }
 
     public void Clear()
@@ -59,17 +70,27 @@ public sealed class SpatialGrid(int sectorSize)
             for (var dx = -radius; dx <= radius; dx++)
             {
                 if (_cells.TryGetValue(new Cell(mapId, center.X + dx, center.Y + dy), out var occupants))
+                {
                     into.UnionWith(occupants);
+                }
             }
         }
     }
 
     private void RemoveFrom(Cell cell, long entityId)
     {
-        if (!_cells.TryGetValue(cell, out var occupants)) return;
+        if (!_cells.TryGetValue(cell, out var occupants))
+        {
+            return;
+        }
+
         occupants.Remove(entityId);
+
         // 빈 섹터를 남겨 두면 넓은 맵을 한 번 훑고 지나간 뒤 격자가 영원히 커진 채로 남는다.
-        if (occupants.Count == 0) _cells.Remove(cell);
+        if (occupants.Count == 0)
+        {
+            _cells.Remove(cell);
+        }
     }
 
     private Cell CellOf(int mapId, float x, float y)

@@ -22,7 +22,8 @@ public sealed class NpcTypeCatalog
     public void Load(IEnumerable<NpcTypeData> types, IEnumerable<DropEntryData> drops)
     {
         _types = types.ToDictionary(type => type.NpcTypeId);
-        _drops = drops.GroupBy(drop => drop.NpcTypeId).ToDictionary(group => group.Key, group => group.OrderBy(drop => drop.ItemCode).ToArray());
+        _drops = drops.GroupBy(drop => drop.NpcTypeId)
+            .ToDictionary(group => group.Key, group => group.OrderBy(drop => drop.ItemCode).ToArray());
         Loaded = true;
     }
 
@@ -36,9 +37,17 @@ public sealed class NpcTypeCatalog
     /// </summary>
     public int[] RollDrops(int npcTypeId, Random random)
     {
-        if (!_drops.TryGetValue(npcTypeId, out var entries)) return [];
+        if (!_drops.TryGetValue(npcTypeId, out var entries))
+        {
+            return [];
+        }
+
         var rolled = entries.Where(entry => random.Next(1000) < entry.Permille).Select(entry => entry.ItemCode).ToArray();
-        if (rolled.Length <= CombatRewardRequest.MaxItemCodes) return rolled;
+        if (rolled.Length <= CombatRewardRequest.MaxItemCodes)
+        {
+            return rolled;
+        }
+
         random.Shuffle(rolled);
         return rolled[..CombatRewardRequest.MaxItemCodes];
     }

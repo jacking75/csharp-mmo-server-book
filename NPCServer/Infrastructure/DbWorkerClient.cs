@@ -18,11 +18,18 @@ public sealed class DbWorkerClient(HttpClient http, NpcOptions options, ILogger<
             request.Headers.Add(InternalSecurity.KeyHeader, options.InternalKey);
             request.Headers.Add(InternalSecurity.CallerHeader, "npc");
             using var response = http.Send(request, token);
-            if (!response.IsSuccessStatusCode) return new() { Result = 7 };
+            if (!response.IsSuccessStatusCode)
+            {
+                return new() { Result = 7 };
+            }
+
             using var body = response.Content.ReadAsStream(token);
             return JsonSerializer.Deserialize<CharacterServiceResponse<T>>(body, Json) ?? new() { Result = 7 };
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception exception)
         {
             logger.LogError(exception, "[DbWorkerClient.Post] DBWorker call failed. Action: {Action}", action);

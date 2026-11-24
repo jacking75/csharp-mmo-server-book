@@ -27,7 +27,8 @@ public sealed class FieldMetrics
     /// <summary>기동 때 DBWorker에서 읽는 표. 하나라도 0이면 이 Field는 잘못된 값으로 게임을 제공할 수 있다.</summary>
     public static readonly string[] CatalogNames = ["skill", "combat", "npc spawn"];
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _catalogLoaded = new(CatalogNames.ToDictionary(name => name, _ => 0));
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _catalogLoaded =
+        new(CatalogNames.ToDictionary(name => name, _ => 0));
     private readonly Counter<long> _catalogLoadFailed;
     private readonly Meter _meter = new(MeterName);
     private readonly Histogram<double> _tickDuration;
@@ -53,7 +54,8 @@ public sealed class FieldMetrics
     public FieldMetrics()
     {
         _tickDuration = _meter.CreateHistogram<double>("field.tick.duration", "s",
-            "한 틱이 실제로 일한 시간(월드 갱신·시야·저장 시작). 패킷·DB 결과는 틱을 기다리지 않고 틱 사이에 처리된다.", advice: TickSecondsAdvice);
+            "한 틱이 실제로 일한 시간(월드 갱신·시야·저장 시작). 패킷·DB 결과는 틱을 기다리지 않고 틱 사이에 처리된다.",
+            advice: TickSecondsAdvice);
         _tickDelay = _meter.CreateHistogram<double>("field.tick.delay", "s",
             "틱이 예정보다 늦게 시작한 정도. 플레이어가 체감하는 밀림이다.", advice: TickSecondsAdvice);
         _tickCommands = _meter.CreateHistogram<int>("field.tick.commands", "{command}",
@@ -144,6 +146,7 @@ public sealed class FieldMetrics
     public void LeaveSaveFailed() => _leaveSaveFailed.Add(1);
 
     public void CommandFailed() => _commandFailed.Add(1);
+
     public void TickFailed() => _tickFailed.Add(1);
 
     public void RewardRetried() => _rewardRetried.Add(1);
@@ -159,7 +162,11 @@ public sealed class FieldMetrics
 
     public void SetDbQueueDepthProvider(Func<IEnumerable<Measurement<int>>> provider)
     {
-        if (_dbQueueDepths is not null) return;
+        if (_dbQueueDepths is not null)
+        {
+            return;
+        }
+
         _dbQueueDepths = provider;
         _meter.CreateObservableGauge("field.db.queue.depth", DbQueueDepths, "{lane}",
             "DBWorker 요청 레인별 대기 항목 수.");
