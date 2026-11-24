@@ -29,13 +29,23 @@ public sealed class AnomalyRepository(IRelationalConnectionFactory connections, 
     public async Task<bool> ReportAsync(AnomalyReportRequest request, CancellationToken token)
     {
         if (request.WorldId <= 0 || request.CharacterId <= 0 || string.IsNullOrWhiteSpace(request.Kind) || request.Kind.Length > 32)
+        {
             return false;
+        }
 
         for (var attempt = 1; attempt <= 3; attempt++)
         {
-            if (await ReportAttemptAsync(request, token)) return true;
-            if (attempt < 3) await Task.Delay(TimeSpan.FromMilliseconds(20 * attempt), token);
+            if (await ReportAttemptAsync(request, token))
+            {
+                return true;
+            }
+
+            if (attempt < 3)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20 * attempt), token);
+            }
         }
+
         return false;
     }
 
@@ -73,16 +83,7 @@ public sealed class AnomalyRepository(IRelationalConnectionFactory connections, 
                     // 다른 writer가 같은 키를 먼저 INSERT했다. PostgreSQL은 오류 뒤 트랜잭션을
                     // 재사용할 수 없으므로 되돌린 다음 새 트랜잭션에서 누적한다.
                     await transaction.RollbackAsync(token);
-                    await using var retryTransaction = await dialect.BeginWriteTransactionAsync(connection, token);
-                    var retried = await ExecuteAsync(connection, retryTransaction, token,
-                        """
-                        UPDATE AnomalyReport
-                           SET Occurrences = Occurrences + 1, LastSeenAtUnixMs = @now, Status = 'pending'
-                         WHERE WorldId = @world AND CharacterId = @character AND Kind = @kind
-                        """,
-                        ("@now", now), ("@world", request.WorldId), ("@character", request.CharacterId), ("@kind", request.Kind));
-                    await retryTransaction.CommitAsync(token);
-                    return retried == 1;
+                    return await IncrementInNewTransactionAsync(connection, request, now, token);
                 }
             }
 
@@ -98,6 +99,20 @@ public sealed class AnomalyRepository(IRelationalConnectionFactory connections, 
         }
     }
 
+    private async Task<bool> IncrementInNewTransactionAsync(DbConnection connection, AnomalyReportRequest request, long now, CancellationToken token)
+    {
+        await using var retryTransaction = await dialect.BeginWriteTransactionAsync(connection, token);
+        var retried = await ExecuteAsync(connection, retryTransaction, token,
+            """
+            UPDATE AnomalyReport
+               SET Occurrences = Occurrences + 1, LastSeenAtUnixMs = @now, Status = 'pending'
+             WHERE WorldId = @world AND CharacterId = @character AND Kind = @kind
+            """,
+            ("@now", now), ("@world", request.WorldId), ("@character", request.CharacterId), ("@kind", request.Kind));
+        await retryTransaction.CommitAsync(token);
+        return retried == 1;
+    }
+
     private async Task<int> ExecuteAsync(DbConnection connection, DbTransaction transaction, CancellationToken token,
         string sql, params (string Name, object Value)[] parameters)
     {
@@ -111,6 +126,7 @@ public sealed class AnomalyRepository(IRelationalConnectionFactory connections, 
             parameter.Value = value;
             command.Parameters.Add(parameter);
         }
+
         return await command.ExecuteNonQueryAsync(token);
     }
 }

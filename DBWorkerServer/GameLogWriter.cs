@@ -53,20 +53,38 @@ public sealed class GameLogWriter : BackgroundService
         _connections = connections;
         _dialect = dialect;
         _logger = logger;
+
         var meter = new Meter(DbWorkerMetrics.MeterName);
-        _accepted = meter.CreateCounter<long>("gamelog.events.accepted", "{event}", "적재 큐에 들어간 게임 로그 줄 수.");
-        _dropped = meter.CreateCounter<long>("gamelog.events.dropped", "{event}", "큐가 가득 차거나 INSERT가 끝내 실패해 버린 게임 로그 줄 수. 0이 아니면 적재가 밀리고 있다.");
-        _insertFailed = meter.CreateCounter<long>("gamelog.insert.failed", "{batch}", "배치 INSERT 실패 횟수(재시도 포함). Log DB가 아프다는 신호다.");
-        meter.CreateObservableGauge("gamelog.queue.depth", () => _queue.Reader.Count, "{event}", "적재를 기다리는 게임 로그 줄 수. 읽는 순간의 값이다.");
+        _accepted = meter.CreateCounter<long>("gamelog.events.accepted", "{event}",
+            "적재 큐에 들어간 게임 로그 줄 수.");
+        _dropped = meter.CreateCounter<long>("gamelog.events.dropped", "{event}",
+            "큐가 가득 차거나 INSERT가 끝내 실패해 버린 게임 로그 줄 수. 0이 아니면 적재가 밀리고 있다.");
+        _insertFailed = meter.CreateCounter<long>("gamelog.insert.failed", "{batch}",
+            "배치 INSERT 실패 횟수(재시도 포함). Log DB가 아프다는 신호다.");
+        meter.CreateObservableGauge("gamelog.queue.depth", () => _queue.Reader.Count, "{event}",
+            "적재를 기다리는 게임 로그 줄 수. 읽는 순간의 값이다.");
     }
 
     /// <summary>큐에 넣고 바로 돌아온다. 가득 차 있으면 버리고 false다.</summary>
     public bool Enqueue(GameEventRecord record)
     {
         // 두 열은 보내는 쪽이 정하는 문자열이다. 열 크기를 넘는 한 줄이 같은 배치의 199줄을 함께 잃게 하지 않는다.
-        if (record.EventType.Length > MaxEventTypeLength) record.EventType = record.EventType[..MaxEventTypeLength];
-        if (record.Detail.Length > MaxDetailLength) record.Detail = record.Detail[..MaxDetailLength];
-        if (_queue.Writer.TryWrite(record)) { _accepted.Add(1); return true; }
+        if (record.EventType.Length > MaxEventTypeLength)
+        {
+            record.EventType = record.EventType[..MaxEventTypeLength];
+        }
+
+        if (record.Detail.Length > MaxDetailLength)
+        {
+            record.Detail = record.Detail[..MaxDetailLength];
+        }
+
+        if (_queue.Writer.TryWrite(record))
+        {
+            _accepted.Add(1);
+            return true;
+        }
+
         _dropped.Add(1);
         return false;
     }
@@ -79,16 +97,39 @@ public sealed class GameLogWriter : BackgroundService
         using var timer = new PeriodicTimer(FlushInterval);
         while (!token.IsCancellationRequested)
         {
-            try { await timer.WaitForNextTickAsync(token); }
-            catch (OperationCanceledException) { break; }
-            try { await DrainAsync(batch, token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
-            catch (Exception exception) { _logger.LogError(exception, "Game log drain iteration failed."); }
+            try
+            {
+                await timer.WaitForNextTickAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            try
+            {
+                await DrainAsync(batch, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Game log drain iteration failed.");
+            }
         }
 
         // 종료 직전에 남은 것을 한 번 더 비운다. 취소된 토큰으로는 쓸 수 없으므로 새 토큰을 쓴다.
-        try { await DrainAsync(batch, CancellationToken.None); }
-        catch (Exception exception) { _logger.LogError(exception, "Final game log drain failed."); }
+        try
+        {
+            await DrainAsync(batch, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Final game log drain failed.");
+        }
+
         if (batch.Count > 0)
         {
             // 종료 중에는 더 재시도할 기회가 없다. 잃는 줄 수를 로그에 남긴다.
@@ -106,8 +147,16 @@ public sealed class GameLogWriter : BackgroundService
     {
         while (true)
         {
-            while (batch.Count < BatchSize && _queue.Reader.TryRead(out var record)) batch.Add(record);
-            if (batch.Count == 0) return;
+            while (batch.Count < BatchSize && _queue.Reader.TryRead(out var record))
+            {
+                batch.Add(record);
+            }
+
+            if (batch.Count == 0)
+            {
+                return;
+            }
+
             using var activity = BackgroundActivity.Start("game log insert");
             try
             {

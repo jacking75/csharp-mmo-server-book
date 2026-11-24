@@ -30,10 +30,17 @@ internal static class SqlIdentifierQuoter
     public static string Quote(string sql, IDatabaseDialect dialect, IReadOnlyList<string> identifiers)
     {
         var key = (dialect.Provider, identifiers, sql);
-        if (Cache.TryGetValue(key, out var cached)) return cached;
+        if (Cache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
 
         var quoted = PatternFor(identifiers).Replace(sql, match => dialect.QuoteIdentifier(match.Value));
-        if (Cache.Count < MaxCachedStatements) Cache[key] = quoted;
+        if (Cache.Count < MaxCachedStatements)
+        {
+            Cache[key] = quoted;
+        }
+
         return quoted;
     }
 

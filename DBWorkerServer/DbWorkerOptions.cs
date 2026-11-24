@@ -36,9 +36,12 @@ public sealed class DbWorkerOptions
     public void Validate()
     {
         AcceptedKeys.RequireCallers("DBWorker:InternalKeys", "gateway", "field", "npc", "character-info", InternalSecurity.OperatorRole);
+
         if (WorldId <= 0 || WriterLeaseSeconds is < 5 or > 120
             || InventoryCapacity is < 1 or > 1000 || string.IsNullOrWhiteSpace(Redis) || string.IsNullOrWhiteSpace(AdvertiseHost)
             || OperationReceiptRetentionDays > 3650 || OperationReceiptCleanupIntervalMinutes is < 1 or > 1440)
+        {
             throw new InvalidOperationException("DBWorker configuration is invalid.");
+        }
     }
 }

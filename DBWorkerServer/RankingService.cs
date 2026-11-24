@@ -36,7 +36,9 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
             var database = redis.GetDatabase();
             database.SortedSetAdd(RankingKeys.Board(options.WorldId, RankingBoard.Level), characterId, level, CommandFlags.FireAndForget);
             if (killDelta > 0)
+            {
                 database.SortedSetIncrement(RankingKeys.Board(options.WorldId, RankingBoard.Kills), characterId, killDelta, CommandFlags.FireAndForget);
+            }
         }
         catch (RedisException exception)
         {
@@ -47,7 +49,9 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
     public async Task<CharacterServiceResponse<RankingListData>> QueryAsync(RankingQueryRequest request, CancellationToken token)
     {
         if (!Enum.IsDefined((RankingBoard)request.Board) || request.Offset < 0 || request.Count is < 1 or > MaxPageSize)
+        {
             return new CharacterServiceResponse<RankingListData> { Result = (int)CharacterServiceResult.InvalidRequest };
+        }
 
         var board = (RankingBoard)request.Board;
         var key = request.Snapshot ? RankingKeys.Snapshot(options.WorldId, board) : RankingKeys.Board(options.WorldId, board);
@@ -55,6 +59,7 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
         {
             var database = redis.GetDatabase();
             var entries = await database.SortedSetRangeByRankWithScoresAsync(key, request.Offset, request.Offset + request.Count - 1, Order.Descending);
+
             var data = new RankingListData();
             for (var index = 0; index < entries.Length; index++)
             {
@@ -102,7 +107,10 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
                 var source = RankingKeys.Board(options.WorldId, board);
                 var staging = RankingKeys.Snapshot(options.WorldId, board) + ":staging";
                 var entries = await database.SortedSetRangeByRankWithScoresAsync(source, 0, BoardCapacity - 1, Order.Descending);
-                if (entries.Length == 0) continue;
+                if (entries.Length == 0)
+                {
+                    continue;
+                }
 
                 await database.KeyDeleteAsync(staging);
                 await database.SortedSetAddAsync(staging, entries);
@@ -122,10 +130,15 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
     // 이름은 Redis에 두지 않는다. 닉네임이 바뀌면 두 곳을 함께 고쳐야 하고, 그 둘은 반드시 어긋난다.
     private async Task FillNamesAsync(RankingListData data, CancellationToken token)
     {
-        if (data.Entries.Count == 0) return;
+        if (data.Entries.Count == 0)
+        {
+            return;
+        }
+
         var names = new Dictionary<long, string>();
         await using var connection = await connections.OpenAsync("Game", token);
         await using var command = connection.CreateCommand();
+
         var parameters = data.Entries.Select((entry, index) => (Name: $"@c{index}", entry.CharacterId)).ToArray();
         command.CommandText = SqlIdentifierQuoter.Quote(
             $"SELECT CharacterId,Nickname FROM Character WHERE CharacterId IN ({string.Join(",", parameters.Select(pair => pair.Name))})",
@@ -140,10 +153,16 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
 
         await using (var reader = await command.ExecuteReaderAsync(token))
         {
-            while (await reader.ReadAsync(token)) names[Convert.ToInt64(reader.GetValue(0))] = reader.GetString(1);
+            while (await reader.ReadAsync(token))
+            {
+                names[Convert.ToInt64(reader.GetValue(0))] = reader.GetString(1);
+            }
         }
 
-        foreach (var entry in data.Entries) entry.Name = names.GetValueOrDefault(entry.CharacterId, string.Empty);
+        foreach (var entry in data.Entries)
+        {
+            entry.Name = names.GetValueOrDefault(entry.CharacterId, string.Empty);
+        }
     }
 }
 
@@ -158,29 +177,4 @@ public sealed class RankingQueryRequest
 
     /// <summary>내 순위를 함께 알고 싶을 때 넣는다. 0이면 계산하지 않는다.</summary>
     public long CharacterId { get; set; }
-}
-
-/// <summary>
-/// 주기마다 랭킹 사본을 뜬다. 실시간 순위가 계속 흔들리는 것을 막는 것이 목적이다.
-/// </summary>
-public sealed class RankingSnapshotService(RankingService ranking, ILogger<RankingSnapshotService> logger) : BackgroundService
-{
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
-
-    protected override async Task ExecuteAsync(CancellationToken token)
-    {
-        using var timer = new PeriodicTimer(Interval);
-        while (!token.IsCancellationRequested)
-        {
-            try { await timer.WaitForNextTickAsync(token); }
-            catch (OperationCanceledException) { return; }
-            try
-            {
-                await ranking.TakeSnapshotAsync(token);
-                logger.LogDebug("Ranking snapshot taken.");
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
-            catch (Exception exception) { logger.LogError(exception, "Ranking snapshot failed."); }
-        }
-    }
 }
