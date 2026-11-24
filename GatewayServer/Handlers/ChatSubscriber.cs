@@ -40,7 +40,10 @@ public sealed class ChatSubscriber(
 
     public async Task StopAsync(CancellationToken token)
     {
-        if (_queue is not null) await _queue.UnsubscribeAsync();
+        if (_queue is not null)
+        {
+            await _queue.UnsubscribeAsync();
+        }
     }
 
     private void Handle(ChannelMessage message)
@@ -58,10 +61,26 @@ public sealed class ChatSubscriber(
     private void HandleCore(ChannelMessage message)
     {
         ChatBroadcast broadcast;
-        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload)) { logger.LogWarning("Chat broadcast had an invalid signature and was ignored."); return; }
-        try { broadcast = JsonSerializer.Deserialize<ChatBroadcast>(payload); }
-        catch (JsonException exception) { logger.LogWarning(exception, "Chat broadcast was not valid JSON."); return; }
-        if (broadcast is null || broadcast.WorldId != options.WorldId) return;
+        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload))
+        {
+            logger.LogWarning("Chat broadcast had an invalid signature and was ignored.");
+            return;
+        }
+
+        try
+        {
+            broadcast = JsonSerializer.Deserialize<ChatBroadcast>(payload);
+        }
+        catch (JsonException exception)
+        {
+            logger.LogWarning(exception, "Chat broadcast was not valid JSON.");
+            return;
+        }
+
+        if (broadcast is null || broadcast.WorldId != options.WorldId)
+        {
+            return;
+        }
 
         var data = MemoryPackSerializer.Serialize(new ChatMessage
         {
@@ -74,7 +93,11 @@ public sealed class ChatSubscriber(
         foreach (var (sessionId, _) in connections.Snapshot())
         {
             var user = users.Find(sessionId);
-            if (user is null || !Receives(broadcast, sessionId, user)) continue;
+            if (user is null || !Receives(broadcast, sessionId, user))
+            {
+                continue;
+            }
+
             connections.Send(sessionId, data);
         }
     }

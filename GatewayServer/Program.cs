@@ -39,7 +39,9 @@ try
     var identity = builder.Configuration.GetSection("ServiceIdentity").Get<ServerIdentityOptions>() ?? new ServerIdentityOptions();
     identity.Validate("gateway", true);
     if (identity.WorldId != gateway.WorldId)
+    {
         throw new InvalidOperationException("Gateway ServiceIdentity world does not match Gateway world.");
+    }
 
     builder.AddGameServerLogging(identity.ServiceId);
     // 추적기는 리스너가 아니라 Gateway 본체에 붙는다. span을 만드는 자리가 TCP 패킷 처리 스레드이기 때문이다.
@@ -71,18 +73,26 @@ try
             admin.MapGameServerHealthChecks();
             admin.MapServiceShutdown(operatorKeys);
         });
+
     // 서버 간 링크의 TLS. 설정하지 않으면 기동을 거부한다(Security:AllowPlaintext=true로 평문을 명시한 경우만 예외).
     var internalTls = builder.Configuration.GetSection("InternalTls").Get<InternalTlsOptions>() ?? new InternalTlsOptions();
     internalTls.Validate();
-    TransportSecurity.Require("InternalTls (Gateway-Field link)", internalTls.Enabled, builder.Configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
+    TransportSecurity.Require("InternalTls (Gateway-Field link)", internalTls.Enabled,
+        builder.Configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
     if (internalTls.Enabled && string.IsNullOrWhiteSpace(internalTls.Thumbprint))
+    {
         throw new InvalidOperationException("InternalTls:Thumbprint is required when the Gateway connects over TLS.");
+    }
+
     builder.Services.AddSingleton(internalTls);
+
     // 클라이언트 구간 암호화. 인증서를 주지 않으면 기동을 거부한다. 평문은 Security:AllowPlaintext=true로 명시해야 하고 —
     // 앞단 프록시에서 종단하는 배치를 위한 것이고, 그 경우 이 Gateway 는 프록시 뒤에만 있어야 한다.
-    var clientLink = builder.Configuration.GetSection(ClientLinkSecurityOptions.SectionName).Get<ClientLinkSecurityOptions>() ?? new ClientLinkSecurityOptions();
+    var clientLink = builder.Configuration.GetSection(ClientLinkSecurityOptions.SectionName).Get<ClientLinkSecurityOptions>()
+        ?? new ClientLinkSecurityOptions();
     clientLink.Validate();
-    TransportSecurity.Require("ClientLink (client-Gateway link)", clientLink.Enabled, builder.Configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
+    TransportSecurity.Require("ClientLink (client-Gateway link)", clientLink.Enabled,
+        builder.Configuration.GetValue<bool>(TransportSecurity.AllowPlaintextKey));
     builder.Services.AddSingleton(clientLink);
     builder.Services.AddSingleton<ClientLinkHandshake>();
     builder.Services.AddServiceDrain();
@@ -99,10 +109,18 @@ try
         var registryConnections = ServiceRegistryConnections.Create(
             builder.Configuration[ServiceRegistryConnections.ConfigurationKey], redis, startupLoggers.CreateLogger("discovery"));
         builder.Services.AddSingleton(registryConnections);
-        gateway.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, gateway.WorldId, "db-worker", gateway.DbWorkerUrl);
+        gateway.DbWorkerUrl = ServiceDiscoveryExtensions.ResolveAtStartup(registryConnections, startupLoggers, gateway.WorldId,
+            "db-worker", gateway.DbWorkerUrl);
     }
+
     // 접속·종료를 BI 로그로 남긴다. 게임 루프가 아니라 배경 루프가 1초마다 묶어 보낸다.
-    builder.Services.AddSingleton(new GameLogOptions { DbWorkerUrl = gateway.DbWorkerUrl, InternalKey = gateway.DbWorkerInternalKey, CallerRole = "gateway", WorldId = gateway.WorldId });
+    builder.Services.AddSingleton(new GameLogOptions
+    {
+        DbWorkerUrl = gateway.DbWorkerUrl,
+        InternalKey = gateway.DbWorkerInternalKey,
+        CallerRole = "gateway",
+        WorldId = gateway.WorldId,
+    });
     builder.Services.AddHttpClient(nameof(GameLogClient), client =>
     {
         client.BaseAddress = new Uri(gateway.DbWorkerUrl);

@@ -34,7 +34,11 @@ public class ClientSession : AppSession<ClientSession, NetworkPacket>
     {
         lock (_sendGate)
         {
-            if (_closed) return;
+            if (_closed)
+            {
+                return;
+            }
+
             QueueFrame(Cipher is { } cipher ? cipher.Seal(data) : data);
         }
     }
@@ -49,6 +53,7 @@ public class ClientSession : AppSession<ClientSession, NetworkPacket>
             Cipher?.Dispose();
             Cipher = null;
         }
+
         base.OnSessionClosed(reason);
     }
 }

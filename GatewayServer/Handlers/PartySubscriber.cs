@@ -38,7 +38,10 @@ public sealed class PartySubscriber(
 
     public async Task StopAsync(CancellationToken token)
     {
-        if (_queue is not null) await _queue.UnsubscribeAsync();
+        if (_queue is not null)
+        {
+            await _queue.UnsubscribeAsync();
+        }
     }
 
     private void Handle(ChannelMessage message)
@@ -56,21 +59,51 @@ public sealed class PartySubscriber(
     private void HandleCore(ChannelMessage message)
     {
         PartyBroadcast broadcast;
-        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload)) { logger.LogWarning("Party broadcast had an invalid signature and was ignored."); return; }
-        try { broadcast = JsonSerializer.Deserialize<PartyBroadcast>(payload); }
-        catch (JsonException exception) { logger.LogWarning(exception, "Party broadcast was not valid JSON."); return; }
-        if (broadcast is null || broadcast.WorldId != options.WorldId) return;
-
-        if (broadcast.Kind == "invite")
+        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload))
         {
-            var sessionId = users.FindSessionByCharacter(broadcast.TargetCharacterId);
-            if (sessionId is null) return;
-            var invite = MemoryPackSerializer.Serialize(new PartyInviteNotice { InviterName = broadcast.InviterName });
-            PacketHeader.Write(invite, PacketId.PartyInviteNotice);
-            connections.Send(sessionId, invite);
+            logger.LogWarning("Party broadcast had an invalid signature and was ignored.");
             return;
         }
 
+        try
+        {
+            broadcast = JsonSerializer.Deserialize<PartyBroadcast>(payload);
+        }
+        catch (JsonException exception)
+        {
+            logger.LogWarning(exception, "Party broadcast was not valid JSON.");
+            return;
+        }
+
+        if (broadcast is null || broadcast.WorldId != options.WorldId)
+        {
+            return;
+        }
+
+        if (broadcast.Kind == "invite")
+        {
+            DeliverInvite(broadcast);
+            return;
+        }
+
+        DeliverState(broadcast);
+    }
+
+    private void DeliverInvite(PartyBroadcast broadcast)
+    {
+        var sessionId = users.FindSessionByCharacter(broadcast.TargetCharacterId);
+        if (sessionId is null)
+        {
+            return;
+        }
+
+        var invite = MemoryPackSerializer.Serialize(new PartyInviteNotice { InviterName = broadcast.InviterName });
+        PacketHeader.Write(invite, PacketId.PartyInviteNotice);
+        connections.Send(sessionId, invite);
+    }
+
+    private void DeliverState(PartyBroadcast broadcast)
+    {
         // 해산은 그 순간의 명단 전원에게, 목록 변경은 새 명단 전원에게 간다.
         // 추방당한 한 명에게만 보내는 빈 목록은 TargetCharacterId 로 구분한다.
         var members = broadcast.State?.Members ?? [];
@@ -78,7 +111,9 @@ public sealed class PartySubscriber(
         {
             Result = (short)PartyResult.None,
             LeaderCharacterId = broadcast.Kind == "disband" ? 0 : broadcast.State?.LeaderCharacterId ?? 0,
-            Members = broadcast.Kind == "disband" ? [] : [.. members.Select(member => new PartyMemberEntry { CharacterId = member.CharacterId, Name = member.Name })],
+            Members = broadcast.Kind == "disband"
+                ? []
+                : [.. members.Select(member => new PartyMemberEntry { CharacterId = member.CharacterId, Name = member.Name })],
         });
         PacketHeader.Write(notice, PacketId.PartyStateNotice);
 
@@ -88,7 +123,10 @@ public sealed class PartySubscriber(
         foreach (var characterId in receivers)
         {
             var sessionId = users.FindSessionByCharacter(characterId);
-            if (sessionId is not null) connections.Send(sessionId, notice);
+            if (sessionId is not null)
+            {
+                connections.Send(sessionId, notice);
+            }
         }
     }
 }

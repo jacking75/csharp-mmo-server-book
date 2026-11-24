@@ -32,7 +32,11 @@ public sealed class PartyHandler(
     private void Handle(NetworkPacket packet)
     {
         var user = users.Find(packet.SessionId);
-        if (user is null) return;
+        if (user is null)
+        {
+            return;
+        }
+
         var request = MemoryPackSerializer.Deserialize<PartyCommandRequest>(packet.Data);
         if (request is null || !Enum.IsDefined((PartyCommand)request.Command))
         {
@@ -65,16 +69,43 @@ public sealed class PartyHandler(
         // 초대하는 쪽에 파티가 없으면 이 자리에서 만든다. "파티 만들기"를 따로 두지 않는 이유는
         // 혼자만 있는 파티에는 아무 뜻이 없기 때문이다.
         var state = parties.Find(options.WorldId, user.CharacterId) ?? parties.Create(options.WorldId, user.CharacterId, user.NickName);
-        if (state is null) { Reply(sessionId, PartyResult.Unavailable, null); return; }
-        if (state.LeaderCharacterId != user.CharacterId) { Reply(sessionId, PartyResult.NotLeader, state); return; }
-        if (state.Members.Count >= PartyStore.MaxMembers) { Reply(sessionId, PartyResult.Full, state); return; }
-        if (parties.Find(options.WorldId, targetCharacterId) is not null) { Reply(sessionId, PartyResult.AlreadyInParty, state); return; }
+        if (state is null)
+        {
+            Reply(sessionId, PartyResult.Unavailable, null);
+            return;
+        }
 
-        if (!parties.Invite(options.WorldId, targetCharacterId, state.PartyId)) { Reply(sessionId, PartyResult.Unavailable, state); return; }
+        if (state.LeaderCharacterId != user.CharacterId)
+        {
+            Reply(sessionId, PartyResult.NotLeader, state);
+            return;
+        }
+
+        if (state.Members.Count >= PartyStore.MaxMembers)
+        {
+            Reply(sessionId, PartyResult.Full, state);
+            return;
+        }
+
+        if (parties.Find(options.WorldId, targetCharacterId) is not null)
+        {
+            Reply(sessionId, PartyResult.AlreadyInParty, state);
+            return;
+        }
+
+        if (!parties.Invite(options.WorldId, targetCharacterId, state.PartyId))
+        {
+            Reply(sessionId, PartyResult.Unavailable, state);
+            return;
+        }
+
         parties.Publish(new PartyBroadcast
         {
-            Kind = "invite", WorldId = options.WorldId, PartyId = state.PartyId,
-            TargetCharacterId = targetCharacterId, InviterName = user.NickName,
+            Kind = "invite",
+            WorldId = options.WorldId,
+            PartyId = state.PartyId,
+            TargetCharacterId = targetCharacterId,
+            InviterName = user.NickName,
         });
         Reply(sessionId, PartyResult.None, state);
     }
@@ -82,63 +113,127 @@ public sealed class PartyHandler(
     private void Accept(string sessionId, ConnectedUser user)
     {
         var partyId = parties.TakeInvite(options.WorldId, user.CharacterId);
-        if (partyId is null) { Reply(sessionId, PartyResult.NotFound, null); return; }
-        if (parties.Find(options.WorldId, user.CharacterId) is not null) { Reply(sessionId, PartyResult.AlreadyInParty, null); return; }
+        if (partyId is null)
+        {
+            Reply(sessionId, PartyResult.NotFound, null);
+            return;
+        }
+
+        if (parties.Find(options.WorldId, user.CharacterId) is not null)
+        {
+            Reply(sessionId, PartyResult.AlreadyInParty, null);
+            return;
+        }
 
         var state = parties.Join(partyId, options.WorldId, user.CharacterId, user.NickName);
-        if (state is null) { Reply(sessionId, PartyResult.Unavailable, null); return; }
+        if (state is null)
+        {
+            Reply(sessionId, PartyResult.Unavailable, null);
+            return;
+        }
+
         Announce(state);
     }
 
     private void Leave(string sessionId, ConnectedUser user)
     {
         var current = parties.Find(options.WorldId, user.CharacterId);
-        if (current is null) { Reply(sessionId, PartyResult.NotFound, null); return; }
+        if (current is null)
+        {
+            Reply(sessionId, PartyResult.NotFound, null);
+            return;
+        }
+
         var remaining = parties.Leave(current.PartyId, options.WorldId, user.CharacterId);
+
         // 나간 사람에게는 빈 파티를, 남은 사람에게는 새 목록을 보낸다.
         Reply(sessionId, PartyResult.None, null);
         PushMembers(user.CharacterId, []);
-        if (remaining is not null) Announce(remaining);
-        else Dissolve(current);
+        AnnounceOrDissolve(remaining, current);
     }
 
     private void Kick(string sessionId, ConnectedUser user, string targetName)
     {
         var state = parties.Find(options.WorldId, user.CharacterId);
-        if (state is null) { Reply(sessionId, PartyResult.NotFound, null); return; }
-        if (state.LeaderCharacterId != user.CharacterId) { Reply(sessionId, PartyResult.NotLeader, state); return; }
+        if (state is null)
+        {
+            Reply(sessionId, PartyResult.NotFound, null);
+            return;
+        }
+
+        if (state.LeaderCharacterId != user.CharacterId)
+        {
+            Reply(sessionId, PartyResult.NotLeader, state);
+            return;
+        }
+
         var target = state.Members.FirstOrDefault(member => member.Name == targetName);
-        if (target is null || target.CharacterId == user.CharacterId) { Reply(sessionId, PartyResult.NotFound, state); return; }
+        if (target is null || target.CharacterId == user.CharacterId)
+        {
+            Reply(sessionId, PartyResult.NotFound, state);
+            return;
+        }
 
         var remaining = parties.Leave(state.PartyId, options.WorldId, target.CharacterId);
         PushMembers(target.CharacterId, []);
+
         // 추방당한 한 명에게만 빈 목록을 보낸다. 대상이 지정된 방송은 그 한 명에게만 간다.
         parties.Publish(new PartyBroadcast
         {
-            Kind = "state", WorldId = options.WorldId, PartyId = state.PartyId,
-            TargetCharacterId = target.CharacterId, State = new PartyStateData { PartyId = state.PartyId, WorldId = options.WorldId },
+            Kind = "state",
+            WorldId = options.WorldId,
+            PartyId = state.PartyId,
+            TargetCharacterId = target.CharacterId,
+            State = new PartyStateData { PartyId = state.PartyId, WorldId = options.WorldId },
         });
-        if (remaining is not null) Announce(remaining);
-        else Dissolve(state);
+        AnnounceOrDissolve(remaining, state);
     }
 
     private void Disband(string sessionId, ConnectedUser user)
     {
         var state = parties.Find(options.WorldId, user.CharacterId);
-        if (state is null) { Reply(sessionId, PartyResult.NotFound, null); return; }
-        if (state.LeaderCharacterId != user.CharacterId) { Reply(sessionId, PartyResult.NotLeader, state); return; }
+        if (state is null)
+        {
+            Reply(sessionId, PartyResult.NotFound, null);
+            return;
+        }
+
+        if (state.LeaderCharacterId != user.CharacterId)
+        {
+            Reply(sessionId, PartyResult.NotLeader, state);
+            return;
+        }
 
         parties.Disband(state);
         Dissolve(state);
     }
 
+    /// <summary>누가 빠진 뒤 파티가 남았으면 새 목록을 알리고, 사라졌으면 빠지기 전 명단에 해산을 알린다.</summary>
+    private void AnnounceOrDissolve(PartyStateData remaining, PartyStateData before)
+    {
+        if (remaining is not null)
+        {
+            Announce(remaining);
+        }
+        else
+        {
+            Dissolve(before);
+        }
+    }
+
     /// <summary>파티가 사라졌다. 그 순간의 명단 전원에게 알리고 Field의 분배 대상도 비운다.</summary>
     private void Dissolve(PartyStateData state)
     {
-        foreach (var member in state.Members) PushMembers(member.CharacterId, []);
+        foreach (var member in state.Members)
+        {
+            PushMembers(member.CharacterId, []);
+        }
+
         parties.Publish(new PartyBroadcast
         {
-            Kind = "disband", WorldId = options.WorldId, PartyId = state.PartyId,
+            Kind = "disband",
+            WorldId = options.WorldId,
+            PartyId = state.PartyId,
             State = new PartyStateData { PartyId = state.PartyId, WorldId = options.WorldId, Members = state.Members },
         });
     }
@@ -147,17 +242,27 @@ public sealed class PartyHandler(
     private void Announce(PartyStateData state)
     {
         parties.Publish(new PartyBroadcast { Kind = "state", WorldId = state.WorldId, PartyId = state.PartyId, State = state });
+
         var memberIds = PartyStore.MemberIds(state);
-        foreach (var member in state.Members) PushMembers(member.CharacterId, memberIds);
+        foreach (var member in state.Members)
+        {
+            PushMembers(member.CharacterId, memberIds);
+        }
     }
 
     // Field 는 Redis 를 보지 않는다. 경험치를 나눌 대상은 이 경로로만 Field 에 닿는다.
     private void PushMembers(long characterId, System.Collections.Generic.IReadOnlyList<long> memberIds)
     {
         var sessionId = users.FindSessionByCharacter(characterId);
-        if (sessionId is null) return;
+        if (sessionId is null)
+        {
+            return;
+        }
+
         if (!admissions.PushPartyMembers(sessionId, memberIds))
+        {
             logger.LogWarning("Party push to field failed. Character={CharacterId}", characterId);
+        }
     }
 
     private void Reply(string sessionId, PartyResult result, PartyStateData state)
@@ -166,7 +271,9 @@ public sealed class PartyHandler(
         {
             Result = (short)result,
             LeaderCharacterId = state?.LeaderCharacterId ?? 0,
-            Members = state is null ? [] : [.. state.Members.Select(member => new PartyMemberEntry { CharacterId = member.CharacterId, Name = member.Name })],
+            Members = state is null
+                ? []
+                : [.. state.Members.Select(member => new PartyMemberEntry { CharacterId = member.CharacterId, Name = member.Name })],
         };
         var data = MemoryPackSerializer.Serialize(notice);
         PacketHeader.Write(data, PacketId.PartyStateNotice);

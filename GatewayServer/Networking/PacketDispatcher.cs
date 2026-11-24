@@ -121,6 +121,7 @@ public sealed class PacketDispatcher
         {
             queue.CompleteAdding();
         }
+
         foreach (var thread in _threads)
         {
             thread?.Join();
@@ -146,7 +147,11 @@ public sealed class PacketDispatcher
                 // 유입 제한은 처리기 앞에서 본다. 여기서 버리면 Field 게임 루프와 DB까지 가는 비용이 아예 없다.
                 if (!packet.IsInternal && !_rateLimiter.Allow(packet.SessionId, id))
                 {
-                    if (_rateLimiter.ShouldClose(packet.SessionId)) _connections.Close(packet.SessionId);
+                    if (_rateLimiter.ShouldClose(packet.SessionId))
+                    {
+                        _connections.Close(packet.SessionId);
+                    }
+
                     continue;
                 }
 
@@ -155,7 +160,10 @@ public sealed class PacketDispatcher
                     handler(packet);
                     _metrics.PacketProcessed();
                     // 접속이 끊긴 세션의 버킷은 여기서 버린다. 처리기가 먼저 정리를 끝낸 뒤라야 안전하다.
-                    if (id == (ushort)InternalPacketId.ClientDisconnected) _rateLimiter.Forget(packet.SessionId);
+                    if (id == (ushort)InternalPacketId.ClientDisconnected)
+                    {
+                        _rateLimiter.Forget(packet.SessionId);
+                    }
                 }
                 else
                 {

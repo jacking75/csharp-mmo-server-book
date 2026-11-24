@@ -37,12 +37,22 @@ public sealed class ChatHandler(
     private void Handle(NetworkPacket packet)
     {
         var user = users.Find(packet.SessionId);
-        if (user is null) return;
+        if (user is null)
+        {
+            return;
+        }
 
         var request = MemoryPackSerializer.Deserialize<ChatRequest>(packet.Data);
-        if (request is null || !Enum.IsDefined((ChatChannel)request.Channel)) return;
+        if (request is null || !Enum.IsDefined((ChatChannel)request.Channel))
+        {
+            return;
+        }
+
         var message = Sanitize(request.Message);
-        if (message.Length == 0 || message.Length > MaxMessageLength) return;
+        if (message.Length == 0 || message.Length > MaxMessageLength)
+        {
+            return;
+        }
 
         var channel = (ChatChannel)request.Channel;
         // 파티·길드 채팅은 소속을 알아야 대상을 정할 수 있다. 그 소속은 파티·길드 기능이 들여온다.
@@ -93,7 +103,11 @@ public sealed class ChatHandler(
     {
         foreach (var word in options.BannedWords)
         {
-            if (string.IsNullOrWhiteSpace(word)) continue;
+            if (string.IsNullOrWhiteSpace(word))
+            {
+                continue;
+            }
+
             var index = message.IndexOf(word, StringComparison.OrdinalIgnoreCase);
             while (index >= 0)
             {

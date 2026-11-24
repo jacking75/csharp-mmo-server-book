@@ -17,7 +17,7 @@ namespace GatewayServer.Handlers;
 // 2단계(패킷 스레드): Redis 스레드가 되돌려 준 결과로 검증하고 응답한다.
 // 같은 세션의 요청/결과/해제는 세션 샤딩 덕에 항상 같은 샤드 스레드에서 직렬로 실행된다.
 // 서로 다른 세션은 다른 샤드 스레드에서 동시에 처리되므로, 세션 횡단 상태만 스레드 안전하다.
-public sealed class LoginHandler
+public sealed partial class LoginHandler
 {
     private readonly ClientConnectionRegistry _connections;
     private readonly UserManager _users;
@@ -71,7 +71,10 @@ public sealed class LoginHandler
         var sessionId = packet.SessionId;
 
         // 버전 협상은 로그인 한 번으로 끝낸다. 이후 패킷은 같은 클라이언트가 보내므로 매번 볼 이유가 없다.
-        if (!AcceptProtocolVersion(sessionId, packet)) return;
+        if (!AcceptProtocolVersion(sessionId, packet))
+        {
+            return;
+        }
 
         // 종료 중인 Gateway 는 새 손님을 받지 않는다. 토큰을 쓰기(소비) 전에 거절해야 클라이언트가 같은 토큰으로 다른 Gateway 에 다시 시도할 수 있다.
         if (_drain.IsDraining)
@@ -113,60 +116,87 @@ public sealed class LoginHandler
 
         _pendingLogins.TryRemove(sessionId, out _);
 
+        if (!TryAcceptLookup(sessionId, result) || !TryAcceptTicket(sessionId, result))
+        {
+            return;
+        }
+
+        CompleteLogin(sessionId, result);
+    }
+
+    /// <summary>조회 자체가 쓸 만한가. 거절했으면 응답까지 끝내고 false 다.</summary>
+    private bool TryAcceptLookup(string sessionId, TokenLookupResult result)
+    {
         // 조회하는 동안 접속이 끊겼으면 무시한다(사용자 등록 누수 방지).
         if (!_connections.IsConnected(sessionId))
         {
-            if (result.Result.Accepted) _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
-            return;
+            if (result.Result.Accepted)
+            {
+                _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
+            }
+
+            return false;
         }
 
         // Redis 장애는 "토큰 없음"과 구분해 응답한다.
         if (result.Result.StoreError)
         {
             Reply(sessionId, GatewayErrorCode.TokenLookupFailed);
-            return;
+            return false;
         }
 
         if (!result.Result.Accepted || result.Result.Ticket is null)
         {
             Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
-            return;
+            return false;
         }
 
+        return true;
+    }
+
+    /// <summary>소비한 티켓으로 이 Gateway 에 들어와도 되는가. 거절했으면 계정 락을 풀고 연결을 닫은 뒤 false 다.</summary>
+    private bool TryAcceptTicket(string sessionId, TokenLookupResult result)
+    {
         // 조회하는 사이에 종료가 시작됐다. 입장을 시작하면 DrainAsync 가 이미 훑은 뒤에 활성화될 수 있으므로 여기서 돌려보낸다.
         if (_drain.IsDraining)
         {
-            Reply(sessionId, GatewayErrorCode.ServerShuttingDown);
-            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
-            _connections.Close(sessionId);
-            return;
+            RejectTicket(sessionId, result, GatewayErrorCode.ServerShuttingDown);
+            return false;
         }
 
         if (result.Result.Ticket.AccountId != result.AccountId)
         {
-            Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
-            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
-            _connections.Close(sessionId);
-            return;
+            RejectTicket(sessionId, result, GatewayErrorCode.InvalidEnterFieldToken);
+            return false;
         }
 
         if (result.Result.Ticket.WorldId != _fieldAdmission.WorldId)
         {
-            Reply(sessionId, GatewayErrorCode.WorldMismatch);
-            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
-            _connections.Close(sessionId);
-            return;
-        }
-        if (result.Result.Ticket.ChannelId <= 0)
-        {
-            Reply(sessionId, GatewayErrorCode.InvalidEnterFieldToken);
-            _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
-            _connections.Close(sessionId);
-            return;
+            RejectTicket(sessionId, result, GatewayErrorCode.WorldMismatch);
+            return false;
         }
 
-        var addResult = _users.Add(sessionId, result.AccountId, result.Result.Ticket.CharacterId, result.Result.Ticket.NickName,
-            result.Result.Ticket.WorldId, result.Result.Ticket.ChannelId, result.Result.Ticket.MapId, result.Result.OwnerToken);
+        if (result.Result.Ticket.ChannelId <= 0)
+        {
+            RejectTicket(sessionId, result, GatewayErrorCode.InvalidEnterFieldToken);
+            return false;
+        }
+
+        return true;
+    }
+
+    private void RejectTicket(string sessionId, TokenLookupResult result, GatewayErrorCode error)
+    {
+        Reply(sessionId, error);
+        _tokenStore.Release(result.AccountId, result.Result.OwnerToken);
+        _connections.Close(sessionId);
+    }
+
+    private void CompleteLogin(string sessionId, TokenLookupResult result)
+    {
+        var ticket = result.Result.Ticket;
+        var addResult = _users.Add(sessionId, result.AccountId, ticket.CharacterId, ticket.NickName,
+            ticket.WorldId, ticket.ChannelId, ticket.MapId, result.Result.OwnerToken);
         if (addResult != GatewayErrorCode.None)
         {
             Reply(sessionId, addResult);
@@ -176,6 +206,7 @@ public sealed class LoginHandler
             {
                 Notify(sessionId, GatewayErrorCode.ServerFull);
             }
+
             _connections.Close(sessionId);
             return;
         }
@@ -183,68 +214,8 @@ public sealed class LoginHandler
         Reply(sessionId, GatewayErrorCode.None);
         _fieldAdmission.Begin(sessionId, _users.Find(sessionId));
         _loginAtUnixMs[sessionId] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        _gameLog.Enqueue(GameEventType.Login, result.AccountId, result.Result.Ticket.CharacterId);
+        _gameLog.Enqueue(GameEventType.Login, result.AccountId, ticket.CharacterId);
         _logger.LogDebug("Login succeeded. Account={AccountId} Nick={NickName}", result.AccountId, result.UserInfo.NickName);
-    }
-
-    /// <summary>
-    /// 끊겼던 클라이언트가 재개 토큰을 들고 돌아왔다.
-    /// 계정 락과 Field 입장은 그동안 Gateway가 붙잡고 있었으므로 Redis 티켓을 다시 볼 필요가 없다.
-    /// </summary>
-    private void HandleResumeRequest(NetworkPacket packet)
-    {
-        var sessionId = packet.SessionId;
-        if (!AcceptProtocolVersion(sessionId, packet)) return;
-
-        // 종료 중인 Gateway 에는 재개도 받지 않는다. 이어받은 입장을 DrainAsync 가 이미 정리한 뒤일 수 있다.
-        if (_drain.IsDraining)
-        {
-            ReplyResume(sessionId, GatewayErrorCode.ServerShuttingDown);
-            _connections.Close(sessionId);
-            return;
-        }
-
-        if (_users.Find(sessionId) != null || _pendingLogins.ContainsKey(sessionId))
-        {
-            ReplyResume(sessionId, GatewayErrorCode.AlreadyLoggedIn);
-            return;
-        }
-
-        var request = MemoryPackSerializer.Deserialize<ResumeRequest>(packet.Data);
-        if (request is null || request.AccountId <= 0 || string.IsNullOrWhiteSpace(request.ResumeToken)
-            || !_fieldAdmission.TryBeginResume(sessionId, request.AccountId, request.ResumeToken, out var user))
-        {
-            ReplyResume(sessionId, GatewayErrorCode.ResumeRejected);
-            _connections.Close(sessionId);
-            return;
-        }
-
-        // 세션 ID가 바뀌었으므로 UserManager에도 새로 등록한다. 실패하면 재결합을 진행할 수 없다.
-        var addResult = _users.Add(sessionId, user.AccountId, user.CharacterId, user.NickName,
-            user.WorldId, user.ChannelId, user.MapId, user.AccountOwnerToken);
-        if (addResult != GatewayErrorCode.None)
-        {
-            ReplyResume(sessionId, addResult);
-            _connections.Close(sessionId);
-            return;
-        }
-
-        ReplyResume(sessionId, GatewayErrorCode.None);
-    }
-
-    /// <summary>
-    /// 헤더에 실린 프로토콜 버전을 본다. 다르면 강제 업데이트를 알리고 끊는다 —
-    /// 배치가 다른 패킷을 계속 읽으면 쓰레기 값을 조용히 믿게 된다.
-    /// </summary>
-    private bool AcceptProtocolVersion(string sessionId, NetworkPacket packet)
-    {
-        if (PacketHeader.ReadVersion(packet.Data) == PacketHeader.ProtocolVersion) return true;
-        _logger.LogWarning("Protocol version mismatch. Session={SessionId} Client={ClientVersion} Server={ServerVersion}",
-            sessionId, PacketHeader.ReadVersion(packet.Data), PacketHeader.ProtocolVersion);
-        Reply(sessionId, GatewayErrorCode.ProtocolVersionMismatch);
-        Notify(sessionId, GatewayErrorCode.ProtocolVersionMismatch);
-        _connections.Close(sessionId);
-        return false;
     }
 
     private void HandleDisconnected(NetworkPacket packet)
@@ -255,33 +226,8 @@ public sealed class LoginHandler
             var seconds = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - loginAt) / 1000;
             _gameLog.Enqueue(GameEventType.Logout, user.AccountId, user.CharacterId, seconds);
         }
+
         _fieldAdmission.Disconnected(packet.SessionId);
         _users.Remove(packet.SessionId);
-    }
-
-    // 로그인 응답은 전부 여기를 지난다. 인증 실패율은 이 한 곳에서만 세면 된다.
-    private void Reply(string sessionId, GatewayErrorCode result)
-    {
-        _metrics.AuthCompleted(result);
-        var response = new LoginResponse { Result = (short)result };
-        var data = MemoryPackSerializer.Serialize(response);
-        PacketHeader.Write(data, PacketId.LoginResponse);
-        _connections.Send(sessionId, data);
-    }
-
-    private void ReplyResume(string sessionId, GatewayErrorCode result)
-    {
-        _metrics.AuthCompleted(result);
-        var data = MemoryPackSerializer.Serialize(new ResumeResponse { Result = (short)result });
-        PacketHeader.Write(data, PacketId.ResumeResponse);
-        _connections.Send(sessionId, data);
-    }
-
-    private void Notify(string sessionId, GatewayErrorCode result)
-    {
-        var notification = new ForceCloseNotification { Result = (short)result };
-        var data = MemoryPackSerializer.Serialize(notification);
-        PacketHeader.Write(data, PacketId.ForceClose);
-        _connections.Send(sessionId, data);
     }
 }

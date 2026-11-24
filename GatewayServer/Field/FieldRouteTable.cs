@@ -50,7 +50,9 @@ public sealed class FieldRouteTable
         var current = Volatile.Read(ref _routes);
         if (accepted.Count == current.Count && accepted.All(entry =>
                 current.TryGetValue(entry.Key, out var existing) && existing.SameEndpoint(entry.Value)))
+        {
             return false;
+        }
 
         Volatile.Write(ref _routes, accepted);
         return true;

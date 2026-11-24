@@ -31,24 +31,37 @@ public sealed class FieldRouteDiscovery(
     {
         var interval = TimeSpan.FromSeconds(Math.Clamp(options.FieldDiscoveryIntervalSeconds, 1, 60));
         TryRefresh();
+
         using var timer = new PeriodicTimer(interval);
         try
         {
-            while (await timer.WaitForNextTickAsync(token)) TryRefresh();
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                TryRefresh();
+            }
         }
         catch (OperationCanceledException) { }
     }
 
     private void TryRefresh()
     {
-        try { Refresh(); }
-        catch (Exception exception) { logger.LogError(exception, "Field route discovery refresh failed."); }
+        try
+        {
+            Refresh();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Field route discovery refresh failed.");
+        }
     }
 
     private void Refresh()
     {
         var registrations = registry.Lookup(options.WorldId, FieldRole);
-        if (registrations.Count == 0) return;
+        if (registrations.Count == 0)
+        {
+            return;
+        }
 
         var discovered = registrations
             .SelectMany(registration => registration.MapIds.Select(mapId => new FieldRouteOptions
@@ -62,8 +75,13 @@ public sealed class FieldRouteDiscovery(
             }))
             .ToArray();
 
-        if (!routes.Update(discovered)) return;
+        if (!routes.Update(discovered))
+        {
+            return;
+        }
+
         logger.LogInformation("Field routes changed. Count={Count} Routes={Routes}",
-            routes.Routes.Count, string.Join(", ", routes.Routes.Select(route => $"map{route.MapId}/ch{route.ChannelId}={route.FieldInstanceName}")));
+            routes.Routes.Count,
+            string.Join(", ", routes.Routes.Select(route => $"map{route.MapId}/ch{route.ChannelId}={route.FieldInstanceName}")));
     }
 }

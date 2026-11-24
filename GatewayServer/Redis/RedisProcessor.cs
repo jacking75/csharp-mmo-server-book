@@ -53,7 +53,11 @@ public sealed class RedisProcessor
 
     public bool Enqueue(TokenLookupRequest request)
     {
-        if (_queue.TryAdd(request)) return true;
+        if (_queue.TryAdd(request))
+        {
+            return true;
+        }
+
         _metrics.WorkRejected("redis lookup");
         return false;
     }

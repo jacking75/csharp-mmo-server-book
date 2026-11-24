@@ -73,7 +73,11 @@ return 0";
 
             foreach (var channelId in channels)
             {
-                if (!database.StringSet(SlotKey(worldId, mapId, channelId), owner, SlotLifetime, When.NotExists)) continue;
+                if (!database.StringSet(SlotKey(worldId, mapId, channelId), owner, SlotLifetime, When.NotExists))
+                {
+                    continue;
+                }
+
                 database.StringSet(OwnerKey(worldId, mapId, owner), channelId, SlotLifetime);
                 Enter(database, worldId, mapId, channelId, owner, characterId);
                 return channelId;
@@ -116,7 +120,10 @@ return 0";
                 [SlotKey(worldId, mapId, channelId), OwnerKey(worldId, mapId, owner), MembersKey(worldId, mapId, channelId)],
                 [owner, characterId]);
             if (released == 1)
+            {
                 logger.LogInformation("Instance slot released. Map={MapId} Channel={ChannelId} Owner={Owner}", mapId, channelId, owner);
+            }
+
             return released == 1;
         }
         catch (RedisException exception)

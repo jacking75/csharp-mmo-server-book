@@ -39,19 +39,35 @@ public sealed class RedisTokenStore
         {
             var owner = Guid.NewGuid().ToString("N");
             var result = (RedisResult[])_connection.GetDatabase().ScriptEvaluate(ConsumeScript,
-                [$"field-ticket:{TokenHash(ticket)}", $"login-generation:{accountId}", $"online-account:{accountId}"], [owner, _leaseMilliseconds, accountId]);
+                [$"field-ticket:{TokenHash(ticket)}", $"login-generation:{accountId}", $"online-account:{accountId}"],
+                [owner, _leaseMilliseconds, accountId]);
             var code = result is { Length: > 0 } ? (long)result[0] : -1;
-            if (code != 4 || result.Length != 2) return new(null, string.Empty, false, false);
+            if (code != 4 || result.Length != 2)
+            {
+                return new(null, string.Empty, false, false);
+            }
+
             return TryParseTicket((string)result[1]!, _ticketSigner, out var parsed)
                 ? new(parsed, owner, false, true) : new(null, string.Empty, true, false);
         }
-        catch (Exception e) { _logger.LogError(e, "Field ticket consume failed. AccountId={AccountId}", accountId); return new(null, string.Empty, true, false); }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Field ticket consume failed. AccountId={AccountId}", accountId);
+            return new(null, string.Empty, true, false);
+        }
     }
 
     public bool Renew(long accountId, string owner)
     {
-        try { return (long)_connection.GetDatabase().ScriptEvaluate(RenewScript, [$"online-account:{accountId}"], [owner, _leaseMilliseconds]) == 1; }
-        catch (Exception e) { _logger.LogWarning(e, "Account lease renewal failed. AccountId={AccountId}", accountId); return false; }
+        try
+        {
+            return (long)_connection.GetDatabase().ScriptEvaluate(RenewScript, [$"online-account:{accountId}"], [owner, _leaseMilliseconds]) == 1;
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "Account lease renewal failed. AccountId={AccountId}", accountId);
+            return false;
+        }
     }
 
     /// <summary>
@@ -66,12 +82,16 @@ public sealed class RedisTokenStore
             var database = _connection.GetDatabase();
             database.StringSet(OnlineKeys.Character(worldId, characterId), 1, expiry, flags: CommandFlags.FireAndForget);
             database.StringSet(OnlineKeys.Nickname(worldId, nickName), characterId, expiry, flags: CommandFlags.FireAndForget);
+
             // 접속 인원을 세는 쪽(대기열)은 TTL 키를 셀 수 없어 정렬 집합을 따로 본다.
             // 점수가 마지막으로 본 시각이라, Gateway 가 죽어도 오래된 점수로 잘려 나간다.
             database.SortedSetAdd(OnlineKeys.WorldOnline(worldId), accountId,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), CommandFlags.FireAndForget);
         }
-        catch (RedisException e) { _logger.LogWarning(e, "Online mark failed. CharacterId={CharacterId}", characterId); }
+        catch (RedisException e)
+        {
+            _logger.LogWarning(e, "Online mark failed. CharacterId={CharacterId}", characterId);
+        }
     }
 
     public void MarkOffline(int worldId, long accountId, long characterId, string nickName)
@@ -81,40 +101,73 @@ public sealed class RedisTokenStore
             var database = _connection.GetDatabase();
             database.KeyDelete(OnlineKeys.Character(worldId, characterId), CommandFlags.FireAndForget);
             database.KeyDelete(OnlineKeys.Nickname(worldId, nickName), CommandFlags.FireAndForget);
+
             // 나간 자리는 바로 비운다. 기다리지 않으면 대기열이 그만큼 늦게 다음 사람을 들여보낸다.
             database.SortedSetRemove(OnlineKeys.WorldOnline(worldId), accountId, CommandFlags.FireAndForget);
         }
-        catch (RedisException e) { _logger.LogWarning(e, "Online clear failed. CharacterId={CharacterId}", characterId); }
+        catch (RedisException e)
+        {
+            _logger.LogWarning(e, "Online clear failed. CharacterId={CharacterId}", characterId);
+        }
     }
 
     /// <summary>닉네임으로 접속 중인 캐릭터를 찾는다. 없으면 0이다.</summary>
     public long FindOnlineCharacter(int worldId, string nickName)
     {
-        if (string.IsNullOrWhiteSpace(nickName)) return 0;
+        if (string.IsNullOrWhiteSpace(nickName))
+        {
+            return 0;
+        }
+
         try
         {
             var value = _connection.GetDatabase().StringGet(OnlineKeys.Nickname(worldId, nickName));
             return value.HasValue && long.TryParse(value.ToString(), out var characterId) ? characterId : 0;
         }
-        catch (RedisException e) { _logger.LogWarning(e, "Online lookup failed. NickName={NickName}", nickName); return 0; }
+        catch (RedisException e)
+        {
+            _logger.LogWarning(e, "Online lookup failed. NickName={NickName}", nickName);
+            return 0;
+        }
     }
 
     public void Release(long accountId, string owner)
     {
-        try { _connection.GetDatabase().ScriptEvaluate(ReleaseScript, [$"online-account:{accountId}"], [owner]); }
-        catch (Exception e) { _logger.LogWarning(e, "Account lease release failed. AccountId={AccountId}", accountId); }
+        try
+        {
+            _connection.GetDatabase().ScriptEvaluate(ReleaseScript, [$"online-account:{accountId}"], [owner]);
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "Account lease release failed. AccountId={AccountId}", accountId);
+        }
     }
 
     private static bool TryParseTicket(string value, MessageSigner signer, out FieldTicket ticket)
     {
         ticket = null;
         var parts = value.Split('|');
+
         // 마지막 조각은 Login이 붙인 서명이다. Redis에 쓸 수 있는 쪽이 만든 티켓은 여기서 걸러진다.
         if (parts.Length != 8 || !signer.Verify(string.Join('|', parts[..7]), parts[7])
-            || !long.TryParse(parts[0], out var accountId) || !long.TryParse(parts[2], out var characterId) || !int.TryParse(parts[3], out var worldId)
-            || !int.TryParse(parts[4], out var channelId) || !int.TryParse(parts[5], out var mapId) || accountId <= 0 || characterId <= 0 || worldId <= 0 || channelId <= 0 || mapId <= 0) return false;
-        try { ticket = new(accountId, characterId, Encoding.UTF8.GetString(Convert.FromBase64String(parts[6])), worldId, channelId, mapId); return !string.IsNullOrWhiteSpace(ticket.NickName); }
-        catch (FormatException) { return false; }
+            || !long.TryParse(parts[0], out var accountId) || !long.TryParse(parts[2], out var characterId)
+            || !int.TryParse(parts[3], out var worldId) || !int.TryParse(parts[4], out var channelId)
+            || !int.TryParse(parts[5], out var mapId)
+            || accountId <= 0 || characterId <= 0 || worldId <= 0 || channelId <= 0 || mapId <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var nickName = Encoding.UTF8.GetString(Convert.FromBase64String(parts[6]));
+            ticket = new(accountId, characterId, nickName, worldId, channelId, mapId);
+            return !string.IsNullOrWhiteSpace(ticket.NickName);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private static string TokenHash(string ticket) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();

@@ -15,14 +15,28 @@ public sealed class UserManager
 
     public UserManager(IOptions<GatewayOptions> options) => _maxUsers = options.Value.MaxConnectionNumber;
 
-    public GatewayErrorCode Add(string sessionId, long accountId, long characterId, string nickName, int worldId, int channelId, int mapId, string accountOwnerToken)
+    public GatewayErrorCode Add(string sessionId, long accountId, long characterId, string nickName,
+        int worldId, int channelId, int mapId, string accountOwnerToken)
     {
         lock (_gate)
         {
-            if (_usersBySession.ContainsKey(sessionId)) return GatewayErrorCode.DuplicateSession;
-            if (_sessionByAccount.ContainsKey(accountId)) return GatewayErrorCode.AccountAlreadyConnected;
-            if (_usersBySession.Count >= _maxUsers) return GatewayErrorCode.ServerFull;
-            _usersBySession.Add(sessionId, new ConnectedUser(accountId, characterId, nickName, worldId, channelId, mapId, accountOwnerToken));
+            if (_usersBySession.ContainsKey(sessionId))
+            {
+                return GatewayErrorCode.DuplicateSession;
+            }
+
+            if (_sessionByAccount.ContainsKey(accountId))
+            {
+                return GatewayErrorCode.AccountAlreadyConnected;
+            }
+
+            if (_usersBySession.Count >= _maxUsers)
+            {
+                return GatewayErrorCode.ServerFull;
+            }
+
+            var user = new ConnectedUser(accountId, characterId, nickName, worldId, channelId, mapId, accountOwnerToken);
+            _usersBySession.Add(sessionId, user);
             _sessionByAccount.Add(accountId, sessionId);
             return GatewayErrorCode.None;
         }
@@ -35,13 +49,18 @@ public sealed class UserManager
             if (_usersBySession.Remove(sessionId, out var user)
                 && _sessionByAccount.TryGetValue(user.AccountId, out var ownerSession)
                 && ownerSession == sessionId)
+            {
                 _sessionByAccount.Remove(user.AccountId);
+            }
         }
     }
 
     public ConnectedUser Find(string sessionId)
     {
-        lock (_gate) return _usersBySession.GetValueOrDefault(sessionId);
+        lock (_gate)
+        {
+            return _usersBySession.GetValueOrDefault(sessionId);
+        }
     }
 
     /// <summary>
@@ -52,9 +71,17 @@ public sealed class UserManager
     public string FindSessionByCharacter(long characterId)
     {
         lock (_gate)
+        {
             return _usersBySession.FirstOrDefault(entry => entry.Value.CharacterId == characterId).Key;
+        }
     }
-
 }
 
-public sealed record ConnectedUser(long AccountId, long CharacterId, string NickName, int WorldId, int ChannelId, int MapId, string AccountOwnerToken);
+public sealed record ConnectedUser(
+    long AccountId,
+    long CharacterId,
+    string NickName,
+    int WorldId,
+    int ChannelId,
+    int MapId,
+    string AccountOwnerToken);

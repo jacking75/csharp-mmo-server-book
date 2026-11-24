@@ -38,7 +38,11 @@ public sealed class ClientAddressGuard
     public bool TryAcquire(string address)
     {
         var count = _connections.AddOrUpdate(address, 1, (_, current) => current + 1);
-        if (count <= _maxConnectionsPerAddress) return true;
+        if (count <= _maxConnectionsPerAddress)
+        {
+            return true;
+        }
+
         Release(address);
         return false;
     }
@@ -47,23 +51,37 @@ public sealed class ClientAddressGuard
     {
         // 0이 되면 항목을 지운다. 지우지 않으면 접속했던 모든 주소가 영원히 사전에 남는다.
         var remaining = _connections.AddOrUpdate(address, 0, (_, current) => current - 1);
-        if (remaining <= 0) _connections.TryRemove(new(address, remaining));
+        if (remaining <= 0)
+        {
+            _connections.TryRemove(new(address, remaining));
+        }
     }
 
     /// <summary>손교환 요청 하나를 받아 줘도 되는가. 1분 고정 창 안의 횟수로 센다.</summary>
     public bool AllowHandshake(string address)
     {
         var now = _time.GetUtcNow();
-        if (_handshakes.Count > PruneThreshold) Prune(now);
+        if (_handshakes.Count > PruneThreshold)
+        {
+            Prune(now);
+        }
+
         var entry = _handshakes.AddOrUpdate(address, _ => new HandshakeCount(now, 1),
-            (_, current) => now - current.WindowStart >= HandshakeWindow ? new HandshakeCount(now, 1) : current with { Count = current.Count + 1 });
+            (_, current) => now - current.WindowStart >= HandshakeWindow
+                ? new HandshakeCount(now, 1)
+                : current with { Count = current.Count + 1 });
         return entry.Count <= _maxHandshakesPerMinute;
     }
 
     private void Prune(DateTimeOffset now)
     {
         foreach (var (address, entry) in _handshakes.ToArray())
-            if (now - entry.WindowStart >= HandshakeWindow) _handshakes.TryRemove(new(address, entry));
+        {
+            if (now - entry.WindowStart >= HandshakeWindow)
+            {
+                _handshakes.TryRemove(new(address, entry));
+            }
+        }
     }
 
     private sealed record HandshakeCount(DateTimeOffset WindowStart, int Count);

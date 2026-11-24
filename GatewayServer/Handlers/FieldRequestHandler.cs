@@ -1,4 +1,4 @@
-﻿using GatewayServer.Field;
+using GatewayServer.Field;
 using GatewayServer.Networking;
 using Microsoft.Extensions.Logging;
 using SharedProtocol;
@@ -14,7 +14,10 @@ namespace GatewayServer.Handlers;
 /// 그 lease를 쥔 곳은 Field다. Gateway는 OwnerId·OwnerEpoch를 알지 못한다.
 /// 반대로 친구·길드·랭킹은 소유 상태를 건드리지 않으므로 Gateway가 DBWorker에 바로 묻는다.
 /// </summary>
-public sealed class FieldRequestHandler(FieldAdmissionProcessor admissions, FieldGameConnectionManager field, ILogger<FieldRequestHandler> logger)
+public sealed class FieldRequestHandler(
+    FieldAdmissionProcessor admissions,
+    FieldGameConnectionManager field,
+    ILogger<FieldRequestHandler> logger)
 {
     private readonly FieldAdmissionProcessor _admissions = admissions;
     private readonly FieldGameConnectionManager _field = field;
@@ -38,7 +41,11 @@ public sealed class FieldRequestHandler(FieldAdmissionProcessor admissions, Fiel
 
     private void Handle(NetworkPacket packet)
     {
-        if (!_admissions.IsActive(packet.SessionId, out var admissionId)) return;
+        if (!_admissions.IsActive(packet.SessionId, out var admissionId))
+        {
+            return;
+        }
+
         _field.ForwardPublicAsync(packet.SessionId, admissionId, packet.Data, CancellationToken.None)
             .Observe(logger, "field request forwarding");
     }

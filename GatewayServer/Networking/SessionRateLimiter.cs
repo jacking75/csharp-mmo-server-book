@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 
 using Microsoft.Extensions.Logging;
@@ -42,12 +42,20 @@ public sealed class SessionRateLimiter
     {
         var kind = KindOf(packetId);
         var buckets = _sessions.GetOrAdd(sessionId, _ => new Buckets(_options, _time));
-        if (buckets.Take(kind, _time.GetTimestamp())) return true;
+        if (buckets.Take(kind, _time.GetTimestamp()))
+        {
+            return true;
+        }
 
         _metrics.RateLimited(kind.ToString());
+
         // 한 번 넘친 것은 조용히 버리고, 짧은 시간 안에 계속 넘치는 세션만 끊는다.
         // 화면 전환처럼 순간적으로 몰리는 정상 동작까지 끊으면 그것대로 장애다.
-        if (buckets.Violations < _options.RateLimitViolationsBeforeClose) return false;
+        if (buckets.Violations < _options.RateLimitViolationsBeforeClose)
+        {
+            return false;
+        }
+
         _logger.LogWarning("Session {SessionId} closed: inbound rate limit exceeded. Kind={Kind}", sessionId, kind);
         buckets.RequestClose = true;
         return false;
@@ -105,12 +113,17 @@ public sealed class SessionRateLimiter
         public bool Take(RateKind kind, long timestamp)
         {
             var bucket = kind switch { RateKind.Move => _move, RateKind.Action => _action, RateKind.Chat => _chat, _ => _query };
-            if (bucket.Take(timestamp)) return true;
+            if (bucket.Take(timestamp))
+            {
+                return true;
+            }
+
             if (_time.GetElapsedTime(_windowStartedAt, timestamp) >= _violationWindow)
             {
                 _windowStartedAt = timestamp;
                 Violations = 0;
             }
+
             Violations++;
             return false;
         }
@@ -131,7 +144,12 @@ public sealed class SessionRateLimiter
                 _lastRefill = timestamp;
                 _tokens = Math.Min(_rate, _tokens + elapsed * _rate);
             }
-            if (_tokens < 1d) return false;
+
+            if (_tokens < 1d)
+            {
+                return false;
+            }
+
             _tokens -= 1d;
             return true;
         }

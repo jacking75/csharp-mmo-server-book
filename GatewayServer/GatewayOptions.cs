@@ -126,26 +126,70 @@ public sealed class GatewayOptions
 
     public void Validate()
     {
-        if (WorldId <= 0) throw new InvalidOperationException("Gateway:WorldId is invalid.");
-        if (Port is < 1 or > 65535) throw new InvalidOperationException("Gateway:Port is invalid.");
-        if (string.IsNullOrWhiteSpace(Redis)) throw new InvalidOperationException("Gateway:Redis is required.");
-        if (string.IsNullOrWhiteSpace(FieldInternalKey)) throw new InvalidOperationException("Gateway:FieldInternalKey is required.");
+        if (WorldId <= 0)
+        {
+            throw new InvalidOperationException("Gateway:WorldId is invalid.");
+        }
+
+        if (Port is < 1 or > 65535)
+        {
+            throw new InvalidOperationException("Gateway:Port is invalid.");
+        }
+
+        if (string.IsNullOrWhiteSpace(Redis))
+        {
+            throw new InvalidOperationException("Gateway:Redis is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(FieldInternalKey))
+        {
+            throw new InvalidOperationException("Gateway:FieldInternalKey is required.");
+        }
+
         if (string.IsNullOrWhiteSpace(TicketSigningKey) || string.IsNullOrWhiteSpace(OpsBusKey) || string.IsNullOrWhiteSpace(GatewayBusKey))
+        {
             throw new InvalidOperationException("Gateway:TicketSigningKey, Gateway:OpsBusKey and Gateway:GatewayBusKey are required.");
+        }
+
         if (FieldAdmissionQueueCapacity <= 0 || FieldAdmissionWorkerCount <= 0 || FieldAdmissionTimeoutSeconds <= 0)
+        {
             throw new InvalidOperationException("Gateway Field admission settings are invalid.");
+        }
+
         if (FieldRenewIntervalSeconds <= 0 || FieldRenewIntervalSeconds >= AccountLeaseSeconds)
+        {
             throw new InvalidOperationException("Gateway Field renewal settings are invalid.");
-        if (ResumeGraceSeconds is < 0 or > 600) throw new InvalidOperationException("Gateway:ResumeGraceSeconds is invalid.");
-        if (HandoverWaitSeconds is < 0 or > 30) throw new InvalidOperationException("Gateway:HandoverWaitSeconds is invalid.");
+        }
+
+        if (ResumeGraceSeconds is < 0 or > 600)
+        {
+            throw new InvalidOperationException("Gateway:ResumeGraceSeconds is invalid.");
+        }
+
+        if (HandoverWaitSeconds is < 0 or > 30)
+        {
+            throw new InvalidOperationException("Gateway:HandoverWaitSeconds is invalid.");
+        }
+
         if (MaxConnectionsPerAddress < 1 || MaxHandshakesPerAddressPerMinute < 1)
+        {
             throw new InvalidOperationException("Gateway per-address limits are invalid.");
+        }
+
         if (MoveInputRatePerSecond < 1 || ActionRatePerSecond < 1 || QueryRatePerSecond < 1 || ChatRatePerSecond < 1
             || RateLimitViolationsBeforeClose < 1 || RateLimitViolationWindowSeconds < 1)
+        {
             throw new InvalidOperationException("Gateway rate limit settings are invalid.");
+        }
+
         if (!Uri.TryCreate(DbWorkerUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(DbWorkerInternalKey))
+        {
             throw new InvalidOperationException("Gateway:DbWorkerUrl and Gateway:DbWorkerInternalKey are required.");
+        }
+
         if (FieldDiscoveryIntervalSeconds is < 1 or > 60)
+        {
             throw new InvalidOperationException("Gateway:FieldDiscoveryIntervalSeconds is invalid.");
+        }
     }
 }

@@ -43,7 +43,10 @@ public sealed class OpsSubscriber(
 
     public async Task StopAsync(CancellationToken token)
     {
-        if (_queue is not null) await _queue.UnsubscribeAsync();
+        if (_queue is not null)
+        {
+            await _queue.UnsubscribeAsync();
+        }
     }
 
     private void Handle(ChannelMessage message)
@@ -62,13 +65,38 @@ public sealed class OpsSubscriber(
     {
         OpsCommand command;
         // 서명이 없거나 틀린 명령은 Redis에 쓸 수 있는 누군가가 만든 것이다. 실행하지 않는다.
-        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload)) { logger.LogWarning("Ops command had an invalid signature and was ignored."); return; }
-        try { command = JsonSerializer.Deserialize<OpsCommand>(payload); }
-        catch (JsonException exception) { logger.LogWarning(exception, "Ops command was not valid JSON."); return; }
-        if (command is null) return;
-        // WorldId 0은 전 월드다. 그 외에는 자기 월드의 명령만 실행한다.
-        if (command.WorldId != 0 && command.WorldId != options.WorldId) return;
+        if (!_signer.TryUnwrap(message.Message.ToString(), out var payload))
+        {
+            logger.LogWarning("Ops command had an invalid signature and was ignored.");
+            return;
+        }
 
+        try
+        {
+            command = JsonSerializer.Deserialize<OpsCommand>(payload);
+        }
+        catch (JsonException exception)
+        {
+            logger.LogWarning(exception, "Ops command was not valid JSON.");
+            return;
+        }
+
+        if (command is null)
+        {
+            return;
+        }
+
+        // WorldId 0은 전 월드다. 그 외에는 자기 월드의 명령만 실행한다.
+        if (command.WorldId != 0 && command.WorldId != options.WorldId)
+        {
+            return;
+        }
+
+        Execute(command);
+    }
+
+    private void Execute(OpsCommand command)
+    {
         switch (command.Kind)
         {
             case OpsCommandKind.Notice:
@@ -76,15 +104,26 @@ public sealed class OpsSubscriber(
                 return;
             case OpsCommandKind.Kick:
                 var kicked = admissions.Kick(command.AccountId, sessionId => Notify(sessionId, GatewayErrorCode.KickedByOperator));
-                if (kicked) logger.LogInformation("Ops kick applied. Account={AccountId}", command.AccountId);
+                if (kicked)
+                {
+                    logger.LogInformation("Ops kick applied. Account={AccountId}", command.AccountId);
+                }
+
                 return;
             case OpsCommandKind.Teleport:
                 var moved = admissions.Teleport(command.CharacterId, command.MapId, command.X, command.Y);
-                if (moved) logger.LogInformation("Ops teleport applied. Character={CharacterId}", command.CharacterId);
+                if (moved)
+                {
+                    logger.LogInformation("Ops teleport applied. Character={CharacterId}", command.CharacterId);
+                }
+
                 return;
             case OpsCommandKind.Refresh:
                 if (admissions.RefreshCharacter(command.CharacterId))
+                {
                     logger.LogInformation("Ops refresh applied. Character={CharacterId}", command.CharacterId);
+                }
+
                 return;
             default:
                 logger.LogWarning("Unknown ops command. Kind={Kind}", command.Kind);
@@ -95,13 +134,22 @@ public sealed class OpsSubscriber(
     // 공지는 로그인을 마친 세션에만 보낸다. 아직 인증 전인 연결은 이 패킷을 읽을 준비가 되어 있지 않다.
     private void Broadcast(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
         var data = MemoryPackSerializer.Serialize(new ServerNotice { Message = text });
         PacketHeader.Write(data, PacketId.ServerNotice);
+
         var sent = 0;
         foreach (var (sessionId, _) in connections.Snapshot())
         {
-            if (users.Find(sessionId) is null) continue;
+            if (users.Find(sessionId) is null)
+            {
+                continue;
+            }
+
             connections.Send(sessionId, data);
             sent++;
         }

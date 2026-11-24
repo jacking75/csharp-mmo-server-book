@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -42,7 +42,11 @@ public sealed class SocialHandler(
     private void HandleSocial(NetworkPacket packet)
     {
         var user = users.Find(packet.SessionId);
-        if (user is null) return;
+        if (user is null)
+        {
+            return;
+        }
+
         var request = MemoryPackSerializer.Deserialize<SocialCommandRequest>(packet.Data);
         if (request is null || !Enum.IsDefined((SocialCommand)request.Command))
         {
@@ -88,7 +92,11 @@ public sealed class SocialHandler(
     private void HandleRanking(NetworkPacket packet)
     {
         var user = users.Find(packet.SessionId);
-        if (user is null) return;
+        if (user is null)
+        {
+            return;
+        }
+
         var request = MemoryPackSerializer.Deserialize<RankingRequest>(packet.Data);
         if (request is null || !Enum.IsDefined((RankingBoard)request.Board))
         {
@@ -127,8 +135,14 @@ public sealed class SocialHandler(
 
     private bool IsOnline(long characterId)
     {
-        try { return redis.GetDatabase().KeyExists(OnlineKeys.Character(options.WorldId, characterId)); }
-        catch (RedisException) { return false; }
+        try
+        {
+            return redis.GetDatabase().KeyExists(OnlineKeys.Character(options.WorldId, characterId));
+        }
+        catch (RedisException)
+        {
+            return false;
+        }
     }
 
     private async Task<CharacterServiceResponse<T>> PostAsync<T>(string path, object payload)

@@ -31,7 +31,9 @@ public sealed class PacketReceiveFilter : FixedHeaderReceiveFilter<NetworkPacket
         // 상한이 봉인된 프레임 기준이다. 봉인은 안쪽 프레임에 헤더 6바이트와 인증 태그 16바이트를
         // 더하므로, 상한을 안쪽 기준으로 두면 가장 큰 시야 패킷이 봉인되는 순간 프레이밍이 무너진다.
         if (totalSize < PacketHeader.Size || totalSize > SecureFrame.MaxSize)
+        {
             return -1;
+        }
 
         return totalSize - PacketHeader.Size;
     }

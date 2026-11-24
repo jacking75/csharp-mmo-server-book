@@ -26,7 +26,11 @@ public sealed class ClientLinkHandshake
     {
         _options = options;
         _logger = logger;
-        if (!options.Enabled) return;
+        if (!options.Enabled)
+        {
+            return;
+        }
+
         _certificate = X509CertificateLoader.LoadPkcs12FromFile(options.CertificatePath, options.CertificatePassword);
         _logger.LogInformation("Client link encryption is on. Thumbprint={Thumbprint}", _certificate.Thumbprint);
     }

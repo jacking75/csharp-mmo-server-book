@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,7 +22,11 @@ public sealed class GatewayDrainService(FieldAdmissionProcessor admissions, Clie
     public async Task DrainAsync(CancellationToken token)
     {
         await admissions.DrainAsync(Notify, token);
-        foreach (var (sessionId, _) in connections.Snapshot()) connections.Close(sessionId);
+
+        foreach (var (sessionId, _) in connections.Snapshot())
+        {
+            connections.Close(sessionId);
+        }
     }
 
     /// <param name="handedOver">

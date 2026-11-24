@@ -69,8 +69,14 @@ public sealed class HandoverStore(IConnectionMultiplexer redis, ILogger<Handover
     /// <summary>이어받히지 못한 기록을 지운다. 옛 Gateway 가 결국 정식 퇴장을 시켰다는 뜻이다.</summary>
     public void Discard(int worldId, string resumeToken)
     {
-        try { redis.GetDatabase().KeyDelete(Key(worldId, resumeToken)); }
-        catch (RedisException exception) { logger.LogWarning(exception, "Handover discard failed. Token={ResumeToken}", LogMask.Fingerprint(resumeToken)); }
+        try
+        {
+            redis.GetDatabase().KeyDelete(Key(worldId, resumeToken));
+        }
+        catch (RedisException exception)
+        {
+            logger.LogWarning(exception, "Handover discard failed. Token={ResumeToken}", LogMask.Fingerprint(resumeToken));
+        }
     }
 }
 

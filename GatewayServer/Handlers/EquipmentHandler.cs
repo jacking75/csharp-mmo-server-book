@@ -20,7 +20,11 @@ public sealed class EquipmentHandler(FieldAdmissionProcessor admissions, FieldGa
 
     private void Handle(NetworkPacket packet)
     {
-        if (!_admissions.IsActive(packet.SessionId, out var admissionId)) return;
+        if (!_admissions.IsActive(packet.SessionId, out var admissionId))
+        {
+            return;
+        }
+
         _field.ForwardPublicAsync(packet.SessionId, admissionId, packet.Data, CancellationToken.None)
             .Observe(logger, "equipment request forwarding");
     }

@@ -25,7 +25,11 @@ public sealed class LeaveFieldHandler(FieldAdmissionProcessor admissions, Client
     private void HandleResult(NetworkPacket packet)
     {
         var result = (FieldAdmissionWorkResult)packet.Payload;
-        if (!result.IsLeave) return;
+        if (!result.IsLeave)
+        {
+            return;
+        }
+
         Send(result.SessionId, result.Unavailable ? GatewayErrorCode.FieldUnavailable : GatewayErrorCode.None);
         connections.Close(result.SessionId);
     }
