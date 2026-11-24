@@ -63,7 +63,8 @@ public class ProtocolCompatibilityTests
     {
         // MemoryPack은 생성자를 거치지 않고 객체를 만들기도 해서, 쓰이지 않은 멤버가 null로 남을 수 있다.
         // 빈 배열이 null로 되살아나면 받는 쪽이 그것을 순회하다 터진다.
-        var packet = MemoryPackSerializer.Serialize(new EntityEnter { MapId = 1, RouteEpoch = 2, ServerTick = 3, Players = [], Npcs = [] });
+        var packet = MemoryPackSerializer.Serialize(
+            new EntityEnter { MapId = 1, RouteEpoch = 2, ServerTick = 3, Players = [], Npcs = [] });
         PacketHeader.Write(packet, PacketId.EntityEnter);
 
         var received = MemoryPackSerializer.Deserialize<EntityEnter>(packet);
@@ -81,7 +82,10 @@ public class ProtocolCompatibilityTests
         var packet = MemoryPackSerializer.Serialize(new EntityEnter
         {
             MapId = 1, MapDataVersion = 2, RouteEpoch = 5, ServerTick = 9,
-            Players = [new PlayerEnterData { CharacterId = 7, NickName = "T", X = 100, Y = 200, Hp = 10, MaxHp = 20, Level = 1 }],
+            Players =
+            [
+                new PlayerEnterData { CharacterId = 7, NickName = "T", X = 100, Y = 200, Hp = 10, MaxHp = 20, Level = 1 },
+            ],
             Npcs = [new NpcEnterData { NpcId = 3, X = 1, Y = 2, Hp = 4, MaxHp = 5 }],
         });
         PacketHeader.Write(packet, PacketId.EntityEnter);

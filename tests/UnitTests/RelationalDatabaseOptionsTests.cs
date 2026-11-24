@@ -20,7 +20,12 @@ public class RelationalDatabaseOptionsTests
             ConnectTimeoutSeconds = 0,
             CommandTimeoutSeconds = 0,
         };
-        if (replica is not null) options.ReadReplicas["Master"] = replica;
+
+        if (replica is not null)
+        {
+            options.ReadReplicas["Master"] = replica;
+        }
+
         return options;
     }
 
@@ -28,6 +33,7 @@ public class RelationalDatabaseOptionsTests
     public void 복제본이_없으면_읽기도_원본으로_간다()
     {
         var options = MySql("Server=primary;Database=master");
+
         Assert.Equal(options.GetConnectionString("Master"), options.GetReadConnectionString("Master"));
     }
 
@@ -53,6 +59,7 @@ public class RelationalDatabaseOptionsTests
     public void 상한을_두지_않으면_연결_문자열을_건드리지_않는다()
     {
         var options = MySql("Server=primary;Database=master");
+
         Assert.Equal("Server=primary;Database=master", options.GetConnectionString("Master"));
     }
 
@@ -63,12 +70,14 @@ public class RelationalDatabaseOptionsTests
         // 드라이버의 연결 문자열 해석기로 읽어 실제로 값이 들어갔는지 본다.
         var mySql = new RelationalDatabaseOptions { Provider = "MySql", Connections = { ["Game"] = "Server=db;Database=game" } };
         var mySqlParsed = new MySqlConnector.MySqlConnectionStringBuilder(mySql.GetConnectionString("Game"));
+
         Assert.Equal(3u, mySqlParsed.ConnectionTimeout);
         Assert.Equal(10u, mySqlParsed.DefaultCommandTimeout);
         Assert.Equal(64u, mySqlParsed.MaximumPoolSize);
 
         var postgres = new RelationalDatabaseOptions { Provider = "PostgreSql", Connections = { ["Game"] = "Host=db;Database=game" } };
         var postgresParsed = new Npgsql.NpgsqlConnectionStringBuilder(postgres.GetConnectionString("Game"));
+
         Assert.Equal(3, postgresParsed.Timeout);
         Assert.Equal(10, postgresParsed.CommandTimeout);
         Assert.Equal(64, postgresParsed.MaxPoolSize);
@@ -87,6 +96,7 @@ public class RelationalDatabaseOptionsTests
         options.ReadReplicas["Game1"] = "Server=replica;Database=game1";
 
         var failure = Assert.Throws<InvalidOperationException>(() => options.GetReadConnectionString("Game1"));
+
         Assert.Contains("Game1", failure.Message);
     }
 

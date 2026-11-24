@@ -40,6 +40,7 @@ public sealed class LoginInputValidationTests
     public void PasswordLengthIsEightToSixtyFour(int length, bool valid)
     {
         var request = new PkCreateAccountReq { Email = "valid@example.com", Password = new string('p', length) };
+
         Assert.Equal(valid, IsValid(request));
         Assert.Equal(valid, IsValid(new PkLoginRequest
         {
@@ -70,21 +71,47 @@ public sealed class LoginInputValidationTests
     private sealed class RejectingMasterDataProvider(ErrorCode lookError) : IMasterDataProvider
     {
         public MasterWorldData GetWorldInfo(int worldId) => throw new NotSupportedException();
-        public bool TryGetWorldInfo(int worldId, out MasterWorldData world) { world = null!; return true; }
+
+        public bool TryGetWorldInfo(int worldId, out MasterWorldData world)
+        {
+            world = null!;
+            return true;
+        }
+
         public IReadOnlyCollection<MasterWorldData> GetWorlds() => throw new NotSupportedException();
         public MasterCharacterInfo GetCharacterData(int code) => throw new NotSupportedException();
         public ErrorCode ValidateCharacterLook(CreateCharacterInfo character) => lookError;
-        public bool TryGetCharacterCreationDefaults(out CharacterCreationDefaults defaults) { defaults = null!; return false; }
+
+        public bool TryGetCharacterCreationDefaults(out CharacterCreationDefaults defaults)
+        {
+            defaults = null!;
+            return false;
+        }
     }
 
     private sealed class CharacterInfoClientThatMustNotBeCalled : ICharacterInfoClient
     {
         public bool WasCalled { get; private set; }
-        public Task<CharacterServiceResponse<CharacterListData>> ListAsync(int worldId, long accountId, CancellationToken token = default) => Unexpected<CharacterListData>();
-        public Task<CharacterServiceResponse<CharacterDefaultsData>> DefaultsAsync(int worldId, CancellationToken token = default) => Unexpected<CharacterDefaultsData>();
-        public Task<CharacterServiceResponse<long>> CreateAsync(int worldId, long accountId, CreateCharacterInfo info, string requestId, CancellationToken token = default) => Unexpected<long>();
-        public Task<CharacterServiceResponse<object>> DeleteAsync(int worldId, long accountId, long characterId, string nickName, string requestId, CancellationToken token = default) => Unexpected<object>();
-        public Task<CharacterServiceResponse<CharacterEntryData>> EntryAsync(int worldId, long accountId, string nickName, CancellationToken token = default) => Unexpected<CharacterEntryData>();
+
+        public Task<CharacterServiceResponse<CharacterListData>> ListAsync(
+            int worldId, long accountId, CancellationToken token = default)
+            => Unexpected<CharacterListData>();
+
+        public Task<CharacterServiceResponse<CharacterDefaultsData>> DefaultsAsync(
+            int worldId, CancellationToken token = default)
+            => Unexpected<CharacterDefaultsData>();
+
+        public Task<CharacterServiceResponse<long>> CreateAsync(
+            int worldId, long accountId, CreateCharacterInfo info, string requestId, CancellationToken token = default)
+            => Unexpected<long>();
+
+        public Task<CharacterServiceResponse<object>> DeleteAsync(
+            int worldId, long accountId, long characterId, string nickName, string requestId, CancellationToken token = default)
+            => Unexpected<object>();
+
+        public Task<CharacterServiceResponse<CharacterEntryData>> EntryAsync(
+            int worldId, long accountId, string nickName, CancellationToken token = default)
+            => Unexpected<CharacterEntryData>();
 
         private Task<CharacterServiceResponse<T>> Unexpected<T>()
         {

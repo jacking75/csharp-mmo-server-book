@@ -21,6 +21,7 @@ public class FieldNpcTests
     {
         var time = new FakeTimeProvider();
         var types = FieldFixtures.NpcTypes();
+
         return (new FieldNpc(Spawn(), types.For(1), time), time);
     }
 
@@ -44,6 +45,7 @@ public class FieldNpcTests
         Assert.Equal(20, npc.TakeDamage(1000, time.GetTimestamp()));
         Assert.False(npc.Alive);
         Assert.Equal(1, npc.DeathSequence);
+
         // 이미 죽은 NPC를 다시 때려도 처치가 두 번으로 세어지지 않는다.
         Assert.Equal(0, npc.TakeDamage(10, time.GetTimestamp()));
         Assert.Equal(1, npc.DeathSequence);
@@ -72,8 +74,10 @@ public class FieldNpcTests
         var (npc, time) = Npc();
 
         Assert.True(npc.TryBeginAttack(time.GetTimestamp()));
+
         time.Advance(TimeSpan.FromMilliseconds(999));
         Assert.False(npc.TryBeginAttack(time.GetTimestamp()));
+
         time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.True(npc.TryBeginAttack(time.GetTimestamp()));
     }
@@ -109,6 +113,7 @@ public class FieldNpcTests
 
         time.Advance(TimeSpan.FromMilliseconds(599));
         Assert.False(player.AttackReady(time.GetTimestamp()));
+
         time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.True(player.AttackReady(time.GetTimestamp()));
     }
@@ -126,7 +131,8 @@ public class FieldNpcTests
     public void 드롭이_보상_요청_상한보다_많이_나오면_상한만큼만_남겨_보상이_거절되지_않게_한다()
     {
         var catalog = new NpcTypeCatalog();
-        catalog.Load([], Enumerable.Range(1, 20).Select(code => new DropEntryData { NpcTypeId = 4, ItemCode = 3000 + code, Permille = 1000 }));
+        var drops = Enumerable.Range(1, 20).Select(code => new DropEntryData { NpcTypeId = 4, ItemCode = 3000 + code, Permille = 1000 });
+        catalog.Load([], drops);
 
         var rolled = catalog.RollDrops(4, new Random(1));
 

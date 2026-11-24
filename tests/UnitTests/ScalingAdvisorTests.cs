@@ -31,6 +31,7 @@ public class ScalingAdvisorTests
 
         Assert.Equal(ScalingAction.None, advisor.Evaluate(1, full).Action);
         Assert.Equal(ScalingAction.None, advisor.Evaluate(1, full).Action);
+
         // 세 번 연속이어야 움직인다. 순간적으로 몰린 것과 계속 차 있는 것은 다른 사건이다.
         Assert.Equal(ScalingAction.ScaleOut, advisor.Evaluate(1, full).Action);
     }
@@ -43,6 +44,7 @@ public class ScalingAdvisorTests
         advisor.Evaluate(1, Channels((1, 180, 200)));
         advisor.Evaluate(1, Channels((1, 180, 200)));
         advisor.Evaluate(1, Channels((1, 100, 200)));
+
         Assert.Equal(ScalingAction.None, advisor.Evaluate(1, Channels((1, 180, 200))).Action);
     }
 
@@ -65,15 +67,21 @@ public class ScalingAdvisorTests
     {
         var advisor = NewAdvisor(out var time);
         var full = Channels((1, 180, 200));
-        for (var index = 0; index < 3; index++) advisor.Evaluate(1, full);
+        for (var index = 0; index < 3; index++)
+        {
+            advisor.Evaluate(1, full);
+        }
 
         // 쿨다운 안에서는 아무리 차 있어도 다시 움직이지 않는다.
         for (var index = 0; index < 5; index++)
+        {
             Assert.Equal(ScalingAction.None, advisor.Evaluate(1, full).Action);
+        }
 
         time.Advance(TimeSpan.FromSeconds(Policy.CooldownSeconds + 1));
         advisor.Evaluate(1, full);
         advisor.Evaluate(1, full);
+
         Assert.Equal(ScalingAction.ScaleOut, advisor.Evaluate(1, full).Action);
     }
 
@@ -84,7 +92,9 @@ public class ScalingAdvisorTests
         // 전체는 한산하지만 두 채널 모두 사람이 남아 있다. 내리면 그 사람들이 튕긴다.
         var quiet = Channels((1, 20, 200), (2, 20, 200));
         for (var index = 0; index < 5; index++)
+        {
             Assert.Equal(ScalingAction.None, advisor.Evaluate(1, quiet).Action);
+        }
 
         // 한산한 상태는 이미 충분히 이어졌다. 비는 순간 곧바로 내린다.
         var decision = advisor.Evaluate(1, Channels((1, 40, 200), (2, 0, 200)));
@@ -99,14 +109,18 @@ public class ScalingAdvisorTests
     {
         var advisor = NewAdvisor(out _);
         var only = Channels((1, 0, 200));
+
         for (var index = 0; index < 5; index++)
+        {
             Assert.Equal(ScalingAction.None, advisor.Evaluate(1, only).Action);
+        }
     }
 
     [Fact]
     public void 정원이_없으면_판단하지_않는다()
     {
         var advisor = NewAdvisor(out _);
+
         Assert.Equal(ScalingAction.None, advisor.Evaluate(1, []).Action);
         Assert.Equal(ScalingAction.None, advisor.Evaluate(1, Channels((1, 0, 0))).Action);
     }
@@ -118,5 +132,6 @@ public class ScalingAdvisorTests
     }
 
     private static IReadOnlyList<ChannelLoad> Channels(params (int ChannelId, int Characters, int Capacity)[] channels)
-        => Array.ConvertAll(channels, channel => new ChannelLoad(1, channel.ChannelId, $"field-ch{channel.ChannelId}", channel.Characters, channel.Capacity));
+        => Array.ConvertAll(channels, channel =>
+            new ChannelLoad(1, channel.ChannelId, $"field-ch{channel.ChannelId}", channel.Characters, channel.Capacity));
 }

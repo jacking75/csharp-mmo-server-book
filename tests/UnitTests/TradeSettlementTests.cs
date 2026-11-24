@@ -18,6 +18,7 @@ public class TradeSettlementTests
     {
         var packet = MemoryPackSerializer.Serialize(new TradeCommandRequest { Command = (byte)command, Target = target });
         PacketHeader.Write(packet, PacketId.TradeCommandRequest);
+
         fixture.World.TryGet(from.AdmissionId, out var player);
         fixture.Runtime.QueueClientPacket(from.GatewayInstanceId, from.SessionId, from.AdmissionId, player!.RouteEpoch, packet);
     }
@@ -38,6 +39,7 @@ public class TradeSettlementTests
         var partner = PartnerAdmission();
         await fixture.JoinAsync();
         await fixture.JoinAsync(partner);
+
         Send(fixture, fixture.Admission, TradeCommand.Request, partner.NickName);
         Send(fixture, partner, TradeCommand.Accept);
         Send(fixture, fixture.Admission, TradeCommand.Offer);
@@ -45,7 +47,11 @@ public class TradeSettlementTests
 
         fixture.Handler.HoldTradeSettle = true;
         Send(fixture, partner, TradeCommand.Confirm);
-        for (var attempt = 0; !fixture.Handler.TradeSettleStarted.Task.IsCompleted && attempt < 100; attempt++) await PumpTicksAsync(fixture, 1);
+        for (var attempt = 0; !fixture.Handler.TradeSettleStarted.Task.IsCompleted && attempt < 100; attempt++)
+        {
+            await PumpTicksAsync(fixture, 1);
+        }
+
         Assert.True(fixture.Handler.TradeSettleStarted.Task.IsCompleted);
 
         // 정산 응답을 기다리는 동안 양쪽이 확정을 다시 보낸다(재전송·연타). 정산이 붙잡혀 있어도 두 번째 정산이 나갔는지는 바로 드러난다.

@@ -25,6 +25,7 @@ public class CheckAuthenticatedUserTests
         await middleware.Invoke(context);
 
         Assert.False(called);
+
         context.Response.Body.Position = 0;
         var response = await new StreamReader(context.Response.Body).ReadToEndAsync();
         Assert.Contains("\"result\":3", response);
@@ -54,6 +55,7 @@ public class CheckAuthenticatedUserTests
         context.Request.Path = "/CharacterList";
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
         context.Response.Body = new MemoryStream();
+
         return context;
     }
 
@@ -61,8 +63,10 @@ public class CheckAuthenticatedUserTests
     {
         public Task<ErrorCode> SetAccountInfo(long accountId, string token) => Task.FromResult(ErrorCode.None);
         public Task<ErrorCode> RevokeAccountInfo(long accountId) => throw new NotSupportedException();
+
         public Task<UserInfo> ValidAuthToken(long accountId, string tokenValue) => Task.FromResult<UserInfo>(
             accountId == 7 && tokenValue == "token" ? new UserInfo { AccountId = 7, AuthToken = "token" } : null!);
+
         public Task<bool> TryAcquireRequestLockAsync(long accountId, string ownerToken) => Task.FromResult(true);
         public Task ReleaseRequestLockAsync(long accountId, string ownerToken) => Task.CompletedTask;
         public Task<ErrorCode> IssueFieldTicketAsync(UserInfo userInfo, string ticket) => Task.FromResult(ErrorCode.None);
@@ -70,7 +74,8 @@ public class CheckAuthenticatedUserTests
         public Task<bool> IsLoginLockedAsync(string email) => Task.FromResult(false);
         public Task<bool> RecordLoginFailureAsync(string email) => Task.FromResult(false);
         public Task ClearLoginFailuresAsync(string email) => Task.CompletedTask;
-        public Task<QueueAdmission> TryAdmitAsync(int worldId, long accountId, int capacity) => Task.FromResult(new QueueAdmission(true, 0));
+        public Task<QueueAdmission> TryAdmitAsync(int worldId, long accountId, int capacity)
+            => Task.FromResult(new QueueAdmission(true, 0));
         public Task<bool> TryAcquireQueueStreamAsync(long accountId, string owner) => Task.FromResult(true);
         public Task<bool> RenewQueueStreamAsync(long accountId, string owner) => Task.FromResult(true);
         public Task ReleaseQueueStreamAsync(long accountId, string owner) => Task.CompletedTask;

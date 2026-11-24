@@ -63,6 +63,7 @@ public class PlayerInputTests
     {
         var time = new FakeTimeProvider();
         var player = FieldFixtures.Player(time);
+
         for (uint sequence = 1; sequence <= 30; sequence++)
         {
             player.SetInput(Input(sequence), time.GetTimestamp());

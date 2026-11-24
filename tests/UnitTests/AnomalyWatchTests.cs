@@ -50,7 +50,10 @@ public class AnomalyWatchTests
         var watch = new AnomalyWatch(time);
 
         // 1분 안에 사거리 밖 공격을 계속 보낸다.
-        for (var index = 0; index < 200; index++) watch.RecordRejectedAttack(time.GetTimestamp());
+        for (var index = 0; index < 200; index++)
+        {
+            watch.RecordRejectedAttack(time.GetTimestamp());
+        }
 
         Assert.True(watch.TryTakeRaised(out var kind));
         Assert.Equal("invalid-attack", kind);

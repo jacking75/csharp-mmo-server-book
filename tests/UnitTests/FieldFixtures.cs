@@ -23,6 +23,7 @@ internal static class FieldFixtures
                 new LevelExpData { Level = 2, NeedExp = 240 },
                 new LevelExpData { Level = 3, NeedExp = 0 },
             ]);
+
         return catalog;
     }
 
@@ -42,8 +43,15 @@ internal static class FieldFixtures
     {
         var catalog = new NpcTypeCatalog();
         catalog.Load(
-            [new NpcTypeData { NpcTypeId = 1, Name = "슬라임", MaxHp = 30, Attack = 5, Defence = 1, ExpReward = 25, GoldReward = 3, RespawnMs = 5000, AttackCooldownMs = 1000 }],
+            [
+                new NpcTypeData
+                {
+                    NpcTypeId = 1, Name = "슬라임", MaxHp = 30, Attack = 5, Defence = 1,
+                    ExpReward = 25, GoldReward = 3, RespawnMs = 5000, AttackCooldownMs = 1000,
+                },
+            ],
             [new DropEntryData { NpcTypeId = 1, ItemCode = 3001, Permille = 1000 }]);
+
         return catalog;
     }
 

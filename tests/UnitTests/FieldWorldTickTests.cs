@@ -17,13 +17,15 @@ public class FieldWorldTickTests
     {
         var time = new FakeTimeProvider();
         var world = new FieldWorld(FieldFixtures.Stats(), FieldFixtures.NpcTypes(), time);
+
         Assert.True(world.TryAdd(FieldFixtures.Admission(), FieldFixtures.Runtime(x, y)));
         Assert.True(world.TryGet(FieldFixtures.AdmissionId, out var player));
         return (world, time, player);
     }
 
     private static void Move(FieldWorld world, long timestamp, sbyte directionX, sbyte directionY)
-        => world.ApplyMove(FieldFixtures.AdmissionId, new MoveInput { Sequence = 1, DirectionX = directionX, DirectionY = directionY }, timestamp);
+        => world.ApplyMove(
+            FieldFixtures.AdmissionId, new MoveInput { Sequence = 1, DirectionX = directionX, DirectionY = directionY }, timestamp);
 
     [Fact]
     public void Tick_대각선_이동은_한_축_거리를_정규화한다()
@@ -59,12 +61,14 @@ public class FieldWorldTickTests
         Move(moving.World, moving.Time.GetTimestamp(), 1, 0);
         moving.Time.Advance(TimeSpan.FromMilliseconds(250));
         moving.World.Tick(moving.Time.GetTimestamp());
+
         Assert.Equal(1312f + FieldWorld.TickMoveDistance, moving.Player.X, 0.001f);
 
         var stopped = Spawn();
         Move(stopped.World, stopped.Time.GetTimestamp(), 1, 0);
         stopped.Time.Advance(TimeSpan.FromMilliseconds(251));
         stopped.World.Tick(stopped.Time.GetTimestamp());
+
         Assert.Equal(1312f, stopped.Player.X, 0.001f);
     }
 

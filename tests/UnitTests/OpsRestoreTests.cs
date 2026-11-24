@@ -31,8 +31,13 @@ public sealed class OpsRestoreTests
     private sealed class RecordingGmClient : IGmClient
     {
         public List<GmItemGrantRequest> Requests { get; } = [];
-        public Task<CharacterServiceResponse<GmCharacterData>> CharacterAsync(int worldId, long characterId) => throw new NotSupportedException();
-        public Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request) => throw new NotSupportedException();
+
+        public Task<CharacterServiceResponse<GmCharacterData>> CharacterAsync(int worldId, long characterId)
+            => throw new NotSupportedException();
+
+        public Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request)
+            => throw new NotSupportedException();
+
         public Task<CharacterServiceResponse<object>> GrantItemAsync(GmItemGrantRequest request)
         {
             Requests.Add(request);
@@ -71,6 +76,7 @@ public sealed class OpsRestoreTests
     {
         public Task<IReadOnlyList<AnomalyReportEntry>> ListAsync(string status, int limit) =>
             Task.FromResult<IReadOnlyList<AnomalyReportEntry>>([]);
+
         public Task<AnomalyReportEntry> FindAsync(long reportId) => Task.FromResult<AnomalyReportEntry>(null!);
         public Task<bool> ReviewAsync(long reportId, string status, string reviewedBy, string note) => Task.FromResult(false);
     }

@@ -29,6 +29,7 @@ public class PinnedHttpClientTests
     public void Empty_thumbprint_uses_the_default_http_handler()
     {
         using var client = PinnedHttpClient.Create(new Uri("https://127.0.0.1:25211/"), string.Empty, TimeSpan.FromSeconds(1));
+
         Assert.Equal("https://127.0.0.1:25211/", client.BaseAddress!.ToString());
     }
 
@@ -36,6 +37,7 @@ public class PinnedHttpClientTests
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=pinned-http-test", key, HashAlgorithmName.SHA256);
+
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
     }
 }

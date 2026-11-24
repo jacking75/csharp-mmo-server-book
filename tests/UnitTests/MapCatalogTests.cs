@@ -10,6 +10,7 @@ public class MapCatalogTests
     public void IsWalkable_맵_경계_밖은_설_수_없다()
     {
         Assert.True(MapCatalog.TryGet(1, out var map));
+
         Assert.True(MapCatalog.IsWalkable(1, map.SpawnX, map.SpawnY));
         Assert.False(MapCatalog.IsWalkable(1, map.PixelWidth, map.SpawnY));
         Assert.False(MapCatalog.IsWalkable(1, map.SpawnX, map.PixelHeight));
@@ -38,6 +39,7 @@ public class MapCatalogTests
         // Map 1은 6400x4096, Map 2는 4096x3072이라 Map 1에만 있는 좌표가 있다.
         Assert.True(MapCatalog.TryGet(1, out var village));
         Assert.True(MapCatalog.TryGet(2, out var training));
+
         Assert.Equal(6400, village.PixelWidth);
         Assert.Equal(4096, training.PixelWidth);
     }
@@ -46,6 +48,7 @@ public class MapCatalogTests
     public void IsWalkable_없는_맵과_유한하지_않은_좌표를_거절한다()
     {
         Assert.False(MapCatalog.TryGet(99, out _));
+
         Assert.False(MapCatalog.IsWalkable(99, 1312, 896));
         Assert.False(MapCatalog.IsWalkable(1, float.NaN, 896));
         Assert.False(MapCatalog.IsWalkable(1, 1312, float.PositiveInfinity));

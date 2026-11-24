@@ -12,13 +12,20 @@ public sealed class DataPipelineValidationTests : IDisposable
     public DataPipelineValidationTests()
     {
         var source = new DirectoryInfo(AppContext.BaseDirectory);
-        while (source is not null && !Directory.Exists(Path.Combine(source.FullName, "data", "master"))) source = source.Parent;
+        while (source is not null && !Directory.Exists(Path.Combine(source.FullName, "data", "master")))
+        {
+            source = source.Parent;
+        }
+
         Assert.NotNull(source);
+
         foreach (var kind in new[] { "master", "game" })
         {
             Directory.CreateDirectory(Path.Combine(_directory, kind));
             foreach (var file in Directory.GetFiles(Path.Combine(source.FullName, "data", kind)))
+            {
                 File.Copy(file, Path.Combine(_directory, kind, Path.GetFileName(file)));
+            }
         }
     }
 
@@ -28,11 +35,17 @@ public sealed class DataPipelineValidationTests : IDisposable
     {
         var report = new ValidationReport();
         var data = GameDataSet.Load(_directory, report);
-        if (validate && !report.HasErrors) data.Validate(report);
+
+        if (validate && !report.HasErrors)
+        {
+            data.Validate(report);
+        }
+
         return report.Errors;
     }
 
-    private void Append(string relativePath, string line) => File.AppendAllText(Path.Combine(_directory, relativePath), line + Environment.NewLine);
+    private void Append(string relativePath, string line)
+        => File.AppendAllText(Path.Combine(_directory, relativePath), line + Environment.NewLine);
 
     [Fact]
     public void 실제_자료는_오류가_없다()

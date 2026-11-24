@@ -12,10 +12,16 @@ public class FieldRuntimeSaveReplayTests
         await using var fixture = new FieldRuntimeFixture();
         await fixture.JoinAsync();
         fixture.Handler.LoseResponseOfSaveNumber = 1;
+
         fixture.Time.Advance(PlayerState.SaveOffset(fixture.Admission.CharacterId, TimeSpan.FromSeconds(5)));
         fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
-        for (var attempt = 0; fixture.Handler.SaveCount < 1 && attempt < 100; attempt++) await Task.Delay(1);
+        for (var attempt = 0; fixture.Handler.SaveCount < 1 && attempt < 100; attempt++)
+        {
+            await Task.Delay(1);
+        }
+
         Assert.True(fixture.World.TryGet(fixture.Admission.AdmissionId, out var player));
+
         // 저장 실패 완료는 다음 틱에 반영된다.
         for (var attempt = 0; player.UnconfirmedSave is null && attempt < 100; attempt++)
         {
@@ -23,7 +29,8 @@ public class FieldRuntimeSaveReplayTests
             await Task.Delay(1);
         }
 
-        var leaving = fixture.Runtime.LeaveAsync(fixture.Admission.GatewayInstanceId, fixture.Admission.AdmissionId, CancellationToken.None);
+        var leaving = fixture.Runtime.LeaveAsync(
+            fixture.Admission.GatewayInstanceId, fixture.Admission.AdmissionId, CancellationToken.None);
         await fixture.PumpAsync(leaving);
 
         Assert.True(await leaving);

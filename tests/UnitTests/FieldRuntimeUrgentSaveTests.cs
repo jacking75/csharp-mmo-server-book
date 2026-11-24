@@ -10,6 +10,7 @@ public class FieldRuntimeUrgentSaveTests
     {
         await using var fixture = new FieldRuntimeFixture();
         await fixture.JoinAsync();
+
         fixture.Time.Advance(PlayerState.SaveOffset(fixture.Admission.CharacterId, TimeSpan.FromSeconds(5)));
         fixture.Handler.HoldSaves = true;
         fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
@@ -18,6 +19,7 @@ public class FieldRuntimeUrgentSaveTests
         Assert.True(fixture.World.TryGet(fixture.Admission.AdmissionId, out var player));
         player.ApplyDamage(int.MaxValue, fixture.Time.GetUtcNow().ToUnixTimeMilliseconds(), out var died);
         Assert.True(died);
+
         player.RequestUrgentSave();
 
         fixture.Handler.HoldSaves = false;

@@ -13,6 +13,7 @@ namespace UnitTests;
 public sealed class ServiceDrainFailureTests : IDisposable
 {
     public ServiceDrainFailureTests() => Environment.ExitCode = 0;
+
     public void Dispose() => Environment.ExitCode = 0;
 
     [Fact]
@@ -35,7 +36,11 @@ public sealed class ServiceDrainFailureTests : IDisposable
     {
         var state = new ServiceDrainState();
         var service = new ServiceDrainService(state, NullLogger<ServiceDrainService>.Instance,
-            drain: _ => { state.MarkFailed(); return Task.CompletedTask; });
+            drain: _ =>
+            {
+                state.MarkFailed();
+                return Task.CompletedTask;
+            });
 
         await service.StoppingAsync(CancellationToken.None);
 
@@ -54,6 +59,7 @@ public sealed class ServiceDrainFailureTests : IDisposable
     public async Task 백그라운드_실패가_drain_실패_코드를_덮어쓰지_않는다()
     {
         Environment.ExitCode = ServiceDrainService.DrainFailedExitCode;
+
         await StopAfterBackgroundServiceFailedAsync();
 
         Assert.Equal(ServiceDrainService.DrainFailedExitCode, Environment.ExitCode);
@@ -65,9 +71,11 @@ public sealed class ServiceDrainFailureTests : IDisposable
         services.AddLogging();
         services.AddSingleton<IHostedService, ThrowingBackgroundService>();
         services.AddSingleton<IHostedService, BackgroundFailureExitCodeService>();
+
         await using var provider = services.BuildServiceProvider();
         var hosted = provider.GetServices<IHostedService>().ToArray();
         var thrower = hosted.OfType<ThrowingBackgroundService>().Single();
+
         await thrower.StartAsync(CancellationToken.None);
         await Task.WhenAny(thrower.ExecuteTask!, Task.Delay(TimeSpan.FromSeconds(5)));
 
@@ -76,6 +84,7 @@ public sealed class ServiceDrainFailureTests : IDisposable
 
     private sealed class ThrowingBackgroundService : BackgroundService
     {
-        protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.FromException(new InvalidOperationException("test failure"));
+        protected override Task ExecuteAsync(CancellationToken stoppingToken)
+            => Task.FromException(new InvalidOperationException("test failure"));
     }
 }

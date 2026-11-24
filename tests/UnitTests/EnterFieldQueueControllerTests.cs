@@ -28,6 +28,7 @@ public class EnterFieldQueueControllerTests
 
         context.Response.Body.Position = 0;
         var response = await new StreamReader(context.Response.Body, Encoding.UTF8).ReadToEndAsync();
+
         Assert.Contains($"\"result\":{(int)ErrorCode.QueueStreamBusy}", response);
         Assert.Equal(0, redis.AdmissionCalls);
         Assert.Equal(0, redis.ReleaseCalls);
@@ -49,13 +50,16 @@ public class EnterFieldQueueControllerTests
         public Task<bool> IsLoginLockedAsync(string email) => Task.FromResult(false);
         public Task<bool> RecordLoginFailureAsync(string email) => Task.FromResult(false);
         public Task ClearLoginFailuresAsync(string email) => Task.CompletedTask;
+
         public Task<QueueAdmission> TryAdmitAsync(int worldId, long accountId, int capacity)
         {
             AdmissionCalls++;
             return Task.FromResult(new QueueAdmission(false, 1));
         }
+
         public Task<bool> TryAcquireQueueStreamAsync(long accountId, string owner) => Task.FromResult(AcquireResult);
         public Task<bool> RenewQueueStreamAsync(long accountId, string owner) => Task.FromResult(true);
+
         public Task ReleaseQueueStreamAsync(long accountId, string owner)
         {
             ReleaseCalls++;

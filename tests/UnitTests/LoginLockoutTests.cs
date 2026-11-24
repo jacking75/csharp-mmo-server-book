@@ -24,11 +24,13 @@ public sealed class LoginLockoutTests
         }
 
         Assert.Equal(10, accounts.VerifyCount);
+
         Assert.Equal(ErrorCode.LoginFailLocked,
             (await service.LoginAsync("user@example.com", "wrong-pass", ClientBuild.Version)).Result);
         Assert.Equal(10, accounts.VerifyCount);
 
         redis.Unlock();
+
         Assert.Equal(ErrorCode.LoginFailPwNotMatch,
             (await service.LoginAsync("user@example.com", "wrong-pass", ClientBuild.Version)).Result);
         Assert.Equal(11, accounts.VerifyCount);
@@ -41,7 +43,10 @@ public sealed class LoginLockoutTests
     private sealed class RejectingAccounts : IAccountRepository
     {
         public int VerifyCount { get; private set; }
-        public Task<(ErrorCode ErrorCode, long AccountId)> CreateAccountAsync(string email, string pw) => throw new NotSupportedException();
+
+        public Task<(ErrorCode ErrorCode, long AccountId)> CreateAccountAsync(string email, string pw)
+            => throw new NotSupportedException();
+
         public Task<(ErrorCode ErrorCode, long AccountId)> VerifyAccount(string email, string pw)
         {
             VerifyCount++;
@@ -53,10 +58,28 @@ public sealed class LoginLockoutTests
     {
         private int _failures;
         private bool _locked;
-        public void Unlock() { _locked = false; _failures = 0; }
+
+        public void Unlock()
+        {
+            _locked = false;
+            _failures = 0;
+        }
+
         public Task<bool> IsLoginLockedAsync(string email) => Task.FromResult(_locked);
-        public Task<bool> RecordLoginFailureAsync(string email) { _locked = ++_failures >= 10; return Task.FromResult(_locked); }
-        public Task ClearLoginFailuresAsync(string email) { _failures = 0; _locked = false; return Task.CompletedTask; }
+
+        public Task<bool> RecordLoginFailureAsync(string email)
+        {
+            _locked = ++_failures >= 10;
+            return Task.FromResult(_locked);
+        }
+
+        public Task ClearLoginFailuresAsync(string email)
+        {
+            _failures = 0;
+            _locked = false;
+            return Task.CompletedTask;
+        }
+
         public Task<ErrorCode> SetAccountInfo(long accountId, string token) => Task.FromResult(ErrorCode.None);
         public Task<ErrorCode> RevokeAccountInfo(long accountId) => throw new NotSupportedException();
         public Task<UserInfo> ValidAuthToken(long accountId, string tokenValue) => throw new NotSupportedException();

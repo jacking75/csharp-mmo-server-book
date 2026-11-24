@@ -26,6 +26,7 @@ public class PasswordHashTests
 
         Assert.Equal(hash, Security.MakeHashingPassWord(salt, "LoadPass123!"));
         Assert.NotEqual(hash, Security.MakeHashingPassWord(Security.SaltString(), "LoadPass123!"));
+
         // 저장 열이 CHAR(64)라 자릿수가 그대로여야 migration 없이 알고리즘만 바꿀 수 있다.
         Assert.Equal(64, hash.Length);
     }
@@ -36,6 +37,7 @@ public class PasswordHashTests
         var salt = Security.SaltString();
 
         Assert.NotEqual(Security.MakeLegacyHashingPassWord(salt, "LoadPass123!"), Security.MakeHashingPassWord(salt, "LoadPass123!"));
+
         Assert.True(Security.HashesEqual(Security.MakeHashingPassWord(salt, "a"), Security.MakeHashingPassWord(salt, "a")));
         Assert.False(Security.HashesEqual(Security.MakeHashingPassWord(salt, "a"), Security.MakeHashingPassWord(salt, "b")));
     }
@@ -49,7 +51,8 @@ public class PasswordHashTests
 
         Assert.Equal(210_000, Security.ParseIterations("iterations=210000"));
         Assert.Equal(0, Security.ParseIterations("garbage"));
-        Assert.True(Security.HashesEqual(storedHash, Security.MakeHashingPassWord(salt, "pw", Security.ParseIterations("iterations=210000"))));
+        Assert.True(Security.HashesEqual(
+            storedHash, Security.MakeHashingPassWord(salt, "pw", Security.ParseIterations("iterations=210000"))));
         Assert.NotEqual(storedHash, Security.MakeHashingPassWord(salt, "pw"));
     }
 
@@ -59,10 +62,15 @@ public class PasswordHashTests
         // 예전에는 바이트 % 36이라 256 % 36 = 4만큼 앞쪽 네 글자가 더 자주 나왔다.
         var counts = new Dictionary<char, int>();
         for (var index = 0; index < 4000; index++)
+        {
             foreach (var value in Security.CreateAuthToken())
+            {
                 counts[value] = counts.GetValueOrDefault(value) + 1;
+            }
+        }
 
         var expected = 4000 * 25 / 36d;
+
         Assert.All(counts.Values, count => Assert.InRange(count, expected * 0.85, expected * 1.15));
         Assert.Equal(36, counts.Count);
     }

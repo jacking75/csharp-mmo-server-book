@@ -19,7 +19,12 @@ public sealed class ServiceDrainOrderTests
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddSingleton<IHostedService>(new RecordingService(events));
         builder.Services.AddServiceDrain();
-        builder.Services.AddServiceDrainHandler(_ => async _ => { events.Add("drain-start"); await Task.Delay(50); events.Add("drain-end"); });
+        builder.Services.AddServiceDrainHandler(_ => async _ =>
+        {
+            events.Add("drain-start");
+            await Task.Delay(50);
+            events.Add("drain-end");
+        });
 
         using var host = builder.Build();
         await host.StartAsync();
@@ -32,6 +37,11 @@ public sealed class ServiceDrainOrderTests
     private sealed class RecordingService(List<string> events) : IHostedService
     {
         public Task StartAsync(CancellationToken token) => Task.CompletedTask;
-        public Task StopAsync(CancellationToken token) { events.Add("other-stop"); return Task.CompletedTask; }
+
+        public Task StopAsync(CancellationToken token)
+        {
+            events.Add("other-stop");
+            return Task.CompletedTask;
+        }
     }
 }

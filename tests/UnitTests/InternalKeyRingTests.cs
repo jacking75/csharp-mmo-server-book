@@ -22,6 +22,7 @@ public class InternalKeyRingTests
 
         Assert.True(ring.Matches("gateway", "key-gateway"));
         Assert.True(ring.Matches("field", "key-field"));
+
         // 남의 키로는 통하지 않는다. 한 쌍이 새도 다른 쌍은 그대로라는 뜻이다.
         Assert.False(ring.Matches("gateway", "key-field"));
         Assert.False(ring.Matches("field", "key-gateway"));
@@ -63,10 +64,12 @@ public class InternalKeyRingTests
     public void 받아들일_키가_없으면_기동을_멈춘다()
     {
         var ring = Ring(("gateway", "key-gateway"));
+
         var failure = Assert.Throws<InvalidOperationException>(() => ring.RequireCallers("DBWorker:InternalKeys", "gateway", "field"));
         Assert.Contains("field", failure.Message, StringComparison.Ordinal);
     }
 
     private static InternalKeyRing Ring(params (string Caller, string Keys)[] entries)
-        => InternalKeyRing.FromPairs(Array.ConvertAll(entries, entry => new KeyValuePair<string, string>(entry.Caller, entry.Keys)));
+        => InternalKeyRing.FromPairs(
+            Array.ConvertAll(entries, entry => new KeyValuePair<string, string>(entry.Caller, entry.Keys)));
 }

@@ -15,14 +15,17 @@ public class AssetIntegrationTests
         var time = new FakeTimeProvider();
         var player = FieldFixtures.Player(time, level: 1);
         var version = player.SnapshotVersion;
+
         player.StartAttackCooldown(time.GetTimestamp());
         Assert.True(player.SnapshotVersion > version);
+
         var enter = new PlayerEnterData();
         player.FillEnter(enter, time.GetTimestamp());
         var delta = new PlayerDeltaData();
         player.FillDelta(delta, true, time.GetTimestamp());
         Assert.Equal(1, enter.AttackSequence);
         Assert.Equal(enter.AttackSequence, delta.State!.AttackSequence);
+
         player.FillDelta(delta, false, time.GetTimestamp());
         Assert.Null(delta.State);
     }
@@ -33,14 +36,17 @@ public class AssetIntegrationTests
         var time = new FakeTimeProvider();
         var npc = new FieldNpc(new NpcSpawnData { NpcId = 1, NpcTypeId = 1 },
             new NpcTypeData { MaxHp = 30, Attack = 5, AttackCooldownMs = 1000 }, time);
+
         Assert.True(npc.TryBeginAttack(time.GetTimestamp()));
         Assert.False(npc.TryBeginAttack(time.GetTimestamp()));
+
         var enter = new NpcEnterData();
         npc.FillEnter(enter);
         var delta = new NpcDeltaData();
         npc.FillDelta(delta, true);
         Assert.Equal(1, enter.AttackSequence);
         Assert.Equal(enter.AttackSequence, delta.State!.AttackSequence);
+
         npc.TakeDamage(100, time.GetTimestamp());
         time.Advance(TimeSpan.FromSeconds(2));
         Assert.False(npc.TryBeginAttack(time.GetTimestamp()));
@@ -52,6 +58,7 @@ public class AssetIntegrationTests
     {
         var packet = MemoryPackSerializer.Serialize(new PlayerAppearance { HairStyle = 4, Hat = 8, Weapon = 11 });
         var received = MemoryPackSerializer.Deserialize<PlayerAppearance>(packet)!;
+
         Assert.Equal(4, received.HairStyle);
         Assert.Equal(8, received.Hat);
         Assert.Equal(11, received.Weapon);
@@ -66,6 +73,7 @@ public class AssetIntegrationTests
     {
         Assert.Equal(tile, MapDataFile.Legend[symbol]);
         Assert.Equal(blocked, tile.BlocksMovement());
+
         var map = new MapDataFile { MapId = 20, Name = "검사", Tiles = [new string(symbol, 3)], SpawnX = 32, SpawnY = 32 }.ToDefinition();
         Assert.Equal(!blocked, map.IsTileWalkable(0, 0));
         Assert.Equal(new string(symbol, 3), MapDataFile.From(map).Tiles[0]);
@@ -80,6 +88,7 @@ public class AssetIntegrationTests
             Assert.InRange(shape.CollisionX + shape.CollisionWidth, 0, shape.Width);
             Assert.InRange(shape.CollisionY + shape.CollisionHeight, 0, shape.Height);
         }
+
         Assert.Equal(new MapObjectDefinition(4, 5, 0, 2, 4, 3), MapObjectCatalog.Of(MapObjectType.Church));
         Assert.Equal(10, (int)TileType.Cave); // 기존 저장된 enum 번호는 바꾸지 않는다.
         Assert.Equal(16, (int)MapObjectType.Inn);

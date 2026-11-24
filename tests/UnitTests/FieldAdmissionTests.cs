@@ -23,10 +23,12 @@ public sealed class FieldAdmissionTests
         Assert.Equal((int)FieldAdmissionResult.None, registry.Join(first).Result);
 
         var conflictingDuplicate = Request("first", 2, 22);
+
         Assert.Equal((int)FieldAdmissionResult.InvalidRequest, registry.Join(conflictingDuplicate).Result);
         Assert.Equal((int)FieldAdmissionResult.Full, registry.Join(Request("second", 2, 22)).Result);
 
         time.Advance(TimeSpan.FromSeconds(5));
+
         Assert.Single(registry.TakeExpired());
         Assert.Equal((int)FieldAdmissionResult.None, registry.Join(Request("reentered", 1, 11)).Result);
     }

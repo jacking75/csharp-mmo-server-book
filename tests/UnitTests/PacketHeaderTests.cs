@@ -17,6 +17,7 @@ public class PacketHeaderTests
 
         Assert.Equal((ushort)PacketId.UseSkillRequest, PacketHeader.ReadId(packet));
         Assert.Equal(packet.Length, BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(PacketHeader.MemoryPackStartPos)));
+
         var restored = MemoryPackSerializer.Deserialize<UseSkillRequest>(packet);
         Assert.Equal(1001, restored?.SkillId);
         Assert.Equal(7, restored?.TargetNpcId);
@@ -35,13 +36,15 @@ public class PacketHeaderTests
 
     [Fact]
     public void Write_헤더보다_작은_프레임을_거절한다()
-        => Assert.Throws<ArgumentOutOfRangeException>(() => PacketHeader.Write(new byte[PacketHeader.Size - 1], PacketId.LoginRequest));
+        => Assert.Throws<ArgumentOutOfRangeException>(
+            () => PacketHeader.Write(new byte[PacketHeader.Size - 1], PacketId.LoginRequest));
 
     [Fact]
     public void Write_최대_프레임을_넘는_패킷을_거절한다()
     {
         PacketHeader.Write(new byte[PacketHeader.MaxFrameSize], PacketId.LoginRequest);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => PacketHeader.Write(new byte[PacketHeader.MaxFrameSize + 1], PacketId.LoginRequest));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => PacketHeader.Write(new byte[PacketHeader.MaxFrameSize + 1], PacketId.LoginRequest));
     }
 }

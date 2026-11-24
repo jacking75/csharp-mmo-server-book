@@ -19,6 +19,7 @@ public class ClientAddressGuardTests
 
         guard.Release("1.1.1.1");
         Assert.True(guard.TryAcquire("1.1.1.1"));
+
         // 거절된 시도가 카운트를 남기지 않았어야 한다: 둘이 닫히면 다시 둘을 받는다.
         guard.Release("1.1.1.1");
         guard.Release("1.1.1.1");
@@ -43,11 +44,15 @@ public class ClientAddressGuardTests
     }
 
     private static ClientAddressGuard Create(int maxConnections, int maxHandshakes, TimeProvider time)
-        => new(Options.Create(new GatewayOptions { MaxConnectionsPerAddress = maxConnections, MaxHandshakesPerAddressPerMinute = maxHandshakes }), time);
+        => new(Options.Create(new GatewayOptions
+        {
+            MaxConnectionsPerAddress = maxConnections, MaxHandshakesPerAddressPerMinute = maxHandshakes,
+        }), time);
 
     private sealed class ManualClock : TimeProvider
     {
         private DateTimeOffset _now = DateTimeOffset.UtcNow;
+
         public override DateTimeOffset GetUtcNow() => _now;
         public void Advance(TimeSpan span) => _now += span;
     }

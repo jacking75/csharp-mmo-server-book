@@ -24,6 +24,7 @@ public class ClientLinkSecurityTests
 
         var frame = Frame(PacketId.MoveInput, 64);
         var sealedFrame = client.Seal(frame);
+
         Assert.True(server.TryOpen(sealedFrame, out var opened));
         Assert.Equal(frame, opened);
     }
@@ -38,6 +39,7 @@ public class ClientLinkSecurityTests
 
         Assert.Equal(ClientLinkCipher.SealedSize(frame.Length), sealedFrame.Length);
         Assert.True(SecureFrame.IsSealed(sealedFrame));
+
         // 겉봉의 헤더 뒤로는 원본 바이트가 그대로 남아 있지 않아야 한다.
         Assert.NotEqual(frame.AsSpan(PacketHeader.Size, 16).ToArray(), sealedFrame.AsSpan(PacketHeader.Size, 16).ToArray());
     }
@@ -49,6 +51,7 @@ public class ClientLinkSecurityTests
 
         var sealedFrame = client.Seal(Frame(PacketId.MoveInput, 32));
         sealedFrame[PacketHeader.Size + 3] ^= 0x01;
+
         Assert.False(server.TryOpen(sealedFrame, out _));
     }
 
@@ -82,6 +85,7 @@ public class ClientLinkSecurityTests
     {
         using var certificate = CreateCertificate();
         var signature = ClientLinkSecurity.Sign(certificate, new byte[] { 1, 2, 3, 4 });
+
         Assert.False(ClientLinkSecurity.Verify(certificate, certificate.Thumbprint, new byte[] { 1, 2, 3, 5 }, signature));
     }
 
@@ -102,6 +106,7 @@ public class ClientLinkSecurityTests
         var frame = new byte[PacketHeader.Size + bodySize];
         Random.Shared.NextBytes(frame.AsSpan(PacketHeader.Size));
         PacketHeader.Write(frame, id);
+
         return frame;
     }
 
@@ -109,6 +114,7 @@ public class ClientLinkSecurityTests
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=client-link-test", key, HashAlgorithmName.SHA256);
+
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
     }
 }

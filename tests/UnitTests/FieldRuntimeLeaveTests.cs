@@ -13,13 +13,7 @@ public class FieldRuntimeLeaveTests
         const int characters = 10;
         for (var id = 1; id <= characters; id++)
         {
-            var admission = FieldFixtures.Admission();
-            admission.AdmissionId = $"admission-{id}";
-            admission.SessionId = $"session-{id}";
-            admission.CharacterId = id;
-            admission.AccountId = id;
-            admission.NickName = $"Tester{id}";
-            await fixture.JoinAsync(admission);
+            await fixture.JoinAsync(Admission(id));
         }
 
         var draining = fixture.Runtime.DrainAsync(CancellationToken.None);
@@ -29,10 +23,12 @@ public class FieldRuntimeLeaveTests
             fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
             await Task.Delay(1);
         }
+
         await draining;
 
         Assert.Equal(characters, fixture.Handler.ReleaseCount);
         Assert.Empty(fixture.World.Players);
+
         // 한 명씩이면 1인당 게임 루프 왕복이 두 번이라 최소 20틱이 든다. 함께 내보내면 틱 대기가 겹친다.
         Assert.True(ticks < characters * 2, $"Drain took {ticks} ticks.");
     }
@@ -42,13 +38,16 @@ public class FieldRuntimeLeaveTests
     {
         await using var fixture = new FieldRuntimeFixture();
         await fixture.JoinAsync();
+
         fixture.Time.Advance(PlayerState.SaveOffset(fixture.Admission.CharacterId, TimeSpan.FromSeconds(5)));
         fixture.Handler.HoldSaves = true;
         fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
         await fixture.Handler.SaveStarted.Task;
 
-        var leaving = fixture.Runtime.LeaveAsync(fixture.Admission.GatewayInstanceId, fixture.Admission.AdmissionId, CancellationToken.None);
+        var leaving = fixture.Runtime.LeaveAsync(
+            fixture.Admission.GatewayInstanceId, fixture.Admission.AdmissionId, CancellationToken.None);
         fixture.Runtime.RunTick(fixture.Time.GetTimestamp());
+
         fixture.Handler.HoldSaves = false;
         fixture.Handler.AllowSave.SetResult(true);
         await fixture.PumpAsync(leaving);
@@ -65,10 +64,22 @@ public class FieldRuntimeLeaveTests
         await fixture.JoinAsync();
         fixture.Handler.FailSaveNumber = 1;
 
-        var leaving = fixture.Runtime.LeaveAsync(fixture.Admission.GatewayInstanceId, fixture.Admission.AdmissionId, CancellationToken.None);
+        var leaving = fixture.Runtime.LeaveAsync(
+            fixture.Admission.GatewayInstanceId, fixture.Admission.AdmissionId, CancellationToken.None);
         await fixture.PumpAsync(leaving);
 
         Assert.True(await leaving);
         Assert.Equal(1, fixture.Handler.ReleaseCount);
+    }
+
+    private static SharedProtocol.FieldJoinRequest Admission(int id)
+    {
+        var admission = FieldFixtures.Admission();
+        admission.AdmissionId = $"admission-{id}";
+        admission.SessionId = $"session-{id}";
+        admission.CharacterId = id;
+        admission.AccountId = id;
+        admission.NickName = $"Tester{id}";
+        return admission;
     }
 }

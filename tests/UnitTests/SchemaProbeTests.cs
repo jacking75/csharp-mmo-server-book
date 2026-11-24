@@ -15,6 +15,7 @@ public sealed class SchemaProbeTests : IDisposable
     public SchemaProbeTests()
     {
         Directory.CreateDirectory(_root);
+
         // 서버 쪽 연결은 DB 파일을 만들지 않는다. 마이그레이션 전의 "빈 파일" 상태를 만든다.
         File.Create(Path.Combine(_root, "game.db")).Dispose();
     }
@@ -22,7 +23,14 @@ public sealed class SchemaProbeTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
     }
 
     private SchemaProbe CreateProbe()
@@ -33,6 +41,7 @@ public sealed class SchemaProbeTests : IDisposable
             DataDirectory = _root,
             Connections = { ["Game"] = "Data Source=game.db;Mode=ReadWrite" },
         };
+
         return new SchemaProbe(new RelationalConnectionFactory(Options.Create(options)), new SqliteDatabaseDialect());
     }
 
@@ -54,6 +63,7 @@ public sealed class SchemaProbeTests : IDisposable
         }
 
         var probe = CreateProbe();
+
         Assert.True(await probe.TablesExistAsync("Game", ["Character"], CancellationToken.None));
         Assert.False(await probe.TablesExistAsync("Game", ["Character", "CharacterRuntime"], CancellationToken.None));
     }

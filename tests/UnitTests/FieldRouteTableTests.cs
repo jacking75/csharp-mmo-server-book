@@ -50,6 +50,7 @@ public class FieldRouteTableTests
     public void 없는_채널은_찾히지_않는다()
     {
         var table = new FieldRouteTable();
+
         table.Update([Route(1, 1)]);
 
         Assert.False(table.TryGet(1, 2, out _));

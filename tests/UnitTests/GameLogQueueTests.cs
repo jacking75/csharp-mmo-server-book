@@ -17,7 +17,9 @@ public class GameLogQueueTests
     {
         // 소비자(배경 루프)를 시작하지 않으므로 큐는 한 줄도 비워지지 않는다. DB는 쓰지 않아 연결 객체는 필요 없다.
         var writer = new GameLogWriter(null!, null!, NullLogger<GameLogWriter>.Instance);
-        var accepted = writer.Enqueue(Enumerable.Range(0, 8192 + 10).Select(_ => new GameEventRecord { EventType = GameEventType.Login }));
+        var records = Enumerable.Range(0, 8192 + 10).Select(_ => new GameEventRecord { EventType = GameEventType.Login });
+
+        var accepted = writer.Enqueue(records);
 
         Assert.Equal(8192, accepted);
     }
@@ -26,7 +28,11 @@ public class GameLogQueueTests
     public void ClientCountsLinesItCouldNotQueue()
     {
         var client = new GameLogClient(new HttpClient(), new GameLogOptions(), NullLogger<GameLogClient>.Instance);
-        for (var i = 0; i < 4096 + 10; i++) client.Enqueue(GameEventType.Login, 1, 1);
+
+        for (var i = 0; i < 4096 + 10; i++)
+        {
+            client.Enqueue(GameEventType.Login, 1, 1);
+        }
 
         Assert.Equal(10, client.Dropped);
     }
@@ -36,6 +42,7 @@ public class GameLogQueueTests
     {
         var writer = new GameLogWriter(null!, null!, NullLogger<GameLogWriter>.Instance);
         var record = new GameEventRecord { EventType = new string('t', 100), Detail = new string('d', 1000) };
+
         writer.Enqueue(record);
 
         Assert.Equal(32, record.EventType.Length);

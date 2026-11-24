@@ -14,11 +14,15 @@ public class DbOperationProcessorTests
     {
         var (processor, logic, handler) = Create();
         await processor.StartAsync(CancellationToken.None);
+
         try
         {
             var savesDone = 0;
             for (var characterId = 1; characterId <= 258; characterId++)
+            {
                 processor.Save(Save(characterId), DbLane.Save, _ => savesDone++);
+            }
+
             await handler.SaveStarted.Task;
 
             var admitted = false;
@@ -29,7 +33,10 @@ public class DbOperationProcessorTests
             handler.AllowSave.TrySetResult(true);
             Assert.True(await PumpUntilAsync(logic, () => savesDone == 258, TimeSpan.FromSeconds(10)));
         }
-        finally { await processor.StopAsync(CancellationToken.None); }
+        finally
+        {
+            await processor.StopAsync(CancellationToken.None);
+        }
     }
 
     [Fact]
@@ -37,23 +44,33 @@ public class DbOperationProcessorTests
     {
         var (processor, logic, handler) = Create();
         await processor.StartAsync(CancellationToken.None);
+
         try
         {
             var saveWorkers = Options().SaveWorkers;
             var savesDone = 0;
             for (var characterId = 1; characterId <= saveWorkers; characterId++)
+            {
                 processor.Save(Save(characterId), DbLane.Save, _ => savesDone++);
+            }
+
             await handler.SaveStarted.Task;
             var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
             while (handler.MaxConcurrentSaves < saveWorkers && DateTimeOffset.UtcNow < deadline)
+            {
                 await Task.Delay(10);
+            }
+
             Assert.Equal(saveWorkers, handler.MaxConcurrentSaves);
 
             handler.HoldSaves = false;
             handler.AllowSave.TrySetResult(true);
             Assert.True(await PumpUntilAsync(logic, () => savesDone == saveWorkers, TimeSpan.FromSeconds(5)));
         }
-        finally { await processor.StopAsync(CancellationToken.None); }
+        finally
+        {
+            await processor.StopAsync(CancellationToken.None);
+        }
     }
 
     [Fact]
@@ -61,6 +78,7 @@ public class DbOperationProcessorTests
     {
         var (processor, logic, handler) = Create();
         await processor.StartAsync(CancellationToken.None);
+
         try
         {
             // 스레드는 둘이지만 같은 캐릭터라 같은 줄에 선다. 앞 요청이 끝나기 전에 뒤 요청이 시작되면 순서가 깨진 것이다.
@@ -75,7 +93,10 @@ public class DbOperationProcessorTests
             handler.AllowSave.TrySetResult(true);
             Assert.True(await PumpUntilAsync(logic, () => savesDone == 2, TimeSpan.FromSeconds(5)));
         }
-        finally { await processor.StopAsync(CancellationToken.None); }
+        finally
+        {
+            await processor.StopAsync(CancellationToken.None);
+        }
     }
 
     private static (DbOperationProcessor Processor, LogicQueue Logic, FakeDbWorkerHandler Handler) Create()
@@ -84,6 +105,7 @@ public class DbOperationProcessorTests
         var handler = new FakeDbWorkerHandler { HoldSaves = true };
         var logic = new LogicQueue();
         var client = new DbWorkerClient(new HttpClient(handler) { BaseAddress = new Uri(options.DbWorkerUrl) }, options);
+
         return (new DbOperationProcessor(client, logic, options, NullLogger<DbOperationProcessor>.Instance), logic, handler);
     }
 
@@ -91,20 +113,32 @@ public class DbOperationProcessorTests
     private static async Task<bool> PumpUntilAsync(LogicQueue logic, Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTimeOffset.UtcNow + timeout;
+
         while (DateTimeOffset.UtcNow < deadline)
         {
-            while (logic.TryTake(out var work)) work();
-            if (condition()) return true;
+            while (logic.TryTake(out var work))
+            {
+                work();
+            }
+
+            if (condition())
+            {
+                return true;
+            }
+
             await Task.Delay(1);
         }
+
         return false;
     }
 
     private static FieldOptions Options() => new()
     {
         WorldId = 1, ChannelId = 1, MapId = 1, ServedMapIds = [1], SpawnX = 1312, SpawnY = 896,
-        MaxCharacters = 32, LeaseSeconds = 20, CleanupIntervalSeconds = 1, DbWorkerUrl = "http://worker.test/", DbWorkerInternalKey = "test-key", SaveWorkers = 2,
+        MaxCharacters = 32, LeaseSeconds = 20, CleanupIntervalSeconds = 1,
+        DbWorkerUrl = "http://worker.test/", DbWorkerInternalKey = "test-key", SaveWorkers = 2,
     };
 
-    private static PlayerSave Save(long characterId) => new(1, characterId, "field:test", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N"));
+    private static PlayerSave Save(long characterId)
+        => new(1, characterId, "field:test", 1, 1, 1, 1312, 896, 100, 0, Guid.NewGuid().ToString("N"));
 }

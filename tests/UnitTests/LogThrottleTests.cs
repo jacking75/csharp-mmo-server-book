@@ -14,7 +14,11 @@ public class LogThrottleTests
         var throttle = new LogThrottle(TimeSpan.FromSeconds(10), time);
 
         Assert.True(throttle.TryPass("db", out _));
-        for (var i = 0; i < 99; i++) Assert.False(throttle.TryPass("db", out _));
+        for (var i = 0; i < 99; i++)
+        {
+            Assert.False(throttle.TryPass("db", out _));
+        }
+
         Assert.True(throttle.TryPass("other", out _));
 
         time.Advance(TimeSpan.FromSeconds(10));

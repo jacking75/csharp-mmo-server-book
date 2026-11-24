@@ -17,8 +17,13 @@ public class SessionRateLimiterTests
     private static (SessionRateLimiter Limiter, FakeTimeProvider Time) Create()
     {
         var time = new FakeTimeProvider();
-        var options = new GatewayOptions { ActionRatePerSecond = 1, RateLimitViolationsBeforeClose = 3, RateLimitViolationWindowSeconds = 10 };
-        return (new SessionRateLimiter(Options.Create(options), time, new GatewayMetrics(), NullLogger<SessionRateLimiter>.Instance), time);
+        var options = new GatewayOptions
+        {
+            ActionRatePerSecond = 1, RateLimitViolationsBeforeClose = 3, RateLimitViolationWindowSeconds = 10,
+        };
+        var limiter = new SessionRateLimiter(Options.Create(options), time, new GatewayMetrics(), NullLogger<SessionRateLimiter>.Instance);
+
+        return (limiter, time);
     }
 
     [Fact]
@@ -32,8 +37,12 @@ public class SessionRateLimiterTests
     public void 창_안에서_계속_넘치면_끊는다()
     {
         var (limiter, _) = Create();
+
         Assert.True(limiter.Allow("s", (ushort)PacketId.AttackNpcRequest));
-        for (var i = 0; i < 3; i++) Assert.False(limiter.Allow("s", (ushort)PacketId.AttackNpcRequest));
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.False(limiter.Allow("s", (ushort)PacketId.AttackNpcRequest));
+        }
 
         Assert.True(limiter.ShouldClose("s"));
     }
@@ -42,6 +51,7 @@ public class SessionRateLimiterTests
     public void 띄엄띄엄_넘친_위반은_누적되지_않는다()
     {
         var (limiter, time) = Create();
+
         for (var burst = 0; burst < 5; burst++)
         {
             Assert.True(limiter.Allow("s", (ushort)PacketId.AttackNpcRequest));

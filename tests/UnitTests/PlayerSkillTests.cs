@@ -49,6 +49,7 @@ public class PlayerSkillTests
 
         time.Advance(TimeSpan.FromMilliseconds(9999));
         player.ExpireBuffs(time.GetTimestamp());
+
         var enter = Enter(player, time);
         Assert.Equal(40, player.BuffValue(SkillBuffKind.AttackPower));
         Assert.Equal(3, enter.Level);
@@ -56,6 +57,7 @@ public class PlayerSkillTests
 
         time.Advance(TimeSpan.FromMilliseconds(1));
         player.ExpireBuffs(time.GetTimestamp());
+
         Assert.Equal(0, player.BuffValue(SkillBuffKind.AttackPower));
         Assert.Empty(Enter(player, time).Buffs);
     }
@@ -73,6 +75,7 @@ public class PlayerSkillTests
         // 처음 버프였다면 이미 만료됐을 시점이지만 새로 시작했으므로 아직 살아 있다.
         time.Advance(TimeSpan.FromMilliseconds(5000));
         player.ExpireBuffs(time.GetTimestamp());
+
         Assert.Equal(60, player.BuffValue(SkillBuffKind.AttackPower));
         Assert.Single(Enter(player, time).Buffs);
     }
@@ -119,6 +122,7 @@ public class PlayerSkillTests
     {
         var data = new PlayerEnterData();
         player.FillEnter(data, time.GetTimestamp());
+
         return data;
     }
 }

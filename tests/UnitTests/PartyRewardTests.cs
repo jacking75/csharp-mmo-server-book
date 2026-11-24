@@ -21,6 +21,7 @@ public sealed class PartyRewardTests
         Assert.True(fixture.World.TryGet(farRequest.AdmissionId, out var distant));
         var distantLevel = distant.Level;
         var distantExp = distant.Exp;
+
         leader.SetPartyMembers([1, 2, 3, 999]);
 
         Assert.Equal([2], fixture.Runtime.ExpShareTargets(leader));
@@ -30,6 +31,7 @@ public sealed class PartyRewardTests
             new PartyRewardData { CharacterId = 2, Level = 2, Exp = 7, NeedExp = 20 },
             new PartyRewardData { CharacterId = 999, Level = 99, Exp = 99 },
         ]);
+
         Assert.Equal(2, near.Level);
         Assert.Equal(7, near.Exp);
         Assert.Equal(distantLevel, distant.Level);
@@ -43,6 +45,7 @@ public sealed class PartyRewardTests
         request.SessionId = admissionId;
         request.AccountId = characterId;
         request.CharacterId = characterId;
+
         Assert.True(fixture.World.TryAdd(request, FieldFixtures.Runtime(x, y)));
         return request;
     }
@@ -50,15 +53,25 @@ public sealed class PartyRewardTests
     private static (float X, float Y) FindWalkablePointFarFrom(float x, float y)
     {
         Assert.True(MapCatalog.TryGet(1, out var map));
+
         for (var tileY = 0; tileY < map.Height; tileY++)
-        for (var tileX = 0; tileX < map.Width; tileX++)
         {
-            if (!map.IsTileWalkable(tileX, tileY)) continue;
-            var candidateX = (tileX + 0.5f) * map.TileSize;
-            var candidateY = (tileY + 0.5f) * map.TileSize;
-            var dx = candidateX - x;
-            var dy = candidateY - y;
-            if (dx * dx + dy * dy > 1200f * 1200f) return (candidateX, candidateY);
+            for (var tileX = 0; tileX < map.Width; tileX++)
+            {
+                if (!map.IsTileWalkable(tileX, tileY))
+                {
+                    continue;
+                }
+
+                var candidateX = (tileX + 0.5f) * map.TileSize;
+                var candidateY = (tileY + 0.5f) * map.TileSize;
+                var dx = candidateX - x;
+                var dy = candidateY - y;
+                if (dx * dx + dy * dy > 1200f * 1200f)
+                {
+                    return (candidateX, candidateY);
+                }
+            }
         }
 
         throw new InvalidOperationException("No distant walkable tile exists in map 1.");

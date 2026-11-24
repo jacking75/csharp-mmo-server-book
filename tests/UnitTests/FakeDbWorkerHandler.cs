@@ -42,7 +42,14 @@ internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSe
     /// <summary>이 번째 저장은 DB에 반영하되 응답은 실패로 돌려준다(응답 유실). 같은 RequestId의 재전송에는 영수증이 첫 결과를 재생한다.</summary>
     public int LoseResponseOfSaveNumber { get; set; }
 
-    public long VersionOf(long characterId) { lock (_gate) return StateOf(characterId).Version; }
+    public long VersionOf(long characterId)
+    {
+        lock (_gate)
+        {
+            return StateOf(characterId).Version;
+        }
+    }
+
     public bool HoldSaves { get; set; }
     public TaskCompletionSource<bool> SaveStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource<bool> AllowSave { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,7 +66,11 @@ internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSe
     // _gate 안에서만 부른다.
     private CharacterState StateOf(long characterId)
     {
-        if (!_characters.TryGetValue(characterId, out var state)) _characters[characterId] = state = new CharacterState();
+        if (!_characters.TryGetValue(characterId, out var state))
+        {
+            _characters[characterId] = state = new CharacterState();
+        }
+
         return state;
     }
 
@@ -70,93 +81,164 @@ internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSe
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         var path = request.RequestUri!.AbsolutePath;
+
         if (path.EndsWith("/acquire", StringComparison.OrdinalIgnoreCase))
         {
-            var acquire = await request.Content!.ReadFromJsonAsync<RuntimeAcquireRequest>(_json, token);
-            lock (_gate)
-            {
-                var state = StateOf(acquire!.CharacterId);
-                if (state.Owner is not null && state.LeaseExpiresAtUnixMs >= NowUnixMs())
-                    return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.Busy });
-                state.Owner = acquire.OwnerId;
-                state.Epoch++;
-                state.LeaseExpiresAtUnixMs = NowUnixMs() + leaseSeconds * 1000L;
-                return Response(new CharacterServiceResponse<RuntimeData>
-                {
-                    Data = new RuntimeData { OwnerEpoch = state.Epoch, StateVersion = state.Version, MapId = 1, PositionX = 1312, PositionY = 896, Hp = 100, Level = 1 },
-                });
-            }
+            return await AcquireAsync(request, token);
         }
 
         if (path.EndsWith("/save", StringComparison.OrdinalIgnoreCase))
         {
-            var save = await request.Content!.ReadFromJsonAsync<RuntimeSaveRequest>(_json, token);
-            var concurrent = Interlocked.Increment(ref _activeSaves);
-            int saveNumber;
-            lock (_gate)
-            {
-                saveNumber = ++SaveCount;
-                SaveVersions.Add(save!.ExpectedVersion);
-                SaveDeadAtUnixMs.Add(save.DeadAtUnixMs);
-                // 최대값 2를 다른 스레드가 뒤늦게 1로 덮어쓰면 정상 워커도 실패로 판정된다.
-                Volatile.Write(ref _maxConcurrentSaves, Math.Max(_maxConcurrentSaves, concurrent));
-            }
-            try
-            {
-                if (HoldSaves)
-                {
-                    SaveStarted.TrySetResult(true);
-                    await AllowSave.Task.WaitAsync(token);
-                }
-                if (saveNumber == FailSaveNumber)
-                    return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.DatabaseFailure });
-                lock (_gate)
-                {
-                    if (_receipts.TryGetValue(save.RequestId, out var receipt)) return Response(receipt);
-                    var state = StateOf(save.CharacterId);
-                    if (state.Owner != save.OwnerId || save.OwnerEpoch != state.Epoch || save.ExpectedVersion != state.Version
-                        || state.LeaseExpiresAtUnixMs < NowUnixMs())
-                        return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.VersionConflict });
-                    state.Version++;
-                    state.LeaseExpiresAtUnixMs = NowUnixMs() + leaseSeconds * 1000L;
-                    var applied = new CharacterServiceResponse<RuntimeData>
-                    {
-                        Data = new RuntimeData { OwnerEpoch = state.Epoch, StateVersion = state.Version, MapId = save.MapId, PositionX = save.PositionX, PositionY = save.PositionY, Hp = save.Hp, Level = 1 },
-                    };
-                    _receipts[save.RequestId] = applied;
-                    if (saveNumber == LoseResponseOfSaveNumber)
-                        return Response(new CharacterServiceResponse<RuntimeData> { Result = (int)CharacterServiceResult.DatabaseFailure });
-                    return Response(applied);
-                }
-            }
-            finally { Interlocked.Decrement(ref _activeSaves); }
+            return await SaveAsync(request, token);
         }
 
         if (path.EndsWith("/release", StringComparison.OrdinalIgnoreCase))
         {
-            var release = await request.Content!.ReadFromJsonAsync<RuntimeLeaseRequest>(_json, token);
-            lock (_gate)
-            {
-                ReleaseCount++;
-                var state = StateOf(release!.CharacterId);
-                if (state.Owner == release.OwnerId && state.Epoch == release.OwnerEpoch) state.Owner = null;
-            }
-            return Response(new CharacterServiceResponse<object> { Data = new object() });
+            return await ReleaseAsync(request, token);
         }
 
         if (path.EndsWith("/trade/settle", StringComparison.OrdinalIgnoreCase))
         {
-            Interlocked.Increment(ref _tradeSettleCount);
-            if (HoldTradeSettle)
-            {
-                TradeSettleStarted.TrySetResult(true);
-                await AllowTradeSettle.Task.WaitAsync(token);
-            }
-            return Response(new CharacterServiceResponse<object> { Data = new object() });
+            return await SettleTradeAsync(token);
         }
 
         return Response(new CharacterServiceResponse<object> { Result = (int)CharacterServiceResult.NotFound }, HttpStatusCode.NotFound);
     }
+
+    private async Task<HttpResponseMessage> AcquireAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var acquire = await request.Content!.ReadFromJsonAsync<RuntimeAcquireRequest>(_json, token);
+
+        lock (_gate)
+        {
+            var state = StateOf(acquire!.CharacterId);
+            if (state.Owner is not null && state.LeaseExpiresAtUnixMs >= NowUnixMs())
+            {
+                return Failure(CharacterServiceResult.Busy);
+            }
+
+            state.Owner = acquire.OwnerId;
+            state.Epoch++;
+            state.LeaseExpiresAtUnixMs = NowUnixMs() + leaseSeconds * 1000L;
+
+            return Response(new CharacterServiceResponse<RuntimeData>
+            {
+                Data = new RuntimeData
+                {
+                    OwnerEpoch = state.Epoch, StateVersion = state.Version, MapId = 1,
+                    PositionX = 1312, PositionY = 896, Hp = 100, Level = 1,
+                },
+            });
+        }
+    }
+
+    private async Task<HttpResponseMessage> SaveAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var save = await request.Content!.ReadFromJsonAsync<RuntimeSaveRequest>(_json, token);
+        var concurrent = Interlocked.Increment(ref _activeSaves);
+
+        int saveNumber;
+        lock (_gate)
+        {
+            saveNumber = ++SaveCount;
+            SaveVersions.Add(save!.ExpectedVersion);
+            SaveDeadAtUnixMs.Add(save.DeadAtUnixMs);
+            // 최대값 2를 다른 스레드가 뒤늦게 1로 덮어쓰면 정상 워커도 실패로 판정된다.
+            Volatile.Write(ref _maxConcurrentSaves, Math.Max(_maxConcurrentSaves, concurrent));
+        }
+
+        try
+        {
+            if (HoldSaves)
+            {
+                SaveStarted.TrySetResult(true);
+                await AllowSave.Task.WaitAsync(token);
+            }
+
+            if (saveNumber == FailSaveNumber)
+            {
+                return Failure(CharacterServiceResult.DatabaseFailure);
+            }
+
+            lock (_gate)
+            {
+                return ApplySave(save, saveNumber);
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeSaves);
+        }
+    }
+
+    // _gate 안에서만 부른다.
+    private HttpResponseMessage ApplySave(RuntimeSaveRequest save, int saveNumber)
+    {
+        if (_receipts.TryGetValue(save.RequestId, out var receipt))
+        {
+            return Response(receipt);
+        }
+
+        var state = StateOf(save.CharacterId);
+        if (state.Owner != save.OwnerId || save.OwnerEpoch != state.Epoch || save.ExpectedVersion != state.Version
+            || state.LeaseExpiresAtUnixMs < NowUnixMs())
+        {
+            return Failure(CharacterServiceResult.VersionConflict);
+        }
+
+        state.Version++;
+        state.LeaseExpiresAtUnixMs = NowUnixMs() + leaseSeconds * 1000L;
+
+        var applied = new CharacterServiceResponse<RuntimeData>
+        {
+            Data = new RuntimeData
+            {
+                OwnerEpoch = state.Epoch, StateVersion = state.Version, MapId = save.MapId,
+                PositionX = save.PositionX, PositionY = save.PositionY, Hp = save.Hp, Level = 1,
+            },
+        };
+        _receipts[save.RequestId] = applied;
+
+        if (saveNumber == LoseResponseOfSaveNumber)
+        {
+            return Failure(CharacterServiceResult.DatabaseFailure);
+        }
+
+        return Response(applied);
+    }
+
+    private async Task<HttpResponseMessage> ReleaseAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var release = await request.Content!.ReadFromJsonAsync<RuntimeLeaseRequest>(_json, token);
+
+        lock (_gate)
+        {
+            ReleaseCount++;
+            var state = StateOf(release!.CharacterId);
+            if (state.Owner == release.OwnerId && state.Epoch == release.OwnerEpoch)
+            {
+                state.Owner = null;
+            }
+        }
+
+        return Response(new CharacterServiceResponse<object> { Data = new object() });
+    }
+
+    private async Task<HttpResponseMessage> SettleTradeAsync(CancellationToken token)
+    {
+        Interlocked.Increment(ref _tradeSettleCount);
+
+        if (HoldTradeSettle)
+        {
+            TradeSettleStarted.TrySetResult(true);
+            await AllowTradeSettle.Task.WaitAsync(token);
+        }
+
+        return Response(new CharacterServiceResponse<object> { Data = new object() });
+    }
+
+    private static HttpResponseMessage Failure(CharacterServiceResult result)
+        => Response(new CharacterServiceResponse<RuntimeData> { Result = (int)result });
 
     private static HttpResponseMessage Response<T>(CharacterServiceResponse<T> body, HttpStatusCode status = HttpStatusCode.OK)
         => new(status) { Content = JsonContent.Create(body) };

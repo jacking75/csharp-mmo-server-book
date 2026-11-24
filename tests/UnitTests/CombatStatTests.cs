@@ -13,7 +13,10 @@ public class CombatStatTests
     private static EquipmentStateData Equipment(params (long ItemId, int Attack, int Defence)[] equipped) => new()
     {
         CharacterId = 1,
-        Items = [.. equipped.Select(item => new EquipmentItemData { CharacterItemId = item.ItemId, Slot = 4, Attack = item.Attack, Defence = item.Defence, Quantity = 1, MaxStack = 1 })],
+        Items = [.. equipped.Select(item => new EquipmentItemData
+        {
+            CharacterItemId = item.ItemId, Slot = 4, Attack = item.Attack, Defence = item.Defence, Quantity = 1, MaxStack = 1,
+        })],
         Equipped = [.. equipped.Select(item => new EquipmentSlotData { Slot = 4, CharacterItemId = item.ItemId })],
         Appearance = new PlayerAppearance { ClassCode = (byte)CharacterClassCode.Warrior },
     };
@@ -43,7 +46,8 @@ public class CombatStatTests
     [Fact]
     public void 표를_읽지_못하면_내장_기본값으로_동작한다()
     {
-        var player = new PlayerState(FieldFixtures.Admission(), FieldFixtures.Runtime(), new StatCatalog(), new FakeTimeProvider());
+        var player = new PlayerState(
+            FieldFixtures.Admission(), FieldFixtures.Runtime(), new StatCatalog(), new FakeTimeProvider());
 
         Assert.Equal(StatCatalog.Fallback.MaxHp, player.MaxHp);
         Assert.Equal(StatCatalog.Fallback.Attack, player.Attack);
@@ -53,6 +57,7 @@ public class CombatStatTests
     public void 장착한_장비의_공격_방어가_기본값에_더해진다()
     {
         var player = FieldFixtures.Player(new FakeTimeProvider(), level: 1);
+
         player.ChangeEquipment(Equipment((10, 5, 0), (11, 0, 4)));
 
         Assert.Equal(15, player.Attack);
@@ -64,7 +69,9 @@ public class CombatStatTests
     {
         var player = FieldFixtures.Player(new FakeTimeProvider(), level: 1);
         var state = Equipment((10, 5, 0));
-        state.Items = [.. state.Items, new EquipmentItemData { CharacterItemId = 99, Slot = 4, Attack = 100, Defence = 100, Quantity = 1, MaxStack = 1 }];
+        var unequipped = new EquipmentItemData { CharacterItemId = 99, Slot = 4, Attack = 100, Defence = 100, Quantity = 1, MaxStack = 1 };
+        state.Items = [.. state.Items, unequipped];
+
         player.ChangeEquipment(state);
 
         Assert.Equal(15, player.Attack);
@@ -74,6 +81,7 @@ public class CombatStatTests
     public void 장비를_바꾸면_능력치가_다시_계산된다()
     {
         var player = FieldFixtures.Player(new FakeTimeProvider(), level: 1);
+
         player.ChangeEquipment(Equipment((10, 5, 0)));
         Assert.Equal(15, player.Attack);
 
@@ -87,6 +95,7 @@ public class CombatStatTests
         var time = new FakeTimeProvider();
         var player = FieldFixtures.Player(time, level: 1);
         player.ChangeEquipment(Equipment((10, 10, 0)));  // 기본 10 + 장비 10 = 20
+
         player.ApplyBuff(FieldFixtures.Buff(2, SkillBuffKind.AttackPower, value: 50, durationMs: 10000), time.GetTimestamp());
 
         Assert.Equal(30, player.Attack);

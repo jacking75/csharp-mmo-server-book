@@ -49,6 +49,7 @@ public class FieldWorldSaveScheduleTests
         time.Advance(PlayerState.SaveOffset(request.CharacterId, SaveInterval));
         world.CollectDueSaves(time.GetTimestamp(), due);
         var first = Assert.Single(due);
+
         first.Player.Saved(FieldFixtures.Runtime(), first.Save);
 
         due.Clear();
@@ -65,9 +66,11 @@ public class FieldWorldSaveScheduleTests
     {
         var time = new FakeTimeProvider();
         var world = new FieldWorld(FieldFixtures.Stats(), FieldFixtures.NpcTypes(), time, new FieldOptions { SaveIntervalSeconds = 5 });
+
         var request = FieldFixtures.Admission();
         request.AdmissionId = $"admission-{characterId}";
         request.CharacterId = characterId;
+
         Assert.True(world.TryAdd(request, FieldFixtures.Runtime()));
         return (world, time, request);
     }

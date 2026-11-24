@@ -14,12 +14,14 @@ namespace UnitTests;
 public sealed class MigrationRunnerStepTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "migration-steps-" + Guid.NewGuid().ToString("N"));
+
     private string ScriptPath => Path.Combine(_root, "database", "migrations", "sqlite", "game", "0001_steps.sql");
 
     public MigrationRunnerStepTests()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(ScriptPath)!);
         Directory.CreateDirectory(Path.Combine(_root, "data"));
+
         // 서버 쪽 연결은 DB 파일을 만들지 않는다(ReadWrite). 스키마의 주인인 도구가 만든다고 보고 빈 파일을 둔다.
         File.Create(Path.Combine(_root, "data", "game.db")).Dispose();
     }
@@ -27,7 +29,14 @@ public sealed class MigrationRunnerStepTests : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
     }
 
     private MigrationRunner CreateRunner()
@@ -38,22 +47,27 @@ public sealed class MigrationRunnerStepTests : IDisposable
             DataDirectory = Path.Combine(_root, "data"),
             Connections = { ["Target"] = "Data Source=game.db;Mode=ReadWriteCreate" },
         };
-        return new MigrationRunner(new RelationalConnectionFactory(Options.Create(options)), new SqliteDatabaseDialect(), _root, recordSteps: true);
+
+        return new MigrationRunner(
+            new RelationalConnectionFactory(Options.Create(options)), new SqliteDatabaseDialect(), _root, recordSteps: true);
     }
 
     [Fact]
     public async Task 중간_문장이_실패한_뒤_고쳐서_다시_돌리면_끝난_문장은_건너뛰고_이어간다()
     {
         // 둘째 문장이 틀렸다. 첫 문장(CREATE TABLE First)은 이미 반영된 채 남는다.
-        File.WriteAllText(ScriptPath, "CREATE TABLE First (Id INTEGER);\nINSERT INTO NoSuchTable VALUES (1);\nCREATE TABLE Third (Id INTEGER);");
+        File.WriteAllText(ScriptPath,
+            "CREATE TABLE First (Id INTEGER);\nINSERT INTO NoSuchTable VALUES (1);\nCREATE TABLE Third (Id INTEGER);");
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CreateRunner().UpAsync("Target", "game"));
         Assert.Contains("문장 2/3", failure.Message);
 
         // 스크립트를 고쳐 다시 돌린다. 첫 문장을 또 실행했다면 "table First already exists"로 막힌다.
-        File.WriteAllText(ScriptPath, "CREATE TABLE First (Id INTEGER);\nCREATE TABLE Second (Id INTEGER);\nCREATE TABLE Third (Id INTEGER);");
+        File.WriteAllText(ScriptPath,
+            "CREATE TABLE First (Id INTEGER);\nCREATE TABLE Second (Id INTEGER);\nCREATE TABLE Third (Id INTEGER);");
         var executed = await CreateRunner().UpAsync("Target", "game");
 
         Assert.Equal(["0001_steps"], executed);
+
         var status = Assert.Single(await CreateRunner().StatusAsync("Target", "game"));
         Assert.True(status.Applied);
     }
@@ -81,6 +95,7 @@ public sealed class MigrationRunnerStepTests : IDisposable
 
         var status = Assert.Single(await CreateRunner().StatusAsync("Target", "game"));
         Assert.True(status.ChecksumChanged);
+
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CreateRunner().UpAsync("Target", "game"));
         Assert.Contains("이미 적용된 마이그레이션의 내용이 바뀌었다", failure.Message);
     }
