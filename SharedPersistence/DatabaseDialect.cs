@@ -30,16 +30,25 @@ public abstract class DatabaseDialect : IDatabaseDialect
 
     public async Task VerifyWriteIsolationAsync(DbConnection connection, CancellationToken cancellationToken = default)
     {
-        if (IsolationLevelSql is null) return;
+        if (IsolationLevelSql is null)
+        {
+            return;
+        }
+
         await using var transaction = await BeginWriteTransactionAsync(connection, cancellationToken);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = IsolationLevelSql;
-        var level = Convert.ToString(await command.ExecuteScalarAsync(cancellationToken), System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+
+        var scalar = await command.ExecuteScalarAsync(cancellationToken);
+        var level = Convert.ToString(scalar, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         await transaction.RollbackAsync(cancellationToken);
+
         if (!level.Trim().Equals("serializable", StringComparison.OrdinalIgnoreCase))
+        {
             throw new WriteIsolationException(
                 $"{Provider} 쓰기 트랜잭션의 격리 수준이 '{level}'이다. 보상·거래·장비 변경은 Serializable에 기대므로 서버를 시작하지 않는다.");
+        }
     }
 
     public async Task<long> GetDatabaseUnixMillisecondsAsync(DbConnection connection, DbTransaction? transaction = null,

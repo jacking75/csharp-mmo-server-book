@@ -19,6 +19,7 @@ internal static class DatabaseFingerprint
             using var command = connection.CreateCommand();
             var quoted = string.Join(",", columns.Select(Quote));
             command.CommandText = $"SELECT {quoted} FROM {Quote(table)} ORDER BY {quoted};";
+
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var rows = 0L;
             using var reader = command.ExecuteReader();
@@ -48,7 +49,11 @@ internal static class DatabaseFingerprint
         command.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;";
         using var reader = command.ExecuteReader();
         var tables = new List<string>();
-        while (reader.Read()) tables.Add(reader.GetString(0));
+        while (reader.Read())
+        {
+            tables.Add(reader.GetString(0));
+        }
+
         return tables;
     }
 
@@ -58,7 +63,11 @@ internal static class DatabaseFingerprint
         command.CommandText = $"PRAGMA table_info({Quote(table)});";
         using var reader = command.ExecuteReader();
         var columns = new List<string>();
-        while (reader.Read()) columns.Add(reader.GetString(1));
+        while (reader.Read())
+        {
+            columns.Add(reader.GetString(1));
+        }
+
         return columns;
     }
 

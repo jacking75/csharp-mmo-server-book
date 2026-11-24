@@ -26,8 +26,10 @@ public sealed class AdminEndpointHost(IServiceProvider host, int port,
     public async Task StartAsync(CancellationToken token)
     {
         var builder = WebApplication.CreateSlimBuilder();
+
         // 운영 엔드포인트는 바깥에 노출할 이유가 없다. 루프백에만 연다.
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+
         // 로그는 바깥 호스트가 이미 구성한 Serilog 한 곳으로 모은다.
         builder.Logging.ClearProviders();
         builder.Services.AddSerilog();

@@ -37,9 +37,15 @@ public static class GameServerHealthChecks
         // 판정이 바뀐 순간만 로그로 남기려면 이전 판정을 기억해야 한다. 검사 객체는 실행마다 새로 만들어지므로
         // 기억하는 자리는 등록 때 한 번 만들어 둔 이 객체다.
         var transitions = new HealthTransitionLog(name);
+
         return builder.Add(new HealthCheckRegistration(name,
-            services => new ServiceHealthCheck<TService>(services.GetRequiredService<TService>(), probe, transitions,
-                services.GetRequiredService<ILoggerFactory>().CreateLogger("Health")), null, tags));
+            services => new ServiceHealthCheck<TService>(
+                services.GetRequiredService<TService>(),
+                probe,
+                transitions,
+                services.GetRequiredService<ILoggerFactory>().CreateLogger("Health")),
+            null,
+            tags));
     }
 
     public static void MapGameServerHealthChecks(this IEndpointRouteBuilder endpoints)
@@ -96,8 +102,18 @@ internal sealed class HealthTransitionLog(string check)
     public void Record(bool healthy, Exception? exception, ILogger logger)
     {
         var wasUnhealthy = Interlocked.Exchange(ref _unhealthy, healthy ? 0 : 1) == 1;
-        if (healthy == !wasUnhealthy) return;
-        if (healthy) logger.LogInformation("Health check recovered. Check={Check}", check);
-        else logger.LogWarning("Health check failed. Check={Check} Error={Error}", check, exception?.GetType().Name ?? "False");
+        if (healthy == !wasUnhealthy)
+        {
+            return;
+        }
+
+        if (healthy)
+        {
+            logger.LogInformation("Health check recovered. Check={Check}", check);
+        }
+        else
+        {
+            logger.LogWarning("Health check failed. Check={Check} Error={Error}", check, exception?.GetType().Name ?? "False");
+        }
     }
 }

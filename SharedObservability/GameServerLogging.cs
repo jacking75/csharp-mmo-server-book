@@ -72,15 +72,28 @@ public static class GameServerLogging
         private LogSinkMonitor()
         {
             var meter = new Meter(MeterName);
-            meter.CreateObservableCounter("log.events.dropped", () => Sum(inspector => inspector.DroppedMessagesCount), "{event}",
+            meter.CreateObservableCounter("log.events.dropped",
+                () => Sum(inspector => inspector.DroppedMessagesCount), "{event}",
                 "로그 싱크 버퍼가 가득 차 버린 로그 줄 수. 0이 아니면 로그 디스크·콘솔이 느리거나 로그가 폭주하고 있다.");
             meter.CreateObservableGauge("log.buffer.depth", () => Sum(inspector => inspector.Count), "{event}",
                 "로그 싱크가 아직 쓰지 못하고 쌓아 둔 줄 수.");
         }
 
-        public void StartMonitoring(IAsyncLogEventSinkInspector inspector) { lock (_gate) _inspectors.Add(inspector); }
+        public void StartMonitoring(IAsyncLogEventSinkInspector inspector)
+        {
+            lock (_gate)
+            {
+                _inspectors.Add(inspector);
+            }
+        }
 
-        public void StopMonitoring(IAsyncLogEventSinkInspector inspector) { lock (_gate) _inspectors.Remove(inspector); }
+        public void StopMonitoring(IAsyncLogEventSinkInspector inspector)
+        {
+            lock (_gate)
+            {
+                _inspectors.Remove(inspector);
+            }
+        }
 
         private long Sum(Func<IAsyncLogEventSinkInspector, long> read)
         {
@@ -89,8 +102,13 @@ public static class GameServerLogging
                 long total = 0;
                 foreach (var inspector in _inspectors)
                 {
-                    try { total += read(inspector); }
-                    catch (ObjectDisposedException) { }
+                    try
+                    {
+                        total += read(inspector);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
                 }
 
                 return total;

@@ -14,6 +14,7 @@ public sealed class SqliteDatabaseDialect : DatabaseDialect
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
         if (connection is not SqliteConnection sqliteConnection)
         {
             throw new ArgumentException("Sqlite 연결이 필요하다.", nameof(connection));

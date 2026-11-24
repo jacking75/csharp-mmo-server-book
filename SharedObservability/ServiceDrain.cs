@@ -63,12 +63,25 @@ public sealed class ServiceDrainService(
 
     public async Task StoppingAsync(CancellationToken token)
     {
-        if (!state.BeginDrain()) return;
+        if (!state.BeginDrain())
+        {
+            return;
+        }
+
         logger.LogInformation("Drain started. ReadinessGraceMs={ReadinessGraceMs}", (int)readinessGrace.TotalMilliseconds);
+
         try
         {
-            if (readinessGrace > TimeSpan.Zero) await Task.Delay(readinessGrace, token);
-            if (drain is not null) await drain(token);
+            if (readinessGrace > TimeSpan.Zero)
+            {
+                await Task.Delay(readinessGrace, token);
+            }
+
+            if (drain is not null)
+            {
+                await drain(token);
+            }
+
             logger.LogInformation("Drain finished. Failed={Failed}", state.Failed);
         }
         catch (OperationCanceledException)
@@ -77,7 +90,11 @@ public sealed class ServiceDrainService(
             logger.LogError("Drain was cut short by the shutdown timeout. Some state may not have been saved.");
             state.MarkFailed();
         }
-        if (state.Failed) Environment.ExitCode = DrainFailedExitCode;
+
+        if (state.Failed)
+        {
+            Environment.ExitCode = DrainFailedExitCode;
+        }
     }
 }
 
@@ -101,10 +118,23 @@ public sealed class BackgroundFailureExitCodeService(IServiceProvider provider, 
     public Task StoppingAsync(CancellationToken token)
     {
         // 생성자에서 IEnumerable<IHostedService>를 받으면 자기 자신을 포함해 순환 의존이 된다. 종료 시점에 꺼낸다.
-        var failed = provider.GetServices<IHostedService>().OfType<BackgroundService>().Where(service => service.ExecuteTask is { IsFaulted: true }).ToArray();
-        if (failed.Length == 0) return Task.CompletedTask;
-        logger.LogCritical("Background service failed. Service={Services}", string.Join(',', failed.Select(service => service.GetType().Name)));
-        if (Environment.ExitCode == 0) Environment.ExitCode = BackgroundServiceFailedExitCode;
+        var failed = provider.GetServices<IHostedService>()
+            .OfType<BackgroundService>()
+            .Where(service => service.ExecuteTask is { IsFaulted: true })
+            .ToArray();
+        if (failed.Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        logger.LogCritical("Background service failed. Service={Services}",
+            string.Join(',', failed.Select(service => service.GetType().Name)));
+
+        if (Environment.ExitCode == 0)
+        {
+            Environment.ExitCode = BackgroundServiceFailedExitCode;
+        }
+
         return Task.CompletedTask;
     }
 }
@@ -138,6 +168,7 @@ public static class ServiceDrainExtensions
         Func<IServiceProvider, Func<CancellationToken, Task>>? drain = null, TimeSpan readinessGrace = default)
     {
         services.AddSingleton<IHostedService, BackgroundFailureExitCodeService>();
+
         return services.AddSingleton<IHostedService>(host => new ServiceDrainService(
             host.GetRequiredService<ServiceDrainState>(),
             host.GetRequiredService<ILogger<ServiceDrainService>>(),
@@ -154,7 +185,8 @@ public static class ServiceDrainExtensions
         => endpoints.MapPost(ShutdownPath, async (HttpContext context, IHostApplicationLifetime lifetime) =>
         {
             string caller = context.Request.Headers[InternalSecurity.CallerHeader].ToString();
-            if (caller != InternalSecurity.OperatorRole || !acceptedKeys.Matches(caller, context.Request.Headers[InternalSecurity.KeyHeader]))
+            if (caller != InternalSecurity.OperatorRole
+                || !acceptedKeys.Matches(caller, context.Request.Headers[InternalSecurity.KeyHeader]))
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 await context.Response.CompleteAsync();

@@ -8,8 +8,10 @@ using SharedProtocol;
 var botCount = int.Parse(GetArgument(args, "--bots", "32"));
 var durationSeconds = int.Parse(GetArgument(args, "--duration", "60"));
 var rampSeconds = int.Parse(GetArgument(args, "--ramp", "10"));
-var loginThumbprint = GetArgument(args, "--login-thumbprint", Environment.GetEnvironmentVariable("MMORPG_LOGIN_THUMBPRINT") ?? string.Empty);
-var loginUrl = new Uri(GetArgument(args, "--login-url", loginThumbprint.Length > 0 ? "https://127.0.0.1:25211/" : "http://127.0.0.1:25211/"));
+var loginThumbprint = GetArgument(args, "--login-thumbprint",
+    Environment.GetEnvironmentVariable("MMORPG_LOGIN_THUMBPRINT") ?? string.Empty);
+var loginUrl = new Uri(GetArgument(args, "--login-url",
+    loginThumbprint.Length > 0 ? "https://127.0.0.1:25211/" : "http://127.0.0.1:25211/"));
 var gatewayHost = GetArgument(args, "--gateway-host", "127.0.0.1");
 var gatewayPort = int.Parse(GetArgument(args, "--gateway-port", "25215"));
 var worldId = int.Parse(GetArgument(args, "--world", "1"));
@@ -24,8 +26,12 @@ var channelCount = int.Parse(GetArgument(args, "--channels", "1"));
 // Gateway 인증서 지문. 주면 손교환을 하고 봉인된 연결로 붙는다.
 var gatewayThumbprint = GetArgument(args, "--gateway-thumbprint", string.Empty);
 
-if (botCount < 1 || botCount > 9999 || durationSeconds < 1 || rampSeconds < 0 || spread < 0f || wanderRadius <= 0f || channelCount < 1 || channelCount > 99)
-    throw new InvalidOperationException("--bots must be 1-9999, --duration at least 1 second, --ramp at least 0 seconds, --spread at least 0, --wander above 0, --channels 1-99.");
+if (botCount < 1 || botCount > 9999 || durationSeconds < 1 || rampSeconds < 0 || spread < 0f || wanderRadius <= 0f
+    || channelCount < 1 || channelCount > 99)
+{
+    throw new InvalidOperationException(
+        "--bots must be 1-9999, --duration at least 1 second, --ramp at least 0 seconds, --spread at least 0, --wander above 0, --channels 1-99.");
+}
 
 // 램프업이 끝난 뒤부터를 측정 구간으로 삼는다. 그래야 "봇 N개가 동시에 붙어 있는 동안"의 수치가 된다.
 var startedAt = Stopwatch.GetTimestamp();
@@ -36,7 +42,9 @@ var deadline = measureFrom + (long)(durationSeconds * (double)Stopwatch.Frequenc
 var runSuffix = Guid.NewGuid().ToString("N")[..3];
 
 using var http = PinnedHttpClient.Create(loginUrl, loginThumbprint, TimeSpan.FromSeconds(30));
-Console.WriteLine($"Load run {runSuffix}: bots={botCount}, ramp={rampSeconds}s, measured duration={durationSeconds}s, world={worldId}, channels={channelCount}, gateway={gatewayHost}:{gatewayPort}, login={loginUrl}, spread={spread}px, wander={wanderRadius}px, encrypted={gatewayThumbprint.Length > 0}");
+Console.WriteLine($"Load run {runSuffix}: bots={botCount}, ramp={rampSeconds}s, measured duration={durationSeconds}s, "
+    + $"world={worldId}, channels={channelCount}, gateway={gatewayHost}:{gatewayPort}, login={loginUrl}, "
+    + $"spread={spread}px, wander={wanderRadius}px, encrypted={gatewayThumbprint.Length > 0}");
 
 var bots = Enumerable.Range(0, botCount)
     .Select(index => new LoadBot(index, $"{runSuffix}{index:D4}", http, gatewayHost, gatewayPort, worldId, measureFrom, deadline,
@@ -121,13 +129,19 @@ Console.WriteLine();
 Console.WriteLine($"Entry            : {entered}/{botCount} bots ({summary.entrySuccessRate}%), disconnects={summary.disconnects}");
 Console.WriteLine($"Map distribution : {string.Join(", ", summary.mapDistribution.Select(entry => $"map {entry.Key}={entry.Value}"))}");
 Console.WriteLine($"Channel spread   : {string.Join(", ", summary.channelDistribution.Select(entry => $"ch {entry.Key}={entry.Value}"))}");
-Console.WriteLine($"Move input RTT   : p50={summary.moveRttMs.p50}ms p95={summary.moveRttMs.p95}ms p99={summary.moveRttMs.p99}ms max={summary.moveRttMs.max}ms ({moveRtt.Length} samples)");
-Console.WriteLine($"Vision packets   : {summary.snapshot.averageBytes} bytes per cycle avg, {summary.snapshot.perSecondPerBot} cycles/s per bot, interval p50={summary.snapshot.intervalP50Ms}ms p95={summary.snapshot.intervalP95Ms}ms");
-Console.WriteLine($"Visible entities : players p50={summary.visible.playersP50} p95={summary.visible.playersP95} max={summary.visible.playersMax}, npcs p50={summary.visible.npcsP50} max={summary.visible.npcsMax}");
-Console.WriteLine($"Received bytes   : {summary.receivedBytesPerSecondPerBot} B/s per bot, {summary.receivedBytesPerSecondTotal} B/s total, {receivedBytes} bytes over {summary.connectedSecondsTotal} connected bot-seconds");
+Console.WriteLine($"Move input RTT   : p50={summary.moveRttMs.p50}ms p95={summary.moveRttMs.p95}ms p99={summary.moveRttMs.p99}ms "
+    + $"max={summary.moveRttMs.max}ms ({moveRtt.Length} samples)");
+Console.WriteLine($"Vision packets   : {summary.snapshot.averageBytes} bytes per cycle avg, {summary.snapshot.perSecondPerBot} cycles/s per bot, "
+    + $"interval p50={summary.snapshot.intervalP50Ms}ms p95={summary.snapshot.intervalP95Ms}ms");
+Console.WriteLine($"Visible entities : players p50={summary.visible.playersP50} p95={summary.visible.playersP95} max={summary.visible.playersMax}, "
+    + $"npcs p50={summary.visible.npcsP50} max={summary.visible.npcsMax}");
+Console.WriteLine($"Received bytes   : {summary.receivedBytesPerSecondPerBot} B/s per bot, {summary.receivedBytesPerSecondTotal} B/s total, "
+    + $"{receivedBytes} bytes over {summary.connectedSecondsTotal} connected bot-seconds");
 Console.WriteLine($"Client actions   : {summary.movesSent} move inputs, {summary.skillUses} successful skill uses");
 foreach (var failure in summary.failures)
+{
     Console.WriteLine($"Failure          : {failure.Value}x {failure.Key}");
+}
 
 if (!string.IsNullOrWhiteSpace(outputPath))
 {
@@ -137,7 +151,9 @@ if (!string.IsNullOrWhiteSpace(outputPath))
 
 // 백분위는 표본 전체를 정렬해 nearest-rank로 고른다. 별도 패키지가 필요 없을 만큼 표본이 적다.
 static double Percentile(double[] sorted, double percentile)
-    => sorted.Length == 0 ? 0d : sorted[Math.Clamp((int)Math.Ceiling(percentile / 100d * sorted.Length) - 1, 0, sorted.Length - 1)];
+    => sorted.Length == 0
+        ? 0d
+        : sorted[Math.Clamp((int)Math.Ceiling(percentile / 100d * sorted.Length) - 1, 0, sorted.Length - 1)];
 
 static double Round(double value, int digits) => Math.Round(value, digits);
 static double Elapsed(long from) => (Stopwatch.GetTimestamp() - from) / (double)Stopwatch.Frequency;

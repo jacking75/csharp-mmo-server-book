@@ -28,6 +28,7 @@ public static class GameServerTracing
         string[] activitySourceNames, params string[] periodicPaths)
     {
         string[] excludedPaths = [.. ObservabilityPaths, .. periodicPaths];
+
         builder.Services.AddOpenTelemetry()
             // 서비스 이름이 Jaeger의 Service 목록이 된다. 어느 프로세스의 span인지 구분하는 근거다.
             .ConfigureResource(resource => resource.AddService(serviceName))
@@ -40,12 +41,15 @@ public static class GameServerTracing
                     .AddAspNetCoreInstrumentation(options =>
                         options.Filter = context => !IsExcluded(excludedPaths, context.Request.Path.Value))
                     .AddHttpClientInstrumentation(options =>
-                        options.FilterHttpRequestMessage = request => !IsExcluded(excludedPaths, request.RequestUri?.AbsolutePath));
+                        options.FilterHttpRequestMessage =
+                            request => !IsExcluded(excludedPaths, request.RequestUri?.AbsolutePath));
 
                 // Jaeger가 없는 환경에서 내보내기를 켜 두면 닿지 않는 곳으로 재시도만 쌓인다.
                 // 수집기 주소가 있을 때만 보낸다. 없어도 TraceId는 그대로 만들어지므로 로그 상관은 살아 있다.
                 if (!string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointVariable]))
+                {
                     tracing.AddOtlpExporter();
+                }
             });
     }
 

@@ -27,13 +27,21 @@ public class LinkFrameBenchmark
     private readonly PacketFrameBuffer _publicFrame = new();
 
     // 200명 기준 시야 패킷의 대표 크기다(엔티티 15바이트 × 20).
-    private readonly EntityLeave _vision = new() { MapId = 1, RouteEpoch = RouteEpoch, ServerTick = 7, Players = new long[36], Npcs = [] };
+    private readonly EntityLeave _vision = new()
+    {
+        MapId = 1,
+        RouteEpoch = RouteEpoch,
+        ServerTick = 7,
+        Players = new long[36],
+        Npcs = [],
+    };
 
     [Benchmark(Baseline = true, Description = "최적화 전: 시야 패킷도 링크 프레임도 새 byte[]")]
     public int Allocating()
     {
         var packet = MemoryPackSerializer.Serialize(_vision);
         PacketHeader.Write(packet, PacketId.EntityLeave);
+
         var frame = MemoryPackSerializer.Serialize(new LegacyForwardPublicPacket
         {
             SessionId = SessionId, AdmissionId = AdmissionId, RouteEpoch = RouteEpoch, PublicPacket = packet,
@@ -48,6 +56,7 @@ public class LinkFrameBenchmark
     {
         var packet = MemoryPackSerializer.Serialize(_vision);
         PacketHeader.Write(packet, PacketId.EntityLeave);
+
         return _linkFrame.Write(new LegacyForwardPublicPacket
         {
             SessionId = SessionId, AdmissionId = AdmissionId, RouteEpoch = RouteEpoch, PublicPacket = packet,

@@ -26,6 +26,7 @@ var migrations = new MigrationRunner(connections, dialect, repositoryRoot);
 foreach (var (connectionName, database, _) in DevelopmentDatabaseMap.All)
 {
     await PrepareSqliteAsync(connections, connectionName);
+
     // 개발용 DB 를 처음부터 만드는 도구다. 옛 모양을 쓰는 프로세스가 없으므로 축소도 그대로 올린다.
     // 상용 경로는 tools/deploy/Invoke-Migrations.ps1 이고, 그쪽은 축소에 명시적인 허락을 요구한다.
     var executed = await migrations.UpAsync(connectionName, database, allowContract: true);
@@ -47,7 +48,10 @@ if (report.HasErrors)
 var importer = new GameDataImporter(connections, dialect);
 Console.WriteLine($"Master 반영: {await importer.ImportMasterAsync(content)}행");
 foreach (var world in content.Worlds)
-    Console.WriteLine($"World {world.WorldId} 반영: {await importer.ImportWorldAsync(content, $"GameWorld{world.WorldId}", world.WorldId)}행");
+{
+    var imported = await importer.ImportWorldAsync(content, $"GameWorld{world.WorldId}", world.WorldId);
+    Console.WriteLine($"World {world.WorldId} 반영: {imported}행");
+}
 
 Console.WriteLine($"SQLite development databases initialized: {Path.GetFullPath(dataDirectory)}");
 
@@ -57,9 +61,11 @@ static bool TryReadArguments(string[] arguments, out string dataDirectory, out s
     error = "사용법: --provider Sqlite --initialize-development [--data-directory <경로>]";
     var providerIndex = Array.IndexOf(arguments, "--provider");
 
-    if (arguments.Length < 3 || !arguments.Contains("--initialize-development") || providerIndex < 0 ||
-        providerIndex == arguments.Length - 1 ||
-        !string.Equals(arguments[providerIndex + 1], "Sqlite", StringComparison.OrdinalIgnoreCase))
+    if (arguments.Length < 3
+        || !arguments.Contains("--initialize-development")
+        || providerIndex < 0
+        || providerIndex == arguments.Length - 1
+        || !string.Equals(arguments[providerIndex + 1], "Sqlite", StringComparison.OrdinalIgnoreCase))
     {
         return false;
     }
@@ -83,7 +89,8 @@ static RelationalDatabaseOptions CreateOptions(string dataDirectory)
     Directory.CreateDirectory(dataDirectory);
     foreach (var (_, _, fileName) in DevelopmentDatabaseMap.All)
     {
-        using var _ = File.Open(Path.Combine(dataDirectory, fileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var _ = File.Open(Path.Combine(dataDirectory, fileName),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
     return new RelationalDatabaseOptions
@@ -102,6 +109,7 @@ static async Task PrepareSqliteAsync(IRelationalConnectionFactory connections, s
     await using var connection = await connections.OpenAsync(connectionName);
     await ExecuteAsync(connection, "PRAGMA foreign_keys = ON;");
     await ExecuteAsync(connection, "PRAGMA journal_mode = WAL;");
+
     if (Convert.ToInt32(await ScalarAsync(connection, "PRAGMA foreign_keys;")) != 1)
     {
         throw new InvalidOperationException($"SQLite foreign_keys를 활성화하지 못했다: {connectionName}");

@@ -25,14 +25,26 @@ try
 
     var report = new ValidationReport();
     var data = GameDataSet.Load(dataDirectory, report);
+
     // 읽기 오류(파일·칸 형식)가 있으면 표가 비어 있으므로 참조 검증을 돌리지 않는다. 돌리면 같은 원인이 연쇄 오류로 번진다.
     // 읽기 오류를 고치면 다음 실행에서 참조·범위 검증이 돈다.
-    if (!report.HasErrors) data.Validate(report);
-    if (report.HasErrors) { report.Print(); return 1; }
+    if (!report.HasErrors)
+    {
+        data.Validate(report);
+    }
+
+    if (report.HasErrors)
+    {
+        report.Print();
+        return 1;
+    }
 
     Console.WriteLine($"검증 통과: 아이템 {data.Items.Count}, NPC 종류 {data.NpcTypes.Count}, 스킬 {data.Skills.Count}, "
         + $"퀘스트 {data.Quests.Count}, NPC 배치 {data.NpcSpawns.Count}");
-    if (!arguments.ContainsKey("import")) return 0;
+    if (!arguments.ContainsKey("import"))
+    {
+        return 0;
+    }
 
     var provider = Enum.Parse<DatabaseProvider>(Required(arguments, "provider"), ignoreCase: true);
     var worlds = data.Worlds.Select(world => world.WorldId).ToArray();
@@ -46,10 +58,18 @@ try
     var dialect = CreateDialect(provider);
     var importer = new GameDataImporter(new RelationalConnectionFactory(Options.Create(options)), dialect);
     var summary = await importer.ImportAllAsync(data);
+
     Console.WriteLine($"Master 반영: {summary.MasterRows}행");
     foreach (var (worldId, rows) in summary.WorldRows)
+    {
         Console.WriteLine($"World {worldId} 반영: {rows}행");
-    if (summary.RemovedRows > 0) Console.WriteLine($"CSV 에서 없어진 드롭·NPC 배치 정리: {summary.RemovedRows}행");
+    }
+
+    if (summary.RemovedRows > 0)
+    {
+        Console.WriteLine($"CSV 에서 없어진 드롭·NPC 배치 정리: {summary.RemovedRows}행");
+    }
+
     return 0;
 }
 catch (Exception exception)
@@ -62,19 +82,29 @@ catch (Exception exception)
 static Dictionary<string, string> BuildConnections(DatabaseProvider provider, Dictionary<string, string> arguments, int[] worlds)
 {
     var connections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
     if (provider == DatabaseProvider.Sqlite)
     {
         if (string.IsNullOrWhiteSpace(arguments.GetValueOrDefault("data-directory")))
+        {
             throw new InvalidOperationException("--data-directory 인자가 필요하다.");
+        }
+
         connections["Master"] = "Data Source=master.db;Mode=ReadWrite;Foreign Keys=True;Pooling=False";
         foreach (var worldId in worlds)
+        {
             connections[$"GameWorld{worldId}"] = $"Data Source=game-world-{worldId}.db;Mode=ReadWrite;Foreign Keys=True;Pooling=False";
+        }
+
         return connections;
     }
 
     connections["Master"] = Required(arguments, "connection-master");
     foreach (var worldId in worlds)
+    {
         connections[$"GameWorld{worldId}"] = Required(arguments, $"connection-world-{worldId}");
+    }
+
     return connections;
 }
 
@@ -83,7 +113,11 @@ static Dictionary<string, string> Parse(string[] args)
     var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     for (var index = 0; index < args.Length; index++)
     {
-        if (!args[index].StartsWith("--", StringComparison.Ordinal)) throw new InvalidOperationException($"알 수 없는 인자다: {args[index]}");
+        if (!args[index].StartsWith("--", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"알 수 없는 인자다: {args[index]}");
+        }
+
         var name = args[index][2..];
         var hasValue = index + 1 < args.Length && !args[index + 1].StartsWith("--", StringComparison.Ordinal);
         parsed[name] = hasValue ? args[++index] : string.Empty;

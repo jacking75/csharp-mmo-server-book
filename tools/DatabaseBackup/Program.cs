@@ -21,56 +21,27 @@ try
 
     if (arguments.ContainsKey("encrypt") || arguments.ContainsKey("decrypt"))
     {
-        var passphrase = Environment.GetEnvironmentVariable(Required(arguments, "key-env"));
-        if (string.IsNullOrEmpty(passphrase)) throw new InvalidOperationException("백업 키 환경변수가 비어 있다.");
-        if (arguments.ContainsKey("encrypt")) BackupCrypto.Encrypt(source, Required(arguments, "target"), passphrase);
-        else BackupCrypto.Decrypt(source, Required(arguments, "target"), passphrase);
-        return 0;
+        return RunCrypto(arguments, source);
     }
 
     if (arguments.ContainsKey("integrity"))
     {
-        using var connection = Open(source, readOnly: true);
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA integrity_check;";
-        var result = Convert.ToString(command.ExecuteScalar());
-        Console.WriteLine(result);
-        return result == "ok" ? 0 : 1;
+        return RunIntegrity(source);
     }
 
     if (arguments.ContainsKey("fingerprint"))
     {
-        using var connection = Open(source, readOnly: true);
-        foreach (var line in DatabaseFingerprint.Compute(connection)) Console.WriteLine(line);
-        return 0;
+        return RunFingerprint(source);
     }
 
     if (arguments.ContainsKey("backup"))
     {
-        var target = Required(arguments, "target");
-        // VACUUM INTO 는 서비스를 멈추지 않고 일관된 사본을 만든다. 파일을 그냥 복사하면
-        // WAL 에만 있는 최근 트랜잭션이 빠지거나 반쯤 쓰인 페이지를 담게 된다.
-        if (File.Exists(target)) File.Delete(target);
-        using var connection = Open(source, readOnly: true);
-        using var command = connection.CreateCommand();
-        command.CommandText = "VACUUM INTO $target;";
-        command.Parameters.AddWithValue("$target", Path.GetFullPath(target));
-        command.ExecuteNonQuery();
-        Console.WriteLine(new FileInfo(target).Length);
-        return 0;
+        return RunBackup(arguments, source);
     }
 
     if (arguments.ContainsKey("count"))
     {
-        // 표 이름은 인자로 들어오므로 파라미터로 묶을 수 없다. 식별자 문자만 허용해 SQL 주입을 막는다.
-        var table = Required(arguments, "table");
-        if (!table.All(character => char.IsLetterOrDigit(character) || character == '_'))
-            throw new InvalidOperationException("--table must be a plain identifier.");
-        using var connection = Open(source, readOnly: true);
-        using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT COUNT(*) FROM \"{table}\";";
-        Console.WriteLine(Convert.ToInt64(command.ExecuteScalar()));
-        return 0;
+        return RunCount(arguments, source);
     }
 
     throw new InvalidOperationException(
@@ -80,6 +51,85 @@ catch (Exception exception)
 {
     Console.Error.WriteLine(exception.Message);
     return 1;
+}
+
+static int RunCrypto(Dictionary<string, string> arguments, string source)
+{
+    var passphrase = Environment.GetEnvironmentVariable(Required(arguments, "key-env"));
+    if (string.IsNullOrEmpty(passphrase))
+    {
+        throw new InvalidOperationException("백업 키 환경변수가 비어 있다.");
+    }
+
+    if (arguments.ContainsKey("encrypt"))
+    {
+        BackupCrypto.Encrypt(source, Required(arguments, "target"), passphrase);
+    }
+    else
+    {
+        BackupCrypto.Decrypt(source, Required(arguments, "target"), passphrase);
+    }
+
+    return 0;
+}
+
+static int RunIntegrity(string source)
+{
+    using var connection = Open(source, readOnly: true);
+    using var command = connection.CreateCommand();
+    command.CommandText = "PRAGMA integrity_check;";
+
+    var result = Convert.ToString(command.ExecuteScalar());
+    Console.WriteLine(result);
+    return result == "ok" ? 0 : 1;
+}
+
+static int RunFingerprint(string source)
+{
+    using var connection = Open(source, readOnly: true);
+    foreach (var line in DatabaseFingerprint.Compute(connection))
+    {
+        Console.WriteLine(line);
+    }
+
+    return 0;
+}
+
+static int RunBackup(Dictionary<string, string> arguments, string source)
+{
+    var target = Required(arguments, "target");
+
+    // VACUUM INTO 는 서비스를 멈추지 않고 일관된 사본을 만든다. 파일을 그냥 복사하면
+    // WAL 에만 있는 최근 트랜잭션이 빠지거나 반쯤 쓰인 페이지를 담게 된다.
+    if (File.Exists(target))
+    {
+        File.Delete(target);
+    }
+
+    using var connection = Open(source, readOnly: true);
+    using var command = connection.CreateCommand();
+    command.CommandText = "VACUUM INTO $target;";
+    command.Parameters.AddWithValue("$target", Path.GetFullPath(target));
+    command.ExecuteNonQuery();
+
+    Console.WriteLine(new FileInfo(target).Length);
+    return 0;
+}
+
+static int RunCount(Dictionary<string, string> arguments, string source)
+{
+    // 표 이름은 인자로 들어오므로 파라미터로 묶을 수 없다. 식별자 문자만 허용해 SQL 주입을 막는다.
+    var table = Required(arguments, "table");
+    if (!table.All(character => char.IsLetterOrDigit(character) || character == '_'))
+    {
+        throw new InvalidOperationException("--table must be a plain identifier.");
+    }
+
+    using var connection = Open(source, readOnly: true);
+    using var command = connection.CreateCommand();
+    command.CommandText = $"SELECT COUNT(*) FROM \"{table}\";";
+    Console.WriteLine(Convert.ToInt64(command.ExecuteScalar()));
+    return 0;
 }
 
 static SqliteConnection Open(string path, bool readOnly)
@@ -98,7 +148,11 @@ static Dictionary<string, string> Parse(string[] args)
     var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     for (var index = 0; index < args.Length; index++)
     {
-        if (!args[index].StartsWith("--", StringComparison.Ordinal)) throw new InvalidOperationException($"알 수 없는 인자다: {args[index]}");
+        if (!args[index].StartsWith("--", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"알 수 없는 인자다: {args[index]}");
+        }
+
         var name = args[index][2..];
         var hasValue = index + 1 < args.Length && !args[index + 1].StartsWith("--", StringComparison.Ordinal);
         parsed[name] = hasValue ? args[++index] : string.Empty;

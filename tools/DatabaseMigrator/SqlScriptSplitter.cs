@@ -18,7 +18,11 @@ public static class SqlScriptSplitter
         void EndStatement()
         {
             var statement = current.ToString().Trim();
-            if (statement.Length > 0) statements.Add(statement);
+            if (statement.Length > 0)
+            {
+                statements.Add(statement);
+            }
+
             current.Clear();
         }
 
@@ -27,7 +31,11 @@ public static class SqlScriptSplitter
             var character = script[index];
             if (character == '-' && index + 1 < script.Length && script[index + 1] == '-')
             {
-                while (index < script.Length && script[index] != '\n') index++;
+                while (index < script.Length && script[index] != '\n')
+                {
+                    index++;
+                }
+
                 current.Append('\n');
             }
             else if (character == '/' && index + 1 < script.Length && script[index + 1] == '*')
@@ -38,24 +46,49 @@ public static class SqlScriptSplitter
             }
             else if (character is '\'' or '"' or '`')
             {
-                current.Append(character);
-                // 따옴표 안은 그대로 옮긴다. 같은 따옴표를 두 번 쓰면(''), 또는 \ 뒤의 문자는 닫는 따옴표가 아니다.
-                while (++index < script.Length)
-                {
-                    current.Append(script[index]);
-                    if (script[index] == '\\' && character != '`' && index + 1 < script.Length) current.Append(script[++index]);
-                    else if (script[index] == character)
-                    {
-                        if (index + 1 < script.Length && script[index + 1] == character) current.Append(script[++index]);
-                        else break;
-                    }
-                }
+                index = CopyQuoted(script, index, current);
             }
-            else if (character == ';') EndStatement();
-            else current.Append(character);
+            else if (character == ';')
+            {
+                EndStatement();
+            }
+            else
+            {
+                current.Append(character);
+            }
         }
 
         EndStatement();
         return statements;
+    }
+
+    /// <summary><paramref name="index"/>의 여는 따옴표부터 닫는 따옴표까지 옮기고, 닫는 따옴표의 위치를 돌려준다.</summary>
+    private static int CopyQuoted(string script, int index, StringBuilder current)
+    {
+        var quote = script[index];
+        current.Append(quote);
+
+        // 따옴표 안은 그대로 옮긴다. 같은 따옴표를 두 번 쓰면(''), 또는 \ 뒤의 문자는 닫는 따옴표가 아니다.
+        while (++index < script.Length)
+        {
+            current.Append(script[index]);
+            if (script[index] == '\\' && quote != '`' && index + 1 < script.Length)
+            {
+                current.Append(script[++index]);
+            }
+            else if (script[index] == quote)
+            {
+                if (index + 1 < script.Length && script[index + 1] == quote)
+                {
+                    current.Append(script[++index]);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+
+        return index;
     }
 }

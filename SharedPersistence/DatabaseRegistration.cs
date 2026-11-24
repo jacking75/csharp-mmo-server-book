@@ -18,10 +18,12 @@ public static class DatabaseRegistration
             .Bind(section)
             .Validate(options => IsValid(options, out _), "RelationalDatabase 설정이 유효하지 않다.")
             .ValidateOnStart();
+
         if (configureDefaults is not null)
         {
             services.PostConfigure(configureDefaults);
         }
+
         services.AddSingleton<IRelationalConnectionFactory, RelationalConnectionFactory>();
         services.AddSingleton<IDatabaseDialect>(CreateDialect);
         services.AddSingleton<SchemaProbe>();

@@ -34,6 +34,9 @@ public static class DatabaseWriteGate
     private sealed class EmptyLease : IDisposable
     {
         public static readonly EmptyLease Instance = new();
-        public void Dispose() { }
+
+        public void Dispose()
+        {
+        }
     }
 }

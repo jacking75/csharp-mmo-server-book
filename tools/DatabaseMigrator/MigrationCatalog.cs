@@ -57,23 +57,37 @@ public static class MigrationCatalog
     public static IReadOnlyList<Migration> Load(string repositoryRoot, DatabaseProvider provider, string database)
     {
         var directory = Path.Combine(repositoryRoot, "database", "migrations", ProviderFolder(provider), database);
-        if (!Directory.Exists(directory)) throw new InvalidOperationException($"마이그레이션 디렉터리가 없다: {directory}");
+        if (!Directory.Exists(directory))
+        {
+            throw new InvalidOperationException($"마이그레이션 디렉터리가 없다: {directory}");
+        }
 
         var migrations = new List<Migration>();
         foreach (var path in Directory.EnumerateFiles(directory, "*.sql").OrderBy(Path.GetFileName, StringComparer.Ordinal))
         {
             var id = Path.GetFileNameWithoutExtension(path);
             if (id.Length < 5 || !int.TryParse(id.AsSpan(0, 4), out _) || id[4] != '_')
+            {
                 throw new InvalidOperationException($"마이그레이션 파일 이름은 NNNN_이름.sql 이어야 한다: {path}");
+            }
+
             var down = Path.Combine(directory, "down", id + ".sql");
             var script = File.ReadAllText(path);
             migrations.Add(new Migration(id, ChecksumOf(script), path, File.Exists(down) ? down : null, PhaseOf(script)));
         }
 
-        if (migrations.Count == 0) throw new InvalidOperationException($"마이그레이션이 하나도 없다: {directory}");
+        if (migrations.Count == 0)
+        {
+            throw new InvalidOperationException($"마이그레이션이 하나도 없다: {directory}");
+        }
+
         var duplicated = migrations.GroupBy(migration => migration.Order).FirstOrDefault(group => group.Count() > 1);
         if (duplicated is not null)
-            throw new InvalidOperationException($"같은 번호를 쓰는 마이그레이션이 있다: {string.Join(", ", duplicated.Select(migration => migration.Id))}");
+        {
+            throw new InvalidOperationException(
+                $"같은 번호를 쓰는 마이그레이션이 있다: {string.Join(", ", duplicated.Select(migration => migration.Id))}");
+        }
+
         return migrations;
     }
 
@@ -91,7 +105,10 @@ public static class MigrationCatalog
     private static MigrationPhase PhaseOf(string script)
     {
         if (Regex.IsMatch(script, @"^\s*--\s*phase:\s*expand\b", RegexOptions.IgnoreCase | RegexOptions.Multiline))
+        {
             return MigrationPhase.Expand;
+        }
+
         return Regex.IsMatch(script, @"\b(DROP\s+(TABLE|COLUMN|INDEX|CONSTRAINT)|RENAME\s+(TO|COLUMN))\b", RegexOptions.IgnoreCase)
             ? MigrationPhase.Contract
             : MigrationPhase.Expand;

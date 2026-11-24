@@ -10,8 +10,16 @@ public static class ObservedTaskExtensions
 
     private static async Task ObserveAsync(Task task, ILogger logger, string operation)
     {
-        try { await task; }
-        catch (OperationCanceledException) { }
-        catch (Exception exception) { logger.LogError(exception, "Background task failed. Operation={Operation}", operation); }
+        try
+        {
+            await task;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Background task failed. Operation={Operation}", operation);
+        }
     }
 }

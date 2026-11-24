@@ -54,6 +54,7 @@ public sealed class GameLogClient : BackgroundService
         _client = client;
         _options = options;
         _logger = logger;
+
         // 버린 수는 /metrics로 나간다. 예전에는 읽을 길이 없는 프로퍼티뿐이라 운영이 볼 수 없었다.
         var meter = new Meter(MeterName);
         meter.CreateObservableCounter("gamelog.client.dropped", () => Dropped, "{event}",
@@ -65,7 +66,8 @@ public sealed class GameLogClient : BackgroundService
     /// <summary>버린 줄 수. 0이 아니면 적재가 밀리고 있다는 뜻이다.</summary>
     public long Dropped => Interlocked.Read(ref _dropped);
 
-    public void Enqueue(string eventType, long accountId, long characterId, long a = 0, long b = 0, long c = 0, string detail = "")
+    public void Enqueue(string eventType, long accountId, long characterId,
+        long a = 0, long b = 0, long c = 0, string detail = "")
         => Enqueue(new GameEventRecord
         {
             EventType = eventType,
@@ -81,7 +83,10 @@ public sealed class GameLogClient : BackgroundService
 
     public void Enqueue(GameEventRecord record)
     {
-        if (!_queue.Writer.TryWrite(record)) Interlocked.Increment(ref _dropped);
+        if (!_queue.Writer.TryWrite(record))
+        {
+            Interlocked.Increment(ref _dropped);
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken token)
@@ -89,13 +94,21 @@ public sealed class GameLogClient : BackgroundService
         using var timer = new PeriodicTimer(FlushInterval);
         while (!token.IsCancellationRequested)
         {
-            try { await timer.WaitForNextTickAsync(token); }
-            catch (OperationCanceledException) { break; }
+            try
+            {
+                await timer.WaitForNextTickAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
             await FlushAsync(token);
         }
 
         // 종료 직전에 남은 것을 한 번 더 보낸다.
         await FlushAsync(CancellationToken.None);
+
         if (_pending.Count > 0)
         {
             // 종료 중에는 더 재시도할 기회가 없다. 잃는 줄 수를 남긴다.
@@ -112,46 +125,68 @@ public sealed class GameLogClient : BackgroundService
     {
         while (true)
         {
-            while (_pending.Count < BatchSize && _queue.Reader.TryRead(out var record)) _pending.Add(record);
-            if (_pending.Count == 0) return;
+            while (_pending.Count < BatchSize && _queue.Reader.TryRead(out var record))
+            {
+                _pending.Add(record);
+            }
+
+            if (_pending.Count == 0)
+            {
+                return;
+            }
 
             // 전송 한 번을 한 사건으로 묶는다. 이 로그와 DBWorker의 수신 로그가 같은 상관 ID를 갖는다.
             using var activity = BackgroundActivity.Start("game log append");
-            var retriable = true;
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Post, "internal/logs/append")
-                {
-                    Content = JsonContent.Create(new GameLogAppendRequest { WorldId = _options.WorldId, Events = _pending }),
-                };
-                request.Headers.Add(InternalSecurity.KeyHeader, _options.InternalKey);
-                request.Headers.Add(InternalSecurity.CallerHeader, _options.CallerRole);
-                using var response = await _client.SendAsync(request, token);
-                if (response.IsSuccessStatusCode)
-                {
-                    _pending.Clear();
-                    _failedAttempts = 0;
-                    continue;
-                }
 
-                retriable = (int)response.StatusCode >= 500;
-                _logger.LogWarning("Game log append was rejected. Status={Status} Count={Count} Attempt={Attempt}",
-                    (int)response.StatusCode, _pending.Count, _failedAttempts + 1);
-            }
-            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+            var (sent, retriable) = await SendPendingAsync(token);
+            if (sent)
             {
-                // DBWorker가 잠깐 없어도 게임은 계속 돌아야 한다. 스택은 남기지 않는다(주기마다 같은 줄이 반복된다).
-                _logger.LogWarning("Game log append failed. Count={Count} Attempt={Attempt} Error={Error}",
-                    _pending.Count, _failedAttempts + 1, exception.GetType().Name);
+                _pending.Clear();
+                _failedAttempts = 0;
+                continue;
             }
 
-            if (retriable && ++_failedAttempts < MaxSendAttempts) return;
+            if (retriable && ++_failedAttempts < MaxSendAttempts)
+            {
+                return;
+            }
 
             Interlocked.Add(ref _dropped, _pending.Count);
             _logger.LogError("Game log batch dropped. Count={Count} Dropped={Dropped}", _pending.Count, Dropped);
             _pending.Clear();
             _failedAttempts = 0;
             return;
+        }
+    }
+
+    /// <summary>쌓인 배치를 DBWorker로 한 번 보낸다. 실패했다면 다시 보낼 만한 실패인지도 함께 돌려준다.</summary>
+    private async Task<(bool Sent, bool Retriable)> SendPendingAsync(CancellationToken token)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "internal/logs/append")
+            {
+                Content = JsonContent.Create(new GameLogAppendRequest { WorldId = _options.WorldId, Events = _pending }),
+            };
+            request.Headers.Add(InternalSecurity.KeyHeader, _options.InternalKey);
+            request.Headers.Add(InternalSecurity.CallerHeader, _options.CallerRole);
+
+            using var response = await _client.SendAsync(request, token);
+            if (response.IsSuccessStatusCode)
+            {
+                return (true, false);
+            }
+
+            _logger.LogWarning("Game log append was rejected. Status={Status} Count={Count} Attempt={Attempt}",
+                (int)response.StatusCode, _pending.Count, _failedAttempts + 1);
+            return (false, (int)response.StatusCode >= 500);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            // DBWorker가 잠깐 없어도 게임은 계속 돌아야 한다. 스택은 남기지 않는다(주기마다 같은 줄이 반복된다).
+            _logger.LogWarning("Game log append failed. Count={Count} Attempt={Attempt} Error={Error}",
+                _pending.Count, _failedAttempts + 1, exception.GetType().Name);
+            return (false, true);
         }
     }
 }

@@ -11,12 +11,20 @@ public sealed class SchemaProbe(IRelationalConnectionFactory connections, IDatab
     public async Task<bool> TablesExistAsync(string logicalName, IEnumerable<string> tables, CancellationToken token)
     {
         await using var connection = await connections.OpenAsync(logicalName, token);
+
         foreach (var table in tables)
         {
             await using var command = connection.CreateCommand();
             command.CommandText = $"SELECT 1 FROM {dialect.QuoteIdentifier(table)} WHERE 1=0";
-            try { await command.ExecuteNonQueryAsync(token); }
-            catch (Exception exception) when (exception is not OperationCanceledException) { return false; }
+
+            try
+            {
+                await command.ExecuteNonQueryAsync(token);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return false;
+            }
         }
 
         return true;

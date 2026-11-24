@@ -8,7 +8,11 @@ public static class RepositoryPaths
         var directory = new DirectoryInfo(start ?? Environment.CurrentDirectory);
         while (directory is not null)
         {
-            if (Directory.Exists(Path.Combine(directory.FullName, "database", "migrations"))) return directory.FullName;
+            if (Directory.Exists(Path.Combine(directory.FullName, "database", "migrations")))
+            {
+                return directory.FullName;
+            }
+
             directory = directory.Parent;
         }
 

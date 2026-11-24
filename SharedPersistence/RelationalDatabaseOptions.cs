@@ -86,11 +86,17 @@ public sealed class RelationalDatabaseOptions
     public string GetReadConnectionString(string logicalName)
     {
         if (!ReadReplicas.TryGetValue(logicalName, out var replica) || string.IsNullOrWhiteSpace(replica))
+        {
             return GetConnectionString(logicalName);
+        }
+
         if (!ReplicaSafeDatabases.Contains(logicalName))
+        {
             throw new InvalidOperationException(
                 $"복제 지연을 견디지 못하는 논리 DB에 읽기 복제본이 설정됐다: {logicalName}. "
                 + $"복제본으로 읽어도 되는 것은 {string.Join(", ", ReplicaSafeDatabases)} 뿐이다.");
+        }
+
         return Normalize(logicalName, replica);
     }
 
@@ -100,15 +106,31 @@ public sealed class RelationalDatabaseOptions
     {
         var mySql = GetProvider() == DatabaseProvider.MySql;
         var limits = new List<string>();
-        if (MaxPoolSize > 0) limits.Add($"Maximum Pool Size={MaxPoolSize}");
-        if (ConnectTimeoutSeconds > 0) limits.Add($"{(mySql ? "Connection Timeout" : "Timeout")}={ConnectTimeoutSeconds}");
-        if (CommandTimeoutSeconds > 0) limits.Add($"{(mySql ? "Default Command Timeout" : "Command Timeout")}={CommandTimeoutSeconds}");
+
+        if (MaxPoolSize > 0)
+        {
+            limits.Add($"Maximum Pool Size={MaxPoolSize}");
+        }
+
+        if (ConnectTimeoutSeconds > 0)
+        {
+            limits.Add($"{(mySql ? "Connection Timeout" : "Timeout")}={ConnectTimeoutSeconds}");
+        }
+
+        if (CommandTimeoutSeconds > 0)
+        {
+            limits.Add($"{(mySql ? "Default Command Timeout" : "Command Timeout")}={CommandTimeoutSeconds}");
+        }
+
         return limits.Count == 0 ? connectionString : $"{connectionString.TrimEnd(';')};{string.Join(';', limits)}";
     }
 
     private string Normalize(string logicalName, string connectionString)
     {
-        if (GetProvider() != DatabaseProvider.Sqlite) return AppendLimits(connectionString);
+        if (GetProvider() != DatabaseProvider.Sqlite)
+        {
+            return AppendLimits(connectionString);
+        }
 
         if (string.IsNullOrWhiteSpace(DataDirectory))
         {
@@ -123,20 +145,7 @@ public sealed class RelationalDatabaseOptions
 
         if (builder.DataSource != ":memory:")
         {
-            var dataDirectory = Path.GetFullPath(DataDirectory);
-            var dataSource = Path.IsPathRooted(builder.DataSource)
-                ? Path.GetFullPath(builder.DataSource)
-                : Path.GetFullPath(Path.Combine(dataDirectory, builder.DataSource));
-            var dataDirectoryWithSeparator = dataDirectory.EndsWith(Path.DirectorySeparatorChar)
-                ? dataDirectory
-                : dataDirectory + Path.DirectorySeparatorChar;
-
-            if (!dataSource.StartsWith(dataDirectoryWithSeparator, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException($"Sqlite Data Source가 DataDirectory 밖을 가리킨다: {logicalName}");
-            }
-
-            builder.DataSource = dataSource;
+            builder.DataSource = ResolveInsideDataDirectory(logicalName, DataDirectory, builder.DataSource);
         }
 
         if (builder.Mode == SqliteOpenMode.ReadWriteCreate)
@@ -150,6 +159,25 @@ public sealed class RelationalDatabaseOptions
         }
 
         return builder.ToString();
+    }
+
+    // Sqlite 파일 경로를 절대 경로로 바꾸고, DataDirectory 밖을 가리키면 거부한다.
+    private static string ResolveInsideDataDirectory(string logicalName, string configuredDataDirectory, string configuredDataSource)
+    {
+        var dataDirectory = Path.GetFullPath(configuredDataDirectory);
+        var dataSource = Path.IsPathRooted(configuredDataSource)
+            ? Path.GetFullPath(configuredDataSource)
+            : Path.GetFullPath(Path.Combine(dataDirectory, configuredDataSource));
+        var dataDirectoryWithSeparator = dataDirectory.EndsWith(Path.DirectorySeparatorChar)
+            ? dataDirectory
+            : dataDirectory + Path.DirectorySeparatorChar;
+
+        if (!dataSource.StartsWith(dataDirectoryWithSeparator, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Sqlite Data Source가 DataDirectory 밖을 가리킨다: {logicalName}");
+        }
+
+        return dataSource;
     }
 }
 
