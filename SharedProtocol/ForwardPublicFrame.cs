@@ -57,14 +57,24 @@ public static class ForwardPublicFrame
         ReadOnlySpan<byte> publicPacket)
     {
         var sessionIdBytes = SessionIdByteCount(sessionId);
-        if (sessionIdBytes > MaxSessionIdBytes) throw new ArgumentOutOfRangeException(nameof(sessionId), "Session id is too long for a link frame.");
+        if (sessionIdBytes > MaxSessionIdBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sessionId), "Session id is too long for a link frame.");
+        }
+
         if (destination.Length != FrameSize(sessionIdBytes, publicPacket.Length))
+        {
             throw new ArgumentOutOfRangeException(nameof(destination), "Forward frame buffer does not match the frame size.");
+        }
 
         PacketHeader.Write(destination, PacketId.MoveInput);
         PacketHeader.WriteId(destination, (ushort)InternalFieldPacketId.ForwardPublicPacket);
+
         if (!Guid.ParseExact(admissionId, "N").TryWriteBytes(destination.Slice(AdmissionIdOffset, AdmissionIdSize)))
+        {
             throw new ArgumentException("Admission id could not be written.", nameof(admissionId));
+        }
+
         BinaryPrimitives.WriteInt64LittleEndian(destination[RouteEpochOffset..], routeEpoch);
         destination[SessionIdLengthOffset] = (byte)sessionIdBytes;
         Encoding.UTF8.GetBytes(sessionId, destination.Slice(FixedSize, sessionIdBytes));
@@ -79,22 +89,34 @@ public static class ForwardPublicFrame
     public static bool TryRead(ReadOnlySpan<byte> frame, out ForwardPublicView view)
     {
         view = default;
-        if (frame.Length < FixedSize) return false;
+        if (frame.Length < FixedSize)
+        {
+            return false;
+        }
+
         var sessionIdBytes = frame[SessionIdLengthOffset];
         var publicOffset = FixedSize + sessionIdBytes;
-        if (frame.Length < publicOffset + PacketHeader.Size) return false;
+        if (frame.Length < publicOffset + PacketHeader.Size)
+        {
+            return false;
+        }
 
         view = new ForwardPublicView(
             Encoding.UTF8.GetString(frame.Slice(FixedSize, sessionIdBytes)),
             new Guid(frame.Slice(AdmissionIdOffset, AdmissionIdSize)).ToString("N"),
             BinaryPrimitives.ReadInt64LittleEndian(frame[RouteEpochOffset..]),
             frame[publicOffset..]);
+
         return true;
     }
 }
 
 /// <summary>읽어 낸 전달 프레임 하나. 패킷 바이트는 원본 버퍼를 가리키는 조각이다.</summary>
-public readonly ref struct ForwardPublicView(string sessionId, string admissionId, long routeEpoch, ReadOnlySpan<byte> publicPacket)
+public readonly ref struct ForwardPublicView(
+    string sessionId,
+    string admissionId,
+    long routeEpoch,
+    ReadOnlySpan<byte> publicPacket)
 {
     public string SessionId { get; } = sessionId;
     public string AdmissionId { get; } = admissionId;

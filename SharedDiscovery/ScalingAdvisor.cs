@@ -52,16 +52,25 @@ public sealed class ScalingAdvisor(ScalingPolicy policy, TimeProvider time)
     /// </summary>
     public ScalingDecision Evaluate(int mapId, IReadOnlyList<ChannelLoad> channels)
     {
-        if (channels.Count == 0) return ScalingDecision.Idle(mapId, "no channel is serving this map");
+        if (channels.Count == 0)
+        {
+            return ScalingDecision.Idle(mapId, "no channel is serving this map");
+        }
 
         var capacity = channels.Sum(channel => channel.Capacity);
-        if (capacity <= 0) return ScalingDecision.Idle(mapId, "channels reported no capacity");
+        if (capacity <= 0)
+        {
+            return ScalingDecision.Idle(mapId, "channels reported no capacity");
+        }
+
         var characters = channels.Sum(channel => channel.Characters);
         var occupancy = (double)characters / capacity;
 
         var now = time.GetUtcNow();
         if (_actedAt.TryGetValue(mapId, out var actedAt) && now - actedAt < policy.Cooldown)
+        {
             return ScalingDecision.Idle(mapId, $"cooling down after the last change ({occupancy:P0} full)");
+        }
 
         _highSamples[mapId] = occupancy >= policy.HighWatermark ? _highSamples.GetValueOrDefault(mapId) + 1 : 0;
         _lowSamples[mapId] = occupancy <= policy.LowWatermark ? _lowSamples.GetValueOrDefault(mapId) + 1 : 0;
@@ -71,22 +80,28 @@ public sealed class ScalingAdvisor(ScalingPolicy policy, TimeProvider time)
             Acted(mapId, now);
             var next = channels.Max(channel => channel.ChannelId) + 1;
             return new ScalingDecision(ScalingAction.ScaleOut, mapId, next, string.Empty,
-                $"{characters}/{capacity} ({occupancy:P0}) stayed at or above {policy.HighWatermark:P0} for {policy.SamplesToAct} samples");
+                $"{characters}/{capacity} ({occupancy:P0}) stayed at or above {policy.HighWatermark:P0} " +
+                $"for {policy.SamplesToAct} samples");
         }
 
         if (_lowSamples[mapId] >= policy.SamplesToAct && channels.Count > 1)
         {
             // 가장 한산한 채널을 고른다. 그 채널이 완전히 비어 있을 때만 내린다 —
             // 사람이 남아 있는 채널을 내리면 그 사람들은 재접속을 하게 되고, 그것은 "축소"가 아니라 "장애"다.
-            var quietest = channels.OrderBy(channel => channel.Characters).ThenByDescending(channel => channel.ChannelId).First();
+            var quietest = channels
+                .OrderBy(channel => channel.Characters)
+                .ThenByDescending(channel => channel.ChannelId)
+                .First();
             if (quietest.Characters == 0)
             {
                 Acted(mapId, now);
                 return new ScalingDecision(ScalingAction.ScaleIn, mapId, quietest.ChannelId, quietest.ServiceId,
-                    $"{characters}/{capacity} ({occupancy:P0}) stayed at or below {policy.LowWatermark:P0} and channel {quietest.ChannelId} is empty");
+                    $"{characters}/{capacity} ({occupancy:P0}) stayed at or below {policy.LowWatermark:P0} " +
+                    $"and channel {quietest.ChannelId} is empty");
             }
 
-            return ScalingDecision.Idle(mapId, $"{occupancy:P0} full but the quietest channel still holds {quietest.Characters} characters");
+            return ScalingDecision.Idle(mapId,
+                $"{occupancy:P0} full but the quietest channel still holds {quietest.Characters} characters");
         }
 
         return ScalingDecision.Idle(mapId, $"{characters}/{capacity} ({occupancy:P0}) is within the watermarks");
@@ -129,6 +144,8 @@ public sealed class ScalingPolicy
     {
         if (HighWatermark is <= 0 or > 1 || LowWatermark is < 0 or >= 1 || LowWatermark >= HighWatermark
             || SamplesToAct is < 1 or > 100 || CooldownSeconds is < 1 or > 3600 || IntervalSeconds is < 1 or > 600)
+        {
             throw new InvalidOperationException("Scaling policy is invalid.");
+        }
     }
 }

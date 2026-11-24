@@ -43,6 +43,7 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
         var announced = false;
         var lastAnnounceTick = 0L;
         using var timer = new PeriodicTimer(ReadinessInterval);
+
         try
         {
             do
@@ -52,9 +53,13 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
                 {
                     registry.Announce(Current());
                     lastAnnounceTick = Environment.TickCount64;
+
                     if (!announced)
+                    {
                         logger.LogInformation("Service announced. Role={Role} Service={ServiceId} Channel={ChannelId}",
                             registration.Role, registration.ServiceId, registration.ChannelId);
+                    }
+
                     announced = true;
                 }
                 else if (!ready && announced)
@@ -67,12 +72,18 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
             }
             while (await timer.WaitForNextTickAsync(token));
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task<bool> IsReadyAsync(CancellationToken token)
     {
-        if (health is null) return true;
+        if (health is null)
+        {
+            return true;
+        }
+
         var report = await health.CheckHealthAsync(check => check.Tags.Contains(ReadyTag), token);
         return report.Status == HealthStatus.Healthy;
     }
@@ -82,7 +93,9 @@ public sealed class ServiceHeartbeat(ServiceRegistry registry, ServiceRegistrati
     /// 박동마다 다시 읽지 않으면 등록소에 남는 숫자가 기동 직후의 0으로 굳는다.
     /// </summary>
     private ServiceRegistration Current()
-        => load is null ? registration : registration with { Characters = load.Characters, MaxCharacters = load.MaxCharacters };
+        => load is null
+            ? registration
+            : registration with { Characters = load.Characters, MaxCharacters = load.MaxCharacters };
 
     public override async Task StopAsync(CancellationToken token)
     {
@@ -109,6 +122,7 @@ public static class ServiceDiscoveryExtensions
         services.AddSingleton<ServiceRegistry>();
         services.AddSingleton(registration);
         services.AddHostedService<ServiceHeartbeat>();
+
         return services;
     }
 
@@ -125,6 +139,12 @@ public static class ServiceDiscoveryExtensions
     /// 등록소에 기대지 않고 한 번만 읽는다. 기동 시점에 의존 서비스 주소를 찾을 때 쓴다.
     /// Redis 가 아직 아무것도 모르면 설정에 적힌 값을 그대로 쓴다 — 첫 기동의 씨앗이다.
     /// </summary>
-    public static string ResolveAtStartup(ServiceRegistryConnections connections, ILoggerFactory loggers, int worldId, string role, string fallback)
-        => new ServiceRegistry(connections, loggers.CreateLogger<ServiceRegistry>()).ResolveHttpBaseUrl(worldId, role, fallback);
+    public static string ResolveAtStartup(
+        ServiceRegistryConnections connections,
+        ILoggerFactory loggers,
+        int worldId,
+        string role,
+        string fallback)
+        => new ServiceRegistry(connections, loggers.CreateLogger<ServiceRegistry>())
+            .ResolveHttpBaseUrl(worldId, role, fallback);
 }

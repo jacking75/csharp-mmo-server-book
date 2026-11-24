@@ -13,9 +13,15 @@ public static class ServiceAddress
     {
         var first = urls?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
         if (!Uri.TryCreate(first, UriKind.Absolute, out var uri))
+        {
             throw new InvalidOperationException("Urls must contain an absolute URL so the service can announce its address.");
+        }
+
         if (string.IsNullOrWhiteSpace(advertiseHost))
+        {
             throw new InvalidOperationException("AdvertiseHost is required so other services know where to call.");
+        }
+
         return $"{uri.Scheme}://{advertiseHost}:{uri.Port}/";
     }
 }

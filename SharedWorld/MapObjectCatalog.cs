@@ -38,7 +38,13 @@ public enum MapObjectType : byte
 /// 오브젝트 종류별 정의. 풋프린트는 시각 크기(타일)이고 콜리전은 풋프린트 좌상단을 기준으로 한
 /// 상대 타일 사각형이다. 콜리전 폭이나 높이가 0이면 이동을 막지 않는다(꽃·작물).
 /// </summary>
-public readonly record struct MapObjectDefinition(int Width, int Height, int CollisionX, int CollisionY, int CollisionWidth, int CollisionHeight);
+public readonly record struct MapObjectDefinition(
+    int Width,
+    int Height,
+    int CollisionX,
+    int CollisionY,
+    int CollisionWidth,
+    int CollisionHeight);
 
 /// <summary>맵에 배치된 오브젝트 한 개. 위치는 풋프린트 좌상단 타일 좌표다.</summary>
 public readonly record struct MapObjectPlacement(MapObjectType Type, int TileX, int TileY);
@@ -73,7 +79,8 @@ public static class MapObjectCatalog
         MapObjectType.CastleWall => new(2, 2, 0, 1, 2, 1),
         // 현재 그림은 닫힌 문이다. 개폐 기능이 생기기 전까지 아랫부분을 막는다.
         MapObjectType.CastleGate => new(3, 3, 0, 1, 3, 2),
-        MapObjectType.Statue or MapObjectType.RuinedColumn or MapObjectType.Torch or MapObjectType.Stalagmite => new(1, 2, 0, 1, 1, 1),
+        MapObjectType.Statue or MapObjectType.RuinedColumn or MapObjectType.Torch or MapObjectType.Stalagmite
+            => new(1, 2, 0, 1, 1, 1),
         MapObjectType.Skull => new(1, 1, 0, 0, 0, 0),
         MapObjectType.TreasureChest => new(1, 1, 0, 0, 1, 1),
         _ => new(1, 1, 0, 0, 1, 1),

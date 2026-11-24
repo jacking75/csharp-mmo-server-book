@@ -32,7 +32,10 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
     public ReadOnlyMemory<byte> Write<T>(T message, ushort packetId) where T : PacketBase
     {
         if (!TryWrite(message, packetId, out var frame))
+        {
             throw new ArgumentOutOfRangeException(nameof(message), "Packet size must be between the header size and 8192 bytes.");
+        }
+
         return frame;
     }
 
@@ -44,10 +47,16 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
     {
         _written = 0;
         MemoryPackSerializer.Serialize(this, message);
-        if (_written is < PacketHeader.Size or > PacketHeader.MaxFrameSize) { frame = default; return false; }
+        if (_written is < PacketHeader.Size or > PacketHeader.MaxFrameSize)
+        {
+            frame = default;
+            return false;
+        }
+
         var span = _buffer.AsSpan(0, _written);
         PacketHeader.Write(span, PacketId.MoveInput);
         PacketHeader.WriteId(span, packetId);
+
         frame = Frame;
         return true;
     }
@@ -59,10 +68,14 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
     public Span<byte> Reserve(int size)
     {
         if (size is < PacketHeader.Size or > PacketHeader.MaxFrameSize)
+        {
             throw new ArgumentOutOfRangeException(nameof(size), "Packet size must be between the header size and 8192 bytes.");
+        }
+
         _written = 0;
         Grow(size);
         _written = size;
+
         return _buffer.AsSpan(0, size);
     }
 
@@ -73,11 +86,22 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
     public async Task<bool> ReadFrameAsync(Stream stream, CancellationToken token)
     {
         _written = 0;
-        if (!await ReadExactAsync(stream, _buffer.AsMemory(0, PacketHeader.Size), token)) return false;
+        if (!await ReadExactAsync(stream, _buffer.AsMemory(0, PacketHeader.Size), token))
+        {
+            return false;
+        }
+
         var size = PacketHeader.ReadTotalSize(_buffer);
-        if (size < PacketHeader.Size || size > PacketHeader.MaxFrameSize) throw new InvalidDataException("Link frame size is invalid.");
+        if (size < PacketHeader.Size || size > PacketHeader.MaxFrameSize)
+        {
+            throw new InvalidDataException("Link frame size is invalid.");
+        }
+
         if (!await ReadExactAsync(stream, _buffer.AsMemory(PacketHeader.Size, size - PacketHeader.Size), token))
+        {
             throw new IOException("Link closed mid-frame.");
+        }
+
         _written = size;
         return true;
     }
@@ -88,21 +112,40 @@ public sealed class PacketFrameBuffer : IBufferWriter<byte>
         while (offset < buffer.Length)
         {
             var read = await stream.ReadAsync(buffer[offset..], token);
-            if (read == 0) return false;
+            if (read == 0)
+            {
+                return false;
+            }
+
             offset += read;
         }
+
         return true;
     }
 
     public void Advance(int count) => _written += count;
-    public Memory<byte> GetMemory(int sizeHint = 0) { Grow(sizeHint); return _buffer.AsMemory(_written); }
-    public Span<byte> GetSpan(int sizeHint = 0) { Grow(sizeHint); return _buffer.AsSpan(_written); }
+
+    public Memory<byte> GetMemory(int sizeHint = 0)
+    {
+        Grow(sizeHint);
+        return _buffer.AsMemory(_written);
+    }
+
+    public Span<byte> GetSpan(int sizeHint = 0)
+    {
+        Grow(sizeHint);
+        return _buffer.AsSpan(_written);
+    }
 
     // 상한을 넘는 프레임은 여기서 막지 않는다. PacketHeader.Write 가 예전과 똑같이 거절한다.
     private void Grow(int sizeHint)
     {
         var required = _written + Math.Max(sizeHint, 1);
-        if (required <= _buffer.Length) return;
+        if (required <= _buffer.Length)
+        {
+            return;
+        }
+
         Array.Resize(ref _buffer, Math.Max(required, _buffer.Length * 2));
     }
 }

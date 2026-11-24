@@ -40,7 +40,10 @@ public static class ClientLinkSecurity
     /// <b>언제나 클라이언트 공개키가 먼저다.</b>
     /// </summary>
     public static (byte[] ClientToServer, byte[] ServerToClient) DeriveKeys(
-        ECDiffieHellman ownKey, ReadOnlySpan<byte> otherPublicKey, ReadOnlySpan<byte> clientPublicKey, ReadOnlySpan<byte> serverPublicKey)
+        ECDiffieHellman ownKey,
+        ReadOnlySpan<byte> otherPublicKey,
+        ReadOnlySpan<byte> clientPublicKey,
+        ReadOnlySpan<byte> serverPublicKey)
     {
         using var other = ECDiffieHellman.Create();
         other.ImportSubjectPublicKeyInfo(otherPublicKey, out _);
@@ -53,6 +56,7 @@ public static class ClientLinkSecurity
 
         var material = HKDF.DeriveKey(HashAlgorithmName.SHA256, shared, KeySize * 2, salt, KeyDerivationInfo);
         CryptographicOperations.ZeroMemory(shared);
+
         return (material[..KeySize], material[KeySize..]);
     }
 
@@ -62,18 +66,34 @@ public static class ClientLinkSecurity
         // 이 저장소의 개발 인증서는 RSA 이고(tools/local/New-DevCertificate.ps1), 상용은 보통 ECDSA 다.
         // 둘 다 받아 두지 않으면 인증서 종류를 바꾼 날 "손교환이 조용히 실패한다"로만 나타난다.
         using var ecdsa = certificate.GetECDsaPrivateKey();
-        if (ecdsa is not null) return ecdsa.SignData(transcript, HashAlgorithmName.SHA256);
+        if (ecdsa is not null)
+        {
+            return ecdsa.SignData(transcript, HashAlgorithmName.SHA256);
+        }
+
         using var rsa = certificate.GetRSAPrivateKey()
             ?? throw new InvalidOperationException("Client link certificate has no usable private key.");
         return rsa.SignData(transcript, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
 
     /// <summary>클라이언트가 지문을 확인하고 서명을 검증한다. 둘 중 하나라도 어긋나면 false 다.</summary>
-    public static bool Verify(X509Certificate2 certificate, string expectedThumbprint, ReadOnlySpan<byte> transcript, ReadOnlySpan<byte> signature)
+    public static bool Verify(
+        X509Certificate2 certificate,
+        string expectedThumbprint,
+        ReadOnlySpan<byte> transcript,
+        ReadOnlySpan<byte> signature)
     {
-        if (!string.Equals(certificate.Thumbprint, expectedThumbprint, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!string.Equals(certificate.Thumbprint, expectedThumbprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         using var ecdsa = certificate.GetECDsaPublicKey();
-        if (ecdsa is not null) return ecdsa.VerifyData(transcript, signature, HashAlgorithmName.SHA256);
+        if (ecdsa is not null)
+        {
+            return ecdsa.VerifyData(transcript, signature, HashAlgorithmName.SHA256);
+        }
+
         using var rsa = certificate.GetRSAPublicKey();
         return rsa is not null && rsa.VerifyData(transcript, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
@@ -84,6 +104,7 @@ public static class ClientLinkSecurity
         var transcript = new byte[clientPublicKey.Length + serverPublicKey.Length];
         clientPublicKey.CopyTo(transcript);
         serverPublicKey.CopyTo(transcript.AsSpan(clientPublicKey.Length));
+
         return transcript;
     }
 }
@@ -134,6 +155,7 @@ public sealed class ClientLinkCipher : IDisposable
     {
         var sealedFrame = new byte[SealedSize(frame.Length)];
         Span<byte> nonce = stackalloc byte[NonceSize];
+
         lock (_sendLock)
         {
             BinaryPrimitives.WriteUInt64LittleEndian(nonce[4..], _sendCounter++);
@@ -141,6 +163,7 @@ public sealed class ClientLinkCipher : IDisposable
             _send.Encrypt(nonce, frame, sealedFrame.AsSpan(PacketHeader.Size, frame.Length),
                 sealedFrame.AsSpan(PacketHeader.Size + frame.Length), sealedFrame.AsSpan(0, PacketHeader.Size));
         }
+
         return sealedFrame;
     }
 
@@ -150,10 +173,15 @@ public sealed class ClientLinkCipher : IDisposable
     public bool TryOpen(ReadOnlySpan<byte> sealedFrame, out byte[] frame)
     {
         frame = [];
-        if (sealedFrame.Length < Overhead + PacketHeader.Size) return false;
+        if (sealedFrame.Length < Overhead + PacketHeader.Size)
+        {
+            return false;
+        }
+
         var length = sealedFrame.Length - Overhead;
         var opened = new byte[length];
         Span<byte> nonce = stackalloc byte[NonceSize];
+
         lock (_receiveLock)
         {
             BinaryPrimitives.WriteUInt64LittleEndian(nonce[4..], _receiveCounter);
@@ -166,11 +194,16 @@ public sealed class ClientLinkCipher : IDisposable
             {
                 return false;
             }
+
             _receiveCounter++;
         }
 
         // 안쪽 프레임의 길이가 스스로 말하는 길이와 다르면 그것도 위조다.
-        if (PacketHeader.ReadTotalSize(opened) != length) return false;
+        if (PacketHeader.ReadTotalSize(opened) != length)
+        {
+            return false;
+        }
+
         frame = opened;
         return true;
     }
@@ -194,7 +227,10 @@ public static class SecureFrame
     public static void WriteHeader(Span<byte> sealedFrame)
     {
         if (sealedFrame.Length is < PacketHeader.Size or > MaxSize)
+        {
             throw new ArgumentOutOfRangeException(nameof(sealedFrame), "Sealed frame size is out of range.");
+        }
+
         BinaryPrimitives.WriteUInt16LittleEndian(sealedFrame[PacketHeader.MemoryPackStartPos..], (ushort)sealedFrame.Length);
         BinaryPrimitives.WriteUInt16LittleEndian(sealedFrame[(PacketHeader.MemoryPackStartPos + 2)..], (ushort)PacketId.SecureFrame);
         sealedFrame[PacketHeader.MemoryPackStartPos + 4] = PacketHeader.ProtocolVersion;
@@ -219,8 +255,14 @@ public sealed class ClientLinkSecurityOptions
 
     public void Validate()
     {
-        if (!Enabled) return;
+        if (!Enabled)
+        {
+            return;
+        }
+
         if (!File.Exists(CertificatePath))
+        {
             throw new InvalidOperationException($"Client link certificate was not found: {CertificatePath}");
+        }
     }
 }

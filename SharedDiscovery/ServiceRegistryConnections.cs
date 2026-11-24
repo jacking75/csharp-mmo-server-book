@@ -48,7 +48,10 @@ public sealed class ServiceRegistryConnections : IDisposable
     {
         var addresses = (endpoints ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (addresses.Length == 0) return Shared(fallback);
+        if (addresses.Length == 0)
+        {
+            return Shared(fallback);
+        }
 
         var connections = new List<IConnectionMultiplexer>(addresses.Length);
         foreach (var address in addresses)
@@ -59,13 +62,22 @@ public sealed class ServiceRegistryConnections : IDisposable
             connections.Add(ConnectionMultiplexer.Connect(options));
         }
 
-        logger.LogInformation("Service registry is using {Count} Redis endpoint(s): {Endpoints}", connections.Count, string.Join(", ", addresses));
+        logger.LogInformation("Service registry is using {Count} Redis endpoint(s): {Endpoints}",
+            connections.Count, string.Join(", ", addresses));
+
         return new ServiceRegistryConnections([.. connections], ownsConnections: true);
     }
 
     public void Dispose()
     {
-        if (!_ownsConnections) return;
-        foreach (var connection in _connections) connection.Dispose();
+        if (!_ownsConnections)
+        {
+            return;
+        }
+
+        foreach (var connection in _connections)
+        {
+            connection.Dispose();
+        }
     }
 }

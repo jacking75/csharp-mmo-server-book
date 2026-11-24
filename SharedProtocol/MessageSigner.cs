@@ -40,7 +40,11 @@ public sealed class MessageSigner
     {
         _keys = (key ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(Encoding.UTF8.GetBytes).ToArray();
-        if (_keys.Length == 0) throw new ArgumentException("Signing key is required.", nameof(key));
+        if (_keys.Length == 0)
+        {
+            throw new ArgumentException("Signing key is required.", nameof(key));
+        }
+
         _time = time ?? TimeProvider.System;
     }
 
@@ -50,11 +54,18 @@ public sealed class MessageSigner
     /// <summary>꾸러미의 어느 키로 만든 서명이든 맞으면 true다. 모든 키를 끝까지 비교해 몇 번째 키인지 시간으로 새지 않게 한다.</summary>
     public bool Verify(string payload, string? signature)
     {
-        if (signature is not { Length: SignatureLength }) return false;
+        if (signature is not { Length: SignatureLength })
+        {
+            return false;
+        }
+
         var presented = Encoding.UTF8.GetBytes(signature);
         var matched = false;
         foreach (var key in _keys)
+        {
             matched |= CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Sign(key, payload)), presented);
+        }
+
         return matched;
     }
 
@@ -62,6 +73,7 @@ public sealed class MessageSigner
     public string Wrap(string payload)
     {
         var body = $"{_time.GetUtcNow().ToUnixTimeMilliseconds()}|{Guid.NewGuid():N}|{payload}";
+
         return Sign(body) + "." + body;
     }
 
@@ -69,17 +81,35 @@ public sealed class MessageSigner
     public bool TryUnwrap(string message, out string payload)
     {
         payload = string.Empty;
-        if (message.Length <= SignatureLength + 1 || message[SignatureLength] != '.') return false;
+        if (message.Length <= SignatureLength + 1 || message[SignatureLength] != '.')
+        {
+            return false;
+        }
+
         var body = message[(SignatureLength + 1)..];
-        if (!Verify(body, message[..SignatureLength])) return false;
+        if (!Verify(body, message[..SignatureLength]))
+        {
+            return false;
+        }
 
         var parts = body.Split('|', 3);
-        if (parts.Length != 3 || !long.TryParse(parts[0], out var issuedMs)) return false;
+        if (parts.Length != 3 || !long.TryParse(parts[0], out var issuedMs))
+        {
+            return false;
+        }
+
         var nowMs = _time.GetUtcNow().ToUnixTimeMilliseconds();
-        if (Math.Abs(nowMs - issuedMs) > FreshnessWindow.TotalMilliseconds) return false;
+        if (Math.Abs(nowMs - issuedMs) > FreshnessWindow.TotalMilliseconds)
+        {
+            return false;
+        }
 
         ForgetExpiredNonces(nowMs);
-        if (!_seenNonces.TryAdd(parts[1], issuedMs)) return false;
+        if (!_seenNonces.TryAdd(parts[1], issuedMs))
+        {
+            return false;
+        }
+
         payload = parts[2];
         return true;
     }
@@ -88,7 +118,12 @@ public sealed class MessageSigner
     private void ForgetExpiredNonces(long nowMs)
     {
         foreach (var (nonce, issuedMs) in _seenNonces)
-            if (nowMs - issuedMs > FreshnessWindow.TotalMilliseconds) _seenNonces.TryRemove(nonce, out _);
+        {
+            if (nowMs - issuedMs > FreshnessWindow.TotalMilliseconds)
+            {
+                _seenNonces.TryRemove(nonce, out _);
+            }
+        }
     }
 
     private static string Sign(byte[] key, string payload)

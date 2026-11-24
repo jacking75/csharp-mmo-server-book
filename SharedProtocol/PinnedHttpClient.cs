@@ -11,15 +11,25 @@ public static class PinnedHttpClient
 {
     public static HttpClient Create(Uri baseAddress, string thumbprint, TimeSpan timeout)
     {
-        if (baseAddress is null) throw new ArgumentNullException(nameof(baseAddress));
+        if (baseAddress is null)
+        {
+            throw new ArgumentNullException(nameof(baseAddress));
+        }
+
         if (string.IsNullOrWhiteSpace(thumbprint))
+        {
             return new HttpClient { BaseAddress = baseAddress, Timeout = timeout };
+        }
+
         if (baseAddress.Scheme != Uri.UriSchemeHttps)
+        {
             throw new InvalidOperationException("A pinned Login thumbprint requires an https address.");
+        }
 
         var handler = new SocketsHttpHandler();
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
             CertificatePin.Matches(certificate, thumbprint);
+
         return new HttpClient(handler) { BaseAddress = baseAddress, Timeout = timeout };
     }
 }

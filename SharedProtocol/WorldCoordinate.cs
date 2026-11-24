@@ -28,9 +28,17 @@ public static class WorldCoordinate
     /// <summary>이동 방향을 1바이트 각도로 만든다. 멈춰 있으면 직전 방향을 그대로 쓰라고 <paramref name="previous"/>를 돌려준다.</summary>
     public static byte EncodeFacing(float directionX, float directionY, byte previous)
     {
-        if (directionX == 0f && directionY == 0f) return previous;
+        if (directionX == 0f && directionY == 0f)
+        {
+            return previous;
+        }
+
         var radians = MathF.Atan2(directionY, directionX);
-        if (radians < 0f) radians += MathF.Tau;
+        if (radians < 0f)
+        {
+            radians += MathF.Tau;
+        }
+
         return (byte)((int)MathF.Round(radians / MathF.Tau * 256f) & 0xFF);
     }
 

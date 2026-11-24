@@ -33,7 +33,11 @@ public sealed class InternalKeySet
     public bool Matches(string? presented)
     {
         var matched = false;
-        foreach (var key in _keys) matched |= InternalSecurity.KeyMatches(presented, key);
+        foreach (var key in _keys)
+        {
+            matched |= InternalSecurity.KeyMatches(presented, key);
+        }
+
         return matched;
     }
 }
@@ -85,7 +89,10 @@ public sealed class InternalKeyRing
     {
         var missing = expected.Where(role => !_byCaller.ContainsKey(role)).ToArray();
         if (missing.Length > 0)
+        {
             throw new InvalidOperationException($"{configurationPath} is missing keys for: {string.Join(", ", missing)}.");
+        }
+
         return this;
     }
 }

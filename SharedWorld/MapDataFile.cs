@@ -77,34 +77,75 @@ public sealed class MapDataFile
     /// <summary>파일 내용을 서버·클라이언트가 쓰는 맵으로 굽는다. 통행 격자는 여기서 다시 계산된다.</summary>
     public MapDefinition ToDefinition()
     {
-        if (Tiles.Count == 0) throw new InvalidOperationException($"맵 {MapId}: 바닥 자료가 비어 있다.");
-        var height = Tiles.Count;
-        var width = Tiles[0].Length;
-        if (Tiles.FindIndex(row => row.Length != width) is var badRow and >= 0)
-            throw new InvalidOperationException($"맵 {MapId}: 줄마다 길이가 다르다. 첫 줄은 {width}칸인데 {badRow + 1}번째 줄은 {Tiles[badRow].Length}칸이다.");
+        var (width, height) = MeasureTiles();
 
         var builder = new MapBuilder(width, height, TileType.Grass);
-        for (var y = 0; y < height; y++)
-            for (var x = 0; x < width; x++)
-            {
-                if (!Legend.TryGetValue(Tiles[y][x], out var tile))
-                    throw new InvalidOperationException($"맵 {MapId}: 모르는 바닥 글자 '{Tiles[y][x]}' ({x}, {y})");
-                builder.FillArea(x, y, x, y, tile);
-            }
+        PaintTiles(builder, width, height);
+        foreach (var entry in Objects)
+        {
+            builder.Place(entry.Type, entry.X, entry.Y);
+        }
 
-        foreach (var entry in Objects) builder.Place(entry.Type, entry.X, entry.Y);
         var map = builder.Build(MapId, Name, TileSize, SpawnX, SpawnY, Instanced,
             [.. Portals.Select(portal => new PortalDefinition(portal.X, portal.Y, portal.Width, portal.Height,
                 portal.TargetMapId, portal.TargetX, portal.TargetY))]);
+
+        VerifyServices(map);
+        return map with { Services = Services.ToArray() };
+    }
+
+    /// <summary>바닥 격자의 너비·높이. 비어 있거나 줄마다 길이가 다르면 던진다.</summary>
+    private (int Width, int Height) MeasureTiles()
+    {
+        if (Tiles.Count == 0)
+        {
+            throw new InvalidOperationException($"맵 {MapId}: 바닥 자료가 비어 있다.");
+        }
+
+        var height = Tiles.Count;
+        var width = Tiles[0].Length;
+        if (Tiles.FindIndex(row => row.Length != width) is var badRow and >= 0)
+        {
+            throw new InvalidOperationException(
+                $"맵 {MapId}: 줄마다 길이가 다르다. 첫 줄은 {width}칸인데 {badRow + 1}번째 줄은 {Tiles[badRow].Length}칸이다.");
+        }
+
+        return (width, height);
+    }
+
+    private void PaintTiles(MapBuilder builder, int width, int height)
+    {
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                if (!Legend.TryGetValue(Tiles[y][x], out var tile))
+                {
+                    throw new InvalidOperationException($"맵 {MapId}: 모르는 바닥 글자 '{Tiles[y][x]}' ({x}, {y})");
+                }
+
+                builder.FillArea(x, y, x, y, tile);
+            }
+        }
+    }
+
+    private void VerifyServices(MapDefinition map)
+    {
         foreach (var service in Services)
+        {
             if (service.Id <= 0 || string.IsNullOrWhiteSpace(service.Name) || string.IsNullOrWhiteSpace(service.Dialogue)
                 || !float.IsFinite(service.X) || !float.IsFinite(service.Y) || !float.IsFinite(service.Radius)
                 || service.Radius is <= 0 or > 256 || service.Stock.Distinct().Count() != service.Stock.Length
                 || !map.IsTileWalkable((int)MathF.Floor(service.X / TileSize), (int)MathF.Floor(service.Y / TileSize)))
+            {
                 throw new InvalidOperationException($"맵 {MapId}: 서비스 NPC {service.Id} 배치가 잘못되었다.");
+            }
+        }
+
         if (Services.Select(service => service.Id).Distinct().Count() != Services.Count)
+        {
             throw new InvalidOperationException($"맵 {MapId}: 서비스 NPC ID가 중복되었다.");
-        return map with { Services = Services.ToArray() };
+        }
     }
 
     /// <summary>이미 구워진 맵을 파일 형식으로 되돌린다. 코드로 만들던 맵을 파일로 옮길 때 한 번 쓴다.</summary>

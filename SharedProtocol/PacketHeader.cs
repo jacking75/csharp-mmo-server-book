@@ -67,7 +67,11 @@ public static class PacketHeader
 
     public static void WriteId(Span<byte> packet, ushort id)
     {
-        if (packet.Length < Size) throw new ArgumentOutOfRangeException(nameof(packet), "Packet is smaller than the protocol header.");
+        if (packet.Length < Size)
+        {
+            throw new ArgumentOutOfRangeException(nameof(packet), "Packet is smaller than the protocol header.");
+        }
+
         BinaryPrimitives.WriteUInt16LittleEndian(packet[(MemoryPackStartPos + 2)..], id);
     }
 

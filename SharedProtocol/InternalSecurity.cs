@@ -35,11 +35,16 @@ public static class InternalSecurity
     /// </summary>
     public static bool KeyMatches(string? presented, string? expected)
     {
-        if (string.IsNullOrEmpty(expected)) return false;
+        if (string.IsNullOrEmpty(expected))
+        {
+            return false;
+        }
+
         Span<byte> presentedHash = stackalloc byte[32];
         Span<byte> expectedHash = stackalloc byte[32];
         SHA256.HashData(Encoding.UTF8.GetBytes(presented ?? string.Empty), presentedHash);
         SHA256.HashData(Encoding.UTF8.GetBytes(expected), expectedHash);
+
         return CryptographicOperations.FixedTimeEquals(presentedHash, expectedHash);
     }
 }
@@ -65,8 +70,15 @@ public sealed class InternalTlsOptions
 
     public void Validate()
     {
-        if (!Enabled) return;
-        if (!File.Exists(CertificatePath)) throw new InvalidOperationException($"TLS certificate was not found: {CertificatePath}");
+        if (!Enabled)
+        {
+            return;
+        }
+
+        if (!File.Exists(CertificatePath))
+        {
+            throw new InvalidOperationException($"TLS certificate was not found: {CertificatePath}");
+        }
     }
 }
 
@@ -81,7 +93,11 @@ public static class TransportSecurity
 
     public static void Require(string link, bool encrypted, bool allowPlaintext)
     {
-        if (encrypted || allowPlaintext) return;
+        if (encrypted || allowPlaintext)
+        {
+            return;
+        }
+
         throw new InvalidOperationException(
             $"{link} is not encrypted. Configure its certificate, or set {AllowPlaintextKey}=true to run in plaintext on purpose.");
     }
@@ -102,10 +118,15 @@ public static class InternalTls
             EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
             ClientCertificateRequired = false,
         }, token);
+
         return ssl;
     }
 
-    public static async Task<Stream> AuthenticateClientAsync(Stream inner, string host, string thumbprint, CancellationToken token)
+    public static async Task<Stream> AuthenticateClientAsync(
+        Stream inner,
+        string host,
+        string thumbprint,
+        CancellationToken token)
     {
         var ssl = new SslStream(inner, leaveInnerStreamOpen: false);
         await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
@@ -115,6 +136,7 @@ public static class InternalTls
             // 지문이 맞는 인증서 하나만 통과시킨다. 이름도 사슬도 보지 않는 대신 그 하나를 정확히 요구한다.
             RemoteCertificateValidationCallback = (_, certificate, _, _) => CertificatePin.Matches(certificate, thumbprint),
         }, token);
+
         return ssl;
     }
 }

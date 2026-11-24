@@ -20,7 +20,10 @@ public static class ClientLinkClient
 {
     public static async Task<ClientLinkCipher?> HandshakeAsync(Stream stream, string serverThumbprint, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(serverThumbprint)) return null;
+        if (string.IsNullOrWhiteSpace(serverThumbprint))
+        {
+            return null;
+        }
 
         using var ephemeral = ClientLinkSecurity.CreateEphemeralKey();
         var clientPublicKey = ephemeral.PublicKey.ExportSubjectPublicKeyInfo();
@@ -30,19 +33,30 @@ public static class ClientLinkClient
 
         var frame = await ReadFrameAsync(stream, token);
         if (PacketHeader.ReadId(frame) != (ushort)PacketId.SecureHandshakeResponse)
+        {
             throw new InvalidDataException("Gateway did not answer the secure handshake.");
+        }
 
         var response = MemoryPackSerializer.Deserialize<SecureHandshakeResponse>(frame)
             ?? throw new InvalidDataException("Secure handshake response is invalid.");
         if (response.Result != 0)
+        {
             throw new InvalidDataException($"Gateway refused the secure handshake. Result={response.Result}.");
+        }
 
         using var certificate = X509CertificateLoader.LoadCertificate(response.Certificate);
         var transcript = ClientLinkSecurity.Transcript(clientPublicKey, response.PublicKey);
         if (!string.Equals(certificate.Thumbprint, serverThumbprint, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"Gateway certificate thumbprint did not match the pin. Expected={serverThumbprint}, Actual={certificate.Thumbprint}.");
+        {
+            throw new InvalidDataException(
+                "Gateway certificate thumbprint did not match the pin. " +
+                $"Expected={serverThumbprint}, Actual={certificate.Thumbprint}.");
+        }
+
         if (!ClientLinkSecurity.Verify(certificate, serverThumbprint, transcript, response.Signature))
+        {
             throw new InvalidDataException("Gateway handshake signature was invalid.");
+        }
 
         return ClientLinkCipher.ForClient(
             ClientLinkSecurity.DeriveKeys(ephemeral, response.PublicKey, clientPublicKey, response.PublicKey));
@@ -55,11 +69,14 @@ public static class ClientLinkClient
         await ReadExactAsync(stream, header, token);
         var size = PacketHeader.ReadTotalSize(header);
         if (size < PacketHeader.Size || size > SecureFrame.MaxSize)
+        {
             throw new InvalidDataException("Secure handshake frame size is invalid.");
+        }
 
         var frame = new byte[size];
         header.CopyTo(frame, 0);
         await ReadExactAsync(stream, frame.AsMemory(PacketHeader.Size), token);
+
         return frame;
     }
 
@@ -69,7 +86,11 @@ public static class ClientLinkClient
         while (offset < buffer.Length)
         {
             var read = await stream.ReadAsync(buffer[offset..], token);
-            if (read == 0) throw new IOException("Gateway closed the connection during the secure handshake.");
+            if (read == 0)
+            {
+                throw new IOException("Gateway closed the connection during the secure handshake.");
+            }
+
             offset += read;
         }
     }

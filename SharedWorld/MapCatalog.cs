@@ -32,14 +32,25 @@ public static class MapCatalog
 
     public static bool IsWalkable(int mapId, float x, float y)
     {
-        if (!TryGet(mapId, out var map) || !float.IsFinite(x) || !float.IsFinite(y)) return false;
+        if (!TryGet(mapId, out var map) || !float.IsFinite(x) || !float.IsFinite(y))
+        {
+            return false;
+        }
+
         return map.IsTileWalkable((int)MathF.Floor(x / map.TileSize), (int)MathF.Floor(y / map.TileSize));
     }
 
     public static bool TryGetPortal(int mapId, float x, float y, out PortalDefinition portal)
     {
         portal = default!;
-        return TryGet(mapId, out var map) && (portal = map.Portals.FirstOrDefault(item => x >= item.X && x < item.X + item.Width && y >= item.Y && y < item.Y + item.Height)!) is not null;
+        if (!TryGet(mapId, out var map))
+        {
+            return false;
+        }
+
+        portal = map.Portals.FirstOrDefault(item =>
+            x >= item.X && x < item.X + item.Width && y >= item.Y && y < item.Y + item.Height)!;
+        return portal is not null;
     }
 
     private sealed record MapSet(IReadOnlyDictionary<int, MapDefinition> Maps, int Version);
@@ -49,15 +60,24 @@ public static class MapCatalog
         var directory = ResolveDirectory();
         var maps = new Dictionary<int, MapDefinition>();
         // 파일 이름 순으로 읽는다. 버전 계산이 디렉터리 열거 순서에 흔들리지 않아야 하기 때문이다.
-        var files = Directory.GetFiles(directory, "*.json").OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal).ToArray();
-        if (files.Length == 0) throw new InvalidOperationException($"맵 자료가 하나도 없다: {directory}");
+        var files = Directory.GetFiles(directory, "*.json")
+            .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
+            .ToArray();
+        if (files.Length == 0)
+        {
+            throw new InvalidOperationException($"맵 자료가 하나도 없다: {directory}");
+        }
 
         var version = 2166136261u;
         foreach (var path in files)
         {
             var file = MapDataFile.Read(path);
             var map = file.ToDefinition();
-            if (!maps.TryAdd(map.MapId, map)) throw new InvalidOperationException($"맵 번호가 겹친다: {map.MapId} ({path})");
+            if (!maps.TryAdd(map.MapId, map))
+            {
+                throw new InvalidOperationException($"맵 번호가 겹친다: {map.MapId} ({path})");
+            }
+
             foreach (var character in File.ReadAllText(path).Where(character => !char.IsWhiteSpace(character)))
             {
                 version = (version ^ character) * 16777619u;
@@ -80,25 +100,48 @@ public static class MapCatalog
         foreach (var map in maps.Values)
         {
             if (!IsTileWalkable(map, map.SpawnX, map.SpawnY))
-                throw new InvalidOperationException($"맵 {map.MapId}: 기본 Spawn ({map.SpawnX}, {map.SpawnY})이 걸을 수 없는 칸이다.");
+            {
+                throw new InvalidOperationException(
+                    $"맵 {map.MapId}: 기본 Spawn ({map.SpawnX}, {map.SpawnY})이 걸을 수 없는 칸이다.");
+            }
+
             foreach (var portal in map.Portals)
             {
-                var where = $"맵 {map.MapId}의 포털 ({portal.X}, {portal.Y})";
-                if (!IsTileWalkable(map, portal.X + portal.Width / 2, portal.Y + portal.Height / 2))
-                    throw new InvalidOperationException($"{where}: 출발 위치가 걸을 수 없는 칸이다.");
-                if (!maps.TryGetValue(portal.TargetMapId, out var target))
-                    throw new InvalidOperationException($"{where}: 없는 맵 {portal.TargetMapId}로 이어진다.");
-                if (!IsTileWalkable(target, portal.TargetX, portal.TargetY))
-                    throw new InvalidOperationException($"{where}: 도착 위치 ({portal.TargetX}, {portal.TargetY})가 맵 {target.MapId}에서 걸을 수 없는 칸이다.");
-                if (target.Portals.Any(other => portal.TargetX >= other.X && portal.TargetX < other.X + other.Width
-                        && portal.TargetY >= other.Y && portal.TargetY < other.Y + other.Height))
-                    throw new InvalidOperationException($"{where}: 도착 위치가 다시 포털 안이라 끝없이 전이한다.");
+                VerifyPortal(maps, map, portal);
             }
         }
     }
 
+    private static void VerifyPortal(IReadOnlyDictionary<int, MapDefinition> maps, MapDefinition map, PortalDefinition portal)
+    {
+        var where = $"맵 {map.MapId}의 포털 ({portal.X}, {portal.Y})";
+        if (!IsTileWalkable(map, portal.X + portal.Width / 2, portal.Y + portal.Height / 2))
+        {
+            throw new InvalidOperationException($"{where}: 출발 위치가 걸을 수 없는 칸이다.");
+        }
+
+        if (!maps.TryGetValue(portal.TargetMapId, out var target))
+        {
+            throw new InvalidOperationException($"{where}: 없는 맵 {portal.TargetMapId}로 이어진다.");
+        }
+
+        if (!IsTileWalkable(target, portal.TargetX, portal.TargetY))
+        {
+            throw new InvalidOperationException(
+                $"{where}: 도착 위치 ({portal.TargetX}, {portal.TargetY})가 맵 {target.MapId}에서 걸을 수 없는 칸이다.");
+        }
+
+        if (target.Portals.Any(other => portal.TargetX >= other.X && portal.TargetX < other.X + other.Width
+                && portal.TargetY >= other.Y && portal.TargetY < other.Y + other.Height))
+        {
+            throw new InvalidOperationException($"{where}: 도착 위치가 다시 포털 안이라 끝없이 전이한다.");
+        }
+    }
+
     private static bool IsTileWalkable(MapDefinition map, float x, float y)
-        => float.IsFinite(x) && float.IsFinite(y) && map.IsTileWalkable((int)MathF.Floor(x / map.TileSize), (int)MathF.Floor(y / map.TileSize));
+        => float.IsFinite(x)
+        && float.IsFinite(y)
+        && map.IsTileWalkable((int)MathF.Floor(x / map.TileSize), (int)MathF.Floor(y / map.TileSize));
 
     /// <summary>
     /// 맵 디렉터리를 찾는다. 실행 파일 옆에서 위로 올라가며 <c>data/maps</c> 를 찾고,
@@ -109,7 +152,11 @@ public static class MapCatalog
         var configured = Environment.GetEnvironmentVariable(DirectoryVariable);
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            if (!Directory.Exists(configured)) throw new InvalidOperationException($"{DirectoryVariable} 가 가리키는 디렉터리가 없다: {configured}");
+            if (!Directory.Exists(configured))
+            {
+                throw new InvalidOperationException($"{DirectoryVariable} 가 가리키는 디렉터리가 없다: {configured}");
+            }
+
             return configured;
         }
 
@@ -119,7 +166,11 @@ public static class MapCatalog
             while (directory is not null)
             {
                 var candidate = Path.Combine(directory.FullName, "data", "maps");
-                if (Directory.Exists(candidate)) return candidate;
+                if (Directory.Exists(candidate))
+                {
+                    return candidate;
+                }
+
                 directory = directory.Parent;
             }
         }

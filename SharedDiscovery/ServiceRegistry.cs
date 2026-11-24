@@ -33,6 +33,7 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     private static string DetailKey(int worldId, string role, string serviceId) => $"service:{worldId}:{role}:{serviceId}";
+
     private static string IndexKey(int worldId, string role) => $"service-index:{worldId}:{role}";
 
     /// <summary>
@@ -41,7 +42,11 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
     /// </summary>
     public void Announce(ServiceRegistration registration)
     {
-        if (!registration.IsValid()) throw new InvalidOperationException("Service registration is invalid.");
+        if (!registration.IsValid())
+        {
+            throw new InvalidOperationException("Service registration is invalid.");
+        }
+
         var payload = JsonSerializer.Serialize(registration, SerializerOptions);
         var reached = 0;
         foreach (var connection in connections.All)
@@ -55,12 +60,16 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
             }
             catch (Exception exception) when (exception is RedisException or TimeoutException)
             {
-                logger.LogWarning(exception, "Service announce failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
+                logger.LogWarning(exception,
+                    "Service announce failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
             }
         }
 
         // 한 곳도 받지 못했다면 그것은 "등록소가 통째로 없다"는 뜻이라 로그의 무게가 다르다.
-        if (reached == 0) logger.LogError("Service announce reached no registry endpoint. Service={ServiceId}", registration.ServiceId);
+        if (reached == 0)
+        {
+            logger.LogError("Service announce reached no registry endpoint. Service={ServiceId}", registration.ServiceId);
+        }
     }
 
     /// <summary>정상 종료. TTL 을 기다리지 않고 지워 다른 프로세스가 곧바로 알아차리게 한다.</summary>
@@ -76,7 +85,8 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
             }
             catch (Exception exception) when (exception is RedisException or TimeoutException)
             {
-                logger.LogWarning(exception, "Service withdraw failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
+                logger.LogWarning(exception,
+                    "Service withdraw failed on one registry endpoint. Service={ServiceId}", registration.ServiceId);
             }
         }
     }
@@ -96,29 +106,49 @@ public sealed class ServiceRegistry(ServiceRegistryConnections connections, ILog
         {
             try
             {
-                var database = connection.GetDatabase();
-                var serviceIds = database.SetMembers(IndexKey(worldId, role));
-                if (serviceIds.Length == 0) continue;
-
-                var values = database.StringGet([.. serviceIds.Select(id => (RedisKey)DetailKey(worldId, role, id.ToString()))]);
-                var stale = new List<RedisValue>();
-                for (var index = 0; index < values.Length; index++)
-                {
-                    if (!values[index].HasValue) { stale.Add(serviceIds[index]); continue; }
-                    var registration = JsonSerializer.Deserialize<ServiceRegistration>(values[index].ToString(), SerializerOptions);
-                    if (registration is not null && registration.IsValid()) found[registration.ServiceId] = registration;
-                }
-
-                // 죽은 항목을 색인에서 걷어낸다. 그대로 두면 조회할 때마다 없는 키를 계속 묻게 된다.
-                if (stale.Count > 0) database.SetRemove(IndexKey(worldId, role), [.. stale]);
+                CollectFrom(connection.GetDatabase(), worldId, role, found);
             }
             catch (Exception exception) when (exception is RedisException or TimeoutException or JsonException)
             {
-                logger.LogWarning(exception, "Service lookup failed on one registry endpoint. World={WorldId} Role={Role}", worldId, role);
+                logger.LogWarning(exception,
+                    "Service lookup failed on one registry endpoint. World={WorldId} Role={Role}", worldId, role);
             }
         }
 
         return [.. found.Values];
+    }
+
+    /// <summary>등록소 Redis 한 대에서 그 역할의 등록을 읽어 <paramref name="found"/> 에 합친다.</summary>
+    private static void CollectFrom(IDatabase database, int worldId, string role, Dictionary<string, ServiceRegistration> found)
+    {
+        var serviceIds = database.SetMembers(IndexKey(worldId, role));
+        if (serviceIds.Length == 0)
+        {
+            return;
+        }
+
+        var values = database.StringGet([.. serviceIds.Select(id => (RedisKey)DetailKey(worldId, role, id.ToString()))]);
+        var stale = new List<RedisValue>();
+        for (var index = 0; index < values.Length; index++)
+        {
+            if (!values[index].HasValue)
+            {
+                stale.Add(serviceIds[index]);
+                continue;
+            }
+
+            var registration = JsonSerializer.Deserialize<ServiceRegistration>(values[index].ToString(), SerializerOptions);
+            if (registration is not null && registration.IsValid())
+            {
+                found[registration.ServiceId] = registration;
+            }
+        }
+
+        // 죽은 항목을 색인에서 걷어낸다. 그대로 두면 조회할 때마다 없는 키를 계속 묻게 된다.
+        if (stale.Count > 0)
+        {
+            database.SetRemove(IndexKey(worldId, role), [.. stale]);
+        }
     }
 
     /// <summary>
