@@ -45,7 +45,8 @@ try
     }
 
     throw new InvalidOperationException(
-        "사용법: --backup|--encrypt|--decrypt --source <파일> --target <파일> | --count --source <파일> --table <표> | --fingerprint|--integrity --source <파일>");
+        "사용법: --backup|--encrypt|--decrypt --source <파일> --target <파일> | --count --source <파일> --table <표>"
+        + " | --fingerprint|--integrity --source <파일>");
 }
 catch (Exception exception)
 {

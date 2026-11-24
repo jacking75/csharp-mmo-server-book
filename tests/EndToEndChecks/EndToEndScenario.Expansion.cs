@@ -28,7 +28,8 @@ sealed partial class EndToEndScenario
         var reentry = await EnterWorldOneAsync("Expansion reentry");
         await using var restored = await OpenPrimaryGatewayAsync(reentry, expectedMapId: 4);
         await restored.LeaveAsync();
-        Console.WriteLine("Expansion online: shop catalog/stock, quest replay, both portals, both boss AOI, range rejection and cave reentry passed.");
+        Console.WriteLine(
+            "Expansion online: shop catalog/stock, quest replay, both portals, both boss AOI, range rejection and cave reentry passed.");
     }
 
     private static async Task VerifyExpansionShopCatalogAsync(GatewaySession session)

@@ -73,7 +73,8 @@ public sealed partial class QuestRepository(IRelationalConnectionFactory connect
     public Task<CharacterServiceResponse<QuestCommandResultData>> AcceptAsync(QuestCommandRequestData request, CancellationToken token)
         => RetryDatabaseFailureAsync(() => AcceptAttemptAsync(request, token), token);
 
-    private async Task<CharacterServiceResponse<QuestCommandResultData>> AcceptAttemptAsync(QuestCommandRequestData request, CancellationToken token)
+    private async Task<CharacterServiceResponse<QuestCommandResultData>> AcceptAttemptAsync(QuestCommandRequestData request,
+        CancellationToken token)
     {
         if (!ValidCommand(request))
         {
@@ -93,7 +94,8 @@ public sealed partial class QuestRepository(IRelationalConnectionFactory connect
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
 
             var payloadHash = Hash(request);
-            var existing = await ReceiptAsync<QuestCommandResultData>(connection, transaction, request.CommandId, "quest-accept", payloadHash, token);
+            var existing = await ReceiptAsync<QuestCommandResultData>(
+                connection, transaction, request.CommandId, "quest-accept", payloadHash, token);
             if (existing is not null)
             {
                 return existing;
@@ -130,7 +132,8 @@ public sealed partial class QuestRepository(IRelationalConnectionFactory connect
             // 이미 수락했거나 보상까지 받은 퀘스트는 다시 수락하지 않는다. PRIMARY KEY 가 그것을 막는다.
             var rows = await ExecuteAsync(connection, transaction,
                 "INSERT INTO CharacterQuest (CharacterId,QuestId,Progress,Status,AcceptedAtUnixMs)"
-                + " SELECT @id,@quest,0,0,@now WHERE NOT EXISTS (SELECT 1 FROM CharacterQuest WHERE CharacterId=@id AND QuestId=@quest)", token,
+                + " SELECT @id,@quest,0,0,@now"
+                + " WHERE NOT EXISTS (SELECT 1 FROM CharacterQuest WHERE CharacterId=@id AND QuestId=@quest)", token,
                 ("@id", request.CharacterId), ("@quest", request.QuestId), ("@now", now));
             if (rows != 1)
             {
@@ -138,7 +141,8 @@ public sealed partial class QuestRepository(IRelationalConnectionFactory connect
                 return Fail<QuestCommandResultData>(QuestResult.AlreadyAccepted, request.CommandId);
             }
 
-            var response = Ok(new QuestCommandResultData { QuestId = request.QuestId, Status = (int)QuestStatus.Active }, request.CommandId);
+            var response = Ok(
+                new QuestCommandResultData { QuestId = request.QuestId, Status = (int)QuestStatus.Active }, request.CommandId);
             await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
             await transaction.CommitAsync(token);
             return response;
@@ -187,7 +191,8 @@ public sealed partial class QuestRepository(IRelationalConnectionFactory connect
         await using var connection = await connections.OpenReadAsync("Master", token);
         var quests = new List<QuestData>();
         await ReadAsync(connection, null,
-            "SELECT Quest.QuestId,Quest.Name,Quest.Kind,Quest.TargetId,Quest.TargetCount,Quest.RequiredLevel,Quest.RewardExp,Quest.RewardGold,Quest.RewardItemCode,Item.Name,Item.Type,Item.ImageNumber"
+            "SELECT Quest.QuestId,Quest.Name,Quest.Kind,Quest.TargetId,Quest.TargetCount,Quest.RequiredLevel,"
+            + "Quest.RewardExp,Quest.RewardGold,Quest.RewardItemCode,Item.Name,Item.Type,Item.ImageNumber"
             + " FROM Quest LEFT JOIN Item ON Quest.RewardItemCode=Item.Code WHERE Quest.Enabled=1 ORDER BY Quest.QuestId", token,
             reader => quests.Add(new QuestData
             {

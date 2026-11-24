@@ -64,7 +64,8 @@ public sealed partial class FieldRuntime(
     /// 처치 보상이 실패했을 때 같은 RequestId로 다시 보내는 간격. 합이 약 1분이다 — DBWorker 안의 짧은 재시도(3회)를 넘는 경합·장애를 견딘다.
     /// 그래도 안 되면 요청 내용을 오류 로그에 남기고 포기한다.
     /// </summary>
-    private static readonly TimeSpan[] RewardRetryDelays = [.. new[] { 1, 2, 4, 8, 15, 30 }.Select(seconds => TimeSpan.FromSeconds(seconds))];
+    private static readonly TimeSpan[] RewardRetryDelays =
+        [.. new[] { 1, 2, 4, 8, 15, 30 }.Select(seconds => TimeSpan.FromSeconds(seconds))];
 
     /// <summary>퇴장이 보상 재시도를 기다리는 최대 시간. lease를 반납하면 보상이 거절되므로 잠시 기다리지만 퇴장을 오래 붙잡지는 않는다.</summary>
     private static readonly TimeSpan RewardRetryLeaveWait = TimeSpan.FromSeconds(10);
@@ -251,7 +252,8 @@ public sealed partial class FieldRuntime(
         switch ((PacketId)PacketHeader.ReadId(publicPacket))
         {
             case PacketId.EquipmentInventoryRequest:
-                QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment }, PacketId.EquipmentInventoryResponse);
+                QueuePublic(player, new EquipmentInventoryResponse { Result = 0, State = player.Equipment },
+                    PacketId.EquipmentInventoryResponse);
                 return;
 
             case PacketId.SkillListRequest:

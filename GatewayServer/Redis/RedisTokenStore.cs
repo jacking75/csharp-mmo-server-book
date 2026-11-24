@@ -13,8 +13,16 @@ public sealed record TicketConsumeResult(FieldTicket Ticket, string OwnerToken, 
 
 public sealed class RedisTokenStore
 {
-    private const string ConsumeScript = "local value=redis.call('GET',KEYS[1]); if not value then return {0} end; local first=string.find(value,'|'); local second=first and string.find(value,'|',first+1); if not second or string.sub(value,1,first-1) ~= ARGV[3] then return {5} end; local expected=redis.call('GET',KEYS[2]); if not expected then return {1} end; if string.sub(value,first+1,second-1) ~= expected then return {2} end; if not redis.call('SET',KEYS[3],ARGV[1],'NX','PX',ARGV[2]) then return {3} end; redis.call('DEL',KEYS[1]); return {4,value}";
-    private const string RenewScript = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) end return 0";
+    private const string ConsumeScript =
+        "local value=redis.call('GET',KEYS[1]); if not value then return {0} end; "
+        + "local first=string.find(value,'|'); local second=first and string.find(value,'|',first+1); "
+        + "if not second or string.sub(value,1,first-1) ~= ARGV[3] then return {5} end; "
+        + "local expected=redis.call('GET',KEYS[2]); if not expected then return {1} end; "
+        + "if string.sub(value,first+1,second-1) ~= expected then return {2} end; "
+        + "if not redis.call('SET',KEYS[3],ARGV[1],'NX','PX',ARGV[2]) then return {3} end; "
+        + "redis.call('DEL',KEYS[1]); return {4,value}";
+    private const string RenewScript =
+        "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) end return 0";
     private const string ReleaseScript = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0";
     // 연결은 DI가 소유한다. 운영 명령 구독이 같은 연결을 쓴다.
     private readonly IConnectionMultiplexer _connection;
@@ -61,7 +69,8 @@ public sealed class RedisTokenStore
     {
         try
         {
-            return (long)_connection.GetDatabase().ScriptEvaluate(RenewScript, [$"online-account:{accountId}"], [owner, _leaseMilliseconds]) == 1;
+            return (long)_connection.GetDatabase().ScriptEvaluate(
+                RenewScript, [$"online-account:{accountId}"], [owner, _leaseMilliseconds]) == 1;
         }
         catch (Exception e)
         {
@@ -170,5 +179,6 @@ public sealed class RedisTokenStore
         }
     }
 
-    private static string TokenHash(string ticket) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();
+    private static string TokenHash(string ticket)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ticket))).ToLowerInvariant();
 }

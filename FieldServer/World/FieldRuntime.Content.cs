@@ -310,7 +310,8 @@ public sealed partial class FieldRuntime
             Command = request.Command,
             QuestId = request.QuestId,
         };
-        Action<CharacterServiceResponse<QuestCommandResultData>> finish = result => FinishQuestCommand(admissionId, player, request, result);
+        Action<CharacterServiceResponse<QuestCommandResultData>> finish =
+            result => FinishQuestCommand(admissionId, player, request, result);
 
         if ((QuestCommand)request.Command == QuestCommand.Accept)
         {

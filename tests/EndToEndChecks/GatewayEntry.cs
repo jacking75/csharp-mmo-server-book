@@ -56,7 +56,8 @@ static class GatewayEntry
                     if (!loginSucceeded || field.Result != 0 || field.WorldId != expectedWorldId || field.MapId != expectedMapId)
                     {
                         throw new InvalidOperationException(
-                            $"Gateway entered an unexpected Field. Result={field.Result}, World={field.WorldId}, Map={field.MapId}, expected World={expectedWorldId}, Map={expectedMapId}.");
+                            $"Gateway entered an unexpected Field. Result={field.Result}, World={field.WorldId}, Map={field.MapId},"
+                            + $" expected World={expectedWorldId}, Map={expectedMapId}.");
                     }
 
                     if (field.MapDataVersion <= 0)
@@ -140,7 +141,8 @@ static class GatewayEntry
             await using var session = await ResumeGatewayEntryAsync(host, port, accountId, resumeToken, 0);
             return true;
         }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException or SocketException or OperationCanceledException)
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or SocketException
+            or OperationCanceledException)
         {
             return false;
         }

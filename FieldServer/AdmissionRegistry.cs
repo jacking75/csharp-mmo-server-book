@@ -91,7 +91,8 @@ public sealed class AdmissionRegistry : SharedDiscovery.IServiceLoadProbe
             }
 
             // 맵 자료가 바뀌어 저장된 위치가 막히면 그 맵의 기본 Spawn으로 보정해 입장시킨다.
-            if (!MapCatalog.IsWalkable(runtime.MapId, runtime.PositionX, runtime.PositionY) && MapCatalog.TryGet(runtime.MapId, out var map))
+            if (!MapCatalog.IsWalkable(runtime.MapId, runtime.PositionX, runtime.PositionY)
+                && MapCatalog.TryGet(runtime.MapId, out var map))
             {
                 runtime.PositionX = map.SpawnX;
                 runtime.PositionY = map.SpawnY;

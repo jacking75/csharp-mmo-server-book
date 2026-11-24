@@ -38,7 +38,8 @@ internal static partial class DatabaseContractVerification
         await using (var master = await connections.OpenAsync("Master"))
         {
             await ExecuteAsync(master,
-                $"UPDATE {dialect.QuoteIdentifier("Skill")} SET {dialect.QuoteIdentifier("RequiredLevel")}=9 WHERE {dialect.QuoteIdentifier("SkillId")}=1003");
+                $"UPDATE {dialect.QuoteIdentifier("Skill")} SET {dialect.QuoteIdentifier("RequiredLevel")}=9"
+                + $" WHERE {dialect.QuoteIdentifier("SkillId")}=1003");
         }
 
         var characterId = await CreateCharacterAsync(characters, 1, accountId, "ExpCheck");
@@ -73,7 +74,8 @@ internal static partial class DatabaseContractVerification
             ("@id", characterId));
         Require((await quests.AcceptAsync(owner.Quest(7, QuestCommand.Accept), default)).Result != 0, "Expired owner accepted quest.");
         Require((await economy.ShopAsync(owner.Shop(ShopCommand.Buy, 2104), default)).Result != 0, "Expired owner bought equipment.");
-        Console.WriteLine("Expansion: real CSV import, starter isolation, prices/stock, shop replay, boss quest replay/full bag/binding/lease checks passed.");
+        Console.WriteLine("Expansion: real CSV import, starter isolation, prices/stock, shop replay,"
+            + " boss quest replay/full bag/binding/lease checks passed.");
     }
 
     /// <summary>저장소의 data 폴더에서 실제 기획 자료를 읽어 검증하고 Master·월드 1 DB에 들여온다.</summary>

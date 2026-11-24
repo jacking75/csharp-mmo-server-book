@@ -115,7 +115,8 @@ public sealed partial class CharacterRepository(IRelationalConnectionFactory con
 
     private async Task<CharacterServiceResponse<object>> DeleteAttemptAsync(CharacterDeleteRequest request, CancellationToken token)
     {
-        if (!ValidRequestId(request.RequestId) || request.AccountId <= 0 || request.CharacterId <= 0 || string.IsNullOrWhiteSpace(request.NickName))
+        if (!ValidRequestId(request.RequestId) || request.AccountId <= 0 || request.CharacterId <= 0
+            || string.IsNullOrWhiteSpace(request.NickName))
         {
             return Fail<object>(CharacterServiceResult.InvalidRequest, 16);
         }
@@ -140,7 +141,8 @@ public sealed partial class CharacterRepository(IRelationalConnectionFactory con
             }
 
             var rows = await ExecuteAsync(connection, transaction,
-                "UPDATE Character SET IsDelete=1 WHERE CharacterId=@id AND AccountId=@account AND Nickname=@name AND IsDelete=0 AND NOT EXISTS (SELECT 1 FROM CharacterRuntime WHERE CharacterId=@id AND OwnerId IS NOT NULL)",
+                "UPDATE Character SET IsDelete=1 WHERE CharacterId=@id AND AccountId=@account AND Nickname=@name AND IsDelete=0"
+                + " AND NOT EXISTS (SELECT 1 FROM CharacterRuntime WHERE CharacterId=@id AND OwnerId IS NOT NULL)",
                 token, ("@id", request.CharacterId), ("@account", request.AccountId), ("@name", request.NickName));
             if (rows != 1)
             {
@@ -148,8 +150,10 @@ public sealed partial class CharacterRepository(IRelationalConnectionFactory con
                 return Fail<object>(CharacterServiceResult.OwnershipMismatch, 16, request.RequestId);
             }
 
-            await ExecuteAsync(connection, transaction, "UPDATE CharacterLook SET IsDelete=1 WHERE CharacterId=@id", token, ("@id", request.CharacterId));
-            await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET Status=1 WHERE CharacterId=@id", token, ("@id", request.CharacterId));
+            await ExecuteAsync(connection, transaction, "UPDATE CharacterLook SET IsDelete=1 WHERE CharacterId=@id", token,
+                ("@id", request.CharacterId));
+            await ExecuteAsync(connection, transaction, "UPDATE CharacterItem SET Status=1 WHERE CharacterId=@id", token,
+                ("@id", request.CharacterId));
 
             var response = Ok<object>(new(), request.RequestId);
             await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token);

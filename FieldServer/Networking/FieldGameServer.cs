@@ -104,7 +104,8 @@ public sealed class FieldGameServer(
                 hello.MapDataVersion, MapCatalog.MapDataVersion);
         }
 
-        if (hello is null || hello.ProtocolVersion != 1 || hello.WorldId != _options.WorldId || hello.MapDataVersion != MapCatalog.MapDataVersion
+        if (hello is null || hello.ProtocolVersion != 1 || hello.WorldId != _options.WorldId
+            || hello.MapDataVersion != MapCatalog.MapDataVersion
             || !_acceptedKeys.Matches("gateway", hello.InternalKey) || !Guid.TryParseExact(hello.GatewayInstanceId, "N", out _))
         {
             return false;
@@ -167,7 +168,8 @@ public sealed class FieldGameServer(
                 }
 
                 // 로직 큐에 넣고 바로 다음 패킷을 읽는다. 처리는 로직 스레드가 들어오는 즉시 한다.
-                _runtime.QueueMove(session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.Input);
+                _runtime.QueueMove(
+                    session.GatewayInstanceId, forwarded.SessionId, forwarded.AdmissionId, forwarded.RouteEpoch, forwarded.Input);
                 continue;
             }
 

@@ -32,7 +32,8 @@ public sealed partial class SocialRepository
         }
     }
 
-    private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string, object)[] parameters)
+    private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token,
+        params (string, object)[] parameters)
     {
         await using var command = Command(c, t, sql);
         foreach (var (name, value) in parameters)
@@ -43,7 +44,8 @@ public sealed partial class SocialRepository
         return await command.ExecuteNonQueryAsync(token);
     }
 
-    private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string, object)[] parameters)
+    private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token,
+        params (string, object)[] parameters)
     {
         await using var command = Command(c, t, sql);
         foreach (var (name, value) in parameters)
@@ -68,7 +70,8 @@ public sealed partial class SocialRepository
         _metrics.DatabaseError(RepositoryName, kind);
         if (LogThrottle.Shared.TryPass($"db:SocialRepository:{operation}:{kind}", out var suppressed))
         {
-            _logger.LogError(exception, "[SocialRepository.{Operation}] Database exception. Kind: {Kind} Suppressed: {Suppressed}", operation, kind, suppressed);
+            _logger.LogError(exception, "[SocialRepository.{Operation}] Database exception. Kind: {Kind} Suppressed: {Suppressed}",
+                operation, kind, suppressed);
         }
 
         return Fail(SocialResult.Unavailable);

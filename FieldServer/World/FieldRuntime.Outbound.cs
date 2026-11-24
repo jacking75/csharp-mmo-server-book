@@ -129,7 +129,8 @@ public sealed partial class FieldRuntime
         }
 
         _outboundQueued = false;
-        Interlocked.Exchange(ref _outboundReady, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+        Interlocked.Exchange(ref _outboundReady, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously))
+            .TrySetResult();
     }
 
     private void QueueTransfer(FieldTransferRequest request)

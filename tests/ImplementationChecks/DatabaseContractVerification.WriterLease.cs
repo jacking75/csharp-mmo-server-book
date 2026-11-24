@@ -15,7 +15,8 @@ internal static partial class DatabaseContractVerification
         {
             var nickname = $"R{Guid.NewGuid():N}"[..8];
             await ExecuteAsync(connection,
-                $"INSERT INTO {q("Character")} ({q("AccountId")},{q("Nickname")},{q("Exp")},{q("Level")},{q("Hp")},{q("Mp")},{q("LocationX")},{q("LocationY")},{q("Gold")}) VALUES (9001,@name,0,1,100,50,1,1,0)",
+                $"INSERT INTO {q("Character")} ({q("AccountId")},{q("Nickname")},{q("Exp")},{q("Level")},{q("Hp")},{q("Mp")},"
+                + $"{q("LocationX")},{q("LocationY")},{q("Gold")}) VALUES (9001,@name,0,1,100,50,1,1,0)",
                 transaction, ("@name", nickname));
             await transaction.RollbackAsync();
 
@@ -28,7 +29,8 @@ internal static partial class DatabaseContractVerification
         try
         {
             await ExecuteAsync(connection,
-                $"INSERT INTO {q("CharacterLook")} ({q("CharacterId")},{q("Dress")},{q("Pants")},{q("Eye")},{q("HairStyle")},{q("Mustache")},{q("Cloak")},{q("Helmet")},{q("Armor")}) VALUES (-1,1,1,1,1,1,1,1,1)");
+                $"INSERT INTO {q("CharacterLook")} ({q("CharacterId")},{q("Dress")},{q("Pants")},{q("Eye")},{q("HairStyle")},"
+                + $"{q("Mustache")},{q("Cloak")},{q("Helmet")},{q("Armor")}) VALUES (-1,1,1,1,1,1,1,1,1)");
         }
         catch (DbException)
         {
@@ -41,7 +43,8 @@ internal static partial class DatabaseContractVerification
         try
         {
             await ExecuteAsync(connection,
-                $"INSERT INTO {q("NpcSpawn")} ({q("NpcId")},{q("MapId")},{q("SpawnX")},{q("SpawnY")},{q("PatrolX")},{q("PatrolY")},{q("MoveSpeed")},{q("Enabled")}) VALUES (9999,1,1,1,1,1,1,2)");
+                $"INSERT INTO {q("NpcSpawn")} ({q("NpcId")},{q("MapId")},{q("SpawnX")},{q("SpawnY")},{q("PatrolX")},{q("PatrolY")},"
+                + $"{q("MoveSpeed")},{q("Enabled")}) VALUES (9999,1,1,1,1,1,1,2)");
         }
         catch (DbException)
         {
@@ -115,7 +118,8 @@ internal static partial class DatabaseContractVerification
             repository.SaveAsync(save, CancellationToken.None));
         Require(concurrentReplay.All(result => result.Result == 0)
                 && concurrentReplay.Select(result => result.Data?.StateVersion).Distinct().Count() == 1,
-            $"idempotency: concurrent save replay changed the result: {string.Join(',', concurrentReplay.Select(result => $"{result.Result}:{result.Data?.StateVersion}"))}");
+            $"idempotency: concurrent save replay changed the result: "
+            + $"{string.Join(',', concurrentReplay.Select(result => $"{result.Result}:{result.Data?.StateVersion}"))}");
 
         var saved = concurrentReplay[0];
         var replayed = await repository.SaveAsync(save, CancellationToken.None);

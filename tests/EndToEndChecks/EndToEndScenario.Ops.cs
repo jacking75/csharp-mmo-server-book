@@ -100,7 +100,8 @@ sealed partial class EndToEndScenario
             maintenance.EnsureSuccessStatusCode();
         }
 
-        var blockedLogin = await PostAsync("Login", new { email = maintenanceEmail, password = Password, clientVersion = ClientBuild.Version });
+        var blockedLogin = await PostAsync("Login",
+            new { email = maintenanceEmail, password = Password, clientVersion = ClientBuild.Version });
         if (ReadInt32(blockedLogin, "result") == 0)
         {
             throw new InvalidOperationException("Maintenance accepted a normal login.");
@@ -121,7 +122,8 @@ sealed partial class EndToEndScenario
             ban.EnsureSuccessStatusCode();
         }
 
-        var bannedLogin = await PostAsync("Login", new { email = maintenanceEmail, password = Password, clientVersion = ClientBuild.Version });
+        var bannedLogin = await PostAsync("Login",
+            new { email = maintenanceEmail, password = Password, clientVersion = ClientBuild.Version });
         if (ReadInt32(bannedLogin, "result") == 0)
         {
             throw new InvalidOperationException("Banned account was able to log in.");
@@ -186,7 +188,8 @@ sealed partial class EndToEndScenario
             await using var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT EventId FROM GameEvent WHERE EventType=@type AND CharacterId=@character AND IntA=@item ORDER BY EventId DESC LIMIT 1";
+            command.CommandText = "SELECT EventId FROM GameEvent WHERE EventType=@type AND CharacterId=@character AND IntA=@item"
+                + " ORDER BY EventId DESC LIMIT 1";
             command.Parameters.AddWithValue("@type", GameEventType.ItemLoss);
             command.Parameters.AddWithValue("@character", characterId);
             command.Parameters.AddWithValue("@item", itemCode);

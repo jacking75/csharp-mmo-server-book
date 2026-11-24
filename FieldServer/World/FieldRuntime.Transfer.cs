@@ -46,7 +46,8 @@ public sealed partial class FieldRuntime
 
         if (result != ChannelChangeResult.None)
         {
-            QueuePublic(player, new ChannelChangeResponse { Result = (short)result, ChannelId = _options.ChannelId }, PacketId.ChannelChangeResponse);
+            QueuePublic(player, new ChannelChangeResponse { Result = (short)result, ChannelId = _options.ChannelId },
+                PacketId.ChannelChangeResponse);
             return;
         }
 
@@ -139,7 +140,8 @@ public sealed partial class FieldRuntime
         }
     }
 
-    public Task<FieldJoinResponse> ActivateTransferAsync(FieldTransferCommitRequest transfer, FieldJoinRequest join, CancellationToken token)
+    public Task<FieldJoinResponse> ActivateTransferAsync(FieldTransferCommitRequest transfer, FieldJoinRequest join,
+        CancellationToken token)
         => OnLoopAsync<FieldJoinResponse>(done =>
         {
             var prepared = _transferReservations.Remove(transfer.TransferId, out var expiry) && expiry >= _time.GetUtcNow();

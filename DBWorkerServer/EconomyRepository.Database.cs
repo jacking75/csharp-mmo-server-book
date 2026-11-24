@@ -12,8 +12,8 @@ namespace DBWorkerServer;
 // ---- 공통 실행기: 멱등 영수증, DB 명령, 재시도, 실패 응답 ---------------------------------
 public sealed partial class EconomyRepository
 {
-    private async Task<CharacterServiceResponse<T>?> ReceiptAsync<T>(DbConnection c, DbTransaction t, string id, string operation, string hash,
-        CancellationToken token)
+    private async Task<CharacterServiceResponse<T>?> ReceiptAsync<T>(DbConnection c, DbTransaction t, string id, string operation,
+        string hash, CancellationToken token)
     {
         await using var command = Command(c, t, "SELECT Operation,PayloadHash,ResponseJson FROM OperationReceipt WHERE RequestId=@id");
         Add(command, "@id", id);
@@ -32,22 +32,26 @@ public sealed partial class EconomyRepository
         return JsonSerializer.Deserialize<CharacterServiceResponse<T>>(reader.GetString(2));
     }
 
-    private async Task<bool> ReserveReceiptAsync(DbConnection c, DbTransaction t, string id, string operation, string hash, CancellationToken token)
+    private async Task<bool> ReserveReceiptAsync(DbConnection c, DbTransaction t, string id, string operation, string hash,
+        CancellationToken token)
     {
         try
         {
-            await ExecuteAsync(c, t, "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs) VALUES (@id,@operation,@hash,@empty,0)", token,
+            await ExecuteAsync(c, t, "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs)"
+                + " VALUES (@id,@operation,@hash,@empty,0)", token,
                 ("@id", id), ("@operation", operation), ("@hash", hash), ("@empty", string.Empty));
             return true;
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
         {
-            _logger.LogWarning(exception, "[EconomyRepository.ReserveReceipt] Same CommandId is already in progress. Operation: {Operation}", operation);
+            _logger.LogWarning(exception,
+                "[EconomyRepository.ReserveReceipt] Same CommandId is already in progress. Operation: {Operation}", operation);
             return false;
         }
     }
 
-    private Task CompleteReceiptAsync<T>(DbConnection c, DbTransaction t, string id, CharacterServiceResponse<T> response, CancellationToken token)
+    private Task CompleteReceiptAsync<T>(DbConnection c, DbTransaction t, string id, CharacterServiceResponse<T> response,
+        CancellationToken token)
         => ExecuteAsync(c, t, "UPDATE OperationReceipt SET ResponseJson=@json,CompletedAtUnixMs=@time WHERE RequestId=@id", token,
             ("@id", id), ("@json", JsonSerializer.Serialize(response)), ("@time", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
 
@@ -75,7 +79,8 @@ public sealed partial class EconomyRepository
         }
     }
 
-    private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string, object)[] parameters)
+    private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token,
+        params (string, object)[] parameters)
     {
         await using var command = Command(c, t, sql);
         foreach (var (name, value) in parameters)
@@ -86,7 +91,8 @@ public sealed partial class EconomyRepository
         return await command.ExecuteNonQueryAsync(token);
     }
 
-    private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string, object)[] parameters)
+    private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token,
+        params (string, object)[] parameters)
     {
         await using var command = Command(c, t, sql);
         foreach (var (name, value) in parameters)
@@ -105,7 +111,8 @@ public sealed partial class EconomyRepository
         command.Parameters.Add(parameter);
     }
 
-    private async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action, CancellationToken token)
+    private async Task<CharacterServiceResponse<T>> RetryDatabaseFailureAsync<T>(Func<Task<CharacterServiceResponse<T>>> action,
+        CancellationToken token)
     {
         CharacterServiceResponse<T>? last = null;
         for (var attempt = 1; attempt <= 3; attempt++)
@@ -130,19 +137,24 @@ public sealed partial class EconomyRepository
         _metrics.DatabaseError(RepositoryName, kind);
         if (LogThrottle.Shared.TryPass($"db:EconomyRepository:{operation}:{kind}", out var suppressed))
         {
-            _logger.LogError(exception, "[EconomyRepository.{Operation}] Database exception. Kind: {Kind} CommandId: {CommandId} Suppressed: {Suppressed}", operation, kind, id, suppressed);
+            _logger.LogError(exception,
+                "[EconomyRepository.{Operation}] Database exception. Kind: {Kind} CommandId: {CommandId} Suppressed: {Suppressed}",
+                operation, kind, id, suppressed);
         }
 
         return Fail<T>(EconomyResult.Unavailable, id);
     }
 
-    private static CharacterServiceResponse<T> Ok<T>(T data, string commandId = "") => new() { Result = 0, Data = data, RequestId = commandId };
+    private static CharacterServiceResponse<T> Ok<T>(T data, string commandId = "")
+        => new() { Result = 0, Data = data, RequestId = commandId };
 
-    private static CharacterServiceResponse<T> Fail<T>(EconomyResult result, string id = "") => new() { Result = (int)result, RequestId = id };
+    private static CharacterServiceResponse<T> Fail<T>(EconomyResult result, string id = "")
+        => new() { Result = (int)result, RequestId = id };
 
     private static bool ValidId(string id) => Guid.TryParseExact(id, "N", out _);
 
     private static bool ValidOwner(string id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 96;
 
-    private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant();
+    private static string Hash<T>(T value)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant();
 }

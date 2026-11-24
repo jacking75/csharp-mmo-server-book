@@ -41,7 +41,8 @@ public sealed partial class GmRepository(IRelationalConnectionFactory connection
             GmCharacterData data;
             await using (var command = Command(connection, null,
                 "SELECT Character.CharacterId,Character.AccountId,Character.Nickname,Character.Level,Character.Exp,Character.Gold,"
-                + "CharacterRuntime.MapId,CharacterRuntime.PositionX,CharacterRuntime.PositionY,CharacterRuntime.Hp,CharacterRuntime.OwnerId "
+                + "CharacterRuntime.MapId,CharacterRuntime.PositionX,CharacterRuntime.PositionY,"
+                + "CharacterRuntime.Hp,CharacterRuntime.OwnerId "
                 + "FROM Character LEFT JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId "
                 + "WHERE Character.CharacterId=@id AND Character.IsDelete=0"))
             {
@@ -158,7 +159,8 @@ public sealed partial class GmRepository(IRelationalConnectionFactory connection
         for (var remaining = request.Quantity; remaining > 0;)
         {
             var quantity = Math.Min(remaining, maxStack);
-            await ExecuteAsync(connection, transaction, "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
+            await ExecuteAsync(connection, transaction,
+                "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
                 ("@id", request.CharacterId), ("@code", request.ItemCode), ("@quantity", quantity));
             remaining -= quantity;
         }
@@ -194,7 +196,8 @@ public sealed partial class GmRepository(IRelationalConnectionFactory connection
     public Task<CharacterServiceResponse<object>> TransferCharacterAsync(GmCharacterTransferRequest request, CancellationToken token)
         => RetryDatabaseFailureAsync(() => TransferCharacterAttemptAsync(request, token), token);
 
-    private async Task<CharacterServiceResponse<object>> TransferCharacterAttemptAsync(GmCharacterTransferRequest request, CancellationToken token)
+    private async Task<CharacterServiceResponse<object>> TransferCharacterAttemptAsync(GmCharacterTransferRequest request,
+        CancellationToken token)
     {
         if (!Guid.TryParseExact(request.RequestId, "N", out _) || request.CharacterId <= 0 || request.TargetAccountId <= 0)
         {
@@ -247,7 +250,8 @@ public sealed partial class GmRepository(IRelationalConnectionFactory connection
             await CompleteReceiptAsync(connection, transaction, request.RequestId, response, token);
             await transaction.CommitAsync(token);
 
-            _logger.LogInformation("GM character transferred. Character={CharacterId} From={FromAccountId} To={ToAccountId} Reason={Reason}",
+            _logger.LogInformation(
+                "GM character transferred. Character={CharacterId} From={FromAccountId} To={ToAccountId} Reason={Reason}",
                 request.CharacterId, Convert.ToInt64(owner), request.TargetAccountId, request.Reason);
             return response;
         }

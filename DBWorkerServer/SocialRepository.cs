@@ -88,8 +88,8 @@ public sealed partial class SocialRepository(IRelationalConnectionFactory connec
         // 서로 등록하므로 상한도 양쪽 모두에게 지켜야 한다. 요청자만 보면 인기 있는 캐릭터의 목록은 끝없이 는다.
         foreach (var id in new[] { request.CharacterId, target.Value })
         {
-            var friendCount = Convert.ToInt32(await ScalarAsync(connection, null, "SELECT COUNT(*) FROM Friend WHERE CharacterId=@id", token,
-                ("@id", id)));
+            var friendCount = Convert.ToInt32(await ScalarAsync(connection, null, "SELECT COUNT(*) FROM Friend WHERE CharacterId=@id",
+                token, ("@id", id)));
             if (friendCount >= MaxFriends)
             {
                 return SocialResult.Full;
@@ -101,7 +101,8 @@ public sealed partial class SocialRepository(IRelationalConnectionFactory connec
             // 친구는 서로 등록한다. 한쪽만 걸어 두면 "내 목록에는 있는데 상대 목록에는 없는" 상태가 생긴다.
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            await ExecuteAsync(connection, transaction, "INSERT INTO Friend (CharacterId,FriendCharacterId,CreatedAtUnixMs) VALUES (@a,@b,@now)", token,
+            await ExecuteAsync(connection, transaction,
+                "INSERT INTO Friend (CharacterId,FriendCharacterId,CreatedAtUnixMs) VALUES (@a,@b,@now)", token,
                 ("@a", request.CharacterId), ("@b", target.Value), ("@now", now));
             await ExecuteAsync(connection, transaction,
                 "INSERT INTO Friend (CharacterId,FriendCharacterId,CreatedAtUnixMs) VALUES (@b,@a,@now)", token,
@@ -136,7 +137,8 @@ public sealed partial class SocialRepository(IRelationalConnectionFactory connec
     {
         var state = new SocialStateData();
         await ReadAsync(connection, null,
-            "SELECT Character.CharacterId,Character.Nickname,Character.Level FROM Friend JOIN Character ON Friend.FriendCharacterId=Character.CharacterId"
+            "SELECT Character.CharacterId,Character.Nickname,Character.Level"
+            + " FROM Friend JOIN Character ON Friend.FriendCharacterId=Character.CharacterId"
             + " WHERE Friend.CharacterId=@id AND Character.IsDelete=0 ORDER BY Character.Nickname", token,
             reader => state.Friends.Add(new FriendEntryData
             {
@@ -145,7 +147,8 @@ public sealed partial class SocialRepository(IRelationalConnectionFactory connec
                 Level = Convert.ToInt32(reader.GetValue(2)),
             }), ("@id", characterId));
 
-        var guild = await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token, ("@id", characterId));
+        var guild = await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token,
+            ("@id", characterId));
         if (guild is null)
         {
             return state;
@@ -161,7 +164,8 @@ public sealed partial class SocialRepository(IRelationalConnectionFactory connec
         }, ("@guild", guildId));
 
         await ReadAsync(connection, null,
-            "SELECT Character.CharacterId,Character.Nickname,Character.Level,GuildMember.MemberRank FROM GuildMember JOIN Character ON GuildMember.CharacterId=Character.CharacterId"
+            "SELECT Character.CharacterId,Character.Nickname,Character.Level,GuildMember.MemberRank"
+            + " FROM GuildMember JOIN Character ON GuildMember.CharacterId=Character.CharacterId"
             + " WHERE GuildMember.GuildId=@guild AND Character.IsDelete=0 ORDER BY GuildMember.MemberRank DESC,Character.Nickname", token,
             reader => state.GuildMembers.Add(new GuildMemberEntryData
             {
@@ -180,7 +184,8 @@ public sealed partial class SocialRepository(IRelationalConnectionFactory connec
             return null;
         }
 
-        var value = await ScalarAsync(connection, null, "SELECT CharacterId FROM Character WHERE Nickname=@name AND IsDelete=0", token, ("@name", nickname));
+        var value = await ScalarAsync(connection, null, "SELECT CharacterId FROM Character WHERE Nickname=@name AND IsDelete=0", token,
+            ("@name", nickname));
         return value is null ? null : Convert.ToInt64(value);
     }
 }

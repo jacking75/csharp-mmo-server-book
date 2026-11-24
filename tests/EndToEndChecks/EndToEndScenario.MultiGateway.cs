@@ -11,7 +11,8 @@ sealed partial class EndToEndScenario
         var secondSuffix = Guid.NewGuid().ToString("N")[..6];
         var secondEmail = $"e2e{secondSuffix}@example.com";
         var secondNickname = $"P{secondSuffix}";
-        await RequireSuccessAsync("Create second account", await PostAsync("CreateAccount", new { email = secondEmail, password = Password }));
+        await RequireSuccessAsync("Create second account",
+            await PostAsync("CreateAccount", new { email = secondEmail, password = Password }));
         var secondLogin = await RequireSuccessAsync("Login second account",
             await PostAsync("Login", new { email = secondEmail, password = Password, clientVersion = ClientBuild.Version }));
         var secondAccountId = ReadInt64(secondLogin, "accountId");
@@ -118,9 +119,14 @@ sealed partial class EndToEndScenario
     {
         var bodies = new[]
         {
-            ("CharacterList", $"{{\"accountId\":{_accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\",\"worldId\":1}}"),
-            ("DeleteCharacter", $"{{\"accountId\":{_accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\",\"worldId\":1,\"nickName\":\"{otherNickname}\"}}"),
-            ("EnterField", $"{{\"accountId\":{_accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\",\"worldId\":1,\"nickName\":\"{otherNickname}\"}}"),
+            ("CharacterList",
+                $"{{\"accountId\":{_accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\",\"worldId\":1}}"),
+            ("DeleteCharacter",
+                $"{{\"accountId\":{_accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\","
+                + $"\"worldId\":1,\"nickName\":\"{otherNickname}\"}}"),
+            ("EnterField",
+                $"{{\"accountId\":{_accountId},\"accountId\":{otherAccountId},\"authToken\":\"{otherAuthToken}\","
+                + $"\"worldId\":1,\"nickName\":\"{otherNickname}\"}}"),
         };
         foreach (var (path, json) in bodies)
         {

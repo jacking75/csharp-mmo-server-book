@@ -61,7 +61,8 @@ sealed partial class EndToEndScenario
         _accountId = ReadInt64(login, "accountId");
         _authToken = ReadString(login, "authToken");
 
-        _worlds = await RequireSuccessAsync("WorldList", await PostAsync("WorldList", new { accountId = _accountId, authToken = _authToken }));
+        _worlds = await RequireSuccessAsync("WorldList",
+            await PostAsync("WorldList", new { accountId = _accountId, authToken = _authToken }));
         if (_worlds.GetProperty("worldList").GetArrayLength() < 2)
         {
             throw new InvalidOperationException("WorldList did not return both local worlds.");

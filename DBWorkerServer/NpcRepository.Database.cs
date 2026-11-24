@@ -66,10 +66,12 @@ public sealed partial class NpcRepository
         _metrics.DatabaseError(RepositoryName, kind);
         if (LogThrottle.Shared.TryPass($"db:NpcRepository:{operation}:{kind}", out var suppressed))
         {
-            _logger.LogError(exception, "[NpcRepository.{Operation}] Database exception. Kind: {Kind} Suppressed: {Suppressed}", operation, kind, suppressed);
+            _logger.LogError(exception, "[NpcRepository.{Operation}] Database exception. Kind: {Kind} Suppressed: {Suppressed}",
+                operation, kind, suppressed);
         }
 
-        return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure);
+        return Fail<T>(
+            kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure);
     }
 
     private static CharacterServiceResponse<T> Ok<T>(T data, string id = "")

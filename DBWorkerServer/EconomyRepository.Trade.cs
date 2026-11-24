@@ -92,7 +92,8 @@ public sealed partial class EconomyRepository
     private static bool ValidTradeRequest(TradeSettleRequestData request)
         => ValidId(request.CommandId) && request.LeftCharacterId > 0 && request.RightCharacterId > 0
             && request.LeftCharacterId != request.RightCharacterId && request.LeftGold >= 0 && request.RightGold >= 0
-            && ValidOwner(request.LeftOwnerId) && request.LeftOwnerEpoch > 0 && ValidOwner(request.RightOwnerId) && request.RightOwnerEpoch > 0;
+            && ValidOwner(request.LeftOwnerId) && request.LeftOwnerEpoch > 0
+            && ValidOwner(request.RightOwnerId) && request.RightOwnerEpoch > 0;
 
     /// <summary>
     /// 두 캐릭터를 CharacterId 오름차순으로 먼저 잠그면서 writer lease(주인·epoch·시한)를 확인한다.
@@ -105,13 +106,17 @@ public sealed partial class EconomyRepository
         long? leftGold, rightGold;
         if (request.LeftCharacterId < request.RightCharacterId)
         {
-            leftGold = await OwnedGoldAsync(connection, transaction, request.LeftCharacterId, request.LeftOwnerId, request.LeftOwnerEpoch, now, token);
-            rightGold = await OwnedGoldAsync(connection, transaction, request.RightCharacterId, request.RightOwnerId, request.RightOwnerEpoch, now, token);
+            leftGold = await OwnedGoldAsync(
+                connection, transaction, request.LeftCharacterId, request.LeftOwnerId, request.LeftOwnerEpoch, now, token);
+            rightGold = await OwnedGoldAsync(
+                connection, transaction, request.RightCharacterId, request.RightOwnerId, request.RightOwnerEpoch, now, token);
         }
         else
         {
-            rightGold = await OwnedGoldAsync(connection, transaction, request.RightCharacterId, request.RightOwnerId, request.RightOwnerEpoch, now, token);
-            leftGold = await OwnedGoldAsync(connection, transaction, request.LeftCharacterId, request.LeftOwnerId, request.LeftOwnerEpoch, now, token);
+            rightGold = await OwnedGoldAsync(
+                connection, transaction, request.RightCharacterId, request.RightOwnerId, request.RightOwnerEpoch, now, token);
+            leftGold = await OwnedGoldAsync(
+                connection, transaction, request.LeftCharacterId, request.LeftOwnerId, request.LeftOwnerEpoch, now, token);
         }
 
         return (leftGold, rightGold);
@@ -143,7 +148,8 @@ public sealed partial class EconomyRepository
             return false;
         }
 
-        if (await ScalarAsync(connection, transaction, "SELECT Slot FROM CharacterEquipment WHERE CharacterId=@id AND CharacterItemId=@item", token,
+        if (await ScalarAsync(connection, transaction,
+                "SELECT Slot FROM CharacterEquipment WHERE CharacterId=@id AND CharacterItemId=@item", token,
                 ("@id", characterId), ("@item", characterItemId)) is not null)
         {
             return false;

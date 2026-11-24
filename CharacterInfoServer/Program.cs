@@ -74,12 +74,15 @@ try
 
     app.MapPost("/internal/characters/list", async (HttpRequest h, CharacterListRequest r, CharacterInfoService s, CancellationToken t) =>
         !Authorized(h) ? Denied() : Results.Ok(await s.ListAsync(r, t)));
-    app.MapPost("/internal/characters/defaults", async (HttpRequest h, CharacterDefaultsRequest r, CharacterInfoService s, CancellationToken t) =>
-        !Authorized(h) ? Denied() : Results.Ok(await s.DefaultsAsync(r, t)));
-    app.MapPost("/internal/characters/create", async (HttpRequest h, CharacterCreateRequest r, CharacterInfoService s, CancellationToken t) =>
-        !Authorized(h) ? Denied() : Results.Ok(await s.CreateAsync(r, t)));
-    app.MapPost("/internal/characters/delete", async (HttpRequest h, CharacterDeleteRequest r, CharacterInfoService s, CancellationToken t) =>
-        !Authorized(h) ? Denied() : Results.Ok(await s.DeleteAsync(r, t)));
+    app.MapPost("/internal/characters/defaults",
+        async (HttpRequest h, CharacterDefaultsRequest r, CharacterInfoService s, CancellationToken t) =>
+            !Authorized(h) ? Denied() : Results.Ok(await s.DefaultsAsync(r, t)));
+    app.MapPost("/internal/characters/create",
+        async (HttpRequest h, CharacterCreateRequest r, CharacterInfoService s, CancellationToken t) =>
+            !Authorized(h) ? Denied() : Results.Ok(await s.CreateAsync(r, t)));
+    app.MapPost("/internal/characters/delete",
+        async (HttpRequest h, CharacterDeleteRequest r, CharacterInfoService s, CancellationToken t) =>
+            !Authorized(h) ? Denied() : Results.Ok(await s.DeleteAsync(r, t)));
     app.MapPost("/internal/characters/entry", async (HttpRequest h, CharacterEntryRequest r, CharacterInfoService s, CancellationToken t) =>
         !Authorized(h) ? Denied() : Results.Ok(await s.EntryAsync(r, t)));
 
@@ -88,8 +91,9 @@ try
         !Authorized(h) ? Denied() : Results.Ok(await w.PostAsync<GmCharacterData>(r.WorldId, "/internal/gm/character", r, t)));
     app.MapPost("/internal/gm/item", async (HttpRequest h, GmItemGrantRequest r, DbWorkerClient w, CancellationToken t) =>
         !Authorized(h) ? Denied() : Results.Ok(await w.PostAsync<object>(r.WorldId, "/internal/gm/item", r, t)));
-    app.MapPost("/internal/gm/character/transfer", async (HttpRequest h, GmCharacterTransferRequest r, DbWorkerClient w, CancellationToken t) =>
-        !Authorized(h) ? Denied() : Results.Ok(await w.PostAsync<object>(r.WorldId, "/internal/gm/character/transfer", r, t)));
+    app.MapPost("/internal/gm/character/transfer",
+        async (HttpRequest h, GmCharacterTransferRequest r, DbWorkerClient w, CancellationToken t) =>
+            !Authorized(h) ? Denied() : Results.Ok(await w.PostAsync<object>(r.WorldId, "/internal/gm/character/transfer", r, t)));
 
     app.Run();
 }

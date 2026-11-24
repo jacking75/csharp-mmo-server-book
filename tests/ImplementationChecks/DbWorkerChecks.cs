@@ -378,7 +378,8 @@ internal static class DbWorkerChecks
     private static async Task InsertReceiptAsync(DbConnection connection, string requestId, long completedAtUnixMs)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs) VALUES ($id,'check',$hash,'{}',$time)";
+        command.CommandText = "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs)"
+            + " VALUES ($id,'check',$hash,'{}',$time)";
         command.Parameters.Add(new SqliteParameter("$id", requestId));
         command.Parameters.Add(new SqliteParameter("$hash", new string('0', 64)));
         command.Parameters.Add(new SqliteParameter("$time", completedAtUnixMs));

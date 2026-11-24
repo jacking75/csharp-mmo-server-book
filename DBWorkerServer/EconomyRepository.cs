@@ -33,8 +33,8 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
         "CompletedAtUnixMs", "CharacterEquipment", "ExpiresAtUnixMs", "ClaimedAtUnixMs", "CharacterItemId",
         "OperationReceipt", "ItemQuantity", "SentAtUnixMs", "CharacterItem", "SenderName", "PayloadHash",
         "ResponseJson", "CharacterId", "CharacterRuntime", "Character", "RequestId", "Operation", "Tradable", "Quantity",
-        "LeaseExpiresAtUnixMs", "OwnerEpoch", "OwnerId", "IsDelete", "MaxStack", "ItemCode", "MailId", "Status", "Price", "Title", "Body", "Gold", "Mail",
-        "Item", "Code", "Slot", "Name", "Type", "ImageNumber", "LimitLevel", "Attack", "Defence", "Rarity"
+        "LeaseExpiresAtUnixMs", "OwnerEpoch", "OwnerId", "IsDelete", "MaxStack", "ItemCode", "MailId", "Status", "Price", "Title",
+        "Body", "Gold", "Mail", "Item", "Code", "Slot", "Name", "Type", "ImageNumber", "LimitLevel", "Attack", "Defence", "Rarity"
     ];
 
     // ---- 상점 -------------------------------------------------------------------------------
@@ -123,12 +123,14 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
     }
 
     /// <summary>상점 목록. 이 상점이 파는 물건만 살 수 있게 표시한다.</summary>
-    private async Task<CharacterServiceResponse<ShopResultData>> ListShopAsync(TownService service, ShopCommandRequestData request, CancellationToken token)
+    private async Task<CharacterServiceResponse<ShopResultData>> ListShopAsync(TownService service, ShopCommandRequestData request,
+        CancellationToken token)
     {
         await using var master = await connections.OpenReadAsync("Master", token);
         var entries = new List<ShopEntry>();
         await ReadAsync(master, null,
-            "SELECT Code,Name,Type,ImageNumber,Price,LimitLevel,Attack,Defence,Rarity FROM Item WHERE Tradable=1 AND Price>0 ORDER BY Code", token,
+            "SELECT Code,Name,Type,ImageNumber,Price,LimitLevel,Attack,Defence,Rarity FROM Item"
+            + " WHERE Tradable=1 AND Price>0 ORDER BY Code", token,
             reader => entries.Add(new ShopEntry
             {
                 Code = Convert.ToInt32(reader.GetValue(0)),
@@ -196,7 +198,8 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
         }
 
         // 장착 중인 아이템은 팔 수 없다. 먼저 벗어야 한다 — 장착 상태로 사라지면 장비 슬롯이 없는 아이템을 가리킨다.
-        if (await ScalarAsync(connection, transaction, "SELECT Slot FROM CharacterEquipment WHERE CharacterId=@id AND CharacterItemId=@item", token,
+        if (await ScalarAsync(connection, transaction,
+                "SELECT Slot FROM CharacterEquipment WHERE CharacterId=@id AND CharacterItemId=@item", token,
                 ("@id", request.CharacterId), ("@item", request.CharacterItemId)) is not null)
         {
             return Fail<ShopResultData>(EconomyResult.Equipped, request.CommandId);
@@ -248,8 +251,8 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
     // ---- 공통 -------------------------------------------------------------------------------
 
     /// <summary>writer lease를 쥔 소유자에게만 현재 골드를 돌려준다. 아니면 null이다.</summary>
-    private async Task<long?> OwnedGoldAsync(DbConnection connection, DbTransaction transaction, long characterId, string ownerId, long ownerEpoch,
-        long now, CancellationToken token)
+    private async Task<long?> OwnedGoldAsync(DbConnection connection, DbTransaction transaction, long characterId, string ownerId,
+        long ownerEpoch, long now, CancellationToken token)
     {
         await using var command = Command(connection, transaction,
             "SELECT Character.Gold FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
@@ -277,21 +280,24 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
             return null;
         }
 
-        return (Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)) == 1, Math.Max(1, Convert.ToInt32(reader.GetValue(2))));
+        return (Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)) == 1,
+            Math.Max(1, Convert.ToInt32(reader.GetValue(2))));
     }
 
-    private async Task<int> InventoryCountAsync(DbConnection connection, DbTransaction transaction, long characterId, CancellationToken token)
+    private async Task<int> InventoryCountAsync(DbConnection connection, DbTransaction transaction, long characterId,
+        CancellationToken token)
         => Convert.ToInt32(await ScalarAsync(connection, transaction,
             "SELECT COUNT(*) FROM CharacterItem WHERE CharacterId=@id AND Status=0", token, ("@id", characterId)));
 
     /// <summary>수량을 스택 상한 단위로 나눠 아이템 행을 넣는다.</summary>
-    private async Task InsertItemStacksAsync(DbConnection connection, DbTransaction transaction, long characterId, int itemCode, int totalQuantity,
-        int maxStack, CancellationToken token)
+    private async Task InsertItemStacksAsync(DbConnection connection, DbTransaction transaction, long characterId, int itemCode,
+        int totalQuantity, int maxStack, CancellationToken token)
     {
         for (var remaining = totalQuantity; remaining > 0;)
         {
             var quantity = Math.Min(remaining, maxStack);
-            await ExecuteAsync(connection, transaction, "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
+            await ExecuteAsync(connection, transaction,
+                "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
                 ("@id", characterId), ("@code", itemCode), ("@quantity", quantity));
             remaining -= quantity;
         }

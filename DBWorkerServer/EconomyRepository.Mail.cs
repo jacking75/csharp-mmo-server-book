@@ -111,9 +111,11 @@ public sealed partial class EconomyRepository
     public Task<CharacterServiceResponse<ShopResultData>> MailClaimAsync(MailClaimRequestData request, CancellationToken token)
         => RetryDatabaseFailureAsync(() => MailClaimAttemptAsync(request, token), token);
 
-    private async Task<CharacterServiceResponse<ShopResultData>> MailClaimAttemptAsync(MailClaimRequestData request, CancellationToken token)
+    private async Task<CharacterServiceResponse<ShopResultData>> MailClaimAttemptAsync(MailClaimRequestData request,
+        CancellationToken token)
     {
-        if (!ValidId(request.CommandId) || request.CharacterId <= 0 || request.MailId <= 0 || !ValidOwner(request.OwnerId) || request.OwnerEpoch <= 0)
+        if (!ValidId(request.CommandId) || request.CharacterId <= 0 || request.MailId <= 0 || !ValidOwner(request.OwnerId)
+            || request.OwnerEpoch <= 0)
         {
             return Fail<ShopResultData>(EconomyResult.InvalidRequest, request.CommandId);
         }
@@ -165,7 +167,8 @@ public sealed partial class EconomyRepository
 
             if (mail.ItemCode > 0 && mail.ItemQuantity > 0)
             {
-                var itemResult = await InsertMailItemAsync(connection, transaction, request.CharacterId, mail.ItemCode, mail.ItemQuantity, token);
+                var itemResult = await InsertMailItemAsync(
+                    connection, transaction, request.CharacterId, mail.ItemCode, mail.ItemQuantity, token);
                 if (itemResult != EconomyResult.None)
                 {
                     await transaction.RollbackAsync(token);
@@ -174,7 +177,8 @@ public sealed partial class EconomyRepository
             }
 
             // 수령 표시를 조건부로 건다. 두 요청이 같은 우편을 동시에 열어도 여기서 하나만 통과한다.
-            var claimed = await ExecuteAsync(connection, transaction, "UPDATE Mail SET ClaimedAtUnixMs=@now WHERE MailId=@mail AND ClaimedAtUnixMs=0", token,
+            var claimed = await ExecuteAsync(connection, transaction,
+                "UPDATE Mail SET ClaimedAtUnixMs=@now WHERE MailId=@mail AND ClaimedAtUnixMs=0", token,
                 ("@now", now), ("@mail", request.MailId));
             if (claimed != 1)
             {
@@ -191,7 +195,8 @@ public sealed partial class EconomyRepository
             await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
                 ("@gold", left), ("@id", request.CharacterId));
 
-            var response = Ok(new ShopResultData { Gold = left, ItemCode = mail.ItemCode, Quantity = mail.ItemQuantity }, request.CommandId);
+            var response = Ok(
+                new ShopResultData { Gold = left, ItemCode = mail.ItemCode, Quantity = mail.ItemQuantity }, request.CommandId);
             await CompleteReceiptAsync(connection, transaction, request.CommandId, response, token);
             await transaction.CommitAsync(token);
 
@@ -229,7 +234,8 @@ public sealed partial class EconomyRepository
     {
         var lockClause = dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE";
         await using var command = Command(connection, transaction,
-            "SELECT ItemCode,ItemQuantity,Gold,ClaimedAtUnixMs,ExpiresAtUnixMs FROM Mail WHERE MailId=@mail AND CharacterId=@id" + lockClause);
+            "SELECT ItemCode,ItemQuantity,Gold,ClaimedAtUnixMs,ExpiresAtUnixMs FROM Mail WHERE MailId=@mail AND CharacterId=@id"
+            + lockClause);
         Add(command, "@mail", request.MailId);
         Add(command, "@id", request.CharacterId);
         Add(command, "@now", now);

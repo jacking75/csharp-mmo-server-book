@@ -29,7 +29,8 @@ public sealed class SessionRateLimiter
     private readonly GatewayMetrics _metrics;
     private readonly ILogger<SessionRateLimiter> _logger;
 
-    public SessionRateLimiter(IOptions<GatewayOptions> options, TimeProvider time, GatewayMetrics metrics, ILogger<SessionRateLimiter> logger)
+    public SessionRateLimiter(IOptions<GatewayOptions> options, TimeProvider time, GatewayMetrics metrics,
+        ILogger<SessionRateLimiter> logger)
     {
         _options = options.Value;
         _time = time;

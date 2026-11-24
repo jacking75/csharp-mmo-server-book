@@ -42,7 +42,8 @@ public sealed class DbOperationProcessor(
     public bool ReportAnomaly(AnomalyReportRequest request) => _client.ReportAnomaly(request);
 
     public void Acquire(FieldJoinRequest request, string owner, Action<CharacterServiceResponse<RuntimeData>> done)
-        => Enqueue(DbLane.Admission, request.CharacterId, token => _client.Acquire(request, owner, token), Unavailable<RuntimeData>(), done);
+        => Enqueue(
+            DbLane.Admission, request.CharacterId, token => _client.Acquire(request, owner, token), Unavailable<RuntimeData>(), done);
 
     public void Save(PlayerSave state, DbLane lane, Action<CharacterServiceResponse<RuntimeData>> done)
         => Enqueue(lane, state.CharacterId, token => _client.Save(state, token), Unavailable<RuntimeData>(), done);

@@ -42,16 +42,18 @@ public sealed partial class FieldRuntime
     }
 
     private void LoadNpcSpawns()
-        => LoadCatalog<NpcSpawnCatalogData>("npc spawn", done => _dbWorker.NpcSpawns(_options.WorldId, _options.ServedMapIds, done), spawns =>
-        {
-            _world.LoadNpcs(spawns.Npcs);
-            _npcSpawnsLoaded = true;
-            _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}", _world.NpcCount, string.Join(",", _options.ServedMapIds));
-        });
+        => LoadCatalog<NpcSpawnCatalogData>("npc spawn", done => _dbWorker.NpcSpawns(_options.WorldId, _options.ServedMapIds, done),
+            spawns =>
+            {
+                _world.LoadNpcs(spawns.Npcs);
+                _npcSpawnsLoaded = true;
+                _logger.LogInformation("NPC spawns loaded. Count={Count} Maps={Maps}",
+                    _world.NpcCount, string.Join(",", _options.ServedMapIds));
+            });
 
     /// <summary>실패하면 1초, 2초, 4초... 최대 30초 간격으로 계속 다시 읽는다. 실패마다 지표를 올리고 오류 로그를 남긴다.</summary>
-    private void LoadCatalog<TData>(
-        string catalog, Action<Action<CharacterServiceResponse<TData>>> read, Action<TData> apply, int attempt = 1, double retryInSeconds = 1)
+    private void LoadCatalog<TData>(string catalog, Action<Action<CharacterServiceResponse<TData>>> read, Action<TData> apply,
+        int attempt = 1, double retryInSeconds = 1)
     {
         // 시도 한 번을 한 사건으로 묶는다. DB 스레드가 이 추적 문맥을 이어받아 DBWorker 호출에 싣고, 결과를 받을 때 다시 되살리므로
         // Field의 실패 로그와 DBWorker의 DB 오류 로그가 같은 상관 ID를 갖는다.
@@ -91,7 +93,8 @@ public sealed partial class FieldRuntime
                 }
 
                 _metrics.CatalogLoadFailed(catalog);
-                _logger.LogError("Catalog load failed; retrying. Catalog={Catalog} Attempt={Attempt} Result={Result} RetryInSeconds={Seconds}",
+                _logger.LogError(
+                    "Catalog load failed; retrying. Catalog={Catalog} Attempt={Attempt} Result={Result} RetryInSeconds={Seconds}",
                     catalog, attempt, loaded.Result, retryInSeconds);
                 return false;
             }

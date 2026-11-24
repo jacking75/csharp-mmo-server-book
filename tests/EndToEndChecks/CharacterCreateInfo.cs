@@ -19,7 +19,8 @@ sealed record CharacterCreateInfo(
     int Armor,
     int Helmet)
 {
-    public static CharacterCreateInfo FromDefaults(JsonElement look, string nickname, CharacterBodyType bodyType, CharacterClassCode classCode)
+    public static CharacterCreateInfo FromDefaults(JsonElement look, string nickname, CharacterBodyType bodyType,
+        CharacterClassCode classCode)
         => new(
             nickname,
             (byte)bodyType,

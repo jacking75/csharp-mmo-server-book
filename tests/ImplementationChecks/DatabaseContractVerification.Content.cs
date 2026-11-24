@@ -76,9 +76,12 @@ internal static partial class DatabaseContractVerification
         await using var master = await allConnections.OpenAsync("Master");
         await ExecuteAsync(master, $"UPDATE {q("Item")} SET {q("Price")}=10,{q("Tradable")}=1 WHERE {q("Code")} IN (2101,2102)");
         await ExecuteAsync(master,
-            $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")}) VALUES (2104,'Hat','Contract Hat',0,0,1,10,2,0,4,4)");
+            $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},"
+            + $"{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")})"
+            + $" VALUES (2104,'Hat','Contract Hat',0,0,1,10,2,0,4,4)");
         await ExecuteAsync(master,
-            $"INSERT INTO {q("Quest")} ({q("QuestId")},{q("Name")},{q("Kind")},{q("TargetId")},{q("TargetCount")},{q("RequiredLevel")},{q("RewardExp")},{q("RewardGold")},{q("RewardItemCode")},{q("Enabled")}) "
+            $"INSERT INTO {q("Quest")} ({q("QuestId")},{q("Name")},{q("Kind")},{q("TargetId")},{q("TargetCount")},"
+            + $"{q("RequiredLevel")},{q("RewardExp")},{q("RewardGold")},{q("RewardItemCode")},{q("Enabled")}) "
             + $"SELECT 7001,'Contract Quest',0,1,1,1,1,1,0,1 WHERE NOT EXISTS (SELECT 1 FROM {q("Quest")} WHERE {q("QuestId")}=7001)");
     }
 
@@ -96,9 +99,11 @@ internal static partial class DatabaseContractVerification
             ("@id", rightId));
 
         var leftItemId = Convert.ToInt64(await ScalarAsync(game,
-            $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2101 ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
+            $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2101"
+            + $" ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
         var rightItemId = Convert.ToInt64(await ScalarAsync(game,
-            $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2102 ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", rightId)));
+            $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2102"
+            + $" ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", rightId)));
         return (leftItemId, rightItemId);
     }
 
@@ -152,10 +157,12 @@ internal static partial class DatabaseContractVerification
         long boundItemId;
         await using (var game = await allConnections.OpenAsync("Game1"))
         {
-            await ExecuteAsync(game, $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2103,1)",
+            await ExecuteAsync(game,
+                $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2103,1)",
                 ("@id", leftId));
             boundItemId = Convert.ToInt64(await ScalarAsync(game,
-                $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2103 ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
+                $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2103"
+                + $" ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
         }
 
         var boundTrade = await economy.TradeSettleAsync(
@@ -226,14 +233,16 @@ internal static partial class DatabaseContractVerification
             economy.ShopAsync(Purchase(), CancellationToken.None));
         Require(purchases.Count(result => result.Result == 0) == 1
             && purchases.Count(result => result.Result == (int)EconomyResult.NotEnoughGold) == 1,
-            $"content contract: concurrent shop purchase spent gold more than once. Results={string.Join(',', purchases.Select(result => result.Result))}");
+            $"content contract: concurrent shop purchase spent gold more than once."
+            + $" Results={string.Join(',', purchases.Select(result => result.Result))}");
 
         var sent = await economy.MailSendAsync(new MailSendRequestData
         {
             WorldId = 1, CharacterId = parties.LeftId, CommandId = Guid.NewGuid().ToString("N"), SenderName = "ops",
             Title = "contract", Body = "v07", Gold = 5, ExpiresInDays = 1,
         }, CancellationToken.None);
-        var mails = await economy.MailListAsync(new MailListRequestData { WorldId = 1, CharacterId = parties.LeftId }, CancellationToken.None);
+        var mails = await economy.MailListAsync(
+            new MailListRequestData { WorldId = 1, CharacterId = parties.LeftId }, CancellationToken.None);
         var mail = mails.Data!.Mails.Single(entry => entry.Title == "contract");
 
         MailClaimRequestData Claim() => new()
@@ -247,7 +256,8 @@ internal static partial class DatabaseContractVerification
             economy.MailClaimAsync(Claim(), CancellationToken.None));
         Require(sent.Result == 0 && claims.Count(result => result.Result == 0) == 1
             && claims.Count(result => result.Result == (int)EconomyResult.AlreadyClaimed) == 1,
-            $"content contract: mail claim was not exactly once. Sent={sent.Result} Claims={string.Join(',', claims.Select(result => result.Result))}");
+            $"content contract: mail claim was not exactly once. Sent={sent.Result}"
+            + $" Claims={string.Join(',', claims.Select(result => result.Result))}");
     }
 
     private static async Task VerifyFriendTransactionsAsync(RelationalConnectionFactory connections,
@@ -302,7 +312,8 @@ internal static partial class DatabaseContractVerification
         await using (var game = await allConnections.OpenAsync("Game1"))
         {
             await ExecuteAsync(game,
-                $"UPDATE {q("CharacterRuntime")} SET {q("OwnerId")}='dead-field',{q("LeaseExpiresAtUnixMs")}=0 WHERE {q("CharacterId")}=@id",
+                $"UPDATE {q("CharacterRuntime")} SET {q("OwnerId")}='dead-field',{q("LeaseExpiresAtUnixMs")}=0"
+                + $" WHERE {q("CharacterId")}=@id",
                 ("@id", rightId));
         }
 
@@ -327,7 +338,8 @@ internal static partial class DatabaseContractVerification
 
         await using var log = await allConnections.OpenAsync("Log");
         var occurrences = await ScalarAsync(log,
-            $"SELECT {q("Occurrences")} FROM {q("AnomalyReport")} WHERE {q("WorldId")}=1 AND {q("CharacterId")}=@id AND {q("Kind")}='v07-race'",
+            $"SELECT {q("Occurrences")} FROM {q("AnomalyReport")}"
+            + $" WHERE {q("WorldId")}=1 AND {q("CharacterId")}=@id AND {q("Kind")}='v07-race'",
             ("@id", leftId));
         Require(Convert.ToInt32(occurrences) == 2, "content contract: anomaly occurrences were not accumulated.");
     }

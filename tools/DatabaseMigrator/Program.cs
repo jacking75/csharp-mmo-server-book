@@ -5,7 +5,8 @@ using Microsoft.Extensions.Options;
 using SharedPersistence;
 
 // 사용 예
-//   dotnet DatabaseMigrator.dll --provider Sqlite --database account --connection "Data Source=account.db;Mode=ReadWrite" --data-directory .local-data/sqlite --up
+//   dotnet DatabaseMigrator.dll --provider Sqlite --database account --connection "Data Source=account.db;Mode=ReadWrite"
+//     --data-directory .local-data/sqlite --up
 //   dotnet DatabaseMigrator.dll --provider MySql --database game --connection "Server=...;Database=game1" --status
 //   dotnet DatabaseMigrator.dll --provider PostgreSql --database master --connection "Host=..." --down --to 3
 //   dotnet DatabaseMigrator.dll --provider MySql --database game --connection "..." --up --allow-contract

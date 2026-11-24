@@ -70,7 +70,8 @@ public sealed partial class FieldRuntime
     }
 
     // 로직 스레드에서만 호출한다. 통과하면 쿨다운이 시작되고 적용할 스킬과 최종 위력을 돌려준다.
-    private (SkillUseResult Result, SkillData? Skill, int Power) AcceptSkill(string admissionId, PlayerState player, UseSkillRequest request)
+    private (SkillUseResult Result, SkillData? Skill, int Power) AcceptSkill(string admissionId, PlayerState player,
+        UseSkillRequest request)
     {
         if (!_world.TryGet(admissionId, out var current) || current != player || player.Transferring || player.Dead)
         {

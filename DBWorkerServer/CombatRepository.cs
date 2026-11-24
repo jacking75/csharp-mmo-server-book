@@ -39,7 +39,8 @@ public sealed partial class CombatRepository(IRelationalConnectionFactory connec
             var data = new CombatCatalogData();
 
             await ReadAsync(connection, null,
-                "SELECT ClassCode,Level,MaxHp,Attack,Defence,MoveSpeed,AttackRange,AttackCooldownMs FROM ClassStat ORDER BY ClassCode,Level", token,
+                "SELECT ClassCode,Level,MaxHp,Attack,Defence,MoveSpeed,AttackRange,AttackCooldownMs"
+                + " FROM ClassStat ORDER BY ClassCode,Level", token,
                 reader => data.ClassStats.Add(new ClassStatData
                 {
                     ClassCode = Convert.ToByte(reader.GetValue(0)),
@@ -60,7 +61,8 @@ public sealed partial class CombatRepository(IRelationalConnectionFactory connec
                 }));
 
             await ReadAsync(connection, null,
-                "SELECT NpcTypeId,Name,MaxHp,Attack,Defence,ExpReward,GoldReward,RespawnMs,AttackCooldownMs FROM NpcType ORDER BY NpcTypeId", token,
+                "SELECT NpcTypeId,Name,MaxHp,Attack,Defence,ExpReward,GoldReward,RespawnMs,AttackCooldownMs"
+                + " FROM NpcType ORDER BY NpcTypeId", token,
                 reader => data.NpcTypes.Add(new NpcTypeData
                 {
                     NpcTypeId = Convert.ToInt32(reader.GetValue(0)),
@@ -180,9 +182,11 @@ public sealed partial class CombatRepository(IRelationalConnectionFactory connec
         }
     }
 
-    private async Task<bool> HoldsLeaseAsync(DbConnection connection, DbTransaction transaction, ItemDiscardRequest request, long now, CancellationToken token)
+    private async Task<bool> HoldsLeaseAsync(DbConnection connection, DbTransaction transaction, ItemDiscardRequest request, long now,
+        CancellationToken token)
         => await ScalarAsync(connection, transaction,
-            "SELECT CharacterId FROM CharacterRuntime WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch AND LeaseExpiresAtUnixMs>=@now", token,
+            "SELECT CharacterId FROM CharacterRuntime"
+            + " WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch AND LeaseExpiresAtUnixMs>=@now", token,
             ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@now", now)) is not null;
 
     private async Task<bool> IsEquippedAsync(DbConnection connection, DbTransaction transaction, long characterId, long characterItemId,

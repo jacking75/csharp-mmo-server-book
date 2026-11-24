@@ -47,7 +47,8 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
         }, token);
 
     public CharacterServiceResponse<EquipmentStateData> LoadEquipment(int worldId, long characterId, CancellationToken token)
-        => Post<EquipmentStateData>("internal/equipment/load", new EquipmentLoadRequest { WorldId = worldId, CharacterId = characterId }, token);
+        => Post<EquipmentStateData>(
+            "internal/equipment/load", new EquipmentLoadRequest { WorldId = worldId, CharacterId = characterId }, token);
 
     public CharacterServiceResponse<EquipmentStateData> ChangeEquipment(EquipmentSaveRequest request, CancellationToken token)
         => Post<EquipmentStateData>("internal/equipment/change", request, token);
@@ -113,7 +114,10 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     {
         try
         {
-            using var message = new HttpRequestMessage(HttpMethod.Post, "internal/anomaly/report") { Content = JsonContent.Create(request) };
+            using var message = new HttpRequestMessage(HttpMethod.Post, "internal/anomaly/report")
+            {
+                Content = JsonContent.Create(request)
+            };
             message.Headers.Add(InternalSecurity.KeyHeader, _options.DbWorkerInternalKey);
             message.Headers.Add(InternalSecurity.CallerHeader, "field");
             using var response = _client.Send(message);

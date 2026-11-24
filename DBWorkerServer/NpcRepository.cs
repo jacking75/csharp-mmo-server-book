@@ -47,7 +47,8 @@ public sealed partial class NpcRepository(
                 "INSERT INTO NpcMapLease (MapId,OwnerEpoch) SELECT @map,0 WHERE NOT EXISTS (SELECT 1 FROM NpcMapLease WHERE MapId=@map)",
                 token, ("@map", request.MapId));
             var rows = await Execute(c, t,
-                "UPDATE NpcMapLease SET OwnerId=@owner,OwnerEpoch=OwnerEpoch+1,LeaseExpiresAtUnixMs=@expiry WHERE MapId=@map AND (OwnerId IS NULL OR LeaseExpiresAtUnixMs < @now)",
+                "UPDATE NpcMapLease SET OwnerId=@owner,OwnerEpoch=OwnerEpoch+1,LeaseExpiresAtUnixMs=@expiry"
+                + " WHERE MapId=@map AND (OwnerId IS NULL OR LeaseExpiresAtUnixMs < @now)",
                 token, ("@map", request.MapId), ("@owner", request.OwnerId), ("@expiry", expiry), ("@now", now));
             if (rows != 1)
             {
@@ -83,7 +84,8 @@ public sealed partial class NpcRepository(
 
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(c, null, token);
             var rows = await Execute(c, null,
-                "UPDATE NpcMapLease SET LeaseExpiresAtUnixMs=@expiry WHERE MapId=@map AND OwnerId=@owner AND OwnerEpoch=@epoch AND LeaseExpiresAtUnixMs>=@now",
+                "UPDATE NpcMapLease SET LeaseExpiresAtUnixMs=@expiry"
+                + " WHERE MapId=@map AND OwnerId=@owner AND OwnerEpoch=@epoch AND LeaseExpiresAtUnixMs>=@now",
                 token, ("@expiry", now + options.WriterLeaseSeconds * 1000L), ("@map", request.MapId),
                 ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@now", now));
 

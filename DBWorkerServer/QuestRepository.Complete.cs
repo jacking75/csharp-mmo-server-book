@@ -11,7 +11,8 @@ public sealed partial class QuestRepository
     public Task<CharacterServiceResponse<QuestCommandResultData>> CompleteAsync(QuestCommandRequestData request, CancellationToken token)
         => RetryDatabaseFailureAsync(() => CompleteAttemptAsync(request, token), token);
 
-    private async Task<CharacterServiceResponse<QuestCommandResultData>> CompleteAttemptAsync(QuestCommandRequestData request, CancellationToken token)
+    private async Task<CharacterServiceResponse<QuestCommandResultData>> CompleteAttemptAsync(QuestCommandRequestData request,
+        CancellationToken token)
     {
         if (!ValidCommand(request))
         {
@@ -40,7 +41,8 @@ public sealed partial class QuestRepository
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
 
             var payloadHash = Hash(request);
-            var existing = await ReceiptAsync<QuestCommandResultData>(connection, transaction, request.CommandId, "quest-complete", payloadHash, token);
+            var existing = await ReceiptAsync<QuestCommandResultData>(
+                connection, transaction, request.CommandId, "quest-complete", payloadHash, token);
             if (existing is not null)
             {
                 return existing;
@@ -72,7 +74,8 @@ public sealed partial class QuestRepository
             }
 
             if (definition.RewardItemCode > 0
-                && !await TryInsertRewardItemAsync(connection, transaction, request.CharacterId, definition.RewardItemCode, maxStack, token))
+                && !await TryInsertRewardItemAsync(
+                    connection, transaction, request.CharacterId, definition.RewardItemCode, maxStack, token))
             {
                 await transaction.RollbackAsync(token);
                 return Fail<QuestCommandResultData>(QuestResult.InventoryFull, request.CommandId);
@@ -91,10 +94,12 @@ public sealed partial class QuestRepository
                 level++;
             }
 
-            await ExecuteAsync(connection, transaction, "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
+            await ExecuteAsync(connection, transaction,
+                "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
                 ("@exp", exp), ("@level", level), ("@gold", gold), ("@id", request.CharacterId));
 
-            var learned = await LearnSkillsAsync(connection, transaction, request.CharacterId, skills.Data.Skills, level, classCode, now, token);
+            var learned = await LearnSkillsAsync(
+                connection, transaction, request.CharacterId, skills.Data.Skills, level, classCode, now, token);
 
             var response = Ok(new QuestCommandResultData
             {
@@ -140,8 +145,10 @@ public sealed partial class QuestRepository
         QuestCommandRequestData request, long now, CancellationToken token)
     {
         await using var command = Command(connection, transaction,
-            "SELECT Character.Level,Character.Exp,Character.Gold,Character.ClassCode FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
-            + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch"
+            "SELECT Character.Level,Character.Exp,Character.Gold,Character.ClassCode"
+            + " FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
+            + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner"
+            + " AND CharacterRuntime.OwnerEpoch=@epoch"
             + " AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now"
             + (dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE"));
         Add(command, "@id", request.CharacterId);
@@ -174,7 +181,8 @@ public sealed partial class QuestRepository
             return false;
         }
 
-        await ExecuteAsync(connection, transaction, "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
+        await ExecuteAsync(connection, transaction,
+            "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
             ("@id", characterId), ("@code", itemCode), ("@quantity", Math.Min(1, maxStack)));
         return true;
     }
@@ -184,11 +192,13 @@ public sealed partial class QuestRepository
         IEnumerable<SkillData> skills, int level, int classCode, long now, CancellationToken token)
     {
         var learned = new List<int>();
-        foreach (var skill in skills.Where(skill => skill.RequiredLevel <= level && (skill.ClassCode == classCode || skill.ClassCode == 255)))
+        foreach (var skill in skills.Where(skill => skill.RequiredLevel <= level
+            && (skill.ClassCode == classCode || skill.ClassCode == 255)))
         {
             var inserted = await ExecuteAsync(connection, transaction,
                 "INSERT INTO CharacterSkill (CharacterId,SkillId,SkillLevel,LearnedAtUnixMs)"
-                + " SELECT @id,@skill,1,@now WHERE NOT EXISTS (SELECT 1 FROM CharacterSkill WHERE CharacterId=@id AND SkillId=@skill)", token,
+                + " SELECT @id,@skill,1,@now"
+                + " WHERE NOT EXISTS (SELECT 1 FROM CharacterSkill WHERE CharacterId=@id AND SkillId=@skill)", token,
                 ("@id", characterId), ("@skill", skill.SkillId), ("@now", now));
             if (inserted == 1)
             {

@@ -182,7 +182,8 @@ static void MapInternalEndpoints(WebApplication app, InternalKeyRing acceptedKey
         return Results.Ok(await runtime.JoinAsync(join, token));
     });
 
-    app.MapPost("/internal/field/leave", async (HttpRequest request, FieldLeaveRequest leave, FieldRuntime runtime, CancellationToken token) =>
+    app.MapPost("/internal/field/leave", async (
+        HttpRequest request, FieldLeaveRequest leave, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request))
         {
@@ -198,7 +199,8 @@ static void MapInternalEndpoints(WebApplication app, InternalKeyRing acceptedKey
             ? Results.Ok(new { result = 0 }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
     });
 
-    app.MapPost("/internal/field/resume", async (HttpRequest request, FieldResumeRequest resume, FieldRuntime runtime, CancellationToken token) =>
+    app.MapPost("/internal/field/resume", async (
+        HttpRequest request, FieldResumeRequest resume, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request))
         {
@@ -215,7 +217,8 @@ static void MapInternalEndpoints(WebApplication app, InternalKeyRing acceptedKey
     });
 
     // GM이 DB를 직접 바꿨다. 들고 있는 사본을 다시 읽는다.
-    app.MapPost("/internal/field/refresh", async (HttpRequest request, FieldRefreshRequest refresh, FieldRuntime runtime, CancellationToken token) =>
+    app.MapPost("/internal/field/refresh", async (
+        HttpRequest request, FieldRefreshRequest refresh, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request))
         {
@@ -232,7 +235,8 @@ static void MapInternalEndpoints(WebApplication app, InternalKeyRing acceptedKey
     });
 
     // 파티가 바뀌었다. Field는 Redis를 보지 않으므로 명단은 이 경로로만 들어온다.
-    app.MapPost("/internal/field/party", async (HttpRequest request, FieldPartyRequest party, FieldRuntime runtime, CancellationToken token) =>
+    app.MapPost("/internal/field/party", async (
+        HttpRequest request, FieldPartyRequest party, FieldRuntime runtime, CancellationToken token) =>
     {
         if (!Authorized(request))
         {

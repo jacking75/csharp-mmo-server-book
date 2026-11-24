@@ -24,7 +24,8 @@ internal static class SqlIdentifierQuoter
 {
     private const int MaxCachedStatements = 4096;
 
-    private static readonly ConcurrentDictionary<(DatabaseProvider Provider, IReadOnlyList<string> Identifiers, string Sql), string> Cache = new();
+    private static readonly ConcurrentDictionary<(DatabaseProvider Provider, IReadOnlyList<string> Identifiers, string Sql), string> Cache =
+        new();
     private static readonly ConcurrentDictionary<IReadOnlyList<string>, Regex> Patterns = new();
 
     public static string Quote(string sql, IDatabaseDialect dialect, IReadOnlyList<string> identifiers)

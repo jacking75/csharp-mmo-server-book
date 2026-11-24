@@ -49,7 +49,8 @@ sealed partial class GatewaySession(TcpClient client, GatewayLink link) : IAsync
         catch (OperationCanceledException)
         {
             throw new InvalidOperationException(
-                $"Expected vision state was not received. Expected=[{string.Join(',', characterIds)}] RequireNpc={requireNpc} Seen={_lastSnapshot}");
+                $"Expected vision state was not received. Expected=[{string.Join(',', characterIds)}]"
+                + $" RequireNpc={requireNpc} Seen={_lastSnapshot}");
         }
     }
 

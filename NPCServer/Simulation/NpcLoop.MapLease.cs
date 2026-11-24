@@ -85,7 +85,8 @@ public sealed partial class NpcLoop
 
         PublishNpcCount();
         SetStatus(map, NpcLoopStatus.Running);
-        _log.LogInformation("NPC lease acquired. Map={MapId} OwnerEpoch={OwnerEpoch} NpcCount={NpcCount}", map.MapId, map.Epoch, map.Npcs.Count);
+        _log.LogInformation("NPC lease acquired. Map={MapId} OwnerEpoch={OwnerEpoch} NpcCount={NpcCount}",
+            map.MapId, map.Epoch, map.Npcs.Count);
     }
 
     /// <summary>

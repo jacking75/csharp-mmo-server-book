@@ -10,7 +10,8 @@ public sealed partial class CharacterRepository
 {
     private static readonly string[] InventoryTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem", "Material"];
 
-    public async Task<CharacterServiceResponse<EquipmentStateData>> LoadEquipmentAsync(EquipmentLoadRequest request, CancellationToken token)
+    public async Task<CharacterServiceResponse<EquipmentStateData>> LoadEquipmentAsync(EquipmentLoadRequest request,
+        CancellationToken token)
     {
         if (request.CharacterId <= 0)
         {
@@ -41,7 +42,8 @@ public sealed partial class CharacterRepository
     public Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAsync(EquipmentSaveRequest request, CancellationToken token)
         => RetryDatabaseFailureAsync(() => ChangeEquipmentAttemptAsync(request, token), token);
 
-    private async Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAttemptAsync(EquipmentSaveRequest request, CancellationToken token)
+    private async Task<CharacterServiceResponse<EquipmentStateData>> ChangeEquipmentAttemptAsync(EquipmentSaveRequest request,
+        CancellationToken token)
     {
         if (!ValidRequestId(request.CommandId) || request.CharacterId <= 0 || !ValidOwner(request.OwnerId)
             || request.OwnerEpoch <= 0 || !Enum.IsDefined((EquipmentSlotCode)request.Slot)
@@ -58,7 +60,8 @@ public sealed partial class CharacterRepository
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
 
             var payloadHash = Hash(request);
-            var existing = await ReceiptAsync<EquipmentStateData>(connection, transaction, request.CommandId, "equipment-change", payloadHash, token);
+            var existing = await ReceiptAsync<EquipmentStateData>(
+                connection, transaction, request.CommandId, "equipment-change", payloadHash, token);
             if (existing is not null)
             {
                 return existing;
@@ -72,7 +75,9 @@ public sealed partial class CharacterRepository
 
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
             var level = await ScalarAsync(connection, transaction,
-                "SELECT Level FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now",
+                "SELECT Level FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
+                + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner"
+                + " AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now",
                 token, ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch), ("@now", now));
             if (level is null)
             {
@@ -88,7 +93,8 @@ public sealed partial class CharacterRepository
 
             object itemValue = request.CharacterItemId == 0 ? DBNull.Value : request.CharacterItemId;
             var rows = await ExecuteAsync(connection, transaction,
-                "UPDATE CharacterEquipment SET CharacterItemId=@item, Version=Version+1 WHERE CharacterId=@id AND Slot=@slot AND Version=@version",
+                "UPDATE CharacterEquipment SET CharacterItemId=@item, Version=Version+1"
+                + " WHERE CharacterId=@id AND Slot=@slot AND Version=@version",
                 token, ("@item", itemValue), ("@id", request.CharacterId), ("@slot", request.Slot), ("@version", request.ExpectedVersion));
             if (rows != 1)
             {
@@ -186,7 +192,8 @@ public sealed partial class CharacterRepository
         };
     }
 
-    private async Task<CharacterIdentity> ReadIdentityAsync(DbConnection connection, DbTransaction? transaction, long characterId, CancellationToken token)
+    private async Task<CharacterIdentity> ReadIdentityAsync(DbConnection connection, DbTransaction? transaction, long characterId,
+        CancellationToken token)
     {
         await using var command = Command(connection, transaction,
             "SELECT BodyType,ClassCode,Gold FROM Character WHERE CharacterId=@id AND IsDelete=0");
@@ -201,11 +208,13 @@ public sealed partial class CharacterRepository
         return new CharacterIdentity(Convert.ToByte(reader.GetValue(0)), Convert.ToByte(reader.GetValue(1)), reader.GetInt64(2));
     }
 
-    private async Task<HairStyleOption> ReadHairStyleAsync(DbConnection connection, DbTransaction? transaction, long characterId, CancellationToken token)
+    private async Task<HairStyleOption> ReadHairStyleAsync(DbConnection connection, DbTransaction? transaction, long characterId,
+        CancellationToken token)
     {
         // CharacterLook에는 기존처럼 외형 아이템 코드를 저장하고, 전송할 때만 그림 번호로 바꾼다.
         int hairCode;
-        await using (var command = Command(connection, transaction, "SELECT HairStyle FROM CharacterLook WHERE CharacterId=@id AND IsDelete=0"))
+        await using (var command = Command(connection, transaction,
+            "SELECT HairStyle FROM CharacterLook WHERE CharacterId=@id AND IsDelete=0"))
         {
             Add(command, "@id", characterId);
             hairCode = Convert.ToInt32(await command.ExecuteScalarAsync(token));
@@ -221,7 +230,8 @@ public sealed partial class CharacterRepository
             ?? throw new InvalidDataException("저장된 머리 외형 코드가 마스터에 없다.");
     }
 
-    private async Task<List<OwnedItem>> ReadOwnedItemsAsync(DbConnection connection, DbTransaction? transaction, long characterId, CancellationToken token)
+    private async Task<List<OwnedItem>> ReadOwnedItemsAsync(DbConnection connection, DbTransaction? transaction, long characterId,
+        CancellationToken token)
     {
         await using var command = Command(connection, transaction,
             "SELECT CharacterItemId,Code,EnhanceLevel,Quantity FROM CharacterItem WHERE CharacterId=@id AND Status=0");
@@ -241,8 +251,8 @@ public sealed partial class CharacterRepository
         return owned;
     }
 
-    private async Task<List<EquipmentSlotData>> ReadEquippedSlotsAsync(DbConnection connection, DbTransaction? transaction, long characterId,
-        CancellationToken token)
+    private async Task<List<EquipmentSlotData>> ReadEquippedSlotsAsync(DbConnection connection, DbTransaction? transaction,
+        long characterId, CancellationToken token)
     {
         await using var command = Command(connection, transaction,
             "SELECT Slot,CharacterItemId,Version FROM CharacterEquipment WHERE CharacterId=@id ORDER BY Slot");

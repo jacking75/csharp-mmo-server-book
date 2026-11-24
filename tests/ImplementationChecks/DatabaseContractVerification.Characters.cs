@@ -15,7 +15,8 @@ internal static partial class DatabaseContractVerification
             .Select(index => accountRepository.CreateAccountAsync($"d{Guid.NewGuid():N}"[..13] + $"-{index}@example.com", "Pass1234!"));
         var accounts = await Task.WhenAll(accountCreates);
         Require(accounts.All(result => result.ErrorCode == ErrorCode.None && result.AccountId > 0),
-            $"concurrency: parallel account insert failed: {string.Join(',', accounts.Select(result => $"{result.ErrorCode}:{result.AccountId}"))}");
+            $"concurrency: parallel account insert failed: "
+            + $"{string.Join(',', accounts.Select(result => $"{result.ErrorCode}:{result.AccountId}"))}");
         Require(accounts.Select(result => result.AccountId).Distinct().Count() == accounts.Length, "concurrency: account IDs collided.");
         return accounts[0].AccountId;
     }
@@ -40,7 +41,8 @@ internal static partial class DatabaseContractVerification
             (byte)CharacterBodyType.Female, (byte)CharacterClassCode.Archer);
         var typedList = await firstWorld.ListAsync(accountId + 100, CancellationToken.None);
         Require(typed > 0
-            && typedList.Data?.Characters.Single() is { BodyType: (byte)CharacterBodyType.Female, ClassCode: (byte)CharacterClassCode.Archer },
+            && typedList.Data?.Characters.Single() is
+                { BodyType: (byte)CharacterBodyType.Female, ClassCode: (byte)CharacterClassCode.Archer },
             "seed data: character body/class contract failed.");
 
         var typedEquipment = await firstWorld.LoadEquipmentAsync(

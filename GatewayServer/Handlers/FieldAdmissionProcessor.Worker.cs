@@ -84,7 +84,9 @@ public sealed partial class FieldAdmissionProcessor
         }
 
         // 이 줄이 상관 추적의 시작점이다. Field·DBWorker의 요청 로그가 같은 상관 ID로 뒤를 잇는다.
-        _logger.LogInformation("Field admission requested. AccountId={AccountId} CharacterId={CharacterId} AdmissionId={AdmissionId} Kind={Kind} Result={Result}",
+        _logger.LogInformation(
+            "Field admission requested. AccountId={AccountId} CharacterId={CharacterId} AdmissionId={AdmissionId}"
+            + " Kind={Kind} Result={Result}",
             command.User.AccountId, command.User.CharacterId, command.AdmissionId, command.Kind, response.Result);
         _dispatcher.Enqueue(NetworkPacket.Internal(InternalPacketId.FieldAdmissionResult, command.SessionId,
             new FieldAdmissionWorkResult(command.SessionId, command.AdmissionId, response, false, false, command.ResumeToken)));

@@ -31,7 +31,8 @@ public sealed partial class CombatRepository
             await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
 
             var payloadHash = Hash(request);
-            var existing = await ReceiptAsync<CombatRewardData>(connection, transaction, request.RequestId, "combat-reward", payloadHash, token);
+            var existing = await ReceiptAsync<CombatRewardData>(
+                connection, transaction, request.RequestId, "combat-reward", payloadHash, token);
             if (existing is not null)
             {
                 return existing;
@@ -65,7 +66,8 @@ public sealed partial class CombatRepository
 
             var startLevel = level;
             (level, exp) = LevelUp(levels, level, exp);
-            await ExecuteAsync(connection, transaction, "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
+            await ExecuteAsync(connection, transaction,
+                "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
                 ("@exp", exp), ("@level", level), ("@gold", gold), ("@id", request.CharacterId));
 
             var partyRewards = await RewardPartyAsync(connection, transaction, request, share, levels, token);
@@ -74,10 +76,12 @@ public sealed partial class CombatRepository
             // 퀘스트 진행도를 같은 트랜잭션에서 올린다. 이미 열려 있는 트랜잭션이라 왕복이 늘지 않는다.
             if (request.NpcTypeId > 0)
             {
-                await quests.AdvanceKillProgressAsync(connection, transaction, request.CharacterId, request.NpcTypeId, questDefinitions, token);
+                await quests.AdvanceKillProgressAsync(
+                    connection, transaction, request.CharacterId, request.NpcTypeId, questDefinitions, token);
             }
 
-            var learned = await LearnUnlockedSkillsAsync(connection, transaction, request.CharacterId, skills, startLevel, level, now, token);
+            var learned = await LearnUnlockedSkillsAsync(
+                connection, transaction, request.CharacterId, skills, startLevel, level, now, token);
 
             var response = Ok(new CombatRewardData
             {
@@ -213,7 +217,8 @@ public sealed partial class CombatRepository
         foreach (var skill in skills.Where(skill => skill.RequiredLevel > startLevel && skill.RequiredLevel <= level))
         {
             await ExecuteAsync(connection, transaction,
-                "INSERT INTO CharacterSkill (CharacterId,SkillId,SkillLevel,LearnedAtUnixMs) SELECT @id,@skill,1,@now WHERE NOT EXISTS (SELECT 1 FROM CharacterSkill WHERE CharacterId=@id AND SkillId=@skill)", token,
+                "INSERT INTO CharacterSkill (CharacterId,SkillId,SkillLevel,LearnedAtUnixMs) SELECT @id,@skill,1,@now"
+                + " WHERE NOT EXISTS (SELECT 1 FROM CharacterSkill WHERE CharacterId=@id AND SkillId=@skill)", token,
                 ("@id", characterId), ("@skill", skill.SkillId), ("@now", now));
             learned.Add(skill.SkillId);
         }
@@ -295,8 +300,10 @@ public sealed partial class CombatRepository
         CombatRewardRequest request, long now, CancellationToken token)
     {
         await using var command = Command(connection, transaction,
-            "SELECT Character.Level,Character.Exp,Character.Gold FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
-            + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now"
+            "SELECT Character.Level,Character.Exp,Character.Gold"
+            + " FROM Character JOIN CharacterRuntime ON Character.CharacterId=CharacterRuntime.CharacterId"
+            + " WHERE Character.CharacterId=@id AND Character.IsDelete=0 AND CharacterRuntime.OwnerId=@owner"
+            + " AND CharacterRuntime.OwnerEpoch=@epoch AND CharacterRuntime.LeaseExpiresAtUnixMs>=@now"
             // 잠금 읽기다. 읽은 경험치·골드에 더해 절대값으로 쓰므로, 격리 수준에 기대지 않고 읽은 뒤 쓰기 전까지 아무도 바꾸지 못하게 한다.
             + (dialect.Provider == DatabaseProvider.Sqlite ? string.Empty : " FOR UPDATE"));
         Add(command, "@id", request.CharacterId);
@@ -320,10 +327,13 @@ public sealed partial class CombatRepository
     private async Task<bool> TryStackAsync(DbConnection connection, DbTransaction transaction, long characterId, int code, int maxStack,
         CancellationToken token)
         => maxStack > 1 && await ExecuteAsync(connection, transaction,
-            "UPDATE CharacterItem SET Quantity=Quantity+1 WHERE CharacterItemId=(SELECT picked FROM (SELECT CharacterItemId AS picked FROM CharacterItem WHERE CharacterId=@id AND Code=@code AND Status=0 AND Quantity<@max ORDER BY CharacterItemId LIMIT 1) AS pick)",
+            "UPDATE CharacterItem SET Quantity=Quantity+1 WHERE CharacterItemId=(SELECT picked FROM (SELECT CharacterItemId AS picked"
+            + " FROM CharacterItem WHERE CharacterId=@id AND Code=@code AND Status=0 AND Quantity<@max ORDER BY CharacterItemId LIMIT 1)"
+            + " AS pick)",
             token, ("@id", characterId), ("@code", code), ("@max", maxStack)) == 1;
 
-    private async Task<int> InventoryCountAsync(DbConnection connection, DbTransaction transaction, long characterId, CancellationToken token)
+    private async Task<int> InventoryCountAsync(DbConnection connection, DbTransaction transaction, long characterId,
+        CancellationToken token)
         => Convert.ToInt32(await ScalarAsync(connection, transaction,
             "SELECT COUNT(*) FROM CharacterItem WHERE CharacterId=@id AND Status=0", token, ("@id", characterId)));
 

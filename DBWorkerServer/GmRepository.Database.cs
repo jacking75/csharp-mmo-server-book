@@ -12,8 +12,8 @@ namespace DBWorkerServer;
 // 공통 실행기: 멱등 영수증, DB 명령, 재시도, 실패 응답.
 public sealed partial class GmRepository
 {
-    private async Task<CharacterServiceResponse<T>?> ReceiptAsync<T>(DbConnection c, DbTransaction t, string id, string operation, string hash,
-        CancellationToken token)
+    private async Task<CharacterServiceResponse<T>?> ReceiptAsync<T>(DbConnection c, DbTransaction t, string id, string operation,
+        string hash, CancellationToken token)
     {
         await using var command = Command(c, t, "SELECT Operation,PayloadHash,ResponseJson FROM OperationReceipt WHERE RequestId=@id");
         Add(command, "@id", id);
@@ -32,22 +32,26 @@ public sealed partial class GmRepository
         return JsonSerializer.Deserialize<CharacterServiceResponse<T>>(reader.GetString(2));
     }
 
-    private async Task<bool> ReserveReceiptAsync(DbConnection c, DbTransaction t, string id, string operation, string hash, CancellationToken token)
+    private async Task<bool> ReserveReceiptAsync(DbConnection c, DbTransaction t, string id, string operation, string hash,
+        CancellationToken token)
     {
         try
         {
-            await ExecuteAsync(c, t, "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs) VALUES (@id,@operation,@hash,@empty,0)", token,
+            await ExecuteAsync(c, t, "INSERT INTO OperationReceipt (RequestId,Operation,PayloadHash,ResponseJson,CompletedAtUnixMs)"
+                + " VALUES (@id,@operation,@hash,@empty,0)", token,
                 ("@id", id), ("@operation", operation), ("@hash", hash), ("@empty", string.Empty));
             return true;
         }
         catch (Exception exception) when (dialect.Classify(exception) == DatabaseErrorKind.DuplicateKey)
         {
-            _logger.LogWarning(exception, "[GmRepository.ReserveReceipt] Same RequestId is already in progress. RequestId: {RequestId}", id);
+            _logger.LogWarning(exception,
+                "[GmRepository.ReserveReceipt] Same RequestId is already in progress. RequestId: {RequestId}", id);
             return false;
         }
     }
 
-    private Task CompleteReceiptAsync<T>(DbConnection c, DbTransaction t, string id, CharacterServiceResponse<T> response, CancellationToken token)
+    private Task CompleteReceiptAsync<T>(DbConnection c, DbTransaction t, string id, CharacterServiceResponse<T> response,
+        CancellationToken token)
         => ExecuteAsync(c, t, "UPDATE OperationReceipt SET ResponseJson=@json,CompletedAtUnixMs=@time WHERE RequestId=@id", token,
             ("@id", id), ("@json", JsonSerializer.Serialize(response)), ("@time", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
 
@@ -59,7 +63,8 @@ public sealed partial class GmRepository
         return command;
     }
 
-    private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string, object)[] parameters)
+    private async Task<int> ExecuteAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token,
+        params (string, object)[] parameters)
     {
         await using var command = Command(c, t, sql);
         foreach (var (name, value) in parameters)
@@ -70,7 +75,8 @@ public sealed partial class GmRepository
         return await command.ExecuteNonQueryAsync(token);
     }
 
-    private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token, params (string, object)[] parameters)
+    private async Task<object?> ScalarAsync(DbConnection c, DbTransaction? t, string sql, CancellationToken token,
+        params (string, object)[] parameters)
     {
         await using var command = Command(c, t, sql);
         foreach (var (name, value) in parameters)
@@ -116,15 +122,21 @@ public sealed partial class GmRepository
         _metrics.DatabaseError(RepositoryName, kind);
         if (LogThrottle.Shared.TryPass($"db:GmRepository:{operation}:{kind}", out var suppressed))
         {
-            _logger.LogError(exception, "[GmRepository.{Operation}] Database exception. Kind: {Kind} RequestId: {RequestId} Suppressed: {Suppressed}", operation, kind, id, suppressed);
+            _logger.LogError(exception,
+                "[GmRepository.{Operation}] Database exception. Kind: {Kind} RequestId: {RequestId} Suppressed: {Suppressed}",
+                operation, kind, id, suppressed);
         }
 
-        return Fail<T>(kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure, id);
+        return Fail<T>(
+            kind == DatabaseErrorKind.DuplicateKey ? CharacterServiceResult.RequestConflict : CharacterServiceResult.DatabaseFailure, id);
     }
 
-    private static CharacterServiceResponse<T> Ok<T>(T data, string requestId = "") => new() { Result = 0, Data = data, RequestId = requestId };
+    private static CharacterServiceResponse<T> Ok<T>(T data, string requestId = "")
+        => new() { Result = 0, Data = data, RequestId = requestId };
 
-    private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result, string id = "") => new() { Result = (int)result, RequestId = id };
+    private static CharacterServiceResponse<T> Fail<T>(CharacterServiceResult result, string id = "")
+        => new() { Result = (int)result, RequestId = id };
 
-    private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant();
+    private static string Hash<T>(T value)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)))).ToLowerInvariant();
 }

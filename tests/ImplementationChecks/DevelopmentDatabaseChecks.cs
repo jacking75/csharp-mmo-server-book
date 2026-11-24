@@ -68,7 +68,9 @@ internal static class DevelopmentDatabaseChecks
         await VerifyLegacyCharacterMigrationAsync(command);
         await VerifyNpcSpawnsAsync(command);
 
-        command.CommandText = "INSERT INTO Character (AccountId, Nickname, Exp, Level, Hp, Mp, LocationX, LocationY, Gold, ChannelNum, IsStatus, IsDelete) VALUES (99, 'KeepMe', 0, 1, 100, 50, 128, 128, 0, 1, 0, 0);";
+        command.CommandText = "INSERT INTO Character"
+            + " (AccountId, Nickname, Exp, Level, Hp, Mp, LocationX, LocationY, Gold, ChannelNum, IsStatus, IsDelete)"
+            + " VALUES (99, 'KeepMe', 0, 1, 100, 50, 128, 128, 0, 1, 0, 0);";
         await command.ExecuteNonQueryAsync();
     }
 
@@ -84,7 +86,9 @@ internal static class DevelopmentDatabaseChecks
         }
 
         var equipmentSlots = await ScalarInt32Async(command,
-            "SELECT COUNT(*) FROM CharacterEquipment WHERE CharacterId = (SELECT CharacterId FROM Character WHERE Nickname = 'Legacy') AND CharacterItemId IS NULL AND Version = 0;");
+            "SELECT COUNT(*) FROM CharacterEquipment"
+            + " WHERE CharacterId = (SELECT CharacterId FROM Character WHERE Nickname = 'Legacy')"
+            + " AND CharacterItemId IS NULL AND Version = 0;");
         if (equipmentSlots != 7)
         {
             throw new InvalidOperationException("기존 캐릭터의 장비 슬롯 migration에 실패했다.");
@@ -197,7 +201,8 @@ internal static class DevelopmentDatabaseChecks
 
         await using var connection = await factory.OpenAsync("Legacy");
         await using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO Character (AccountId, Nickname, Exp, Level, Hp, Mp, LocationX, LocationY, Gold) VALUES (98, 'Legacy', 0, 1, 100, 50, 128, 128, 0);";
+        command.CommandText = "INSERT INTO Character (AccountId, Nickname, Exp, Level, Hp, Mp, LocationX, LocationY, Gold)"
+            + " VALUES (98, 'Legacy', 0, 1, 100, 50, 128, 128, 0);";
         await command.ExecuteNonQueryAsync();
     }
 }

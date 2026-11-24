@@ -30,7 +30,8 @@ if (botCount < 1 || botCount > 9999 || durationSeconds < 1 || rampSeconds < 0 ||
     || channelCount < 1 || channelCount > 99)
 {
     throw new InvalidOperationException(
-        "--bots must be 1-9999, --duration at least 1 second, --ramp at least 0 seconds, --spread at least 0, --wander above 0, --channels 1-99.");
+        "--bots must be 1-9999, --duration at least 1 second, --ramp at least 0 seconds, --spread at least 0,"
+        + " --wander above 0, --channels 1-99.");
 }
 
 // 램프업이 끝난 뒤부터를 측정 구간으로 삼는다. 그래야 "봇 N개가 동시에 붙어 있는 동안"의 수치가 된다.
@@ -131,11 +132,14 @@ Console.WriteLine($"Map distribution : {string.Join(", ", summary.mapDistributio
 Console.WriteLine($"Channel spread   : {string.Join(", ", summary.channelDistribution.Select(entry => $"ch {entry.Key}={entry.Value}"))}");
 Console.WriteLine($"Move input RTT   : p50={summary.moveRttMs.p50}ms p95={summary.moveRttMs.p95}ms p99={summary.moveRttMs.p99}ms "
     + $"max={summary.moveRttMs.max}ms ({moveRtt.Length} samples)");
-Console.WriteLine($"Vision packets   : {summary.snapshot.averageBytes} bytes per cycle avg, {summary.snapshot.perSecondPerBot} cycles/s per bot, "
+Console.WriteLine($"Vision packets   : {summary.snapshot.averageBytes} bytes per cycle avg, "
+    + $"{summary.snapshot.perSecondPerBot} cycles/s per bot, "
     + $"interval p50={summary.snapshot.intervalP50Ms}ms p95={summary.snapshot.intervalP95Ms}ms");
-Console.WriteLine($"Visible entities : players p50={summary.visible.playersP50} p95={summary.visible.playersP95} max={summary.visible.playersMax}, "
+Console.WriteLine($"Visible entities : players p50={summary.visible.playersP50} p95={summary.visible.playersP95} "
+    + $"max={summary.visible.playersMax}, "
     + $"npcs p50={summary.visible.npcsP50} max={summary.visible.npcsMax}");
-Console.WriteLine($"Received bytes   : {summary.receivedBytesPerSecondPerBot} B/s per bot, {summary.receivedBytesPerSecondTotal} B/s total, "
+Console.WriteLine($"Received bytes   : {summary.receivedBytesPerSecondPerBot} B/s per bot, "
+    + $"{summary.receivedBytesPerSecondTotal} B/s total, "
     + $"{receivedBytes} bytes over {summary.connectedSecondsTotal} connected bot-seconds");
 Console.WriteLine($"Client actions   : {summary.movesSent} move inputs, {summary.skillUses} successful skill uses");
 foreach (var failure in summary.failures)

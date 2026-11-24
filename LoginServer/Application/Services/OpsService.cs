@@ -81,7 +81,8 @@ public partial class OpsService
             }
         }
 
-        _logger.LogInformation("[Ops] Actor={Actor} Action={Action} Account={AccountId} Character={CharacterId} Result={Result} Detail={Detail}",
+        _logger.LogInformation(
+            "[Ops] Actor={Actor} Action={Action} Account={AccountId} Character={CharacterId} Result={Result} Detail={Detail}",
             actor, action, accountId, characterId, result, detail);
         return result;
     }

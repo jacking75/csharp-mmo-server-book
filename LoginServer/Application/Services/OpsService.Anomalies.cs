@@ -48,7 +48,8 @@ public partial class OpsService
         }
 
         return await AuditAsync(actor, "anomaly-review", note,
-            $"report={request.ReportId} kind={report.Kind} occurrences={report.Occurrences} decision={status} banMinutes={request.BanMinutes}",
+            $"report={request.ReportId} kind={report.Kind} occurrences={report.Occurrences}"
+            + $" decision={status} banMinutes={request.BanMinutes}",
             OpsResult.Ok, report.AccountId, report.CharacterId);
     }
 

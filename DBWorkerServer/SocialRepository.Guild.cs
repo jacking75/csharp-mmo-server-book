@@ -15,7 +15,8 @@ public sealed partial class SocialRepository
             return SocialResult.InvalidRequest;
         }
 
-        if (await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token, ("@id", request.CharacterId)) is not null)
+        if (await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token,
+                ("@id", request.CharacterId)) is not null)
         {
             return SocialResult.AlreadyExists;
         }
@@ -24,7 +25,8 @@ public sealed partial class SocialRepository
         try
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            await ExecuteAsync(connection, transaction, "INSERT INTO Guild (Name,LeaderCharacterId,CreatedAtUnixMs) VALUES (@name,@id,@now)", token,
+            await ExecuteAsync(connection, transaction,
+                "INSERT INTO Guild (Name,LeaderCharacterId,CreatedAtUnixMs) VALUES (@name,@id,@now)", token,
                 ("@name", request.Target), ("@id", request.CharacterId), ("@now", now));
             var guildId = Convert.ToInt64(await ScalarAsync(connection, transaction,
                 "SELECT GuildId FROM Guild WHERE Name=@name", token, ("@name", request.Target)));
@@ -43,7 +45,8 @@ public sealed partial class SocialRepository
 
     private async Task<SocialResult> GuildJoinAsync(DbConnection connection, SocialCommandRequestData request, CancellationToken token)
     {
-        if (await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token, ("@id", request.CharacterId)) is not null)
+        if (await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token,
+                ("@id", request.CharacterId)) is not null)
         {
             return SocialResult.AlreadyExists;
         }
@@ -66,7 +69,8 @@ public sealed partial class SocialRepository
             return SocialResult.Full;
         }
 
-        await ExecuteAsync(connection, transaction, "INSERT INTO GuildMember (CharacterId,GuildId,MemberRank,JoinedAtUnixMs) VALUES (@id,@guild,0,@now)", token,
+        await ExecuteAsync(connection, transaction,
+            "INSERT INTO GuildMember (CharacterId,GuildId,MemberRank,JoinedAtUnixMs) VALUES (@id,@guild,0,@now)", token,
             ("@id", request.CharacterId), ("@guild", guildId), ("@now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         await transaction.CommitAsync(token);
         return SocialResult.None;
@@ -74,14 +78,16 @@ public sealed partial class SocialRepository
 
     private async Task<SocialResult> GuildLeaveAsync(DbConnection connection, SocialCommandRequestData request, CancellationToken token)
     {
-        var guild = await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token, ("@id", request.CharacterId));
+        var guild = await ScalarAsync(connection, null, "SELECT GuildId FROM GuildMember WHERE CharacterId=@id", token,
+            ("@id", request.CharacterId));
         if (guild is null)
         {
             return SocialResult.NotFound;
         }
 
         var guildId = Convert.ToInt64(guild);
-        var isLeader = await ScalarAsync(connection, null, "SELECT GuildId FROM Guild WHERE GuildId=@guild AND LeaderCharacterId=@id", token,
+        var isLeader = await ScalarAsync(connection, null,
+            "SELECT GuildId FROM Guild WHERE GuildId=@guild AND LeaderCharacterId=@id", token,
             ("@guild", guildId), ("@id", request.CharacterId)) is not null;
 
         await using var transaction = await dialect.BeginWriteTransactionAsync(connection, token);
@@ -97,10 +103,12 @@ public sealed partial class SocialRepository
         {
             // 길드장이 나가면 가장 오래된 길드원이 이어받는다. 주인 없는 길드는 아무도 관리할 수 없다.
             var successor = Convert.ToInt64(await ScalarAsync(connection, transaction,
-                "SELECT CharacterId FROM GuildMember WHERE GuildId=@guild ORDER BY JoinedAtUnixMs, CharacterId LIMIT 1", token, ("@guild", guildId)));
+                "SELECT CharacterId FROM GuildMember WHERE GuildId=@guild ORDER BY JoinedAtUnixMs, CharacterId LIMIT 1", token,
+                ("@guild", guildId)));
             await ExecuteAsync(connection, transaction, "UPDATE Guild SET LeaderCharacterId=@id WHERE GuildId=@guild", token,
                 ("@id", successor), ("@guild", guildId));
-            await ExecuteAsync(connection, transaction, "UPDATE GuildMember SET MemberRank=2 WHERE CharacterId=@id", token, ("@id", successor));
+            await ExecuteAsync(connection, transaction, "UPDATE GuildMember SET MemberRank=2 WHERE CharacterId=@id", token,
+                ("@id", successor));
         }
 
         await transaction.CommitAsync(token);
@@ -109,7 +117,8 @@ public sealed partial class SocialRepository
 
     private async Task<SocialResult> GuildKickAsync(DbConnection connection, SocialCommandRequestData request, CancellationToken token)
     {
-        var guild = await ScalarAsync(connection, null, "SELECT GuildId FROM Guild WHERE LeaderCharacterId=@id", token, ("@id", request.CharacterId));
+        var guild = await ScalarAsync(connection, null, "SELECT GuildId FROM Guild WHERE LeaderCharacterId=@id", token,
+            ("@id", request.CharacterId));
         if (guild is null)
         {
             return SocialResult.NotLeader;

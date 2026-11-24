@@ -88,7 +88,10 @@ public sealed partial class CharacterRepository
     {
         // 캐릭터 하나를 만드는 데 왕복이 50회를 넘던 자리다. 아이템 28줄을 한 줄씩 넣고
         // 그때마다 생성된 키를 따로 물었기 때문이다. 지금은 여러 줄 INSERT 한 번 + 키 조회 한 번이다.
-        var appearanceCodes = new[] { fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor };
+        var appearanceCodes = new[]
+        {
+            fields.Dress, fields.Pants, fields.HairStyle, fields.Mustache, fields.Cloak, fields.Helmet, fields.Armor
+        };
         var equippable = Equippable(catalog)
             .Where(item => item.ImageNumber is >= 1 and <= 3)
             .OrderBy(item => item.Slot)
@@ -101,13 +104,16 @@ public sealed partial class CharacterRepository
         var equipmentRows = Enum.GetValues<EquipmentSlotCode>().Select(slot => ((byte)slot,
             fields.ClassCode == (byte)CharacterClassCode.Archer && slot == EquipmentSlotCode.Shield
                 ? (object)DBNull.Value
-                : itemIdByCode[equippable.Single(item => item.Slot == (byte)slot && item.ImageNumber == fields.ClassCode + 1).Code])).ToList();
+                : itemIdByCode[equippable.Single(item => item.Slot == (byte)slot && item.ImageNumber == fields.ClassCode + 1).Code]))
+            .ToList();
         await InsertCharacterEquipmentAsync(connection, transaction, id, equipmentRows, token);
     }
 
-    private Task<int> InsertCharacterLookAsync(DbConnection connection, DbTransaction transaction, long id, CharacterCreateData fields, CancellationToken token)
+    private Task<int> InsertCharacterLookAsync(DbConnection connection, DbTransaction transaction, long id, CharacterCreateData fields,
+        CancellationToken token)
         => ExecuteAsync(connection, transaction,
-            "INSERT INTO CharacterLook (CharacterId, Dress, Pants, Eye, HairStyle, Mustache, Cloak, Helmet, Armor) VALUES (@id,@dress,@pants,@eye,@hair,@mustache,@cloak,@helmet,@armor)",
+            "INSERT INTO CharacterLook (CharacterId, Dress, Pants, Eye, HairStyle, Mustache, Cloak, Helmet, Armor)"
+            + " VALUES (@id,@dress,@pants,@eye,@hair,@mustache,@cloak,@helmet,@armor)",
             token,
             ("@id", id), ("@dress", fields.Dress), ("@pants", fields.Pants), ("@eye", fields.Eye), ("@hair", fields.HairStyle),
             ("@mustache", fields.Mustache), ("@cloak", fields.Cloak), ("@helmet", fields.Helmet), ("@armor", fields.Armor));
@@ -128,7 +134,8 @@ public sealed partial class CharacterRepository
     private async Task<long> InsertCharacterAsync(DbConnection c, DbTransaction t, long account, CharacterCreateData character, Basic b,
         CancellationToken token)
     {
-        var sql = "INSERT INTO Character (AccountId,Nickname,BodyType,ClassCode,Exp,Level,Hp,Mp,LocationX,LocationY,Gold) VALUES (@account,@name,@body,@class,@exp,@level,@hp,@mp,@x,@y,@gold)"
+        var sql = "INSERT INTO Character (AccountId,Nickname,BodyType,ClassCode,Exp,Level,Hp,Mp,LocationX,LocationY,Gold)"
+            + " VALUES (@account,@name,@body,@class,@exp,@level,@hp,@mp,@x,@y,@gold)"
             + (dialect.Provider == DatabaseProvider.PostgreSql ? " RETURNING CharacterId" : "");
         await using var cmd = Command(c, t, sql);
         Add(cmd, "@account", account);
@@ -149,7 +156,8 @@ public sealed partial class CharacterRepository
         }
 
         await cmd.ExecuteNonQueryAsync(token);
-        await using var id = Command(c, t, dialect.Provider == DatabaseProvider.Sqlite ? "SELECT last_insert_rowid()" : "SELECT LAST_INSERT_ID()");
+        await using var id = Command(c, t,
+            dialect.Provider == DatabaseProvider.Sqlite ? "SELECT last_insert_rowid()" : "SELECT LAST_INSERT_ID()");
         return Convert.ToInt64(await id.ExecuteScalarAsync(token));
     }
 
@@ -158,7 +166,8 @@ public sealed partial class CharacterRepository
     /// 생성된 키는 여기서 받지 않는다 — 줄마다 키를 되묻는 것이 예전 왕복 폭증의 원인이었고,
     /// 필요한 곳은 <see cref="CharacterItemIdsByCodeAsync"/>로 한 번에 되읽는다.
     /// </summary>
-    private Task<int> InsertCharacterItemsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> codes, CancellationToken token)
+    private Task<int> InsertCharacterItemsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> codes,
+        CancellationToken token)
     {
         var values = string.Join(",", codes.Select((_, index) => $"(@id,@code{index})"));
         var parameters = new List<(string, object)> { ("@id", characterId) };
@@ -167,8 +176,8 @@ public sealed partial class CharacterRepository
     }
 
     /// <summary>방금 넣은 아이템의 Code를 CharacterItemId로 되돌린다. 코드 값은 기획 자료라 문자열로 이어 붙여도 안전하다.</summary>
-    private async Task<Dictionary<int, long>> CharacterItemIdsByCodeAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> codes,
-        CancellationToken token)
+    private async Task<Dictionary<int, long>> CharacterItemIdsByCodeAsync(DbConnection c, DbTransaction t, long characterId,
+        IReadOnlyList<int> codes, CancellationToken token)
     {
         var filter = string.Join(",", codes.Select(code => code.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         await using var cmd = Command(c, t, $"SELECT CharacterItemId,Code FROM CharacterItem WHERE CharacterId=@id AND Code IN ({filter})");
@@ -184,8 +193,8 @@ public sealed partial class CharacterRepository
         return map;
     }
 
-    private Task<int> InsertCharacterEquipmentAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<(byte Slot, object ItemId)> rows,
-        CancellationToken token)
+    private Task<int> InsertCharacterEquipmentAsync(DbConnection c, DbTransaction t, long characterId,
+        IReadOnlyList<(byte Slot, object ItemId)> rows, CancellationToken token)
     {
         var values = string.Join(",", rows.Select((_, index) => $"(@id,@slot{index},@item{index},0)"));
         var parameters = new List<(string, object)> { ("@id", characterId) };
@@ -195,10 +204,12 @@ public sealed partial class CharacterRepository
             parameters.Add(($"@item{index}", rows[index].ItemId));
         }
 
-        return ExecuteAsync(c, t, $"INSERT INTO CharacterEquipment (CharacterId, Slot, CharacterItemId, Version) VALUES {values}", token, [.. parameters]);
+        return ExecuteAsync(c, t, $"INSERT INTO CharacterEquipment (CharacterId, Slot, CharacterItemId, Version) VALUES {values}",
+            token, [.. parameters]);
     }
 
-    private Task<int> InsertCharacterSkillsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> skillIds, CancellationToken token)
+    private Task<int> InsertCharacterSkillsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> skillIds,
+        CancellationToken token)
     {
         if (skillIds.Count == 0)
         {
@@ -208,7 +219,8 @@ public sealed partial class CharacterRepository
         var values = string.Join(",", skillIds.Select((_, index) => $"(@id,@skill{index},1,@now)"));
         var parameters = new List<(string, object)> { ("@id", characterId), ("@now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) };
         parameters.AddRange(skillIds.Select((skillId, index) => ($"@skill{index}", (object)skillId)));
-        return ExecuteAsync(c, t, $"INSERT INTO CharacterSkill (CharacterId, SkillId, SkillLevel, LearnedAtUnixMs) VALUES {values}", token, [.. parameters]);
+        return ExecuteAsync(c, t, $"INSERT INTO CharacterSkill (CharacterId, SkillId, SkillLevel, LearnedAtUnixMs) VALUES {values}",
+            token, [.. parameters]);
     }
 
     /// <summary>이 직업이 시작 레벨에서 바로 쓸 수 있는 스킬. 스킬 정의의 원본은 Master DB다.</summary>

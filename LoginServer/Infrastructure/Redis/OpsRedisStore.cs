@@ -99,7 +99,8 @@ public sealed class OpsRedisStore : IOpsStore
 
         // NX: 그 사이 다른 인스턴스가 새 상태를 쓴 경우 덮어쓰지 않는다.
         await _connection.GetDatabase().StringSetAsync(MaintenanceKey, JsonSerializer.Serialize(durable), when: When.NotExists);
-        _logger.LogWarning("Maintenance state was restored from the database because Redis had no copy. Enabled={Enabled}", durable.Enabled);
+        _logger.LogWarning("Maintenance state was restored from the database because Redis had no copy. Enabled={Enabled}",
+            durable.Enabled);
         return durable;
     }
 

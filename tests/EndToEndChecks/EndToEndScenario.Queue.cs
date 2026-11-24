@@ -133,8 +133,8 @@ sealed partial class EndToEndScenario
     }
 
     /// <summary>대기열 스트림을 끝까지 읽는다. 순번은 모아 두고, 입장 응답이 오면 그것을 돌려준다.</summary>
-    private async Task<JsonElement> ReadQueueStreamAsync(long queueAccountId, string queueAuthToken, string queueNickname, List<int> positions,
-        CancellationToken token = default)
+    private async Task<JsonElement> ReadQueueStreamAsync(long queueAccountId, string queueAuthToken, string queueNickname,
+        List<int> positions, CancellationToken token = default)
     {
         using var request = QueueRequest(queueAccountId, queueAuthToken, queueNickname);
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
@@ -170,7 +170,8 @@ sealed partial class EndToEndScenario
     private static HttpRequestMessage QueueRequest(long queueAccountId, string queueAuthToken, string queueNickname)
         => new(HttpMethod.Post, "EnterFieldQueue")
         {
-            Content = JsonContent.Create(new { accountId = queueAccountId, authToken = queueAuthToken, worldId = 1, nickName = queueNickname }),
+            Content = JsonContent.Create(
+                new { accountId = queueAccountId, authToken = queueAuthToken, worldId = 1, nickName = queueNickname }),
         };
 
     /// <summary>계정을 만들고 로그인해 월드 1 에 궁수 캐릭터를 하나 만든다. 대기열·Gateway 교체 검사가 쓰는 별도 계정이다.</summary>

@@ -63,7 +63,8 @@ public sealed class SkillRepository(IRelationalConnectionFactory connections, ID
             metrics?.DatabaseError("skill", kind);
             if (LogThrottle.Shared.TryPass($"db:SkillRepository:List:{kind}", out var suppressed))
             {
-                _logger.LogError(exception, "[SkillRepository.List] Database exception. Kind: {Kind} Suppressed: {Suppressed}", kind, suppressed);
+                _logger.LogError(exception, "[SkillRepository.List] Database exception. Kind: {Kind} Suppressed: {Suppressed}",
+                    kind, suppressed);
             }
 
             return new() { Result = (int)CharacterServiceResult.DatabaseFailure };

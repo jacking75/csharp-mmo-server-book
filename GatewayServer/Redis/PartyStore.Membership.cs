@@ -165,7 +165,8 @@ return 1";
                 return null;
             }
 
-            logger.LogWarning("Party leave gave up after repeated conflicts. Party={PartyId} Character={CharacterId}", partyId, characterId);
+            logger.LogWarning("Party leave gave up after repeated conflicts. Party={PartyId} Character={CharacterId}",
+                partyId, characterId);
             return null;
         }
         catch (Exception exception) when (exception is RedisException or JsonException)

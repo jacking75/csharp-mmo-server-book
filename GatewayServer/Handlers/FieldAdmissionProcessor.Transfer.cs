@@ -148,7 +148,8 @@ public sealed partial class FieldAdmissionProcessor
         // 포털은 알릴 상대가 없으므로 출발 Field 의 전이 중 표시만 푼다. 도착 Field 가 돌아오면 다음 틱에 다시 시도된다.
         if (chosenChannel)
         {
-            ReplyChannelChange(request.SessionId, ChannelChangeResult.ChannelNotFound, current.User.ChannelId, request.SourceMapId, current);
+            ReplyChannelChange(
+                request.SessionId, ChannelChangeResult.ChannelNotFound, current.User.ChannelId, request.SourceMapId, current);
         }
         else
         {

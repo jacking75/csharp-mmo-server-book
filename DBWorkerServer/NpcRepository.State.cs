@@ -166,7 +166,9 @@ public sealed partial class NpcRepository
         {
             await using var c = await connections.OpenAsync("Game", token);
             var filter = string.Join(",", request.MapIds.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            await using var cmd = Cmd(c, null, $"SELECT NpcId,MapId,NpcTypeId,SpawnX,SpawnY,PatrolX,PatrolY,MoveSpeed FROM NpcSpawn WHERE Enabled=1 AND MapId IN ({filter}) ORDER BY NpcId");
+            await using var cmd = Cmd(c, null,
+                $"SELECT NpcId,MapId,NpcTypeId,SpawnX,SpawnY,PatrolX,PatrolY,MoveSpeed FROM NpcSpawn"
+                + $" WHERE Enabled=1 AND MapId IN ({filter}) ORDER BY NpcId");
 
             await using var reader = await cmd.ExecuteReaderAsync(token);
             var data = new NpcSpawnCatalogData();

@@ -37,7 +37,8 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
             database.SortedSetAdd(RankingKeys.Board(options.WorldId, RankingBoard.Level), characterId, level, CommandFlags.FireAndForget);
             if (killDelta > 0)
             {
-                database.SortedSetIncrement(RankingKeys.Board(options.WorldId, RankingBoard.Kills), characterId, killDelta, CommandFlags.FireAndForget);
+                database.SortedSetIncrement(
+                    RankingKeys.Board(options.WorldId, RankingBoard.Kills), characterId, killDelta, CommandFlags.FireAndForget);
             }
         }
         catch (RedisException exception)
@@ -58,7 +59,8 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
         try
         {
             var database = redis.GetDatabase();
-            var entries = await database.SortedSetRangeByRankWithScoresAsync(key, request.Offset, request.Offset + request.Count - 1, Order.Descending);
+            var entries = await database.SortedSetRangeByRankWithScoresAsync(
+                key, request.Offset, request.Offset + request.Count - 1, Order.Descending);
 
             var data = new RankingListData();
             for (var index = 0; index < entries.Length; index++)
@@ -115,7 +117,8 @@ public sealed class RankingService(IConnectionMultiplexer redis, IRelationalConn
                 await database.KeyDeleteAsync(staging);
                 await database.SortedSetAddAsync(staging, entries);
                 await database.KeyRenameAsync(staging, RankingKeys.Snapshot(options.WorldId, board));
-                await database.StringSetAsync(RankingKeys.SnapshotTime(options.WorldId, board), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                await database.StringSetAsync(
+                    RankingKeys.SnapshotTime(options.WorldId, board), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
                 // 실시간 판은 상한을 넘긴 꼬리를 잘라 낸다. 아무도 보지 않는 순위를 계속 들고 있을 이유가 없다.
                 await database.SortedSetRemoveRangeByRankAsync(source, 0, -(BoardCapacity + 1));

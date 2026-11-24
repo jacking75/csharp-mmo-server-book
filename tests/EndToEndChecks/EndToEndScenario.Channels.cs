@@ -15,7 +15,8 @@ sealed partial class EndToEndScenario
         var openChannels = OpenChannelsOfWorldOne();
         if (openChannels.Length < 2)
         {
-            throw new InvalidOperationException($"World 1 is serving {openChannels.Length} channel(s); the channel check needs at least two.");
+            throw new InvalidOperationException(
+                $"World 1 is serving {openChannels.Length} channel(s); the channel check needs at least two.");
         }
 
         foreach (var channelId in openChannels)

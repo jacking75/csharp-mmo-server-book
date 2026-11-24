@@ -51,7 +51,8 @@ internal static partial class DatabaseContractVerification
             try
             {
                 await ExecuteAsync(connection,
-                    $"INSERT INTO {q("Character")} ({q("AccountId")},{q("Nickname")},{q("Exp")},{q("Level")},{q("Hp")},{q("Mp")},{q("LocationX")},{q("LocationY")},{q("Gold")}) VALUES (9003,@name,0,1,100,50,1,1,0)",
+                    $"INSERT INTO {q("Character")} ({q("AccountId")},{q("Nickname")},{q("Exp")},{q("Level")},{q("Hp")},{q("Mp")},"
+                    + $"{q("LocationX")},{q("LocationY")},{q("Gold")}) VALUES (9003,@name,0,1,100,50,1,1,0)",
                     ("@name", nickname));
             }
             catch (DbException exception)

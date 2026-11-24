@@ -214,7 +214,8 @@ public sealed partial class FieldAdmissionProcessor
         {
             _active.TryRemove(command.Key, out _);
             _tokens.Release(command.Value.User.AccountId, command.Value.User.AccountOwnerToken);
-            _tokens.MarkOffline(_options.WorldId, command.Value.User.AccountId, command.Value.User.CharacterId, command.Value.User.NickName);
+            _tokens.MarkOffline(
+                _options.WorldId, command.Value.User.AccountId, command.Value.User.CharacterId, command.Value.User.NickName);
             _connections.Close(command.Key);
         }
     }

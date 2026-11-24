@@ -99,7 +99,8 @@ public sealed class AnomalyRepository(IRelationalConnectionFactory connections, 
         }
     }
 
-    private async Task<bool> IncrementInNewTransactionAsync(DbConnection connection, AnomalyReportRequest request, long now, CancellationToken token)
+    private async Task<bool> IncrementInNewTransactionAsync(DbConnection connection, AnomalyReportRequest request, long now,
+        CancellationToken token)
     {
         await using var retryTransaction = await dialect.BeginWriteTransactionAsync(connection, token);
         var retried = await ExecuteAsync(connection, retryTransaction, token,

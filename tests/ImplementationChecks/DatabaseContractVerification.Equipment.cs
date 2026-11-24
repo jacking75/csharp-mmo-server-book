@@ -44,7 +44,8 @@ internal static partial class DatabaseContractVerification
         var replayedOnce = concurrent.All(value => value.Result == 0 && value.Data?.Appearance.Weapon == 2)
             && concurrent.Select(value => value.Data!.Equipped.Single(slot => slot.Slot == command.Slot).Version).Distinct().Count() == 1;
         var replayResults = string.Join(',', concurrent.Select(value =>
-            $"{value.Result}:{value.Data?.Appearance.Weapon}:{value.Data?.Equipped.SingleOrDefault(slot => slot.Slot == command.Slot)?.Version}"));
+            $"{value.Result}:{value.Data?.Appearance.Weapon}:"
+            + $"{value.Data?.Equipped.SingleOrDefault(slot => slot.Slot == command.Slot)?.Version}"));
         Require(replayedOnce, $"idempotency: equipment command replay was not idempotent: {replayResults}");
 
         var replay = await repository.ChangeEquipmentAsync(command, CancellationToken.None);
@@ -123,7 +124,8 @@ internal static partial class DatabaseContractVerification
     {
         await using var connection = await factory.OpenAsync("Game1");
         await ExecuteAsync(connection,
-            $"UPDATE {dialect.QuoteIdentifier("Character")} SET {dialect.QuoteIdentifier("Level")}={level} WHERE {dialect.QuoteIdentifier("CharacterId")}=@id",
+            $"UPDATE {dialect.QuoteIdentifier("Character")} SET {dialect.QuoteIdentifier("Level")}={level}"
+            + $" WHERE {dialect.QuoteIdentifier("CharacterId")}=@id",
             ("@id", characterId));
     }
 }

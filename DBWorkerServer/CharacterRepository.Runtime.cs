@@ -27,7 +27,8 @@ public sealed partial class CharacterRepository
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
             var expiry = now + options.WriterLeaseSeconds * 1000L;
             var rows = await ExecuteAsync(connection, transaction,
-                "UPDATE CharacterRuntime SET OwnerId=@owner, OwnerEpoch=OwnerEpoch+1, LeaseExpiresAtUnixMs=@expiry WHERE CharacterId=@id AND (OwnerId IS NULL OR LeaseExpiresAtUnixMs < @now)",
+                "UPDATE CharacterRuntime SET OwnerId=@owner, OwnerEpoch=OwnerEpoch+1, LeaseExpiresAtUnixMs=@expiry"
+                + " WHERE CharacterId=@id AND (OwnerId IS NULL OR LeaseExpiresAtUnixMs < @now)",
                 token, ("@owner", request.OwnerId), ("@expiry", expiry), ("@id", request.CharacterId), ("@now", now));
             if (rows != 1)
             {
@@ -84,7 +85,10 @@ public sealed partial class CharacterRepository
             var now = await dialect.GetDatabaseUnixMillisecondsAsync(connection, transaction, token);
             var expiry = now + options.WriterLeaseSeconds * 1000L;
             var rows = await ExecuteAsync(connection, transaction,
-                "UPDATE CharacterRuntime SET MapId=@map,PositionX=@x,PositionY=@y,Hp=@hp,DeadAtUnixMs=@dead,StateVersion=StateVersion+1,LeaseExpiresAtUnixMs=@expiry WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch AND StateVersion=@version AND LeaseExpiresAtUnixMs>=@now",
+                "UPDATE CharacterRuntime SET MapId=@map,PositionX=@x,PositionY=@y,Hp=@hp,DeadAtUnixMs=@dead,"
+                + "StateVersion=StateVersion+1,LeaseExpiresAtUnixMs=@expiry"
+                + " WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch"
+                + " AND StateVersion=@version AND LeaseExpiresAtUnixMs>=@now",
                 token,
                 ("@map", request.MapId), ("@x", request.PositionX), ("@y", request.PositionY), ("@hp", request.Hp),
                 ("@dead", request.DeadAtUnixMs), ("@expiry", expiry), ("@id", request.CharacterId), ("@owner", request.OwnerId),
@@ -118,7 +122,8 @@ public sealed partial class CharacterRepository
             using var writeLease = await DatabaseWriteGate.EnterAsync(dialect.Provider, token);
             await using var c = await connections.OpenAsync("Game", token);
             await ExecuteAsync(c, null,
-                "UPDATE CharacterRuntime SET OwnerId=NULL, LeaseExpiresAtUnixMs=NULL WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch",
+                "UPDATE CharacterRuntime SET OwnerId=NULL, LeaseExpiresAtUnixMs=NULL"
+                + " WHERE CharacterId=@id AND OwnerId=@owner AND OwnerEpoch=@epoch",
                 token, ("@id", request.CharacterId), ("@owner", request.OwnerId), ("@epoch", request.OwnerEpoch));
             return Ok<object>(new());
         }
@@ -135,7 +140,11 @@ public sealed partial class CharacterRepository
     private async Task<RuntimeData> RuntimeAsync(DbConnection c, DbTransaction? t, long id, CancellationToken token)
     {
         RuntimeData data;
-        await using (var cmd = Command(c, t, "SELECT CharacterRuntime.MapId,CharacterRuntime.PositionX,CharacterRuntime.PositionY,CharacterRuntime.StateVersion,CharacterRuntime.OwnerEpoch,CharacterRuntime.Hp,CharacterRuntime.DeadAtUnixMs,Character.Level,Character.Exp,Character.Gold FROM CharacterRuntime JOIN Character ON Character.CharacterId=CharacterRuntime.CharacterId WHERE CharacterRuntime.CharacterId=@id"))
+        await using (var cmd = Command(c, t,
+            "SELECT CharacterRuntime.MapId,CharacterRuntime.PositionX,CharacterRuntime.PositionY,CharacterRuntime.StateVersion,"
+            + "CharacterRuntime.OwnerEpoch,CharacterRuntime.Hp,CharacterRuntime.DeadAtUnixMs,Character.Level,Character.Exp,Character.Gold"
+            + " FROM CharacterRuntime JOIN Character ON Character.CharacterId=CharacterRuntime.CharacterId"
+            + " WHERE CharacterRuntime.CharacterId=@id"))
         {
             Add(cmd, "@id", id);
             await using var r = await cmd.ExecuteReaderAsync(token);

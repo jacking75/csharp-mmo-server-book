@@ -14,7 +14,10 @@ public sealed class DbWorkerClient(HttpClient http, NpcOptions options, ILogger<
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"internal/npcs/{action}") { Content = JsonContent.Create(payload) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"internal/npcs/{action}")
+            {
+                Content = JsonContent.Create(payload)
+            };
             request.Headers.Add(InternalSecurity.KeyHeader, options.InternalKey);
             request.Headers.Add(InternalSecurity.CallerHeader, "npc");
             using var response = http.Send(request, token);

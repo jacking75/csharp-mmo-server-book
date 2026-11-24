@@ -182,7 +182,8 @@ public sealed partial class FieldRuntime
     {
         _metrics.RewardLost();
         _logger.LogError(
-            "Kill reward lost. Reason={Reason} RequestId={RequestId} Character={CharacterId} Npc={NpcTypeId} Exp={Exp} Gold={Gold} Items={Items} PartyMembers={PartyMembers}",
+            "Kill reward lost. Reason={Reason} RequestId={RequestId} Character={CharacterId} Npc={NpcTypeId}"
+            + " Exp={Exp} Gold={Gold} Items={Items} PartyMembers={PartyMembers}",
             reason, request.RequestId, request.CharacterId, request.NpcTypeId, request.Exp, request.Gold,
             string.Join(',', request.ItemCodes), string.Join(',', request.PartyMemberIds));
     }
@@ -381,7 +382,9 @@ public sealed partial class FieldRuntime
     }
 
     private (float X, float Y) SpawnOf(int mapId)
-        => mapId == _options.MapId || !MapCatalog.TryGet(mapId, out var map) ? (_options.SpawnX, _options.SpawnY) : (map.SpawnX, map.SpawnY);
+        => mapId == _options.MapId || !MapCatalog.TryGet(mapId, out var map)
+            ? (_options.SpawnX, _options.SpawnY)
+            : (map.SpawnX, map.SpawnY);
 
     /// <summary>처치한 NPC 한 마리. 보상 요청에 필요한 정보만 담는다.</summary>
     private sealed record Kill(long NpcId, NpcTypeData Type, long DeathSequence);

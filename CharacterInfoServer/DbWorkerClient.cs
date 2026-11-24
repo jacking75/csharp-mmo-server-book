@@ -27,7 +27,8 @@ public sealed class DbWorkerClient(IHttpClientFactory clients, CharacterInfoOpti
 
             using var response = await client.SendAsync(message, token);
             return response.IsSuccessStatusCode
-                ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token) ?? new CharacterServiceResponse<T> { Result = 7 }
+                ? await response.Content.ReadFromJsonAsync<CharacterServiceResponse<T>>(cancellationToken: token)
+                    ?? new CharacterServiceResponse<T> { Result = 7 }
                 : new CharacterServiceResponse<T> { Result = 7 };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

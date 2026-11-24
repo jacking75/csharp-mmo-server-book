@@ -28,7 +28,8 @@ static class BossPlaythrough
         command.Parameters.AddWithValue("@nickname", nickname);
         Require(await command.ExecuteNonQueryAsync() == 1, "Fixture must target only this run's never-entered character.");
 
-        command.CommandText = "UPDATE CharacterRuntime SET Hp=220 WHERE CharacterId=@id AND OwnerEpoch=0 AND StateVersion=0 AND OwnerId IS NULL";
+        command.CommandText = "UPDATE CharacterRuntime SET Hp=220"
+            + " WHERE CharacterId=@id AND OwnerEpoch=0 AND StateVersion=0 AND OwnerId IS NULL";
         Require(await command.ExecuteNonQueryAsync() == 1, "Fixture runtime changed concurrently.");
         transaction.Commit();
         Console.WriteLine("Boss fixture: newly created level 7 warrior, 5000 gold; live master stats and rules unchanged.");
@@ -210,7 +211,8 @@ static class BossPlaythrough
         try
         {
             var progress = await restored.WaitForAsync<CharacterProgress>(PacketId.CharacterProgress, _ => true);
-            Require(progress.Level == saved.Level && progress.Exp == saved.Exp && progress.Gold == 1660, "Boss progress was not persisted.");
+            Require(progress.Level == saved.Level && progress.Exp == saved.Exp && progress.Gold == 1660,
+                "Boss progress was not persisted.");
             await CheckQuestsAsync(restored, 2);
 
             var inventory = await restored.RequestEquipmentAsync();
@@ -221,7 +223,8 @@ static class BossPlaythrough
                     inventory.Items.Single(item => item.CharacterItemId == slot.CharacterItemId).ResourceVariant == 6),
                 "Equipped shop gear was not persisted.");
             Console.WriteLine(
-                $"Boss playthrough passed: two full-health kills, return portals, quest reward replay/binding, persisted equipment/items/quests, Level={progress.Level} Exp={progress.Exp} Gold={progress.Gold}.");
+                $"Boss playthrough passed: two full-health kills, return portals, quest reward replay/binding,"
+                + $" persisted equipment/items/quests, Level={progress.Level} Exp={progress.Exp} Gold={progress.Gold}.");
         }
         finally
         {

@@ -81,7 +81,8 @@ sealed partial class GatewaySession
         if (!_combatNpcs.TryGetValue(npcId, out var boss) || boss.Hp != expectedHp || boss.MaxHp != expectedHp || _combatSelf is null)
         {
             throw new InvalidOperationException(
-                $"Boss {npcId} must start at full HP {expectedHp}: actual={boss?.Hp}/{boss?.MaxHp}, self={_combatSelf?.CharacterId}, seen=[{string.Join(',', _combatNpcs.Keys)}].");
+                $"Boss {npcId} must start at full HP {expectedHp}: actual={boss?.Hp}/{boss?.MaxHp},"
+                + $" self={_combatSelf?.CharacterId}, seen=[{string.Join(',', _combatNpcs.Keys)}].");
         }
 
         var watch = Stopwatch.StartNew();
@@ -109,7 +110,8 @@ sealed partial class GatewaySession
                 case PacketId.PlayerDied:
                     if (MemoryPackSerializer.Deserialize<PlayerDied>(packet)!.CharacterId == Entry.CharacterId)
                     {
-                        throw new InvalidOperationException($"Boss {npcId} killed the test warrior after {watch.Elapsed.TotalSeconds:F1}s.");
+                        throw new InvalidOperationException(
+                            $"Boss {npcId} killed the test warrior after {watch.Elapsed.TotalSeconds:F1}s.");
                     }
 
                     break;
@@ -138,11 +140,14 @@ sealed partial class GatewaySession
 
                     if (killed.KillerCharacterId != Entry.CharacterId || killed.InventoryFull || skills == 0 || minimumHp >= startingHp)
                     {
-                        throw new InvalidOperationException("Boss kill must include real skills, retaliation and successfully granted loot.");
+                        throw new InvalidOperationException(
+                            "Boss kill must include real skills, retaliation and successfully granted loot.");
                     }
 
                     Console.WriteLine(
-                        $"Boss {npcId}: HP {expectedHp}->0, {watch.Elapsed.TotalSeconds:F1}s, player min HP={minimumHp}, successful skills={skills}, Exp={killed.Exp}, Gold={killed.Gold}, drops=[{string.Join(',', killed.ItemCodes)}].");
+                        $"Boss {npcId}: HP {expectedHp}->0, {watch.Elapsed.TotalSeconds:F1}s, player min HP={minimumHp},"
+                        + $" successful skills={skills}, Exp={killed.Exp}, Gold={killed.Gold},"
+                        + $" drops=[{string.Join(',', killed.ItemCodes)}].");
                     return killed;
             }
         }

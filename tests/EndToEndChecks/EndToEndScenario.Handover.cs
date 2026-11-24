@@ -23,7 +23,8 @@ sealed partial class EndToEndScenario
     {
         var (handoverAccount, handoverToken, handoverNick) = await CreateQueueAccountAsync("h");
         var enter = await RequireSuccessAsync("EnterField for handover check",
-            await PostAsync("EnterField", new { accountId = handoverAccount, authToken = handoverToken, worldId = 1, nickName = handoverNick }));
+            await PostAsync("EnterField",
+                new { accountId = handoverAccount, authToken = handoverToken, worldId = 1, nickName = handoverNick }));
         var session = await OpenGatewayEntryAsync(GatewayHost, GatewayPort, handoverAccount, ReadString(enter, "enterFieldToken"), 1, 1);
         var resumeToken = session.Entry.ResumeToken;
         var characterId = session.Entry.CharacterId;
@@ -35,7 +36,8 @@ sealed partial class EndToEndScenario
         await session.WaitForSnapshotAsync([characterId], requireNpc: false);
 
         // 여기서부터 바깥 스크립트가 Gateway 를 내린다.
-        await File.WriteAllTextAsync(_options.HandoverReadyFile, JsonSerializer.Serialize(new { accountId = handoverAccount, characterId }));
+        await File.WriteAllTextAsync(
+            _options.HandoverReadyFile, JsonSerializer.Serialize(new { accountId = handoverAccount, characterId }));
         var closeResult = await session.WaitForForceCloseAsync();
         if (closeResult != GatewayHandoverResult)
         {

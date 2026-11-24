@@ -78,13 +78,16 @@ internal static partial class DatabaseContractVerification
         await using var accountConnection = await factory.OpenAsync("Account");
         var marker = $"p{Guid.NewGuid():N}"[..13] + "@example.com";
         await ExecuteAsync(accountConnection,
-            $"INSERT INTO {dialect.QuoteIdentifier("Account")} ({dialect.QuoteIdentifier("Email")},{dialect.QuoteIdentifier("SaltValue")},{dialect.QuoteIdentifier("HashedPassword")}) VALUES (@email,@salt,@hash)",
+            $"INSERT INTO {dialect.QuoteIdentifier("Account")} ({dialect.QuoteIdentifier("Email")},"
+            + $"{dialect.QuoteIdentifier("SaltValue")},{dialect.QuoteIdentifier("HashedPassword")})"
+            + $" VALUES (@email,@salt,@hash)",
             ("@email", marker), ("@salt", new string('a', 64)), ("@hash", new string('b', 64)));
 
         await ReapplyMigrationsAsync(options);
 
         var preserved = await ScalarAsync(accountConnection,
-            $"SELECT COUNT(*) FROM {dialect.QuoteIdentifier("Account")} WHERE {dialect.QuoteIdentifier("Email")}=@email", ("@email", marker));
+            $"SELECT COUNT(*) FROM {dialect.QuoteIdentifier("Account")} WHERE {dialect.QuoteIdentifier("Email")}=@email",
+            ("@email", marker));
         Require(Convert.ToInt32(preserved) == 1, "migration reapply: schema reapply did not preserve data.");
     }
 
@@ -120,12 +123,15 @@ internal static partial class DatabaseContractVerification
     private static async Task SeedMasterAsync(DbConnection connection, Func<string, string> q)
     {
         await ExecuteAsync(connection,
-            $"INSERT INTO {q("CharacterInfo")} ({q("Code")},{q("Exp")},{q("Level")},{q("Hp")},{q("Mp")},{q("LocationX")},{q("LocationY")},{q("Gold")}) SELECT 0,0,1,100,50,1312,896,0 WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterInfo")} WHERE {q("Code")}=0)");
+            $"INSERT INTO {q("CharacterInfo")} ({q("Code")},{q("Exp")},{q("Level")},{q("Hp")},{q("Mp")},{q("LocationX")},"
+            + $"{q("LocationY")},{q("Gold")}) SELECT 0,0,1,100,50,1312,896,0"
+            + $" WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterInfo")} WHERE {q("Code")}=0)");
 
         for (var type = 1; type <= 7; type++)
         {
             await ExecuteAsync(connection,
-                $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,@type,@name WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
+                $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,@type,@name"
+                + $" WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
                 ("@code", 1000 + type), ("@type", type), ("@name", $"Look{type}"));
         }
 
@@ -133,10 +139,14 @@ internal static partial class DatabaseContractVerification
         {
             int code = variant == 0 ? 1003 : 1007 + variant;
             await ExecuteAsync(connection,
-                $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,3,@name WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
+                $"INSERT INTO {q("CharacterBasicLook")} ({q("Code")},{q("Type")},{q("Name")}) SELECT @code,3,@name"
+                + $" WHERE NOT EXISTS (SELECT 1 FROM {q("CharacterBasicLook")} WHERE {q("Code")}=@code)",
                 ("@code", code), ("@name", $"Hair{variant}"));
             await ExecuteAsync(connection,
-                $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")}) SELECT @code,'BasicLook',@name,0,0,0,0,1,0,0,@image WHERE NOT EXISTS (SELECT 1 FROM {q("Item")} WHERE {q("Code")}=@code)",
+                $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},"
+                + $"{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")})"
+                + $" SELECT @code,'BasicLook',@name,0,0,0,0,1,0,0,@image"
+                + $" WHERE NOT EXISTS (SELECT 1 FROM {q("Item")} WHERE {q("Code")}=@code)",
                 ("@code", code), ("@name", $"Hair{variant}"), ("@image", variant));
         }
 
@@ -147,7 +157,10 @@ internal static partial class DatabaseContractVerification
             {
                 var code = 2100 + slot * 100 + variant;
                 await ExecuteAsync(connection,
-                    $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")}) SELECT @code,@type,@name,0,0,0,0,1,0,0,@image WHERE NOT EXISTS (SELECT 1 FROM {q("Item")} WHERE {q("Code")}=@code)",
+                    $"INSERT INTO {q("Item")} ({q("Code")},{q("Type")},{q("Name")},{q("Hp")},{q("Mp")},{q("Tradable")},{q("Price")},"
+                    + $"{q("LimitLevel")},{q("Attack")},{q("Defence")},{q("ImageNumber")})"
+                    + $" SELECT @code,@type,@name,0,0,0,0,1,0,0,@image"
+                    + $" WHERE NOT EXISTS (SELECT 1 FROM {q("Item")} WHERE {q("Code")}=@code)",
                     ("@code", code), ("@type", type), ("@name", $"{type}{variant}"), ("@image", variant));
             }
         }
@@ -158,7 +171,9 @@ internal static partial class DatabaseContractVerification
         foreach (var npcId in new long[] { 101, 102 })
         {
             await ExecuteAsync(connection,
-                $"INSERT INTO {q("NpcSpawn")} ({q("NpcId")},{q("MapId")},{q("SpawnX")},{q("SpawnY")},{q("PatrolX")},{q("PatrolY")},{q("MoveSpeed")},{q("Enabled")}) SELECT @id,1,336,640,592,640,64,1 WHERE NOT EXISTS (SELECT 1 FROM {q("NpcSpawn")} WHERE {q("NpcId")}=@id)",
+                $"INSERT INTO {q("NpcSpawn")} ({q("NpcId")},{q("MapId")},{q("SpawnX")},{q("SpawnY")},{q("PatrolX")},{q("PatrolY")},"
+                + $"{q("MoveSpeed")},{q("Enabled")}) SELECT @id,1,336,640,592,640,64,1"
+                + $" WHERE NOT EXISTS (SELECT 1 FROM {q("NpcSpawn")} WHERE {q("NpcId")}=@id)",
                 ("@id", npcId));
         }
     }

@@ -52,7 +52,8 @@ public sealed partial class FieldGameConnectionManager
             }
             catch (Exception exception)
             {
-                _logger.LogWarning(exception, "Field game link disconnected. Map={MapId} Channel={ChannelId}", route.MapId, route.ChannelId);
+                _logger.LogWarning(exception, "Field game link disconnected. Map={MapId} Channel={ChannelId}",
+                    route.MapId, route.ChannelId);
             }
             finally
             {

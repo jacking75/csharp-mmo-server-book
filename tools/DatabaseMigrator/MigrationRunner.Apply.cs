@@ -73,7 +73,8 @@ public sealed partial class MigrationRunner
         {
             await ExecuteAsync(connection, null, statements[index], token);
             await ExecuteAsync(connection, null,
-                $"INSERT INTO {Quote(StepTable)} ({Quote("MigrationId")},{Quote("StepNo")},{Quote("StatementHash")}) VALUES (@id,@step,@hash)", token,
+                $"INSERT INTO {Quote(StepTable)} ({Quote("MigrationId")},{Quote("StepNo")},{Quote("StatementHash")})"
+                + $" VALUES (@id,@step,@hash)", token,
                 ("@id", migration.Id), ("@step", index + 1), ("@hash", hash));
         }
         catch (Exception exception)
@@ -105,7 +106,8 @@ public sealed partial class MigrationRunner
 
     private Task InsertJournalAsync(DbConnection connection, DbTransaction transaction, Migration migration, CancellationToken token)
         => ExecuteAsync(connection, transaction,
-            $"INSERT INTO {Quote(JournalTable)} ({Quote("MigrationId")},{Quote("Checksum")},{Quote("AppliedAtUnixMs")}) VALUES (@id,@checksum,@appliedAt)", token,
+            $"INSERT INTO {Quote(JournalTable)} ({Quote("MigrationId")},{Quote("Checksum")},{Quote("AppliedAtUnixMs")})"
+            + $" VALUES (@id,@checksum,@appliedAt)", token,
             ("@id", migration.Id),
             ("@checksum", migration.Checksum),
             ("@appliedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));

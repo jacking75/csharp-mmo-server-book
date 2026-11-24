@@ -22,7 +22,8 @@ public sealed partial class FieldRuntime
             {
                 player.SaveFailed();
                 _metrics.SaveFailed(saved.Result);
-                _logger.LogWarning("Player runtime save failed. Character={CharacterId} Result={Result}", player.Admission.CharacterId, saved.Result);
+                _logger.LogWarning("Player runtime save failed. Character={CharacterId} Result={Result}",
+                    player.Admission.CharacterId, saved.Result);
             }
 
             // 주기 저장 도중 사망·부활했다면 그 결과는 앞 저장에 없으므로, 바로 최신 상태를 한 번 더 보낸다.
