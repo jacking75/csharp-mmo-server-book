@@ -8,7 +8,7 @@ namespace DBWorkerServer;
 // 장비·인벤토리 조회와 장착 변경. 아이템 정의는 Master DB, 소유와 장착 상태는 Game DB에 있다.
 public sealed partial class CharacterRepository
 {
-    private static readonly string[] InventoryTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem", "Material"];
+    internal static readonly string[] InventoryTypes = ["Hat", "Top", "Bottom", "Shield", "Weapon", "Accessory", "Gem", "Material"];
 
     public async Task<CharacterServiceResponse<EquipmentStateData>> LoadEquipmentAsync(EquipmentLoadRequest request,
         CancellationToken token)
@@ -306,7 +306,7 @@ public sealed partial class CharacterRepository
     private static List<EquipmentMaster> Equippable(IEnumerable<EquipmentMaster> catalog)
         => catalog.Where(item => item.Slot != EquipmentItemData.NoSlot).ToList();
 
-    private static byte? SlotOf(string type) => type switch
+    internal static byte? SlotOf(string type) => type switch
     {
         "Hat" => (byte)EquipmentSlotCode.Hat,
         "Top" => (byte)EquipmentSlotCode.Top,

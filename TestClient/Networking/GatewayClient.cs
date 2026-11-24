@@ -456,6 +456,11 @@ public sealed class GatewayClient : IDisposable
                     ?? throw new InvalidDataException("Discard item response is invalid.");
                 _events.Enqueue(new GatewayEvent(GatewayEventType.ItemDiscarded, string.Empty, ItemDiscarded: discarded));
                 break;
+            case PacketId.EconomyRollbackNotice:
+                var rolledBack = MemoryPackSerializer.Deserialize<EconomyRollbackNotice>(packet)
+                    ?? throw new InvalidDataException("Economy rollback notice is invalid.");
+                _events.Enqueue(new GatewayEvent(GatewayEventType.EconomyRolledBack, string.Empty, RolledBack: rolledBack));
+                break;
             case PacketId.ChannelChangeResponse:
                 var channelChanged = MemoryPackSerializer.Deserialize<ChannelChangeResponse>(packet)
                     ?? throw new InvalidDataException("Channel change response is invalid.");
@@ -477,7 +482,7 @@ public sealed class GatewayClient : IDisposable
     }
 }
 
-public enum GatewayEventType { Disconnected, ForceClosed, EntityEnter, EntityDelta, EntityLeave, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed, PlayerDied, PlayerRevived, CharacterProgress, NpcKilled, ItemDiscarded, ChannelChanged, Shop, QuestList, QuestCommand }
+public enum GatewayEventType { Disconnected, ForceClosed, EntityEnter, EntityDelta, EntityLeave, MapChanged, EquipmentInventory, EquipmentChanged, AppearanceChanged, SkillList, SkillUsed, PlayerDied, PlayerRevived, CharacterProgress, NpcKilled, ItemDiscarded, ChannelChanged, Shop, QuestList, QuestCommand, EconomyRolledBack }
 public readonly record struct GatewayEvent(GatewayEventType Type, string Message,
     EntityEnter Enter = null, EntityDelta Delta = null, EntityLeave Leave = null,
     MapChanged MapChanged = null, EquipmentInventoryResponse EquipmentInventory = null,
@@ -485,4 +490,4 @@ public readonly record struct GatewayEvent(GatewayEventType Type, string Message
     SkillListResponse SkillList = null, SkillUsed SkillUsed = null, PlayerDied PlayerDied = null,
     PlayerRevived PlayerRevived = null, CharacterProgress Progress = null, NpcKilled NpcKilled = null,
     DiscardItemResponse ItemDiscarded = null, ChannelChangeResponse ChannelChanged = null, ShopCommandResponse Shop = null,
-    QuestListResponse Quests = null, QuestCommandResponse Quest = null);
+    QuestListResponse Quests = null, QuestCommandResponse Quest = null, EconomyRollbackNotice RolledBack = null);

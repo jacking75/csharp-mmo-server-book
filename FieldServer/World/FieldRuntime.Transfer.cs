@@ -177,14 +177,18 @@ public sealed partial class FieldRuntime
         }, token);
 
     /// <summary>
-    /// 도착 자리를 저장하고 lease를 반납한다. 진행 중인 주기 저장이 있으면 끝날 때까지 다음 틱마다 다시 본다 —
-    /// 겹쳐 보내면 두 저장이 같은 version으로 경쟁해 하나가 VersionConflict가 된다.
+    /// 도착 자리를 저장하고 lease를 반납한다. 두 경우에는 다음 틱마다 다시 본다.
+    ///   * 진행 중인 주기 저장이 있다 — 겹쳐 보내면 두 저장이 같은 version으로 경쟁해 하나가 VersionConflict가 된다.
+    ///   * 끝나지 않은 경제 요청이 있다 — 메모리에 먼저 반영한 보상·매매가 DB에 들어간 뒤에 넘겨야 도착 Field가 그것까지 읽는다.
     /// </summary>
     private void SaveForTransfer(PlayerState player, FieldTransferCommitRequest transfer, Action<bool> done)
+        => SaveForTransfer(player, transfer, done, _time.GetTimestamp());
+
+    private void SaveForTransfer(PlayerState player, FieldTransferCommitRequest transfer, Action<bool> done, long startedAt)
     {
-        if (player.Saving)
+        if (player.Saving || WaitingForEconomy(player, startedAt))
         {
-            OnNextTick(() => SaveForTransfer(player, transfer, done));
+            OnNextTick(() => SaveForTransfer(player, transfer, done, startedAt));
             return;
         }
 

@@ -70,6 +70,13 @@ public sealed class DbOperationProcessor(
         => Enqueue(DbLane.Content, NoCharacter, token => _client.NpcSpawns(worldId, mapIds, token),
             Unavailable<NpcSpawnCatalogData>(), done);
 
+    public void ItemCatalog(int worldId, Action<CharacterServiceResponse<ItemCatalogData>> done)
+        => Enqueue(DbLane.Content, NoCharacter, token => _client.ItemCatalog(worldId, token), Unavailable<ItemCatalogData>(), done);
+
+    public void ReserveItemIds(int worldId, int count, Action<CharacterServiceResponse<ItemIdBlockData>> done)
+        => Enqueue(DbLane.Content, NoCharacter, token => _client.ReserveItemIds(worldId, count, token),
+            Unavailable<ItemIdBlockData>(), done);
+
     public void Reward(CombatRewardRequest request, Action<CharacterServiceResponse<CombatRewardData>> done)
         => Enqueue(DbLane.Content, request.CharacterId, token => _client.Reward(request, token), Unavailable<CombatRewardData>(), done);
 
@@ -99,11 +106,11 @@ public sealed class DbOperationProcessor(
 
     public void QuestAccept(QuestCommandRequestData request, Action<CharacterServiceResponse<QuestCommandResultData>> done)
         => Enqueue(DbLane.Content, request.CharacterId, token => _client.QuestAccept(request, token),
-            Unavailable<QuestCommandResultData>(), done);
+            Unavailable<QuestCommandResultData>(DbWorkerClient.QuestUnavailable), done);
 
     public void QuestComplete(QuestCommandRequestData request, Action<CharacterServiceResponse<QuestCommandResultData>> done)
         => Enqueue(DbLane.Content, request.CharacterId, token => _client.QuestComplete(request, token),
-            Unavailable<QuestCommandResultData>(), done);
+            Unavailable<QuestCommandResultData>(DbWorkerClient.QuestUnavailable), done);
 
     public Task StartAsync(CancellationToken cancellationToken)
     {

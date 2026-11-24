@@ -19,18 +19,26 @@ public sealed partial class FieldRuntime
                 return;
             }
 
-            _dbWorker.LoadEquipment(_options.WorldId, player.Admission.CharacterId, equipment =>
+            // 경제 요청 줄의 다음 차례에 읽는다. 이 캐릭터의 요청이 떠 있지 않을 때 읽어야 읽은 값이 확인된 상태와 같은 시점의 것이다.
+            CharacterServiceResponse<EquipmentStateData>? loaded = null;
+            EnqueueEconomy(new EconomyJob
             {
-                if (equipment is not { Result: 0, Data: not null } || !IsCurrent(request.AdmissionId, player))
+                Id = $"ops-refresh:{Guid.NewGuid():N}",
+                Player = player,
+                ResyncOnFailure = false,
+                Send = finish => _dbWorker.LoadEquipment(_options.WorldId, player.Admission.CharacterId, equipment =>
                 {
-                    done(false);
-                    return;
-                }
-
-                ShowReloadedEquipment(player, equipment);
-                QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
-                _logger.LogInformation("Inventory refreshed by ops. Character={CharacterId}", player.Admission.CharacterId);
-                done(true);
+                    loaded = equipment;
+                    finish(equipment is { Result: 0, Data: not null } ? JobOutcome.Succeeded : JobOutcome.Rejected, equipment.Result);
+                }),
+                Succeeded = () =>
+                {
+                    DropInvalid(player, player.ResetConfirmedInventory(loaded!.Data!, Rules));
+                    ShowEconomy(player, appearance: true);
+                    _logger.LogInformation("Inventory refreshed by ops. Character={CharacterId}", player.Admission.CharacterId);
+                    done(IsCurrent(request.AdmissionId, player));
+                },
+                Rejected = _ => done(false),
             });
         }, token);
 

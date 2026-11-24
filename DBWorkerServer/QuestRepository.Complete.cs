@@ -2,6 +2,7 @@ using System.Data.Common;
 
 using SharedPersistence;
 using SharedProtocol;
+using SharedWorld;
 
 namespace DBWorkerServer;
 
@@ -88,11 +89,7 @@ public sealed partial class QuestRepository
                 return Fail<QuestCommandResultData>(QuestResult.InvalidRequest, request.CommandId);
             }
 
-            while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need)
-            {
-                exp -= need;
-                level++;
-            }
+            (level, exp) = Progression.LevelUp(next => levels.TryGetValue(next, out var need) ? need : 0, level, exp);
 
             await ExecuteAsync(connection, transaction,
                 "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
@@ -106,6 +103,7 @@ public sealed partial class QuestRepository
                 QuestId = request.QuestId,
                 Status = (int)QuestStatus.Rewarded,
                 Progress = definition.TargetCount,
+                ExpGained = definition.RewardExp,
                 Level = level,
                 Exp = exp,
                 Gold = gold,
@@ -181,9 +179,10 @@ public sealed partial class QuestRepository
             return false;
         }
 
+        var itemId = await ItemIdSequence.ReserveAsync(connection, transaction, dialect, options.WorldId, 1, token);
         await ExecuteAsync(connection, transaction,
-            "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
-            ("@id", characterId), ("@code", itemCode), ("@quantity", Math.Min(1, maxStack)));
+            "INSERT INTO CharacterItem (CharacterItemId,CharacterId,Code,Quantity) VALUES (@item,@id,@code,@quantity)", token,
+            ("@item", itemId), ("@id", characterId), ("@code", itemCode), ("@quantity", Math.Min(1, maxStack)));
         return true;
     }
 

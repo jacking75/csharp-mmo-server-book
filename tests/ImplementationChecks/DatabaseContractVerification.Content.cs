@@ -1,3 +1,4 @@
+using System.Data.Common;
 using DBWorkerServer;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -61,7 +62,7 @@ internal static partial class DatabaseContractVerification
         await VerifyTradeSettlementAsync(economy, parties, leftItemId, rightItemId);
         await VerifyBoundItemTradeAsync(allConnections, dialect, economy, parties, leftItemId);
         await VerifyGoldTradeAsync(allConnections, dialect, economy, parties);
-        await VerifyShopAndMailExactlyOnceAsync(economy, parties);
+        await VerifyShopAndMailExactlyOnceAsync(economy, parties, await ReserveItemIdsAsync(connections, dialect, options, 2));
         await VerifyFriendTransactionsAsync(connections, allConnections, dialect, characters, parties, accountId);
 
         var gm = new GmRepository(connections, dialect, options, contentLoggers.CreateLogger<GmRepository>());
@@ -93,18 +94,23 @@ internal static partial class DatabaseContractVerification
         await using var game = await allConnections.OpenAsync("Game1");
         await ExecuteAsync(game, $"UPDATE {q("Character")} SET {q("Gold")}=10 WHERE {q("CharacterId")} IN (@left,@right)",
             ("@left", leftId), ("@right", rightId));
-        await ExecuteAsync(game, $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2101,1)",
-            ("@id", leftId));
-        await ExecuteAsync(game, $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2102,1)",
-            ("@id", rightId));
+        return (await InsertItemAsync(game, dialect, leftId, 2101), await InsertItemAsync(game, dialect, rightId, 2102));
+    }
 
-        var leftItemId = Convert.ToInt64(await ScalarAsync(game,
-            $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2101"
-            + $" ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
-        var rightItemId = Convert.ToInt64(await ScalarAsync(game,
-            $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2102"
-            + $" ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", rightId)));
-        return (leftItemId, rightItemId);
+    /// <summary>
+    /// 서버처럼 <c>ItemIdSequence</c>에서 번호를 받아 아이템 한 칸(수량 1)을 넣는다. 번호 없이 넣으면 DB의 자동 번호가
+    /// 이미 내준 번호 바로 뒤를 잡아, 다음에 서버가 내줄 번호와 겹친다.
+    /// </summary>
+    private static async Task<long> InsertItemAsync(DbConnection game, IDatabaseDialect dialect, long characterId, int code)
+    {
+        var q = dialect.QuoteIdentifier;
+        await ExecuteAsync(game, $"UPDATE {q("ItemIdSequence")} SET {q("NextValue")}={q("NextValue")}+1 WHERE {q("SequenceId")}=1");
+        var next = Convert.ToInt64(await ScalarAsync(game, $"SELECT {q("NextValue")} FROM {q("ItemIdSequence")} WHERE {q("SequenceId")}=1"));
+        var itemId = SharedWorld.ItemIds.Compose(1, next - 1);
+        await ExecuteAsync(game,
+            $"INSERT INTO {q("CharacterItem")} ({q("CharacterItemId")},{q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@item,@id,@code,1)",
+            ("@item", itemId), ("@id", characterId), ("@code", code));
+        return itemId;
     }
 
     // 거래 정산은 두 캐릭터 모두의 writer lease(주인·epoch)를 확인한다. 정산 전에 둘 다 lease를 잡는다.
@@ -157,12 +163,7 @@ internal static partial class DatabaseContractVerification
         long boundItemId;
         await using (var game = await allConnections.OpenAsync("Game1"))
         {
-            await ExecuteAsync(game,
-                $"INSERT INTO {q("CharacterItem")} ({q("CharacterId")},{q("Code")},{q("Quantity")}) VALUES (@id,2103,1)",
-                ("@id", leftId));
-            boundItemId = Convert.ToInt64(await ScalarAsync(game,
-                $"SELECT {q("CharacterItemId")} FROM {q("CharacterItem")} WHERE {q("CharacterId")}=@id AND {q("Code")}=2103"
-                + $" ORDER BY {q("CharacterItemId")} DESC LIMIT 1", ("@id", leftId)));
+            boundItemId = await InsertItemAsync(game, dialect, leftId, 2103);
         }
 
         var boundTrade = await economy.TradeSettleAsync(
@@ -220,17 +221,18 @@ internal static partial class DatabaseContractVerification
         await ExecuteAsync(game, $"UPDATE {q("Character")} SET {q("Gold")}=12 WHERE {q("CharacterId")}=@id", ("@id", leftId));
     }
 
-    private static async Task VerifyShopAndMailExactlyOnceAsync(EconomyRepository economy, TradeParties parties)
+    private static async Task VerifyShopAndMailExactlyOnceAsync(EconomyRepository economy, TradeParties parties, List<long> itemIds)
     {
-        ShopCommandRequestData Purchase() => new()
+        ShopCommandRequestData Purchase(long itemId) => new()
         {
             WorldId = 1, CharacterId = parties.LeftId, OwnerId = parties.LeftOwner, OwnerEpoch = parties.LeftEpoch,
-            CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2104, Quantity = 1, ServiceId = 102
+            CommandId = Guid.NewGuid().ToString("N"), Command = (byte)ShopCommand.Buy, ItemCode = 2104, Quantity = 1, ServiceId = 102,
+            NewItemIds = [itemId],
         };
 
         var purchases = await Task.WhenAll(
-            economy.ShopAsync(Purchase(), CancellationToken.None),
-            economy.ShopAsync(Purchase(), CancellationToken.None));
+            economy.ShopAsync(Purchase(itemIds[0]), CancellationToken.None),
+            economy.ShopAsync(Purchase(itemIds[1]), CancellationToken.None));
         Require(purchases.Count(result => result.Result == 0) == 1
             && purchases.Count(result => result.Result == (int)EconomyResult.NotEnoughGold) == 1,
             $"content contract: concurrent shop purchase spent gold more than once."

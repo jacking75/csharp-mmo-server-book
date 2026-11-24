@@ -97,6 +97,7 @@ public enum PacketId : ushort
     NpcKilled = 1410,
     DiscardItemRequest = 1411,
     DiscardItemResponse = 1412,
+    EconomyRollbackNotice = 1413,
 
     /// <summary>
     /// 봉인된 프레임. 바디는 안쪽 프레임 전체의 암호문 + 인증 태그다.

@@ -2,6 +2,7 @@ using System.Data.Common;
 
 using SharedPersistence;
 using SharedProtocol;
+using SharedWorld;
 
 namespace DBWorkerServer;
 

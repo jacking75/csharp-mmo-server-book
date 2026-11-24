@@ -51,6 +51,12 @@ public sealed class ShopCommandRequestData
 
     public int Quantity { get; set; } = 1;
     public int ServiceId { get; set; }
+
+    /// <summary>
+    /// 구매로 새로 만들 칸의 번호. Field가 구매를 메모리에 먼저 반영하며 붙인 번호이고, DBWorker는 이 번호 그대로 넣는다.
+    /// 칸 수는 수량을 스택 상한으로 나눈 것과 같아야 한다. 판매에서는 비어 있다.
+    /// </summary>
+    public List<long> NewItemIds { get; set; } = [];
 }
 
 public sealed class ShopResultData

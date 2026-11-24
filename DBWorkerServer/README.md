@@ -10,6 +10,7 @@ DBWorkerServer는 월드별 Game DB에 직접 접근하는 유일한 게임 업�
 - `/internal/runtime/*`는 캐릭터 writer 획득·저장·해제를 처리한다.
 - `/internal/npcs/*`는 NPC owner 획득·갱신·조회·저장·해제와 스폰 목록(`spawns`)을 처리한다.
 - `/internal/equipment/*`는 장비 조회·변경, `/internal/combat/*`는 전투 기준 자료와 처치 보상, `/internal/skills/list`는 스킬 목록, `/internal/items/discard`는 아이템 버리기를 처리한다.
+- `/internal/items/catalog`는 Field가 아이템을 DB 응답 전에 가방에 넣을 때 쓰는 아이템 정의와 가방 크기를, `/internal/items/reserve-ids`는 아이템 번호 구간을 내준다. 아이템 번호는 `(월드 번호 << 40) | 일련번호`라 모든 월드에서 유일하고, 일련번호는 게임 DB의 `ItemIdSequence`가 내준다. 아이템을 넣는 모든 경로(Field가 정한 드롭·구매, 우편·퀘스트·GM 지급·캐릭터 생성)가 이 번호를 쓴다 — `CharacterItem`에 번호 없이 넣으면 DB의 자동 번호가 내준 번호와 겹칠 수 있다.
 - `/internal/social/command`, `/internal/shop/command`, `/internal/mail/*`, `/internal/trade/settle`, `/internal/quests/*`, `/internal/ranking/query`는 친구·길드, 상점, 우편, 거래, 퀘스트, 랭킹을 처리한다.
 - `/internal/gm/*`, `/internal/anomaly/report`, `/internal/logs/append`는 GM 명령, 이상 신고, 게임 로그 적재를 처리한다.
 

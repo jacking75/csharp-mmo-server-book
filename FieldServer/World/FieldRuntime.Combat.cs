@@ -110,17 +110,63 @@ public sealed partial class FieldRuntime
     }
 
     /// <summary>
-    /// 처치 보상은 DBWorker에 한 트랜잭션으로 요청한다. RequestId는 처치마다 하나로 정해지므로
-    /// 같은 시체에 대한 두 번째 요청은 영수증이 그대로 재생되어 보상이 두 번 들어가지 않는다.
+    /// 처치 보상. 메모리에 먼저 반영해 그 자리에서 보여 주고, DB에는 경제 요청 줄(FieldRuntime.Economy.cs)로 보낸다.
+    /// RequestId는 처치마다 하나로 정해지므로 같은 시체에 대한 두 번째 요청은 영수증이 그대로 재생되어 보상이 두 번 들어가지 않는다.
+    ///
+    /// 드롭은 "무엇을 줄지"가 아니라 "어느 칸에 쌓고 어떤 번호로 새로 넣을지"까지 여기서 정한다. DBWorker는 그 결과가 DB에서도
+    /// 성립하는지 확인하고 같은 모양으로 쓴다. 파티원 몫도 각자의 메모리에 먼저 얹고, 처치자의 결과에 따라 함께 확정하거나 되돌린다.
     /// </summary>
     private void GrantKillReward(string admissionId, PlayerState player, Kill kill)
     {
-        var drops = _npcTypes.RollDrops(kill.Type.NpcTypeId, Random.Shared);
+        var requestId = KillRequestId(_options.WorldId, kill.NpcId, kill.DeathSequence, player.Admission.CharacterId, player.OwnerEpoch);
+        var items = PlanDrops(player, _npcTypes.RollDrops(kill.Type.NpcTypeId, Random.Shared), out var inventoryFull);
+        var partyMemberIds = ExpShareTargets(player);
+
+        // 파티가 있으면 경험치를 인원수로 나누고 나머지는 처치자가 갖는다. DBWorker(CombatRepository.Reward)와 같은 계산이다.
+        var share = partyMemberIds.Count == 0 ? 0 : kill.Type.ExpReward / (partyMemberIds.Count + 1);
+        var ownExp = kill.Type.ExpReward - share * partyMemberIds.Count;
+
+        var levelBefore = player.Level;
+        var applied = player.TryBeginEconomy(requestId, new KillReward(ownExp, kill.Type.GoldReward, items), Rules);
+        player.Anomalies.RecordKill(_time.GetTimestamp());
+        foreach (var viewer in ViewersOfNpc(kill.NpcId, player))
+        {
+            QueuePublic(viewer, new NpcKilled
+            {
+                NpcId = kill.NpcId,
+                KillerCharacterId = player.Admission.CharacterId,
+                Exp = applied ? kill.Type.ExpReward : 0,
+                Gold = applied ? kill.Type.GoldReward : 0,
+                ItemCodes = applied ? [.. items.Select(item => item.ItemCode)] : [],
+                InventoryFull = inventoryFull,
+                RespawnMs = kill.Type.RespawnMs,
+            }, PacketId.NpcKilled);
+        }
+
+        if (!applied)
+        {
+            // 골드가 한계를 넘는 경우뿐이다(드롭은 보이는 상태에 맞춰 정했다). DBWorker도 같은 이유로 거절하므로 보내지 않는다.
+            _logger.LogWarning("Kill reward does not fit the character and was skipped. Character={CharacterId} Npc={NpcTypeId} Gold={Gold}",
+                player.Admission.CharacterId, kill.Type.NpcTypeId, player.Gold);
+            return;
+        }
+
+        ShowEconomy(player, inventory: items.Count > 0, skills: player.Level > levelBefore);
+        var members = new List<PlayerState>();
+        foreach (var memberId in partyMemberIds)
+        {
+            if (share > 0 && _world.TryGetByCharacter(memberId, out var member)
+                && member.TryBeginEconomy(requestId, new ExpGain(share), Rules, foreign: true))
+            {
+                members.Add(member);
+                ShowEconomy(member, inventory: false, skills: true);
+            }
+        }
+
         var request = new CombatRewardRequest
         {
             WorldId = _options.WorldId,
-            RequestId = KillRequestId(_options.WorldId, kill.NpcId, kill.DeathSequence,
-                player.Admission.CharacterId, player.OwnerEpoch),
+            RequestId = requestId,
             CharacterId = player.Admission.CharacterId,
             OwnerId = player.OwnerId,
             OwnerEpoch = player.OwnerEpoch,
@@ -128,54 +174,98 @@ public sealed partial class FieldRuntime
             NpcTypeId = kill.Type.NpcTypeId,
             Exp = kill.Type.ExpReward,
             Gold = kill.Type.GoldReward,
-            ItemCodes = [.. drops],
-            PartyMemberIds = ExpShareTargets(player),
+            Items = items,
+            PartyMemberIds = partyMemberIds,
         };
-
-        // 요청은 한 번만 만든다. 굴린 드롭·파티 구성이 바뀌면 같은 RequestId의 내용이 달라져 영수증이 충돌로 거절한다.
-        _dbWorker.Reward(request, reward => OnKillReward(admissionId, player, kill, request, reward, retries: 0));
-    }
-
-    /// <summary>
-    /// 처치 보상의 결과. 결과를 모르는 실패면 같은 RequestId로 간격을 늘리며 다시 보낸다 — 영수증이 있으므로 첫 시도가 사실은 반영됐어도
-    /// 두 번 들어가지 않는다. 재시도하는 동안은 <see cref="_rewardRetries"/>에 올려 두어 퇴장이 lease 반납을 잠시 미루게 한다.
-    /// 반납한 뒤에는 보상이 소유권 불일치로 영영 거절되기 때문이다.
-    /// </summary>
-    private void OnKillReward(
-        string admissionId, PlayerState player, Kill kill, CombatRewardRequest request,
-        CharacterServiceResponse<CombatRewardData> reward, int retries)
-    {
-        if (reward.Result == 0 && reward.Data is not null)
+        CharacterServiceResponse<CombatRewardData>? response = null;
+        EnqueueEconomy(new EconomyJob
         {
-            _rewardRetries.Remove(request.RequestId);
-            ApplyKillReward(admissionId, player, kill, reward.Data);
-            return;
-        }
-
-        var lostReason = !IsOutcomeUnknown(reward.Result) ? reward.Result.ToString()
-            : retries >= RewardRetryDelays.Length ? "retries exhausted" : null;
-        if (lostReason is not null)
-        {
-            _rewardRetries.Remove(request.RequestId);
-            LogRewardLost(request, lostReason);
-            return;
-        }
-
-        _rewardRetries[request.RequestId] = request.CharacterId;
-        Schedule(RewardRetryDelays[retries], () =>
-        {
-            _metrics.RewardRetried();
-            _dbWorker.Reward(request, retried => OnKillReward(admissionId, player, kill, request, retried, retries + 1));
+            Id = requestId,
+            Player = player,
+            Optimistic = true,
+            Kind = EconomyRollbackKind.KillReward,
+            NpcId = kill.NpcId,
+            PartyMembers = members,
+            Send = finish => _dbWorker.Reward(request, result =>
+            {
+                response = result;
+                finish(Outcome(result.Result, result.Data is not null, UnknownCharacterResult(result.Result)), result.Result);
+            }),
+            Succeeded = () => OnKillRewardCommitted(player, kill, response!.Data!),
+            Rejected = result => LogRewardLost(request, ((CharacterServiceResult)result).ToString()),
         });
     }
 
-    // DBWorker가 결과를 정해 주지 못한 실패다(DB 오류·경합 소진·큐 가득). 반영됐을 수도 아닐 수도 있으니 같은 RequestId로 다시 보내면 된다.
-    // 그 밖의 실패(소유권 상실·잘못된 요청·키 충돌)는 다시 보내도 같다.
-    private static bool IsOutcomeUnknown(int result)
-        => result is (int)CharacterServiceResult.DatabaseFailure or (int)CharacterServiceResult.Overloaded;
+    /// <summary>
+    /// 굴린 드롭을 가방 어디에 넣을지 정한다. 같은 아이템이 덜 찬 칸이 있으면 거기 쌓고, 없으면 미리 받은 번호로 새 칸을 만든다.
+    /// 보이는 상태의 사본에 하나씩 넣어 보며 정하므로 같은 처치의 드롭끼리도 칸 계산이 맞는다. 가방이 가득 차면 그 드롭은 버린다.
+    /// </summary>
+    private List<ItemGrantData> PlanDrops(PlayerState player, IEnumerable<int> itemCodes, out bool inventoryFull)
+    {
+        inventoryFull = false;
+        var draft = player.VisibleEconomy.Clone();
+        var grants = new List<ItemGrantData>();
+        foreach (var code in itemCodes)
+        {
+            if (!_items.TryGet(code, out var master))
+            {
+                continue;
+            }
+
+            var stack = draft.Items.Where(item => item.Code == code && item.Quantity < master.MaxStack)
+                .OrderBy(item => item.CharacterItemId).FirstOrDefault();
+            if (stack is not null)
+            {
+                stack.Quantity++;
+                grants.Add(new ItemGrantData { ItemCode = code, StackOnItemId = stack.CharacterItemId });
+                continue;
+            }
+
+            if (draft.Items.Count >= _items.InventoryCapacity)
+            {
+                inventoryFull = true;
+                continue;
+            }
+
+            if (!_itemIds.TryTake(1, out var ids))
+            {
+                _logger.LogError("Item id pool is empty; a drop was lost. Character={CharacterId} Item={ItemCode}",
+                    player.Admission.CharacterId, code);
+                continue;
+            }
+
+            draft.Items.Add(ItemCatalog.NewItem(ids[0], master, 1));
+            grants.Add(new ItemGrantData { ItemCode = code, NewItemId = ids[0] });
+        }
+
+        RefillItemIdsIfLow();
+        return grants;
+    }
 
     /// <summary>
-    /// 보상을 끝내 못 넣었다. 운영자가 우편으로 보상할 수 있도록 요청 내용 전체를 오류 로그와 지표로 남긴다.
+    /// 처치 보상이 DB에 들어갔다. BI 로그를 남기고, DB가 알려 온 골드·레벨·경험치가 확인된 상태와 같은지 본다.
+    /// 다르면 어딘가에서 어긋난 것이므로 DB를 따르고 고친 값을 보낸다.
+    /// </summary>
+    private void OnKillRewardCommitted(PlayerState player, Kill kill, CombatRewardData committed)
+    {
+        // NPC 종류는 Field만 안다. DBWorker는 자기가 확실히 아는 것(레벨업·아이템·재화)만 남긴다.
+        _gameLog?.Enqueue(GameEventType.NpcKill, player.Admission.AccountId, player.Admission.CharacterId,
+            kill.Type.NpcTypeId, kill.Type.ExpReward, kill.Type.GoldReward);
+
+        var goldDiverged = player.AdoptConfirmedGold(committed.Gold, Rules, out var invalidByGold);
+        DropInvalid(player, invalidByGold);
+        var progressDiverged = player.AdoptConfirmedProgress(committed.Level, committed.Exp, Rules, out var invalidByProgress);
+        DropInvalid(player, invalidByProgress);
+        if (goldDiverged || progressDiverged)
+        {
+            _logger.LogWarning("Kill reward result differs from memory; following DB. Character={CharacterId} Level={Level} Exp={Exp} Gold={Gold}",
+                player.Admission.CharacterId, committed.Level, committed.Exp, committed.Gold);
+            ShowEconomy(player, inventory: false, skills: true);
+        }
+    }
+
+    /// <summary>
+    /// 보상을 끝내 넣지 못했다. 메모리의 보상은 되돌렸다. 운영자가 우편으로 보상할 수 있도록 요청 내용 전체를 오류 로그와 지표로 남긴다.
     /// 조용히 사라지는 보상이 없게 하는 것이 목적이다.
     /// </summary>
     private void LogRewardLost(CombatRewardRequest request, string reason)
@@ -185,51 +275,7 @@ public sealed partial class FieldRuntime
             "Kill reward lost. Reason={Reason} RequestId={RequestId} Character={CharacterId} Npc={NpcTypeId}"
             + " Exp={Exp} Gold={Gold} Items={Items} PartyMembers={PartyMembers}",
             reason, request.RequestId, request.CharacterId, request.NpcTypeId, request.Exp, request.Gold,
-            string.Join(',', request.ItemCodes), string.Join(',', request.PartyMemberIds));
-    }
-
-    private void ApplyKillReward(string admissionId, PlayerState player, Kill kill, CombatRewardData rewardData)
-    {
-        // NPC 종류는 Field만 안다. DBWorker는 자기가 확실히 아는 것(레벨업·아이템·재화)만 남긴다.
-        _gameLog?.Enqueue(GameEventType.NpcKill, player.Admission.AccountId, player.Admission.CharacterId,
-            kill.Type.NpcTypeId, kill.Type.ExpReward, kill.Type.GoldReward);
-
-        // 아이템이 실제로 들어갔을 때만 인벤토리를 다시 읽는다. 경험치·골드만 얻은 처치는 DB 왕복이 한 번뿐이다.
-        ReloadEquipmentIf(rewardData.GrantedItemCodes.Count > 0, player, equipment =>
-        {
-            if (!IsCurrent(admissionId, player))
-            {
-                return;
-            }
-
-            player.Anomalies.RecordKill(_time.GetTimestamp());
-            player.ApplyReward(rewardData);
-            ShowReloadedEquipment(player, equipment);
-
-            foreach (var viewer in ViewersOfNpc(kill.NpcId, player))
-            {
-                QueuePublic(viewer, new NpcKilled
-                {
-                    NpcId = kill.NpcId,
-                    KillerCharacterId = player.Admission.CharacterId,
-                    Exp = kill.Type.ExpReward,
-                    Gold = kill.Type.GoldReward,
-                    ItemCodes = [.. rewardData.GrantedItemCodes],
-                    InventoryFull = rewardData.InventoryFull,
-                    RespawnMs = kill.Type.RespawnMs,
-                }, PacketId.NpcKilled);
-            }
-
-            QueuePublic(player, player.Progress(), PacketId.CharacterProgress);
-
-            // 레벨업으로 스킬을 배웠으면 새 목록을 그 자리에서 보낸다. 클라이언트가 다시 물어볼 필요가 없다.
-            if (rewardData.LeveledUp)
-            {
-                QueueSkillList(player);
-            }
-
-            ApplyPartyRewards(rewardData.PartyRewards);
-        });
+            string.Join(',', request.Items.Select(item => item.ItemCode)), string.Join(',', request.PartyMemberIds));
     }
 
     /// <summary>
@@ -270,33 +316,6 @@ public sealed partial class FieldRuntime
         }
 
         return targets;
-    }
-
-    /// <summary>DB에 반영된 파티원 몫을 메모리에도 반영하고 각자에게 알린다. 로직 스레드에서만 부른다.</summary>
-    internal void ApplyPartyRewards(IReadOnlyList<PartyRewardData> rewards)
-    {
-        foreach (var reward in rewards)
-        {
-            if (!_world.TryGetByCharacter(reward.CharacterId, out var member))
-            {
-                continue;
-            }
-
-            member.ApplyReward(new CombatRewardData
-            {
-                Level = reward.Level,
-                Exp = reward.Exp,
-                NeedExp = reward.NeedExp,
-                Gold = member.Gold,
-                LearnedSkillIds = reward.LearnedSkillIds,
-            });
-            QueuePublic(member, member.Progress(), PacketId.CharacterProgress);
-
-            if (reward.LeveledUp)
-            {
-                QueueSkillList(member);
-            }
-        }
     }
 
     /// <summary>처치 하나를 가리키는 32자리 멱등 키. 같은 writer lease 안의 같은 NPC 죽음이면 재시도해도 같은 값이다.</summary>

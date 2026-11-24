@@ -24,9 +24,6 @@ public sealed partial class PlayerState(FieldJoinRequest admission, RuntimeData 
     public long StateVersion { get; private set; } = runtime.StateVersion;
     public long OwnerEpoch { get; } = runtime.OwnerEpoch;
     public int MapId { get; private set; } = runtime.MapId;
-    public int Level { get; private set; } = Math.Max(1, runtime.Level);
-    public long Exp { get; private set; } = runtime.Exp;
-    public long Gold { get; private set; } = runtime.Gold;
     public float X { get; private set; } = runtime.PositionX;
     public float Y { get; private set; } = runtime.PositionY;
     public uint LastInputSequence { get; private set; }
@@ -52,16 +49,10 @@ public sealed partial class PlayerState(FieldJoinRequest admission, RuntimeData 
     public bool MovementBlocked { get; private set; }
     public bool Transferring { get; private set; }
     public bool Saving { get; private set; }
-    public EquipmentStateData Equipment { get; private set; } =
-        runtime.Equipment ?? new EquipmentStateData { CharacterId = admission.CharacterId };
-    public PlayerAppearance Appearance => Equipment.Appearance;
 
     /// <summary>사망 시각(Unix ms). 0이면 살아 있다. 이 값이 그대로 저장된다.</summary>
     public long DeadAtUnixMs { get; private set; } = runtime.DeadAtUnixMs;
     public bool Dead => DeadAtUnixMs > 0;
-
-    /// <summary>이 캐릭터가 습득한 스킬. 습득하지 않은 스킬은 직업·레벨이 맞아도 쓸 수 없다.</summary>
-    private readonly HashSet<int> _learnedSkills = [.. runtime.LearnedSkillIds];
 
     /// <summary>
     /// 같은 파티인 캐릭터들. Gateway가 파티가 바뀔 때마다 밀어 넣는다.
@@ -70,16 +61,6 @@ public sealed partial class PlayerState(FieldJoinRequest admission, RuntimeData 
     public IReadOnlyList<long> PartyMemberIds { get; private set; } = [];
 
     public void SetPartyMembers(IReadOnlyList<long> memberIds) => PartyMemberIds = memberIds;
-
-    /// <summary>
-    /// 골드를 DB가 말한 값으로 맞춘다. Field는 골드를 스스로 바꾸지 않는다 —
-    /// 상점·우편·거래는 모두 DBWorker 트랜잭션이 정하고, 여기서는 화면에 보일 값만 따라간다.
-    /// </summary>
-    public void SetGold(long gold)
-    {
-        Gold = gold;
-        Touch();
-    }
 
     private readonly StatCatalog _stats = stats;
     private readonly TimeProvider _time = time;
@@ -235,14 +216,6 @@ public sealed partial class PlayerState(FieldJoinRequest admission, RuntimeData 
 
     /// <summary>위치를 뺀 상태가 바뀌었다고 알린다. 이 값이 오른 세션에만 delta에 상태 묶음이 실린다.</summary>
     private void Touch() => SnapshotVersion++;
-
-    public void ChangeEquipment(EquipmentStateData equipment)
-    {
-        Equipment = equipment;
-        Gold = equipment.Gold;
-        _statsDirty = true;
-        Touch();
-    }
 
     public bool BeginTransfer()
     {

@@ -1118,6 +1118,18 @@ public sealed partial class FieldScene : SceneBase
                 _equipmentState = networkEvent.ItemDiscarded.State;
                 _equipmentMessage = networkEvent.ItemDiscarded.Result == 0 ? "아이템을 버렸습니다." : $"아이템을 버리지 못했습니다. ({networkEvent.ItemDiscarded.Result})";
             }
+            else if (networkEvent.Type == GatewayEventType.EconomyRolledBack && networkEvent.RolledBack is not null)
+            {
+                // 서버가 먼저 보여 준 결과를 DB가 받아들이지 않았다. 바로 뒤에 되돌린 상태창·가방이 따라온다.
+                var what = (EconomyRollbackKind)networkEvent.RolledBack.Kind switch
+                {
+                    EconomyRollbackKind.KillReward => "처치 보상",
+                    EconomyRollbackKind.Equipment => "장비 변경",
+                    EconomyRollbackKind.Discard => "아이템 버리기",
+                    _ => "상점 거래",
+                };
+                ShowSkillMessage($"{what}이(가) 저장되지 않아 되돌렸습니다. ({networkEvent.RolledBack.Result})", gameTime);
+            }
         }
     }
 

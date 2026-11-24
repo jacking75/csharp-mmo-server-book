@@ -44,6 +44,7 @@ public sealed class FieldMetrics
     private readonly Counter<long> _tickFailed;
     private readonly Counter<long> _rewardRetried;
     private readonly Counter<long> _rewardLost;
+    private readonly Counter<long> _economyRolledBack;
     private readonly Counter<long> _aoiCycleSkipped;
     private readonly Counter<long> _packetOversized;
     private readonly Counter<long> _anomalyDetected;
@@ -77,9 +78,11 @@ public sealed class FieldMetrics
         _tickFailed = _meter.CreateCounter<long>("field.tick.failed", "{tick}",
             "로직 스레드 루프 본문(틱·일감 꺼내기)이 예외로 끝난 횟수. 스레드는 죽지 않고 계속 돈다. 0이 아니면 사람이 로그를 본다.");
         _rewardRetried = _meter.CreateCounter<long>("field.reward.retried", "{attempt}",
-            "첫 시도가 실패한 처치 보상을 같은 RequestId로 다시 보낸 횟수. 오르는 동안은 DBWorker가 보상을 받지 못하고 있다.");
+            "결과를 모르는 경제 요청(처치 보상·장비·버리기·상점·우편·퀘스트)을 같은 번호로 다시 보낸 횟수. 오르는 동안은 DBWorker가 요청을 받지 못하고 있다.");
         _rewardLost = _meter.CreateCounter<long>("field.reward.lost", "{reward}",
             "끝내 DB에 넣지 못한 처치 보상 수. 0이 아니면 오류 로그의 요청 내용으로 운영자가 보상해야 한다.");
+        _economyRolledBack = _meter.CreateCounter<long>("field.economy.rolled_back", "{change}",
+            "메모리에 먼저 반영했다가 DB가 거절해 되돌린 변경 수(kind=KillReward·Equipment·Discard·Shop). Field의 판정과 DB가 어긋났다는 뜻이라 0에 가까워야 한다.");
         _aoiCycleSkipped = _meter.CreateCounter<long>("field.aoi.cycle.skipped", "{cycle}",
             "보내지 못한 패킷이 밀려 시야 갱신을 건너뛴 주기 수. 느린 세션이 몇 번이나 뒤처졌는가다.");
         _packetOversized = _meter.CreateCounter<long>("field.packet.oversized", "{packet}",
@@ -152,6 +155,8 @@ public sealed class FieldMetrics
     public void RewardRetried() => _rewardRetried.Add(1);
 
     public void RewardLost() => _rewardLost.Add(1);
+
+    public void EconomyRolledBack(string kind) => _economyRolledBack.Add(1, new TagList { { "kind", kind } });
 
     public void CatalogLoaded(string catalog) => _catalogLoaded[catalog] = 1;
 

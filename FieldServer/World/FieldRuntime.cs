@@ -61,14 +61,17 @@ public sealed partial class FieldRuntime(
     private const int TradeSettleAttempts = 3;
 
     /// <summary>
-    /// 처치 보상이 실패했을 때 같은 RequestId로 다시 보내는 간격. 합이 약 1분이다 — DBWorker 안의 짧은 재시도(3회)를 넘는 경합·장애를 견딘다.
-    /// 그래도 안 되면 요청 내용을 오류 로그에 남기고 포기한다.
+    /// 결과를 모르는 경제 요청(처치 보상·장비·상점 등)을 같은 번호로 다시 보내는 간격. 합이 약 1분이다 — DBWorker 안의 짧은 재시도(3회)를
+    /// 넘는 경합·장애를 견딘다. 그래도 안 되면 메모리를 되돌리고 DB를 다시 읽는다.
     /// </summary>
     private static readonly TimeSpan[] RewardRetryDelays =
         [.. new[] { 1, 2, 4, 8, 15, 30 }.Select(seconds => TimeSpan.FromSeconds(seconds))];
 
-    /// <summary>퇴장이 보상 재시도를 기다리는 최대 시간. lease를 반납하면 보상이 거절되므로 잠시 기다리지만 퇴장을 오래 붙잡지는 않는다.</summary>
-    private static readonly TimeSpan RewardRetryLeaveWait = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// 퇴장·맵 이동이 끝나지 않은 경제 요청을 기다리는 최대 시간. lease를 반납하면 요청이 소유권 불일치로 거절되므로 잠시 기다리지만
+    /// 오래 붙잡지는 않는다.
+    /// </summary>
+    private static readonly TimeSpan EconomyLeaveWait = TimeSpan.FromSeconds(10);
 
     private readonly AdmissionRegistry _registry = registry;
     private readonly FieldWorld _world = world;
@@ -92,8 +95,6 @@ public sealed partial class FieldRuntime(
     private readonly Dictionary<string, DateTimeOffset> _transferReservations = [];
     // 진행 중인 거래. 캐릭터 번호 -> 세션. 두 사람이 같은 세션을 가리킨다.
     private readonly Dictionary<long, TradeSession> _trades = [];
-    // 첫 시도가 실패해 재시도 중인 처치 보상. RequestId -> 캐릭터. 퇴장이 이것을 보고 반납을 잠시 미룬다.
-    private readonly Dictionary<string, long> _rewardRetries = [];
     // 세션마다 아직 Gateway가 가져가지 않은 패킷 수. 밀린 세션의 시야 갱신을 건너뛰는 근거다.
     private readonly Dictionary<string, int> _pendingBySession = [];
     private readonly List<(PlayerState Player, PlayerSave Save)> _dueSaves = [];
@@ -284,7 +285,7 @@ public sealed partial class FieldRuntime(
                 var discard = MemoryPackSerializer.Deserialize<DiscardItemRequest>(publicPacket);
                 if (discard is not null)
                 {
-                    DiscardItem(admissionId, player, discard, routeEpoch);
+                    DiscardItem(player, discard);
                 }
                 return;
 
@@ -292,7 +293,7 @@ public sealed partial class FieldRuntime(
                 var change = MemoryPackSerializer.Deserialize<ChangeEquipmentRequest>(publicPacket);
                 if (change is not null)
                 {
-                    ChangeEquipment(admissionId, player, change, routeEpoch);
+                    ChangeEquipment(player, change);
                 }
                 return;
 

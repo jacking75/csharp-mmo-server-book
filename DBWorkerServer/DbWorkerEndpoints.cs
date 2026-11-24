@@ -169,6 +169,16 @@ internal static class DbWorkerEndpoints
                 !Valid(http, request.WorldId, options)
                     ? UnauthorizedOrWorld(http, options)
                     : Results.Ok(await repository.RewardAsync(request, token)));
+        app.MapPost("/internal/items/catalog",
+            async (HttpRequest http, ItemCatalogRequest request, ItemRepository repository, CancellationToken token) =>
+                !Valid(http, request.WorldId, options)
+                    ? UnauthorizedOrWorld(http, options)
+                    : Results.Ok(await repository.CatalogAsync(token)));
+        app.MapPost("/internal/items/reserve-ids",
+            async (HttpRequest http, ItemIdReserveRequest request, ItemRepository repository, CancellationToken token) =>
+                !Valid(http, request.WorldId, options)
+                    ? UnauthorizedOrWorld(http, options)
+                    : Results.Ok(await repository.ReserveAsync(request, token)));
         app.MapPost("/internal/items/discard",
             async (HttpRequest http, ItemDiscardRequest request, CombatRepository repository, CancellationToken token) =>
                 !Valid(http, request.WorldId, options)

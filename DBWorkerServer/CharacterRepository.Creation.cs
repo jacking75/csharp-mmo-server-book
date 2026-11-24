@@ -166,13 +166,15 @@ public sealed partial class CharacterRepository
     /// 생성된 키는 여기서 받지 않는다 — 줄마다 키를 되묻는 것이 예전 왕복 폭증의 원인이었고,
     /// 필요한 곳은 <see cref="CharacterItemIdsByCodeAsync"/>로 한 번에 되읽는다.
     /// </summary>
-    private Task<int> InsertCharacterItemsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> codes,
+    private async Task<int> InsertCharacterItemsAsync(DbConnection c, DbTransaction t, long characterId, IReadOnlyList<int> codes,
         CancellationToken token)
     {
-        var values = string.Join(",", codes.Select((_, index) => $"(@id,@code{index})"));
+        var first = await ItemIdSequence.ReserveAsync(c, t, dialect, options.WorldId, codes.Count, token);
+        var values = string.Join(",", codes.Select((_, index) => $"(@item{index},@id,@code{index})"));
         var parameters = new List<(string, object)> { ("@id", characterId) };
         parameters.AddRange(codes.Select((code, index) => ($"@code{index}", (object)code)));
-        return ExecuteAsync(c, t, $"INSERT INTO CharacterItem (CharacterId,Code) VALUES {values}", token, [.. parameters]);
+        parameters.AddRange(codes.Select((_, index) => ($"@item{index}", (object)(first + index))));
+        return await ExecuteAsync(c, t, $"INSERT INTO CharacterItem (CharacterItemId,CharacterId,Code) VALUES {values}", token, [.. parameters]);
     }
 
     /// <summary>방금 넣은 아이템의 Code를 CharacterItemId로 되돌린다. 코드 값은 기획 자료라 문자열로 이어 붙여도 안전하다.</summary>

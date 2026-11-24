@@ -8,16 +8,19 @@ using SharedProtocol;
 internal static partial class DatabaseContractVerification
 {
     /// <summary>확장 검사 캐릭터와 그 writer lease. 상점·퀘스트 명령은 모두 이 주인 이름으로 만든다.</summary>
-    private sealed record ExpansionOwner(long CharacterId, long Epoch)
+    /// <summary>확장 검사 캐릭터와 그 writer lease. 구매는 Field처럼 미리 받아 둔 아이템 번호(<paramref name="ItemIds"/>)를 붙인다.</summary>
+    private sealed record ExpansionOwner(long CharacterId, long Epoch, Queue<long> ItemIds)
     {
         public const string OwnerId = "expansion-contract";
 
+        /// <summary>구매가 새로 만드는 칸은 이 검사의 구매에서 모두 한 칸이다(장비 1개, 재료는 한 스택).</summary>
         public ShopCommandRequestData Shop(ShopCommand command, int code = 0, int quantity = 1, long itemId = 0,
             int serviceId = 102) => new()
         {
             WorldId = 1, CharacterId = CharacterId, OwnerId = OwnerId, OwnerEpoch = Epoch,
             CommandId = Guid.NewGuid().ToString("N"), Command = (byte)command, ItemCode = code,
             Quantity = quantity, CharacterItemId = itemId, ServiceId = serviceId,
+            NewItemIds = command == ShopCommand.Buy ? [ItemIds.Dequeue()] : [],
         };
 
         public QuestCommandRequestData Quest(int id, QuestCommand command) => new()
@@ -57,7 +60,8 @@ internal static partial class DatabaseContractVerification
             WorldId = 1, CharacterId = characterId, OwnerId = ExpansionOwner.OwnerId, RequestId = Guid.NewGuid().ToString("N"),
         }, default);
         Require(acquired.Result == 0, "Expansion owner acquisition failed.");
-        var owner = new ExpansionOwner(characterId, acquired.Data!.OwnerEpoch);
+        var owner = new ExpansionOwner(characterId, acquired.Data!.OwnerEpoch,
+            new Queue<long>(await ReserveItemIdsAsync(connections, dialect, options, 32)));
 
         var economy = new EconomyRepository(connections, dialect, options);
         await VerifyExpansionShopAsync(economy, characters, owner);
@@ -98,6 +102,17 @@ internal static partial class DatabaseContractVerification
         await importer.ImportMasterAsync(data);
         await importer.ImportWorldAsync(data, "Game1", 1);
         return data;
+    }
+
+    /// <summary>Field가 하듯 아이템 번호 구간을 받아 둔다. 구매·드롭은 이 번호로 새 칸을 만든다.</summary>
+    private static async Task<List<long>> ReserveItemIdsAsync(IRelationalConnectionFactory connections, IDatabaseDialect dialect,
+        DbWorkerOptions options, int count)
+    {
+        var block = await new ItemRepository(connections, dialect, options).ReserveAsync(
+            new ItemIdReserveRequest { WorldId = options.WorldId, Count = count }, default);
+        Require(block.Result == 0 && block.Data is not null && SharedWorld.ItemIds.WorldOf(block.Data.First) == options.WorldId,
+            "Item id reservation failed.");
+        return [.. Enumerable.Range(0, count).Select(offset => block.Data!.First + offset)];
     }
 
     private static async Task<EquipmentStateData> LoadInventoryAsync(CharacterRepository characters, long characterId)
@@ -222,7 +237,12 @@ internal static partial class DatabaseContractVerification
         var wardrobeDrop = new CombatRewardRequest
         {
             WorldId = 1, CharacterId = owner.CharacterId, OwnerId = ExpansionOwner.OwnerId, OwnerEpoch = owner.Epoch,
-            RequestId = Guid.NewGuid().ToString("N"), NpcTypeId = 7, ClassCode = 0, ItemCodes = [2536, 2124],
+            RequestId = Guid.NewGuid().ToString("N"), NpcTypeId = 7, ClassCode = 0,
+            Items =
+            [
+                new ItemGrantData { ItemCode = 2536, NewItemId = owner.ItemIds.Dequeue() },
+                new ItemGrantData { ItemCode = 2124, NewItemId = owner.ItemIds.Dequeue() },
+            ],
         };
         Require((await combat.RewardAsync(wardrobeDrop, default)).Result == 0
             && (await combat.RewardAsync(wardrobeDrop, default)).Result == 0, "Wardrobe drop replay failed.");

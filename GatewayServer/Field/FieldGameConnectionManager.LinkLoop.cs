@@ -28,7 +28,7 @@ public sealed partial class FieldGameConnectionManager
         (ushort)PacketId.MapChanged, (ushort)PacketId.EquipmentInventoryResponse, (ushort)PacketId.ChangeEquipmentResponse,
         (ushort)PacketId.AppearanceChanged, (ushort)PacketId.SkillListResponse, (ushort)PacketId.SkillUsed,
         (ushort)PacketId.PlayerDied, (ushort)PacketId.PlayerRevived, (ushort)PacketId.CharacterProgress,
-        (ushort)PacketId.NpcKilled, (ushort)PacketId.DiscardItemResponse,
+        (ushort)PacketId.NpcKilled, (ushort)PacketId.DiscardItemResponse, (ushort)PacketId.EconomyRollbackNotice,
         // Field 가 채널 변경을 거절할 때(전이 중이면 Busy 등)의 응답. 성공·채널 없음은 Gateway 가 직접 보낸다.
         (ushort)PacketId.ChannelChangeResponse,
         // 6단계 콘텐츠.
@@ -181,12 +181,9 @@ public sealed partial class FieldGameConnectionManager
             return;
         }
 
-        // 입장 절차가 아직 끝나지 않은(pending) 세션의 패킷도 내보낸다.
-        //
-        // Field는 입장을 받아들인 순간부터 그 세션의 시야를 만들기 시작하는데, Gateway가 자기 쪽
-        // 등록을 마치는 것은 그보다 조금 뒤다. 그 짧은 사이의 패킷을 버리면 첫 EntityEnter가 사라지고,
-        // Field는 "이미 보냈다"고 기억하므로 그 엔티티는 두 번 다시 오지 않는다 — 화면에 영영 안 보인다.
-        // 오류도 로그도 남지 않는 종류의 결함이라 여기서 막는다.
+        // 입장을 마친(active) 세션의 패킷만 내보낸다. 입장 응답보다 먼저 도착한 월드 상태는
+        // 클라이언트가 읽을 방법이 없기 때문이다. 그 사이에 버린 시야는 입장이 확정될 때
+        // VisionReset 으로 Field 가 처음부터 다시 보낸다 — TryGetDeliveryRoute 설명 참고.
         if (!_admissions.TryGetDeliveryRoute(forwarded.SessionId, forwarded.AdmissionId, out var route)
             || route.RouteEpoch != forwarded.RouteEpoch || !_connections.IsConnected(forwarded.SessionId))
         {

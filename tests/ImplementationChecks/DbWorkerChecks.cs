@@ -251,10 +251,13 @@ internal static class DbWorkerChecks
 
         // 같은 처치(같은 RequestId)를 두 번 보내도 경험치·골드가 한 번만 들어가야 한다.
         var killRequestId = FieldRuntime.KillRequestId(1, 101, 1);
+        var itemIds = await new ItemRepository(connections, new SqliteDatabaseDialect(), combatOptions)
+            .ReserveAsync(new ItemIdReserveRequest { WorldId = 1, Count = 1 }, CancellationToken.None);
         var reward = new CombatRewardRequest
         {
             WorldId = 1, RequestId = killRequestId, CharacterId = characterId, OwnerId = owner,
-            OwnerEpoch = ownerEpoch, ClassCode = 0, Exp = 25, Gold = 3, ItemCodes = [3001],
+            OwnerEpoch = ownerEpoch, ClassCode = 0, Exp = 25, Gold = 3,
+            Items = [new ItemGrantData { ItemCode = 3001, NewItemId = itemIds.Data!.First }],
         };
         var firstReward = await combat.RewardAsync(reward, CancellationToken.None);
         var replayedReward = await combat.RewardAsync(reward, CancellationToken.None);

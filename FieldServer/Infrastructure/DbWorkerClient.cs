@@ -62,6 +62,12 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
     public CharacterServiceResponse<NpcSpawnCatalogData> NpcSpawns(int worldId, IEnumerable<int> mapIds, CancellationToken token)
         => Post<NpcSpawnCatalogData>("internal/npcs/spawns", new NpcSpawnCatalogRequest { WorldId = worldId, MapIds = [.. mapIds] }, token);
 
+    public CharacterServiceResponse<ItemCatalogData> ItemCatalog(int worldId, CancellationToken token)
+        => Post<ItemCatalogData>("internal/items/catalog", new ItemCatalogRequest { WorldId = worldId }, token);
+
+    public CharacterServiceResponse<ItemIdBlockData> ReserveItemIds(int worldId, int count, CancellationToken token)
+        => Post<ItemIdBlockData>("internal/items/reserve-ids", new ItemIdReserveRequest { WorldId = worldId, Count = count }, token);
+
     public CharacterServiceResponse<CombatRewardData> Reward(CombatRewardRequest request, CancellationToken token)
         => Post<CombatRewardData>("internal/combat/reward", request, token);
 
@@ -91,10 +97,13 @@ public sealed class DbWorkerClient(HttpClient client, FieldOptions options)
         => Post<QuestListData>("internal/quests/list", request, token);
 
     public CharacterServiceResponse<QuestCommandResultData> QuestAccept(QuestCommandRequestData request, CancellationToken token)
-        => Post<QuestCommandResultData>("internal/quests/accept", request, token);
+        => Post<QuestCommandResultData>("internal/quests/accept", request, token, QuestUnavailable);
 
     public CharacterServiceResponse<QuestCommandResultData> QuestComplete(QuestCommandRequestData request, CancellationToken token)
-        => Post<QuestCommandResultData>("internal/quests/complete", request, token);
+        => Post<QuestCommandResultData>("internal/quests/complete", request, token, QuestUnavailable);
+
+    // 퀘스트 응답은 QuestResult 번호를 쓴다. 닿지 못한 실패를 캐릭터 서비스 번호로 돌려주면 퀘스트의 다른 실패(8=RequestConflict)와 겹친다.
+    internal const int QuestUnavailable = (int)QuestResult.Unavailable;
 
     /// <summary>
     /// DBWorker가 일을 받을 수 있는지(readiness)를 본다. Field의 readiness가 읽는다. 헬스체크 경로에는 내부 키가 필요 없다.

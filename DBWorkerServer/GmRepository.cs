@@ -156,12 +156,14 @@ public sealed partial class GmRepository(IRelationalConnectionFactory connection
     private async Task InsertItemStacksAsync(DbConnection connection, DbTransaction transaction, GmItemGrantRequest request, int maxStack,
         CancellationToken token)
     {
-        for (var remaining = request.Quantity; remaining > 0;)
+        var itemId = await ItemIdSequence.ReserveAsync(connection, transaction, dialect, options.WorldId,
+            Slots(request.Quantity, maxStack), token);
+        for (var remaining = request.Quantity; remaining > 0; itemId++)
         {
             var quantity = Math.Min(remaining, maxStack);
             await ExecuteAsync(connection, transaction,
-                "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
-                ("@id", request.CharacterId), ("@code", request.ItemCode), ("@quantity", quantity));
+                "INSERT INTO CharacterItem (CharacterItemId,CharacterId,Code,Quantity) VALUES (@item,@id,@code,@quantity)", token,
+                ("@item", itemId), ("@id", request.CharacterId), ("@code", request.ItemCode), ("@quantity", quantity));
             remaining -= quantity;
         }
     }

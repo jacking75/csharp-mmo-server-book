@@ -22,9 +22,6 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
 {
     private const string RepositoryName = "economy";
 
-    /// <summary>판매가는 구매가의 이 비율이다(천분율). 사고파는 것을 반복해 골드를 늘리지 못하게 한다.</summary>
-    private const int SellPermille = 500;
-
     private readonly ILogger _logger = logger ?? NullLogger<EconomyRepository>.Instance;
     private readonly DbWorkerMetrics _metrics = metrics ?? new DbWorkerMetrics();
 
@@ -168,20 +165,28 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
             return Fail<ShopResultData>(EconomyResult.NotTradable, request.CommandId);
         }
 
-        var cost = (long)price * request.Quantity;
+        var cost = ShopPrice.BuyCost(price, request.Quantity);
         if (gold < cost)
         {
             return Fail<ShopResultData>(EconomyResult.NotEnoughGold, request.CommandId);
         }
 
         var owned = await InventoryCountAsync(connection, transaction, request.CharacterId, token);
-        var slots = (request.Quantity + maxStack - 1) / maxStack;
+        var slots = ShopPrice.Slots(request.Quantity, maxStack);
         if (owned + slots > options.InventoryCapacity)
         {
             return Fail<ShopResultData>(EconomyResult.InventoryFull, request.CommandId);
         }
 
-        await InsertItemStacksAsync(connection, transaction, request.CharacterId, request.ItemCode, request.Quantity, maxStack, token);
+        // 새 칸의 번호는 Field가 정했다(구매를 메모리에 먼저 반영하며 붙였다). 이 월드가 내준 번호이고 칸 수와 맞아야 받는다.
+        if (request.NewItemIds.Count != slots || request.NewItemIds.Distinct().Count() != slots
+            || !await ItemIdSequence.IssuedAsync(connection, transaction, dialect, options.WorldId, request.NewItemIds, token))
+        {
+            return Fail<ShopResultData>(EconomyResult.InvalidRequest, request.CommandId);
+        }
+
+        await InsertItemStacksAsync(connection, transaction, request.CharacterId, request.ItemCode, request.Quantity, maxStack,
+            request.NewItemIds, token);
 
         var left = gold - cost;
         await ExecuteAsync(connection, transaction, "UPDATE Character SET Gold=@gold WHERE CharacterId=@id", token,
@@ -237,7 +242,7 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
             return Fail<ShopResultData>(EconomyResult.NotFound, request.CommandId);
         }
 
-        var earned = (long)item.Value.Price * quantity * SellPermille / 1000;
+        var earned = ShopPrice.SellEarning(item.Value.Price, quantity);
         if (!GoldMath.TryAdd(gold, earned, out var left))
         {
             return Fail<ShopResultData>(EconomyResult.GoldLimit, request.CommandId);
@@ -289,16 +294,17 @@ public sealed partial class EconomyRepository(IRelationalConnectionFactory conne
         => Convert.ToInt32(await ScalarAsync(connection, transaction,
             "SELECT COUNT(*) FROM CharacterItem WHERE CharacterId=@id AND Status=0", token, ("@id", characterId)));
 
-    /// <summary>수량을 스택 상한 단위로 나눠 아이템 행을 넣는다.</summary>
+    /// <summary>수량을 스택 상한 단위로 나눠 아이템 행을 넣는다. <paramref name="itemIds"/>는 칸마다 하나씩, 칸 수만큼 있다.</summary>
     private async Task InsertItemStacksAsync(DbConnection connection, DbTransaction transaction, long characterId, int itemCode,
-        int totalQuantity, int maxStack, CancellationToken token)
+        int totalQuantity, int maxStack, IReadOnlyList<long> itemIds, CancellationToken token)
     {
-        for (var remaining = totalQuantity; remaining > 0;)
+        var slot = 0;
+        for (var remaining = totalQuantity; remaining > 0; slot++)
         {
             var quantity = Math.Min(remaining, maxStack);
             await ExecuteAsync(connection, transaction,
-                "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,@quantity)", token,
-                ("@id", characterId), ("@code", itemCode), ("@quantity", quantity));
+                "INSERT INTO CharacterItem (CharacterItemId,CharacterId,Code,Quantity) VALUES (@item,@id,@code,@quantity)", token,
+                ("@item", itemIds[slot]), ("@id", characterId), ("@code", itemCode), ("@quantity", quantity));
             remaining -= quantity;
         }
     }

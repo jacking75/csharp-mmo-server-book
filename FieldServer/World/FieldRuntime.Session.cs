@@ -194,16 +194,14 @@ public sealed partial class FieldRuntime
     ///
     /// 바로 보내지 못하는 두 경우에는 다음 틱에 다시 본다.
     ///   * 진행 중인 주기 저장이 있다 — 겹쳐 보내면 같은 version으로 경쟁한다. 끝난 뒤에 만들어야 version과 상태 묶음이 최신이다.
-    ///   * 재시도 중인 처치 보상이 있다 — 반납한 뒤에는 보상이 소유권 불일치로 거절된다. 다만 퇴장을 오래 붙잡지 않도록
-    ///     <see cref="RewardRetryLeaveWait"/>까지만 기다린다.
+    ///   * 끝나지 않은 경제 요청이 있다 — 메모리에 먼저 반영한 보상·매매가 아직 DB에 가는 중이다. 반납한 뒤에는 소유권 불일치로
+    ///     거절되므로 기다린다. 다만 퇴장을 오래 붙잡지 않도록 <see cref="EconomyLeaveWait"/>까지만 기다린다.
     /// </summary>
     private void SaveAndRelease(PlayerState player, Action<bool> done) => SaveAndRelease(player, done, _time.GetTimestamp());
 
     private void SaveAndRelease(PlayerState player, Action<bool> done, long startedAt)
     {
-        var waitingForReward = _rewardRetries.ContainsValue(player.Admission.CharacterId)
-            && _time.GetElapsedTime(startedAt) < RewardRetryLeaveWait;
-        if (player.Saving || waitingForReward)
+        if (player.Saving || WaitingForEconomy(player, startedAt))
         {
             OnNextTick(() => SaveAndRelease(player, done, startedAt));
             return;

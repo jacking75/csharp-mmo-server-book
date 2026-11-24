@@ -70,6 +70,10 @@ public sealed class NpcSpawnCatalogData { public List<NpcSpawnData> Npcs { get; 
 /// <summary>
 /// NPC 한 마리 처치에 대한 보상 요청이다. RequestId가 곧 멱등 키이며 처치마다 하나로 정해진다.
 /// 경험치·레벨업·골드·아이템 지급을 한 트랜잭션에서 처리한다.
+///
+/// Field는 이 보상을 <b>이미 메모리에 반영한 뒤</b> 보낸다. 그래서 아이템은 "무엇을 줄지"가 아니라
+/// "어느 칸에 쌓았고 어떤 번호로 새로 넣었는지"(<see cref="Items"/>)를 그대로 싣고, DBWorker는 그 결과가 DB에서도
+/// 성립하는지 확인한 뒤 같은 모양으로 쓴다. 성립하지 않으면 보상 전체를 거절하고, Field는 메모리를 되돌린다.
 /// </summary>
 public sealed class CombatRewardRequest
 {
@@ -88,7 +92,8 @@ public sealed class CombatRewardRequest
     /// <summary>한 번의 처치로 받을 수 있는 아이템 수의 상한. Field가 굴린 드롭을 이 수로 자르고, DBWorker는 넘는 요청을 입력 오류로 본다.</summary>
     public const int MaxItemCodes = 8;
 
-    public List<int> ItemCodes { get; set; } = [];
+    /// <summary>Field가 가방에 넣은 드롭. 인벤토리가 가득 차 넣지 못한 드롭은 여기 없다.</summary>
+    public List<ItemGrantData> Items { get; set; } = [];
 
     /// <summary>
     /// 경험치를 함께 나눌 파티원. 처치자는 여기 넣지 않는다.
@@ -96,6 +101,17 @@ public sealed class CombatRewardRequest
     /// 자기 메모리에 바로 반영하고 각자에게 알릴 수 있다. 맵을 넘는 분배는 하지 않는다.
     /// </summary>
     public List<long> PartyMemberIds { get; set; } = [];
+}
+
+/// <summary>
+/// 드롭 아이템 한 개를 가방 어디에 넣었는가. 둘 중 하나만 0이 아니다.
+/// <see cref="StackOnItemId"/>면 그 칸에 1개를 쌓았고, <see cref="NewItemId"/>면 그 번호로 새 칸(수량 1)을 만들었다.
+/// </summary>
+public sealed class ItemGrantData
+{
+    public int ItemCode { get; set; }
+    public long StackOnItemId { get; set; }
+    public long NewItemId { get; set; }
 }
 
 /// <summary>파티원 한 명이 받은 몫. 골드·아이템은 나누지 않는다 — 처치자에게만 간다.</summary>
@@ -118,8 +134,6 @@ public sealed class CombatRewardData
     public long Gold { get; set; }
     public bool LeveledUp { get; set; }
     public List<int> GrantedItemCodes { get; set; } = [];
-    /// <summary>인벤토리가 가득 차 버려진 아이템이 있으면 true다.</summary>
-    public bool InventoryFull { get; set; }
     /// <summary>레벨업으로 새로 습득한 스킬.</summary>
     public List<int> LearnedSkillIds { get; set; } = [];
 

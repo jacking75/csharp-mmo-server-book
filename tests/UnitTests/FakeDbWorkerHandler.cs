@@ -56,6 +56,15 @@ internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSe
 
     public int TradeSettleCount => Volatile.Read(ref _tradeSettleCount);
 
+    /// <summary>입장 때 돌려줄 가방이자, 가방 다시 읽기가 돌려줄 DB 상태. 버리기를 흉내 내도 바뀌지 않는다.</summary>
+    public EquipmentStateData? Equipment { get; set; }
+
+    /// <summary>버리기 요청마다 차례로 돌려줄 결과. 비면 성공이다.</summary>
+    public Queue<int> DiscardResults { get; } = new();
+
+    /// <summary>경제 요청이 들어온 순서("discard:번호", "load").</summary>
+    public List<string> EconomyCalls { get; } = [];
+
     /// <summary>true면 거래 정산이 <see cref="AllowTradeSettle"/> 이 풀릴 때까지 붙잡힌다.</summary>
     public bool HoldTradeSettle { get; set; }
     public TaskCompletionSource<bool> TradeSettleStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -102,6 +111,29 @@ internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSe
             return await SettleTradeAsync(token);
         }
 
+        if (path.EndsWith("/items/discard", StringComparison.OrdinalIgnoreCase))
+        {
+            var discard = await request.Content!.ReadFromJsonAsync<ItemDiscardRequest>(_json, token);
+            int result;
+            lock (_gate)
+            {
+                EconomyCalls.Add($"discard:{discard!.CharacterItemId}");
+                result = DiscardResults.Count > 0 ? DiscardResults.Dequeue() : 0;
+            }
+
+            return Response(new CharacterServiceResponse<object> { Result = result, Data = result == 0 ? new object() : null });
+        }
+
+        if (path.EndsWith("/equipment/load", StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_gate)
+            {
+                EconomyCalls.Add("load");
+            }
+
+            return Response(new CharacterServiceResponse<EquipmentStateData> { Data = Equipment ?? new EquipmentStateData() });
+        }
+
         return Response(new CharacterServiceResponse<object> { Result = (int)CharacterServiceResult.NotFound }, HttpStatusCode.NotFound);
     }
 
@@ -126,7 +158,7 @@ internal sealed class FakeDbWorkerHandler(TimeProvider? time = null, int leaseSe
                 Data = new RuntimeData
                 {
                     OwnerEpoch = state.Epoch, StateVersion = state.Version, MapId = 1,
-                    PositionX = 1312, PositionY = 896, Hp = 100, Level = 1,
+                    PositionX = 1312, PositionY = 896, Hp = 100, Level = 1, Equipment = Equipment, Gold = Equipment?.Gold ?? 0,
                 },
             });
         }

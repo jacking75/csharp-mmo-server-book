@@ -19,8 +19,92 @@ public sealed partial class FieldRuntime
         var session = ApplyTradeCommand(admissionId, player, request);
         if (session is not null)
         {
-            SettleTrade(session, BuildSettleRequest(session), attempt: 1);
+            QueueSettlement(session);
         }
+    }
+
+    /// <summary>
+    /// 정산을 두 사람의 경제 요청 줄에 세운다. 거래는 확정 버튼을 누르고 결과를 기다리는 흐름이라, 우편처럼 DB가 먼저 바꾼다.
+    /// 둘 다 줄의 맨 앞에 왔을 때 — 두 사람 모두 떠 있는 요청이 없을 때 — 보낸다. 그래야 정산 뒤 다시 읽은 가방이 각자의 확인된 상태와
+    /// 같은 시점의 것이고, 그동안 생긴 처치 보상 같은 변경은 정산이 끝난 뒤에 뒤따라 나간다.
+    /// </summary>
+    private void QueueSettlement(TradeSession session)
+    {
+        if (!_world.TryGetByCharacter(session.LeftCharacterId, out var left) || !_world.TryGetByCharacter(session.RightCharacterId, out var right))
+        {
+            _trades.Remove(session.LeftCharacterId);
+            _trades.Remove(session.RightCharacterId);
+            NotifyTrade(session, EconomyResult.NotFound, closed: true);
+            return;
+        }
+
+        var request = BuildSettleRequest(session);
+        var waiting = 2;
+        var settled = false;
+        var finishes = new List<Action<JobOutcome, int>>();
+        CharacterServiceResponse<EquipmentStateData>? leftLoaded = null;
+        CharacterServiceResponse<EquipmentStateData>? rightLoaded = null;
+
+        void Ready(Action<JobOutcome, int> finish)
+        {
+            finishes.Add(finish);
+            if (--waiting > 0)
+            {
+                return;
+            }
+
+            // 둘 다 차례가 오기 전에 한 사람이 나가 거래가 취소됐으면 정산하지 않는다.
+            if (!_trades.TryGetValue(session.LeftCharacterId, out var current) || current != session)
+            {
+                finishes.ForEach(done => done(JobOutcome.Succeeded, 0));
+                return;
+            }
+
+            SettleTrade(session, request, attempt: 1, (result, leftEquipment, rightEquipment) =>
+            {
+                settled = true;
+                leftLoaded = leftEquipment;
+                rightLoaded = rightEquipment;
+                _trades.Remove(session.LeftCharacterId);
+                _trades.Remove(session.RightCharacterId);
+                NotifyTrade(session, (EconomyResult)result, closed: true);
+                _logger.LogInformation("Trade finished. Left={Left} Right={Right} Result={Result}",
+                    session.LeftCharacterId, session.RightCharacterId, result);
+                foreach (var done in finishes)
+                {
+                    done(JobOutcome.Succeeded, 0);
+                }
+            });
+        }
+
+        EnqueueEconomy(new EconomyJob
+        {
+            Id = $"trade:{session.TradeId}:left",
+            Player = left,
+            ResyncOnFailure = false,
+            Send = Ready,
+            Succeeded = () =>
+            {
+                if (settled)
+                {
+                    RefreshTraded(left, leftLoaded);
+                }
+            },
+        });
+        EnqueueEconomy(new EconomyJob
+        {
+            Id = $"trade:{session.TradeId}:right",
+            Player = right,
+            ResyncOnFailure = false,
+            Send = Ready,
+            Succeeded = () =>
+            {
+                if (settled)
+                {
+                    RefreshTraded(right, rightLoaded);
+                }
+            },
+        });
     }
 
     /// <summary>정산 요청을 만든다. 두 사람의 writer lease(주인·epoch)가 실려야 DBWorker가 낡은 Field의 정산을 거절한다. 로직 스레드에서만 부른다.</summary>
@@ -36,28 +120,20 @@ public sealed partial class FieldRuntime
     /// CommandId가 거래 세션마다 정해지므로 첫 시도가 사실은 반영됐어도 영수증이 같은 결과를 돌려줘 두 번 정산되지 않는다.
     /// 세션은 <see cref="TradeSession.Settling"/> 이라 그동안 들어오는 확정은 거절된다.
     /// </summary>
-    private void SettleTrade(TradeSession session, TradeSettleRequestData request, int attempt)
+    private void SettleTrade(TradeSession session, TradeSettleRequestData request, int attempt,
+        Action<int, CharacterServiceResponse<EquipmentStateData>, CharacterServiceResponse<EquipmentStateData>> done)
         => _dbWorker.TradeSettle(request, result =>
         {
             if (result.Result == (int)EconomyResult.Unavailable && attempt < TradeSettleAttempts)
             {
-                Schedule(TimeSpan.FromMilliseconds(200 * attempt), () => SettleTrade(session, request, attempt + 1));
+                Schedule(TimeSpan.FromMilliseconds(200 * attempt), () => SettleTrade(session, request, attempt + 1, done));
                 return;
             }
 
-            // 결과가 성공이든 실패든 불확실하든, 골드와 가방은 DB에서 다시 읽어 맞춘다. Field의 값은 캐시일 뿐이고
-            // 오간 만큼 더하고 빼는 계산은 정산이 실패했거나 응답이 유실됐을 때 DB와 어긋난다.
+            // 결과가 성공이든 실패든 불확실하든, 골드와 가방은 DB에서 다시 읽어 맞춘다. 오간 만큼 더하고 빼는 계산은
+            // 정산이 실패했거나 응답이 유실됐을 때 DB와 어긋난다.
             _dbWorker.LoadEquipment(_options.WorldId, session.LeftCharacterId, left =>
-                _dbWorker.LoadEquipment(_options.WorldId, session.RightCharacterId, right =>
-                {
-                    _trades.Remove(session.LeftCharacterId);
-                    _trades.Remove(session.RightCharacterId);
-                    RefreshTraded(session.LeftCharacterId, left);
-                    RefreshTraded(session.RightCharacterId, right);
-                    NotifyTrade(session, (EconomyResult)result.Result, closed: true);
-                    _logger.LogInformation("Trade finished. Left={Left} Right={Right} Result={Result}",
-                        session.LeftCharacterId, session.RightCharacterId, result.Result);
-                }));
+                _dbWorker.LoadEquipment(_options.WorldId, session.RightCharacterId, right => done(result.Result, left, right)));
         });
 
     // 로직 스레드에서만 호출한다. 성사시켜야 하면 그 세션을 돌려준다.
@@ -224,15 +300,10 @@ public sealed partial class FieldRuntime
     private void QueueTradeError(PlayerState player, EconomyResult result)
         => QueuePublic(player, new TradeStateNotice { Result = (short)result, Closed = true }, PacketId.TradeStateNotice);
 
-    // 거래가 끝난 두 사람의 메모리 상태를 DB에서 읽은 값으로 다시 맞춘다. 읽지 못했으면 그대로 둔다(추측해서 고치지 않는다).
-    private void RefreshTraded(long characterId, CharacterServiceResponse<EquipmentStateData> equipment)
+    // 거래가 끝난 사람의 확인된 상태를 DB에서 읽은 값으로 다시 맞춘다. 읽지 못했으면 줄의 다음 차례에 다시 읽는다.
+    private void RefreshTraded(PlayerState member, CharacterServiceResponse<EquipmentStateData>? equipment)
     {
-        if (!_world.TryGetByCharacter(characterId, out var member))
-        {
-            return;
-        }
-
-        ShowReloadedEquipment(member, equipment);
-        QueuePublic(member, member.Progress(), PacketId.CharacterProgress);
+        ResetInventoryOrResync(member, equipment);
+        ShowEconomy(member);
     }
 }

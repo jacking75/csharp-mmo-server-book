@@ -1,6 +1,7 @@
 using System.Data.Common;
 using SharedPersistence;
 using SharedProtocol;
+using SharedWorld;
 
 namespace DBWorkerServer;
 
@@ -65,13 +66,21 @@ public sealed partial class CombatRepository
             }
 
             var startLevel = level;
-            (level, exp) = LevelUp(levels, level, exp);
+            (level, exp) = Progression.LevelUp(NeedExp(levels), level, exp);
             await ExecuteAsync(connection, transaction,
                 "UPDATE Character SET Exp=@exp,Level=@level,Gold=@gold WHERE CharacterId=@id", token,
                 ("@exp", exp), ("@level", level), ("@gold", gold), ("@id", request.CharacterId));
 
+            // Field가 가방에 넣은 결과가 DB에서도 성립하지 않으면 보상 전체를 거절한다. Field 메모리와 DB가 이미 어긋났다는 뜻이고,
+            // 일부만 반영하면 어긋남이 굳는다. Field는 이 거절을 받고 메모리의 보상을 되돌린다.
+            var granted = await GrantItemsAsync(connection, transaction, request, stacks, token);
+            if (granted is null)
+            {
+                await transaction.RollbackAsync(token);
+                return Fail<CombatRewardData>(CharacterServiceResult.VersionConflict, request.RequestId);
+            }
+
             var partyRewards = await RewardPartyAsync(connection, transaction, request, share, levels, token);
-            var (granted, inventoryFull) = await GrantDropItemsAsync(connection, transaction, request, stacks, token);
 
             // 퀘스트 진행도를 같은 트랜잭션에서 올린다. 이미 열려 있는 트랜잭션이라 왕복이 늘지 않는다.
             if (request.NpcTypeId > 0)
@@ -91,7 +100,6 @@ public sealed partial class CombatRepository
                 Gold = gold,
                 LeveledUp = level > startLevel,
                 GrantedItemCodes = granted,
-                InventoryFull = inventoryFull,
                 LearnedSkillIds = learned,
                 PartyRewards = partyRewards,
             }, request.RequestId);
@@ -120,21 +128,14 @@ public sealed partial class CombatRepository
 
     private static bool ValidRewardRequest(CombatRewardRequest request)
         => ValidRequestId(request.RequestId) && request.CharacterId > 0 && ValidOwner(request.OwnerId) && request.OwnerEpoch > 0
-            && request.Exp >= 0 && request.Gold >= 0 && request.ItemCodes.Count <= CombatRewardRequest.MaxItemCodes
+            && request.Exp >= 0 && request.Gold >= 0 && request.Items.Count <= CombatRewardRequest.MaxItemCodes
+            && request.Items.All(item => item.ItemCode > 0 && (item.StackOnItemId > 0) != (item.NewItemId > 0))
+            && request.Items.Where(item => item.NewItemId > 0).Select(item => item.NewItemId).Distinct().Count()
+                == request.Items.Count(item => item.NewItemId > 0)
             && request.PartyMemberIds.Count <= 8 && !request.PartyMemberIds.Contains(request.CharacterId)
             && request.PartyMemberIds.Distinct().Count() == request.PartyMemberIds.Count;
 
-    /// <summary>경험치가 여러 레벨을 한 번에 넘길 수 있으므로 더 이상 넘지 못할 때까지 반복한다.</summary>
-    private static (int Level, long Exp) LevelUp(Dictionary<int, long> levels, int level, long exp)
-    {
-        while (levels.TryGetValue(level, out var need) && need > 0 && exp >= need)
-        {
-            exp -= need;
-            level++;
-        }
-
-        return (level, exp);
-    }
+    private static Func<int, long> NeedExp(Dictionary<int, long> levels) => level => levels.TryGetValue(level, out var need) ? need : 0;
 
     /// <summary>파티원 몫도 같은 트랜잭션 안에서 반영한다. 따로 커밋하면 중간 실패가 곧 경험치 유실이다.</summary>
     private async Task<List<PartyRewardData>> RewardPartyAsync(DbConnection connection, DbTransaction transaction,
@@ -157,7 +158,7 @@ public sealed partial class CombatRepository
             var (memberLevel, memberExp) = member.Value;
             var memberStartLevel = memberLevel;
             memberExp += share;
-            (memberLevel, memberExp) = LevelUp(levels, memberLevel, memberExp);
+            (memberLevel, memberExp) = Progression.LevelUp(NeedExp(levels), memberLevel, memberExp);
             await ExecuteAsync(connection, transaction, "UPDATE Character SET Exp=@exp,Level=@level WHERE CharacterId=@id", token,
                 ("@exp", memberExp), ("@level", memberLevel), ("@id", memberId));
 
@@ -174,53 +175,59 @@ public sealed partial class CombatRepository
         return partyRewards;
     }
 
-    /// <summary>드롭 아이템을 넣는다. 쌓을 수 있으면 기존 칸에 쌓고, 인벤토리가 가득 차면 그 아이템은 버린다.</summary>
-    private async Task<(List<int> Granted, bool InventoryFull)> GrantDropItemsAsync(DbConnection connection, DbTransaction transaction,
+    /// <summary>
+    /// Field가 가방에 넣은 그대로 드롭 아이템을 쓴다. 쌓은 칸은 DB에서도 같은 아이템이고 자리가 남아 있어야 하며,
+    /// 새 칸은 이 월드가 내준 번호이고 가방 자리가 남아 있어야 한다. 하나라도 성립하지 않으면 null이다.
+    /// </summary>
+    private async Task<List<int>?> GrantItemsAsync(DbConnection connection, DbTransaction transaction,
         CombatRewardRequest request, Dictionary<int, int> stacks, CancellationToken token)
     {
-        var granted = new List<int>();
-        var inventoryFull = false;
-        var owned = await InventoryCountAsync(connection, transaction, request.CharacterId, token);
-        foreach (var code in request.ItemCodes)
+        var newIds = request.Items.Where(item => item.NewItemId > 0).Select(item => item.NewItemId).ToList();
+        if (!await ItemIdSequence.IssuedAsync(connection, transaction, dialect, options.WorldId, newIds, token)
+            || await InventoryCountAsync(connection, transaction, request.CharacterId, token) + newIds.Count > options.InventoryCapacity)
         {
-            if (!stacks.TryGetValue(code, out var maxStack))
-            {
-                continue;
-            }
-
-            if (await TryStackAsync(connection, transaction, request.CharacterId, code, maxStack, token))
-            {
-                granted.Add(code);
-                continue;
-            }
-
-            if (owned >= options.InventoryCapacity)
-            {
-                inventoryFull = true;
-                continue;
-            }
-
-            await ExecuteAsync(connection, transaction, "INSERT INTO CharacterItem (CharacterId,Code,Quantity) VALUES (@id,@code,1)", token,
-                ("@id", request.CharacterId), ("@code", code));
-            owned++;
-            granted.Add(code);
+            return null;
         }
 
-        return (granted, inventoryFull);
+        foreach (var item in request.Items)
+        {
+            if (!stacks.TryGetValue(item.ItemCode, out var maxStack))
+            {
+                return null;
+            }
+
+            if (item.StackOnItemId > 0)
+            {
+                if (await ExecuteAsync(connection, transaction,
+                        "UPDATE CharacterItem SET Quantity=Quantity+1 WHERE CharacterItemId=@item AND CharacterId=@id AND Code=@code"
+                        + " AND Status=0 AND Quantity<@max", token,
+                        ("@item", item.StackOnItemId), ("@id", request.CharacterId), ("@code", item.ItemCode), ("@max", maxStack)) != 1)
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
+            await ExecuteAsync(connection, transaction,
+                "INSERT INTO CharacterItem (CharacterItemId,CharacterId,Code,Quantity) VALUES (@item,@id,@code,1)", token,
+                ("@item", item.NewItemId), ("@id", request.CharacterId), ("@code", item.ItemCode));
+        }
+
+        return [.. request.Items.Select(item => item.ItemCode)];
     }
 
     /// <summary>레벨업으로 새로 조건을 만족한 스킬은 그 자리에서 습득한다. 이미 배운 스킬은 PRIMARY KEY가 막는다.</summary>
     private async Task<List<int>> LearnUnlockedSkillsAsync(DbConnection connection, DbTransaction transaction, long characterId,
         List<(int SkillId, int RequiredLevel)> skills, int startLevel, int level, long now, CancellationToken token)
     {
-        var learned = new List<int>();
-        foreach (var skill in skills.Where(skill => skill.RequiredLevel > startLevel && skill.RequiredLevel <= level))
+        var learned = Progression.UnlockedSkills(skills, startLevel, level);
+        foreach (var skillId in learned)
         {
             await ExecuteAsync(connection, transaction,
                 "INSERT INTO CharacterSkill (CharacterId,SkillId,SkillLevel,LearnedAtUnixMs) SELECT @id,@skill,1,@now"
                 + " WHERE NOT EXISTS (SELECT 1 FROM CharacterSkill WHERE CharacterId=@id AND SkillId=@skill)", token,
-                ("@id", characterId), ("@skill", skill.SkillId), ("@now", now));
-            learned.Add(skill.SkillId);
+                ("@id", characterId), ("@skill", skillId), ("@now", now));
         }
 
         return learned;
@@ -319,18 +326,6 @@ public sealed partial class CombatRepository
 
         return (Convert.ToInt32(reader.GetValue(0)), Convert.ToInt64(reader.GetValue(1)), Convert.ToInt64(reader.GetValue(2)));
     }
-
-    /// <summary>
-    /// 스택 가능한 아이템이면 여유 있는 칸을 하나 채운다. 채웠으면 true다.
-    /// 하위 질의를 파생 테이블로 한 번 감싸는 이유는 MySQL이 갱신 중인 표를 그대로 다시 읽는 것을 막기 때문이다(ERROR 1093).
-    /// </summary>
-    private async Task<bool> TryStackAsync(DbConnection connection, DbTransaction transaction, long characterId, int code, int maxStack,
-        CancellationToken token)
-        => maxStack > 1 && await ExecuteAsync(connection, transaction,
-            "UPDATE CharacterItem SET Quantity=Quantity+1 WHERE CharacterItemId=(SELECT picked FROM (SELECT CharacterItemId AS picked"
-            + " FROM CharacterItem WHERE CharacterId=@id AND Code=@code AND Status=0 AND Quantity<@max ORDER BY CharacterItemId LIMIT 1)"
-            + " AS pick)",
-            token, ("@id", characterId), ("@code", code), ("@max", maxStack)) == 1;
 
     private async Task<int> InventoryCountAsync(DbConnection connection, DbTransaction transaction, long characterId,
         CancellationToken token)

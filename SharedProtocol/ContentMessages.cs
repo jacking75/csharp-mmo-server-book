@@ -63,6 +63,29 @@ public partial class ShopCommandResponse : PacketBase
     [MemoryPackOrder(5)] public long Gold { get; set; }
 }
 
+/// <summary>
+/// 서버가 먼저 반영해 보여 준 결과를 되돌렸다. 처치 보상·장비 교체·버리기·상점 매매는 DB에 쓰기 전에 화면에 먼저 나가므로,
+/// DB가 끝내 거절하면 이 알림 뒤에 되돌린 값(CharacterProgress·EquipmentInventoryResponse)이 따라온다.
+/// </summary>
+[MemoryPackable]
+public partial class EconomyRollbackNotice : PacketBase
+{
+    [MemoryPackOrder(3)] public byte Kind { get; set; }
+    /// <summary>클라이언트가 보낸 명령의 CommandId. 처치 보상이면 비어 있다.</summary>
+    [MemoryPackOrder(4)] public string CommandId { get; set; } = string.Empty;
+    /// <summary>처치 보상이면 그 NPC. 아니면 0이다.</summary>
+    [MemoryPackOrder(5)] public long NpcId { get; set; }
+    [MemoryPackOrder(6)] public short Result { get; set; }
+}
+
+public enum EconomyRollbackKind : byte
+{
+    KillReward = 0,
+    Equipment = 1,
+    Discard = 2,
+    Shop = 3,
+}
+
 [MemoryPackable]
 public partial class MailListRequest : PacketBase { }
 

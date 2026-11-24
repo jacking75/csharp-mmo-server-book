@@ -60,6 +60,7 @@ internal static class DbWorkerStartup
         builder.Services.AddScoped<NpcRepository>();
         builder.Services.AddScoped<SkillRepository>();
         builder.Services.AddScoped<CombatRepository>();
+        builder.Services.AddScoped<ItemRepository>();
         builder.Services.AddScoped<GmRepository>();
         builder.Services.AddScoped<SocialRepository>();
         builder.Services.AddScoped<EconomyRepository>();

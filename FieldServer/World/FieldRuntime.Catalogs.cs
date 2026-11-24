@@ -12,7 +12,7 @@ public sealed partial class FieldRuntime
     /// 읽기 시작 뒤에는 실패한 표가 하나라도 있으면 false이고, readiness와 입장·전이 허용이 이 값을 따른다.
     /// </summary>
     public bool CatalogsReady => !_catalogLoadStarted
-        || (_skills.Loaded && _stats.Loaded && _npcTypes.Loaded && _npcSpawnsLoaded);
+        || (_skills.Loaded && _stats.Loaded && _npcTypes.Loaded && _npcSpawnsLoaded && _items.Loaded && _itemIds.Loaded);
 
     /// <summary>
     /// 스킬·전투 수치와 NPC 배치는 모두 DB가 원본이다. 로직 스레드가 시작할 때 DB 스레드에 읽기를 맡긴다.
@@ -39,6 +39,16 @@ public sealed partial class FieldRuntime
             // NPC 배치는 전투 수치보다 뒤에 읽어야 한다. NPC의 최대 HP가 NpcType 표에서 오기 때문이다.
             LoadNpcSpawns();
         });
+
+        // 아이템 정의와 첫 번호 구간. 드롭·구매를 DB 응답 전에 가방에 넣으려면 둘 다 있어야 한다.
+        LoadCatalog<ItemCatalogData>("item", done => _dbWorker.ItemCatalog(_options.WorldId, done), loaded =>
+        {
+            _items.Load(loaded);
+            _logger.LogInformation("Item catalog loaded. Items={Items} InventoryCapacity={Capacity}",
+                loaded.Items.Count, loaded.InventoryCapacity);
+        });
+        LoadCatalog<ItemIdBlockData>("item id block", done => _dbWorker.ReserveItemIds(_options.WorldId, ItemIdPool.BlockSize, done),
+            block => _itemIds.Add(block));
     }
 
     private void LoadNpcSpawns()

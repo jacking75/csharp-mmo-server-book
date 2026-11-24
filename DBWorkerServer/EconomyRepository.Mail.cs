@@ -2,6 +2,7 @@ using System.Data.Common;
 
 using SharedPersistence;
 using SharedProtocol;
+using SharedWorld;
 
 namespace DBWorkerServer;
 
@@ -266,13 +267,15 @@ public sealed partial class EconomyRepository
         }
 
         var owned = await InventoryCountAsync(connection, transaction, characterId, token);
-        var slots = (itemQuantity + item.Value.MaxStack - 1) / item.Value.MaxStack;
+        var slots = ShopPrice.Slots(itemQuantity, item.Value.MaxStack);
         if (owned + slots > options.InventoryCapacity)
         {
             return EconomyResult.InventoryFull;
         }
 
-        await InsertItemStacksAsync(connection, transaction, characterId, itemCode, itemQuantity, item.Value.MaxStack, token);
+        var first = await ItemIdSequence.ReserveAsync(connection, transaction, dialect, options.WorldId, slots, token);
+        await InsertItemStacksAsync(connection, transaction, characterId, itemCode, itemQuantity, item.Value.MaxStack,
+            [.. Enumerable.Range(0, slots).Select(offset => first + offset)], token);
         return EconomyResult.None;
     }
 

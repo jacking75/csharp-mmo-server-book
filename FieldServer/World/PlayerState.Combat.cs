@@ -69,37 +69,6 @@ public sealed partial class PlayerState
         MoveTo(x, y);
     }
 
-    /// <summary>보상 결과를 그대로 반영한다. 레벨업이면 최대 HP가 오르고 가득 채운다.</summary>
-    public void ApplyReward(CombatRewardData reward)
-    {
-        var leveled = reward.Level != Level;
-        Level = reward.Level;
-        Exp = reward.Exp;
-        Gold = reward.Gold;
-
-        foreach (var skillId in reward.LearnedSkillIds)
-        {
-            _learnedSkills.Add(skillId);
-        }
-
-        Touch();
-
-        if (!leveled)
-        {
-            return;
-        }
-
-        _statsDirty = true;
-        if (!Dead)
-        {
-            _hp = MaxHp;
-        }
-    }
-
-    public bool HasLearned(int skillId) => _learnedSkills.Contains(skillId);
-
-    public IReadOnlyCollection<int> LearnedSkills => _learnedSkills;
-
     public bool SkillReady(int skillId, long timestamp)
         => !_cooldowns.TryGetValue(skillId, out var cooldown) || _time.GetElapsedTime(cooldown.StartedAt, timestamp) >= cooldown.Duration;
 

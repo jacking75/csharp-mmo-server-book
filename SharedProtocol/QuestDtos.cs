@@ -94,6 +94,10 @@ public sealed class QuestCommandResultData
     public int Status { get; set; }
     public int Progress { get; set; }
 
+    /// <summary>완료 보상으로 받은 경험치. Field는 이 값을 더해 레벨을 다시 계산한다 — 아래 절대값에는 다른 사람의 처치로 받은
+    /// 파티 경험치가 섞여 있을 수 있어서다.</summary>
+    public long ExpGained { get; set; }
+
     /// <summary>완료 보상으로 오른 값. 수락에서는 0이다.</summary>
     public int Level { get; set; }
     public long Exp { get; set; }

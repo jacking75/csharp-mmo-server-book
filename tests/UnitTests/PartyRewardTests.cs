@@ -8,7 +8,7 @@ namespace UnitTests;
 public sealed class PartyRewardTests
 {
     [Fact]
-    public async Task OnlyOnlineNearbySameMapMembersReceiveTheirShare()
+    public async Task OnlyOnlineNearbySameMapMembersAreShareTargets()
     {
         await using var fixture = new FieldRuntimeFixture();
         var leaderRequest = Add(fixture, 1, "leader", 1312, 896);
@@ -18,24 +18,13 @@ public sealed class PartyRewardTests
 
         Assert.True(fixture.World.TryGet(leaderRequest.AdmissionId, out var leader));
         Assert.True(fixture.World.TryGet(nearRequest.AdmissionId, out var near));
-        Assert.True(fixture.World.TryGet(farRequest.AdmissionId, out var distant));
-        var distantLevel = distant.Level;
-        var distantExp = distant.Exp;
+        Assert.True(fixture.World.TryGet(farRequest.AdmissionId, out _));
 
         leader.SetPartyMembers([1, 2, 3, 999]);
 
+        // 자기 자신(1), 멀리 있는 파티원(3), 이 Field에 없는 파티원(999)은 몫이 없다.
         Assert.Equal([2], fixture.Runtime.ExpShareTargets(leader));
-
-        fixture.Runtime.ApplyPartyRewards(
-        [
-            new PartyRewardData { CharacterId = 2, Level = 2, Exp = 7, NeedExp = 20 },
-            new PartyRewardData { CharacterId = 999, Level = 99, Exp = 99 },
-        ]);
-
-        Assert.Equal(2, near.Level);
-        Assert.Equal(7, near.Exp);
-        Assert.Equal(distantLevel, distant.Level);
-        Assert.Equal(distantExp, distant.Exp);
+        Assert.NotNull(near);
     }
 
     private static FieldJoinRequest Add(FieldRuntimeFixture fixture, long characterId, string admissionId, float x, float y)

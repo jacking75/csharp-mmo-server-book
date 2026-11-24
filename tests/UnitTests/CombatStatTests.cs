@@ -21,6 +21,13 @@ public class CombatStatTests
         Appearance = new PlayerAppearance { ClassCode = (byte)CharacterClassCode.Warrior },
     };
 
+    private static PlayerState PlayerWith(EquipmentStateData equipment, FakeTimeProvider? time = null)
+    {
+        var runtime = FieldFixtures.Runtime(level: 1);
+        runtime.Equipment = equipment;
+        return new PlayerState(FieldFixtures.Admission(), runtime, FieldFixtures.Stats(), time ?? new FakeTimeProvider());
+    }
+
     [Fact]
     public void 기본_능력치는_표의_직업_레벨_행에서_온다()
     {
@@ -56,9 +63,7 @@ public class CombatStatTests
     [Fact]
     public void 장착한_장비의_공격_방어가_기본값에_더해진다()
     {
-        var player = FieldFixtures.Player(new FakeTimeProvider(), level: 1);
-
-        player.ChangeEquipment(Equipment((10, 5, 0), (11, 0, 4)));
+        var player = PlayerWith(Equipment((10, 5, 0), (11, 0, 4)));
 
         Assert.Equal(15, player.Attack);
         Assert.Equal(9, player.Defence);
@@ -67,12 +72,11 @@ public class CombatStatTests
     [Fact]
     public void 인벤토리에만_있고_장착하지_않은_장비는_능력치에_들어가지_않는다()
     {
-        var player = FieldFixtures.Player(new FakeTimeProvider(), level: 1);
         var state = Equipment((10, 5, 0));
         var unequipped = new EquipmentItemData { CharacterItemId = 99, Slot = 4, Attack = 100, Defence = 100, Quantity = 1, MaxStack = 1 };
         state.Items = [.. state.Items, unequipped];
 
-        player.ChangeEquipment(state);
+        var player = PlayerWith(state);
 
         Assert.Equal(15, player.Attack);
     }
@@ -80,12 +84,10 @@ public class CombatStatTests
     [Fact]
     public void 장비를_바꾸면_능력치가_다시_계산된다()
     {
-        var player = FieldFixtures.Player(new FakeTimeProvider(), level: 1);
-
-        player.ChangeEquipment(Equipment((10, 5, 0)));
+        var player = PlayerWith(Equipment((10, 5, 0)));
         Assert.Equal(15, player.Attack);
 
-        player.ChangeEquipment(Equipment((11, 1, 0)));
+        player.ResetConfirmedInventory(Equipment((11, 1, 0)), new EconomyRules(FieldFixtures.Stats(), new SkillCatalog(), new ItemCatalog()));
         Assert.Equal(11, player.Attack);
     }
 
@@ -93,8 +95,7 @@ public class CombatStatTests
     public void 공격력_버프는_장비를_더한_뒤의_공격력에_백분율로_붙는다()
     {
         var time = new FakeTimeProvider();
-        var player = FieldFixtures.Player(time, level: 1);
-        player.ChangeEquipment(Equipment((10, 10, 0)));  // 기본 10 + 장비 10 = 20
+        var player = PlayerWith(Equipment((10, 10, 0)), time);  // 기본 10 + 장비 10 = 20
 
         player.ApplyBuff(FieldFixtures.Buff(2, SkillBuffKind.AttackPower, value: 50, durationMs: 10000), time.GetTimestamp());
 

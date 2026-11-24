@@ -59,7 +59,7 @@ public sealed partial class FieldRuntime
                 SendNewSave(player, save with { Version = replayed.Data.StateVersion }, lane, done);
             }
             // 다시 보낸 것도 결과를 모른다. 새 저장을 보내 봐야 버전이 어긋나므로 이번 저장은 보내지 않는다.
-            else if (IsOutcomeUnknown(replayed.Result))
+            else if (UnknownCharacterResult(replayed.Result))
             {
                 done(replayed);
             }
@@ -74,7 +74,7 @@ public sealed partial class FieldRuntime
     private void SendNewSave(PlayerState player, PlayerSave save, DbLane lane, Action<CharacterServiceResponse<RuntimeData>> done)
         => _dbWorker.Save(save, lane, saved =>
         {
-            if (IsOutcomeUnknown(saved.Result))
+            if (UnknownCharacterResult(saved.Result))
             {
                 player.RememberUnconfirmedSave(save);
             }
